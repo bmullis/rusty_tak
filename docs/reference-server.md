@@ -1,5 +1,10 @@
 # Local OpenTAKServer reference
 
+For a fresh disposable rebuild, use the committed [RT-04 fixture](../tools/reference/README.md#disposable-ots-rebuild-rt-04).
+Its [two-run evidence](evidence/rt-04-reference-rebuild.md) verifies new credentials,
+parser readiness and mutual TLS on isolated port 24089. The historical notes
+below describe the separate QA runtime on port 18089.
+
 Server-side setup verified on 2026-12-09. The running Docker Compose project is
 `rustytak-reference`. It publishes only `127.0.0.1:18089`, for mutual TLS CoT.
 Android import, adb reverse, and the synthetic sender exchange remain separate

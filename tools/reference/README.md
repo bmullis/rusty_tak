@@ -1,4 +1,47 @@
-# Synthetic TEST-001 sender
+# Reference tools
+
+## Disposable OTS rebuild (RT-04)
+
+From a clean checkout with Python 3.11+ and a running Docker engine with Compose:
+
+```sh
+python3 tools/reference/rebuild_ots.py
+```
+
+This runs two independent fresh installations using the OTS and RabbitMQ image
+digests recorded in [the original setup](../../docs/reference-server.md). Images
+are pulled if absent. On Apple silicon OTS runs with `linux/amd64` emulation.
+Allow several minutes and Internet access for an uncached image pull. No Python
+packages need installing on the host. The synthetic client is Python's standard
+library `ssl`, not ATAK or PyTAK.
+
+Each installation starts RabbitMQ and OTS web, waits for internal web health,
+provisions a fresh CA/server certificate and two synthetic user identities,
+starts TLS and the parser, confirms one `cot_parser` consumer, verifies both
+client handshakes with CA and hostname verification, and verifies a missing
+client certificate is denied by both the client and server log. The stack is
+stopped between installations, including its network and anonymous volumes.
+The final check compares CA and sender certificate fingerprints across runs.
+
+Only `127.0.0.1:24089` is published. `--port` selects another unused test port;
+QA port 18089 is forbidden. A random `rustytak-rt04-*` Compose project isolates
+each invocation. The fixture never uses Android, ADB, existing identities, or
+the existing `rustytak-reference` project. Credentials, generated data packages,
+database and raw logs live under a private system temporary directory, protected
+by umask 077 and a 0700 parent, and are deleted on normal exit (including test
+failure). Standard output contains only synthetic names and public certificate
+fingerprints; it can be saved as nonsecret evidence.
+
+An abrupt termination or Docker outage can prevent cleanup. Use the printed
+project name with `docker compose -p PROJECT -f TEMP/round-N/compose.json down
+--volumes --remove-orphans` before removing its temporary directory. Do not
+remove other projects or run a global Docker prune. The fixture is a local CoT
+transport reference, not a hardened deployment; internal RabbitMQ uses its
+default account on an isolated project network. TLS 1.2 is selected so rejection
+is synchronous during the handshake. Relay, real client display, enrollment,
+HTTPS and channel isolation are outside this test.
+
+## Synthetic TEST-001 sender
 
 This single-shot sender implements the fixture in [the parity baseline](../../docs/parity.md#first-milestone-baseline) using **PyTAK 7.6.1** and Python 3.11 or newer. It sends one XML CoT event, drains the transport, closes the connection and exits. It does not reconnect or send periodic events. Each invocation uses fresh UTC timestamps and a five-minute expiry, UID `rustytak-test-001`, callsign `TEST-001`, latitude `35.0000`, and longitude `-110.0000`.
 
