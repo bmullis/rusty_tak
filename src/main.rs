@@ -53,6 +53,9 @@ fn run() -> Result<(), String> {
     }
     if args.peek().is_some_and(|arg| arg == "--help") {
         println!("{USAGE}");
+        println!(
+            "Experimental XML federation (not TAK v2): --federation-bind LOOPBACK:PORT --federation-cert PEM --federation-key PEM --federation-ca PEM --federation-peer SHA256 --federation-channel NAME --federation-hostname DNS [--federation-connect LOOPBACK:PORT]; requires --device-store and explicit peer channel membership."
+        );
         return Ok(());
     }
     let mut options = HashMap::new();
@@ -72,6 +75,14 @@ fn run() -> Result<(), String> {
             "--package-store",
             "--package-origin",
             "--missions",
+            "--federation-bind",
+            "--federation-cert",
+            "--federation-key",
+            "--federation-ca",
+            "--federation-peer",
+            "--federation-channel",
+            "--federation-connect",
+            "--federation-hostname",
         ]
         .contains(&flag.as_str())
         {
@@ -193,6 +204,48 @@ fn run() -> Result<(), String> {
             rusty_tak::profile::Store::open(Path::new(path)).map_err(|e| e.to_string())
         })
         .transpose()?;
+    let federation = if options.keys().any(|k| k.starts_with("--federation-")) {
+        if policy.is_none() {
+            return Err("federation requires --device-store".into());
+        }
+        for flag in [
+            "--federation-bind",
+            "--federation-cert",
+            "--federation-key",
+            "--federation-ca",
+            "--federation-peer",
+            "--federation-channel",
+            "--federation-hostname",
+        ] {
+            if !options.contains_key(flag) {
+                return Err(format!("missing required option {flag}"));
+            }
+        }
+        Some(
+            rusty_tak::federation::Federation::bind(
+                options["--federation-bind"]
+                    .parse()
+                    .map_err(|_| "invalid federation bind")?,
+                Path::new(&options["--federation-cert"]),
+                Path::new(&options["--federation-key"]),
+                Path::new(&options["--federation-ca"]),
+                rusty_tak::federation::Peer::new(
+                    options["--federation-peer"].clone(),
+                    options["--federation-channel"].clone(),
+                )
+                .map_err(|e| e.to_string())?,
+                options
+                    .get("--federation-connect")
+                    .map(|a| a.parse())
+                    .transpose()
+                    .map_err(|_| "invalid federation target")?,
+                options["--federation-hostname"].clone(),
+            )
+            .map_err(|e| e.to_string())?,
+        )
+    } else {
+        None
+    };
     let (listener, config) = rusty_tak::listener::bind(
         address,
         Path::new(&options["--cert"]),
@@ -242,6 +295,28 @@ fn run() -> Result<(), String> {
     } else {
         b"ca_only".as_slice()
     });
+    if let Some(f) = &federation {
+        println!(
+            "Experimental XML federation listening on {}",
+            f.local_addr().map_err(|e| e.to_string())?
+        );
+        for flag in [
+            "--federation-peer",
+            "--federation-channel",
+            "--federation-bind",
+            "--federation-connect",
+            "--federation-hostname",
+        ] {
+            if let Some(value) = options.get(flag) {
+                configuration.extend(flag.as_bytes());
+                configuration.extend(value.as_bytes());
+            }
+        }
+        configuration
+            .extend(std::fs::read(&options["--federation-ca"]).map_err(|e| e.to_string())?);
+        configuration
+            .extend(std::fs::read(&options["--federation-cert"]).map_err(|e| e.to_string())?);
+    }
     rusty_tak::audit::configuration(&configuration);
     println!(
         "Listening on {}",
@@ -305,7 +380,7 @@ fn run() -> Result<(), String> {
     let stopping = stop.clone();
     ctrlc::set_handler(move || stopping.store(true, std::sync::atomic::Ordering::Release))
         .map_err(|e| format!("install shutdown handler: {e}"))?;
-    rusty_tak::server::serve(
+    rusty_tak::server::serve_with_federation(
         listener,
         config,
         policy,
@@ -314,6 +389,8 @@ fn run() -> Result<(), String> {
             ..Default::default()
         },
         stop,
+        rusty_tak::monitor::Monitor::default(),
+        federation,
         |_, event| println!("Accepted CoT event ({} bytes)", event.len()),
     )
     .map_err(|e| e.to_string())?;

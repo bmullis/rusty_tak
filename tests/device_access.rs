@@ -183,6 +183,62 @@ fn channel_admin(fixture: &Fixture, action: &str, extra: &[&str]) -> std::proces
 }
 
 #[test]
+fn federation_channel_scope_cannot_fall_back_to_another_common_channel() {
+    let fixture = Fixture::new();
+    successful(admin(&fixture, "init", &[]));
+    let store = rusty_tak::device::Store::open(&fixture.dir.path().join("devices.sqlite")).unwrap();
+    let mut ids = Vec::new();
+    for name in ["sender", "peer"] {
+        let identity = leaf(&fixture.issuer, false, false);
+        let path = fixture.dir.path().join(format!("{name}.pem"));
+        fs::write(&path, identity.0.pem()).unwrap();
+        ids.push(store.create(&path).unwrap());
+    }
+    for channel in ["selected", "other"] {
+        successful(channel_admin(&fixture, "create", &["--name", channel]));
+        for id in &ids {
+            successful(channel_admin(
+                &fixture,
+                "set",
+                &["--name", channel, "--id", id, "--mode", "both"],
+            ));
+        }
+    }
+    assert!(
+        store
+            .can_relay_on(&ids[0], &ids[1], Some("selected"))
+            .unwrap()
+    );
+    successful(channel_admin(
+        &fixture,
+        "set",
+        &["--name", "selected", "--id", &ids[1], "--mode", "send"],
+    ));
+    assert!(store.can_relay(&ids[0], &ids[1]).unwrap());
+    assert!(
+        !store
+            .can_relay_on(&ids[0], &ids[1], Some("selected"))
+            .unwrap()
+    );
+    assert!(
+        store
+            .can_relay_on(&ids[1], &ids[0], Some("selected"))
+            .unwrap()
+    );
+    assert!(
+        !store
+            .can_relay_on(&ids[0], &ids[1], Some("absent"))
+            .unwrap()
+    );
+    store.disable(&ids[1]).unwrap();
+    assert!(
+        !store
+            .can_relay_on(&ids[1], &ids[0], Some("selected"))
+            .unwrap()
+    );
+}
+
+#[test]
 fn channel_migration_is_explicit_and_failed_updates_preserve_policy() {
     let fixture = Fixture::new();
     let path = fixture.dir.path().join("devices.sqlite");

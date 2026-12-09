@@ -1,6 +1,7 @@
 //! Bounded relay sessions with durable directional channel authorization.
+use crate::federation::{Peer as FederationPeer, Stream};
 use crate::{device, encoding, listener, server::Limits};
-use rustls::{ServerConfig, ServerConnection, StreamOwned};
+use rustls::ServerConfig;
 use std::{
     collections::HashMap,
     io::{self, Read, Write},
@@ -13,7 +14,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-type Tls = Arc<Mutex<StreamOwned<ServerConnection, TcpStream>>>;
+type Tls = Arc<Mutex<Stream>>;
 
 struct Peer {
     // Retain the authenticated identity independently of untrusted event UIDs.
@@ -30,11 +31,15 @@ struct Members {
 
 /// Shared by all connections to a listener. Events are never retained for replay.
 #[derive(Clone, Default)]
-pub struct Channel(Arc<Mutex<Members>>, crate::monitor::Monitor);
+pub struct Channel(
+    Arc<Mutex<Members>>,
+    crate::monitor::Monitor,
+    Option<FederationPeer>,
+);
 
 impl Channel {
     pub(crate) fn monitored(monitor: crate::monitor::Monitor) -> Self {
-        Self(Arc::default(), monitor)
+        Self(Arc::default(), monitor, None)
     }
 
     /// Join only after certificate verification; exclude the sending session,
@@ -55,20 +60,77 @@ impl Channel {
         config: Arc<ServerConfig>,
         policy: Option<&device::Store>,
         limits: &Limits,
-        mut on_event: impl FnMut(&[u8], &[u8]),
+        on_event: impl FnMut(&[u8], &[u8]),
     ) -> io::Result<()> {
         limits.validate()?;
-        let mut audit = crate::audit::Session::new();
-        let (mut stream, identity) =
+        let audit = crate::audit::Session::new();
+        let (stream, identity) =
             listener::authenticate_with_timeout(socket, config, limits.handshake_timeout)
                 .inspect_err(|_| {
                     audit.record("authentication", "rejected");
                     self.1.update(|s| s.authentication_rejected += 1);
                 })?;
+        if self
+            .2
+            .as_ref()
+            .is_some_and(|p| p.identity == device::identity(&identity))
+        {
+            audit.record("authorization", "reserved_peer");
+            self.1.update(|s| s.authorization_rejected += 1);
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "peer identity reserved for federation listener",
+            ));
+        }
+        self.authenticated(
+            Stream::Server(stream),
+            identity,
+            policy,
+            limits,
+            audit,
+            on_event,
+        )
+    }
+
+    pub(crate) fn federated(monitor: crate::monitor::Monitor, peer: FederationPeer) -> Self {
+        Self(Arc::default(), monitor, Some(peer))
+    }
+
+    pub(crate) fn receive_peer(
+        &self,
+        stream: Stream,
+        identity: Vec<u8>,
+        policy: &device::Store,
+        limits: &Limits,
+    ) -> io::Result<()> {
+        let mut audit = crate::audit::Session::new();
         audit.authenticated(&identity);
-        stream.sock.set_write_timeout(Some(limits.write_timeout))?;
+        self.2
+            .as_ref()
+            .expect("federation configured")
+            .verify(&identity)
+            .inspect_err(|_| {
+                audit.record("authorization", "unconfigured_peer");
+                self.1.update(|s| s.authorization_rejected += 1);
+            })?;
+        self.authenticated(stream, identity, Some(policy), limits, audit, |_, _| {})
+    }
+
+    fn authenticated(
+        &self,
+        mut stream: Stream,
+        identity: Vec<u8>,
+        policy: Option<&device::Store>,
+        limits: &Limits,
+        mut audit: crate::audit::Session,
+        mut on_event: impl FnMut(&[u8], &[u8]),
+    ) -> io::Result<()> {
+        audit.authenticated(&identity);
+        stream
+            .socket()
+            .set_write_timeout(Some(limits.write_timeout))?;
         let _authorization = policy
-            .map(|store| store.watch(&identity, &stream.sock))
+            .map(|store| store.watch(&identity, stream.socket()))
             .transpose()
             .inspect_err(|_| {
                 audit.record("authorization", "rejected");
@@ -85,6 +147,14 @@ impl Channel {
         audit.open();
         let _session = self.1.session();
         let device_id = policy.map(|_| device::identity(&identity));
+        let mut limits = limits.clone();
+        if self
+            .2
+            .as_ref()
+            .is_some_and(|p| p.identity == device::identity(&identity))
+        {
+            limits.tak_v1 = false;
+        }
         let mut random = [0u8; 16];
         ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut random)
             .map_err(|_| io::Error::other("negotiation identity generation failed"))?;
@@ -97,9 +167,9 @@ impl Channel {
         // Let the writer acquire the TLS state while the reader is idle. The
         // adapter below hides these short timeouts from the framing parser.
         stream
-            .sock
+            .socket()
             .set_read_timeout(Some(Duration::from_millis(25)))?;
-        let socket = stream.sock.try_clone()?;
+        let socket = stream.socket().try_clone()?;
         let cleanup_socket = socket.try_clone()?;
         let (outgoing, incoming) = mpsc::sync_channel::<(Option<String>, crate::monitor::Delivery)>(
             limits.recipient_queue,
@@ -110,6 +180,7 @@ impl Channel {
         let protobuf = Arc::new(AtomicBool::new(false));
         let writer_protobuf = protobuf.clone();
         let frame_limit = limits.frame_bytes;
+        let federation = self.2.clone();
         let writer = std::thread::spawn(move || {
             while let Ok((sender, mut delivery)) = incoming.recv() {
                 let mut stream = writer_tls.lock().unwrap();
@@ -117,15 +188,22 @@ impl Channel {
                     .as_ref()
                     .is_some_and(|(store, id)| store.authorize(id).is_err())
                 {
-                    let _ = stream.sock.shutdown(Shutdown::Both);
+                    let _ = stream.socket().shutdown(Shutdown::Both);
                     break;
                 }
                 if let (Some((store, recipient)), Some(sender)) = (&writer_policy, sender) {
-                    match store.can_relay(&sender, recipient) {
+                    match store.can_relay_on(
+                        &sender,
+                        recipient,
+                        federation
+                            .as_ref()
+                            .filter(|p| p.identity == sender || p.identity == *recipient)
+                            .map(|p| p.channel.as_str()),
+                    ) {
                         Ok(true) => (),
                         Ok(false) => continue,
                         Err(_) => {
-                            let _ = stream.sock.shutdown(Shutdown::Both);
+                            let _ = stream.socket().shutdown(Shutdown::Both);
                             break;
                         }
                     }
@@ -149,7 +227,7 @@ impl Channel {
                     .and_then(|()| stream.flush())
                     .is_err()
                 {
-                    let _ = stream.sock.shutdown(Shutdown::Both);
+                    let _ = stream.socket().shutdown(Shutdown::Both);
                     break;
                 }
                 delivery.complete();
@@ -157,6 +235,21 @@ impl Channel {
         });
         let id = {
             let mut members = self.0.lock().unwrap();
+            if self
+                .2
+                .as_ref()
+                .is_some_and(|p| p.identity == device::identity(&identity))
+                && members.peers.values().any(|p| p.identity == identity)
+            {
+                audit.record("federation", "duplicate_connection");
+                drop(outgoing);
+                let _ = cleanup_socket.shutdown(Shutdown::Both);
+                let _ = writer.join();
+                return Err(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    "duplicate federation connection",
+                ));
+            }
             let id = members.next_id;
             members.next_id += 1;
             members.peers.insert(
@@ -211,6 +304,15 @@ impl Channel {
                 };
                 on_event(&sender.identity, &event);
                 if heartbeat {
+                    // Client keepalives are local only. Echoing them on both
+                    // ends of a peer stream would create an unbounded loop.
+                    if self
+                        .2
+                        .as_ref()
+                        .is_some_and(|p| p.identity == device::identity(&sender.identity))
+                    {
+                        continue;
+                    }
                     // OTS 1.7.0 echoes t-x-c-t to this session only. Use the
                     // same bounded, policy-checked writer as channel traffic.
                     sender
@@ -224,7 +326,23 @@ impl Channel {
                 let sender_id = device::identity(&sender.identity);
                 members.peers.retain(|&recipient, peer| {
                     if let Some(store) = policy {
-                        match store.can_relay(&sender_id, &device::identity(&peer.identity)) {
+                        let recipient_id = device::identity(&peer.identity);
+                        let scope = self
+                            .2
+                            .as_ref()
+                            .filter(|p| p.identity == sender_id || p.identity == recipient_id);
+                        if self
+                            .2
+                            .as_ref()
+                            .is_some_and(|p| p.identity == sender_id && p.identity == recipient_id)
+                        {
+                            return true;
+                        }
+                        match store.can_relay_on(
+                            &sender_id,
+                            &recipient_id,
+                            scope.map(|p| p.channel.as_str()),
+                        ) {
                             Ok(true) => (),
                             Ok(false) => return true,
                             Err(_) => {

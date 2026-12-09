@@ -16,7 +16,9 @@ fn invalid(message: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message.into())
 }
 
-fn certificates(path: &Path) -> io::Result<Vec<rustls::pki_types::CertificateDer<'static>>> {
+pub(crate) fn certificates(
+    path: &Path,
+) -> io::Result<Vec<rustls::pki_types::CertificateDer<'static>>> {
     let file = File::open(path)
         .map_err(|e| invalid(format!("read certificate file {}: {e}", path.display())))?;
     let certs = rustls_pemfile::certs(&mut BufReader::new(file))
@@ -126,9 +128,9 @@ pub(crate) fn authenticate_with_timeout(
 }
 
 // complete_io can perform multiple reads; each one gets only the time remaining.
-struct HandshakeIo<'a> {
-    socket: &'a mut TcpStream,
-    deadline: Instant,
+pub(crate) struct HandshakeIo<'a> {
+    pub socket: &'a mut TcpStream,
+    pub deadline: Instant,
 }
 impl HandshakeIo<'_> {
     fn remaining(&self) -> io::Result<Duration> {

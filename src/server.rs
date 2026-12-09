@@ -89,10 +89,80 @@ pub fn serve_with_monitor(
     monitor: crate::monitor::Monitor,
     on_event: impl Fn(&[u8], &[u8]) + Send + Sync + 'static,
 ) -> io::Result<()> {
+    serve_with_federation(
+        listener, config, policy, limits, stop, monitor, None, on_event,
+    )
+}
+
+/// Optional separate, pinned peer ingress sharing the bounded local relay.
+#[allow(clippy::too_many_arguments)]
+pub fn serve_with_federation(
+    listener: TcpListener,
+    config: Arc<ServerConfig>,
+    policy: Option<crate::device::Store>,
+    limits: Limits,
+    stop: Arc<AtomicBool>,
+    monitor: crate::monitor::Monitor,
+    federation: Option<crate::federation::Federation>,
+    on_event: impl Fn(&[u8], &[u8]) + Send + Sync + 'static,
+) -> io::Result<()> {
     limits.validate()?;
     listener.set_nonblocking(true)?;
-    let channel = Channel::monitored(monitor.clone());
+    if federation.is_some() && policy.is_none() {
+        return Err(io::Error::other("federation requires device policy"));
+    }
+    if let Some(f) = &federation {
+        f.listener.set_nonblocking(true)?;
+    }
+    let channel = match &federation {
+        Some(f) => Channel::federated(monitor.clone(), f.peer.clone()),
+        None => Channel::monitored(monitor.clone()),
+    };
+    let outgoing_socket = Arc::new(std::sync::Mutex::new(None::<std::net::TcpStream>));
+    let connector = federation.as_ref().and_then(|f| {
+        f.connect.map(|address| {
+            let control = outgoing_socket.clone();
+            let channel = channel.clone();
+            let policy = policy.clone().expect("federation policy");
+            let config = f.client.clone();
+            let hostname = f.hostname.clone();
+            let limits = limits.clone();
+            let stop = stop.clone();
+            let monitor = monitor.clone();
+            thread::spawn(move || {
+                while !stop.load(Ordering::Acquire) {
+                    if let Ok(socket) =
+                        std::net::TcpStream::connect_timeout(&address, limits.handshake_timeout)
+                    {
+                        let _connection = monitor.connection();
+                        *control.lock().unwrap() = socket.try_clone().ok();
+                        if stop.load(Ordering::Acquire) {
+                            let _ = socket.shutdown(Shutdown::Both);
+                        }
+                        match crate::federation::connect(
+                            socket,
+                            config.clone(),
+                            hostname.clone(),
+                            &limits,
+                        ) {
+                            Ok((stream, identity)) => {
+                                let _ = channel.receive_peer(stream, identity, &policy, &limits);
+                            }
+                            Err(_) => monitor.update(|s| s.authentication_rejected += 1),
+                        }
+                        control.lock().unwrap().take();
+                    }
+                    let retry = Instant::now() + Duration::from_secs(1);
+                    while !stop.load(Ordering::Acquire) && Instant::now() < retry {
+                        thread::sleep(Duration::from_millis(25));
+                    }
+                }
+            })
+        })
+    });
     let on_event = Arc::new(on_event);
+    // The single connector reserves one slot, including while it is retrying.
+    let incoming_limit = limits.connections - usize::from(connector.is_some());
     let mut sessions: Vec<(std::net::TcpStream, thread::JoinHandle<()>)> = Vec::new();
     monitor.update(|s| {
         s.ready = !stop.load(Ordering::Acquire);
@@ -100,7 +170,7 @@ pub fn serve_with_monitor(
     });
     monitor.emit();
     let mut last_report = Instant::now();
-    let result = loop {
+    let result = 'serving: loop {
         if last_report.elapsed() >= Duration::from_secs(1) {
             monitor.emit();
             last_report = Instant::now();
@@ -117,50 +187,92 @@ pub fn serve_with_monitor(
         if stop.load(Ordering::Acquire) {
             break Ok(());
         }
-        match listener.accept() {
-            Ok((socket, _)) => {
-                if let Err(error) = socket.set_nonblocking(false) {
-                    break Err(error);
+        // Alternate the two listeners so busy client ingress cannot starve peers.
+        for peer_ingress in [false, true] {
+            let acceptor = if peer_ingress {
+                match &federation {
+                    Some(f) => &f.listener,
+                    None => continue,
                 }
-                if sessions.len() >= limits.connections {
-                    monitor.update(|s| s.capacity_rejected += 1);
-                    let _ = socket.shutdown(Shutdown::Both);
-                    continue;
-                }
-                let control = match socket.try_clone() {
-                    Ok(control) => control,
-                    Err(error) => break Err(error),
-                };
-                let channel = channel.clone();
-                let config = config.clone();
-                let policy = policy.clone();
-                let limits = limits.clone();
-                let on_event = on_event.clone();
-                let connection = monitor.connection();
-                let worker = thread::spawn(move || {
-                    let _connection = connection;
-                    if channel
-                        .receive_with_limits(
-                            socket,
-                            config,
-                            policy.as_ref(),
-                            &limits,
-                            |id, event| on_event(id, event),
-                        )
-                        .is_err()
-                    {
-                        eprintln!("Session closed: protocol, transport or authorization failure");
+            } else {
+                &listener
+            };
+            match acceptor.accept() {
+                Ok((socket, _)) => {
+                    if let Err(error) = socket.set_nonblocking(false) {
+                        break 'serving Err(error);
                     }
-                });
-                sessions.push((control, worker));
+                    if sessions.len() >= incoming_limit {
+                        monitor.update(|s| s.capacity_rejected += 1);
+                        let _ = socket.shutdown(Shutdown::Both);
+                        continue;
+                    }
+                    let control = match socket.try_clone() {
+                        Ok(control) => control,
+                        Err(error) => break 'serving Err(error),
+                    };
+                    let channel = channel.clone();
+                    let config = if peer_ingress {
+                        federation.as_ref().unwrap().server.clone()
+                    } else {
+                        config.clone()
+                    };
+                    let policy = policy.clone();
+                    let limits = limits.clone();
+                    let on_event = on_event.clone();
+                    let connection = monitor.connection();
+                    let peer_monitor = monitor.clone();
+                    let worker = thread::spawn(move || {
+                        let _connection = connection;
+                        let result = if peer_ingress {
+                            crate::listener::authenticate_with_timeout(
+                                socket,
+                                config,
+                                limits.handshake_timeout,
+                            )
+                            .inspect_err(|_| {
+                                peer_monitor.update(|s| s.authentication_rejected += 1)
+                            })
+                            .and_then(|(stream, id)| {
+                                channel.receive_peer(
+                                    crate::federation::Stream::Server(stream),
+                                    id,
+                                    policy.as_ref().unwrap(),
+                                    &limits,
+                                )
+                            })
+                        } else {
+                            channel.receive_with_limits(
+                                socket,
+                                config,
+                                policy.as_ref(),
+                                &limits,
+                                |id, event| on_event(id, event),
+                            )
+                        };
+                        if result.is_err() {
+                            eprintln!(
+                                "Session closed: protocol, transport or authorization failure"
+                            );
+                        }
+                    });
+                    sessions.push((control, worker));
+                }
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                    thread::sleep(Duration::from_millis(5))
+                }
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => (),
+                Err(error) => break 'serving Err(error),
             }
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                thread::sleep(Duration::from_millis(5))
-            }
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => (),
-            Err(error) => break Err(error),
         }
     };
+    stop.store(true, Ordering::Release);
+    if let Some(socket) = outgoing_socket.lock().unwrap().as_ref() {
+        let _ = socket.shutdown(Shutdown::Both);
+    }
+    if let Some(connector) = connector {
+        let _ = connector.join();
+    }
     monitor.update(|s| s.ready = false);
     monitor.emit();
     drop(listener);

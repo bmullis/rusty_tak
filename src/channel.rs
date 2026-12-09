@@ -10,6 +10,16 @@ fn error(e: impl std::fmt::Display) -> io::Error {
 impl Store {
     /// A single database snapshot checks both device states and a common channel.
     pub fn can_relay(&self, sender: &str, recipient: &str) -> io::Result<bool> {
+        self.can_relay_on(sender, recipient, None)
+    }
+
+    /// Restrict a relay to one channel when crossing a federation boundary.
+    pub fn can_relay_on(
+        &self,
+        sender: &str,
+        recipient: &str,
+        channel: Option<&str>,
+    ) -> io::Result<bool> {
         for id in [sender, recipient] {
             match crate::directory::authorize(self, id) {
                 Err(e) if e.kind() == io::ErrorKind::PermissionDenied => return Ok(false),
@@ -24,8 +34,9 @@ impl Store {
              JOIN devices sd ON sd.id = s.device
              JOIN devices rd ON rd.id = r.device
              WHERE s.device = ?1 AND r.device = ?2 AND s.send = 1
-             AND r.receive = 1 AND sd.enabled = 1 AND rd.enabled = 1)",
-                params![sender, recipient],
+             AND r.receive = 1 AND sd.enabled = 1 AND rd.enabled = 1
+             AND (?3 IS NULL OR c.name = ?3))",
+                params![sender, recipient, channel],
                 |r| r.get(0),
             )
             .map_err(error)

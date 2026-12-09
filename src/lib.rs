@@ -6,6 +6,7 @@ pub mod device;
 pub mod directory;
 pub mod encoding;
 pub mod enrollment;
+pub mod federation;
 pub mod https;
 pub mod listener;
 pub mod mission;
