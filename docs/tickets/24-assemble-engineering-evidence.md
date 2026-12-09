@@ -8,7 +8,9 @@ Build an evidence index for implemented transport, identity, authorization and a
 
 ## Acceptance
 
-- [ ] Link each implemented behavior to a command, expected and observed result, tested configuration and version.
-- [ ] Separate server, operator and inherited responsibilities. Mark absent evidence explicitly.
+- [x] Link each implemented behavior to a command, expected and observed result, tested configuration and version.
+- [x] Separate server, operator and inherited responsibilities. Mark absent evidence explicitly.
 
 Record results against [the roadmap’s evidence rules](../roadmap.md#closing-a-ticket) and link them from the [backlog](../backlog.md).
+
+[Engineering evidence index](../evidence/rt-24-engineering-index.md)

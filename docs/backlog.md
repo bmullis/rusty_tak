@@ -44,7 +44,7 @@ See the [roadmap](roadmap.md) for execution order, external prerequisites and co
 - [ ] [RT-21 · Verify iTAK workflows](tickets/21-verify-itak-workflows.md)
 - [ ] [RT-22 · Select the open-source license](tickets/22-select-the-open-source-license.md)
 - [ ] [RT-23 · Scope the government deployment](tickets/23-scope-the-government-deployment.md)
-- [ ] [RT-24 · Assemble engineering evidence](tickets/24-assemble-engineering-evidence.md)
+- [x] [RT-24 · Assemble engineering evidence](tickets/24-assemble-engineering-evidence.md) · [Engineering evidence index](evidence/rt-24-engineering-index.md)
 - [ ] [RT-25 · Map the sponsor baseline and ticket gaps](tickets/25-map-the-sponsor-baseline-and-ticket-gaps.md)
 - [ ] [RT-26 · Bound federation against a reference](tickets/26-bound-federation-against-a-reference.md) · [Open reference gap and evidence](evidence/rt-26/README.md)
 - [ ] [RT-27 · Relay between authorized federation peers](tickets/27-relay-between-authorized-federation-peers.md)
