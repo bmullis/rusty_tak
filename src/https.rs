@@ -127,8 +127,21 @@ fn read_request(input: &mut impl Read) -> io::Result<Request> {
         .unwrap_or("0")
         .parse::<usize>()
         .map_err(|_| invalid())?;
-    if size > 64 * 1024 {
-        return Err(invalid());
+    let package_upload = result.method == "POST"
+        && result.target.split('?').next() == Some("/Marti/sync/missionupload");
+    let limit = if package_upload {
+        crate::package::MAX_REQUEST_BYTES
+    } else {
+        64 * 1024
+    };
+    if size > limit {
+        if !package_upload {
+            return Err(invalid());
+        }
+        return Err(io::Error::new(
+            io::ErrorKind::FileTooLarge,
+            "request body exceeds limit",
+        ));
     }
     result.body.resize(size, 0);
     input.read_exact(&mut result.body)?;
@@ -180,7 +193,11 @@ pub fn serve(
                             .map(|leaf| leaf.to_vec());
                         handler(request)
                     }
-                    Err(_) => Response::empty(400),
+                    Err(e) => Response::empty(if e.kind() == io::ErrorKind::FileTooLarge {
+                        413
+                    } else {
+                        400
+                    }),
                 };
                 let reason = match response.status {
                     200 => "OK",
@@ -190,6 +207,8 @@ pub fn serve(
                     404 => "Not Found",
                     400 => "Bad Request",
                     405 => "Method Not Allowed",
+                    409 => "Conflict",
+                    413 => "Content Too Large",
                     503 => "Service Unavailable",
                     _ => "Internal Server Error",
                 };
