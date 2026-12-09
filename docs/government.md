@@ -14,4 +14,14 @@ For each confirmed obligation, record its source and revision, requirement ID, a
 
 | Candidate | Owner if selected | Proposed verification | Status |
 | --- | --- | --- | --- |
-| Management of device identities for the streaming listener | Server maintainer implements trust checks. Deployment operator provisions trust anchors. | Record the build and trust configuration. Observe one trusted client connect and one untrusted client denied before message delivery. | Proposed engineering test. Sponsor mapping and test results pending. |
+| Management of device identities for the streaming listener | Server maintainer implements trust checks. Deployment operator provisions trust anchors. | Record the build and trust configuration. Observe one trusted client connect and one untrusted client denied before message delivery. | Local synthetic positive/negative checks passed; see the [RT-24 engineering index](evidence/rt-24-engineering-index.md) for exact build, commands, configuration and responsibility boundaries. Sponsor applicability and control mapping remain pending. |
+
+## Engineering evidence inventory
+
+The [RT-24 index](evidence/rt-24-engineering-index.md) records implemented
+transport, identity, channel authorization and audit behavior separately from
+operator duties and inherited dependencies. It distinguishes current-build
+verification, historical pinned-reference captures and absent evidence,
+including production profile HTTPS integration and cryptographic module
+validation. Functional test results do not establish a selected baseline's
+compliance or deployment authorization.

@@ -128,13 +128,28 @@ impl Store {
         {
             return Err(error("invalid device identity"));
         }
-        let changed = self
-            .connect(true)?
+        let mut db = self.connect(true)?;
+        let tx = db
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(error)?;
+        let changed = tx
             .execute("UPDATE devices SET enabled = 0 WHERE id = ?1", [id])
             .map_err(error)?;
         if changed == 0 {
             return Err(error("unknown device identity"));
         }
+        let enrollment: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='enrollment_scopes')",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(error)?;
+        if enrollment {
+            tx.execute("UPDATE enrollment_scopes SET enabled=0 WHERE name IN (SELECT scope FROM enrolled_certificates WHERE id=?1)", [id]).map_err(error)?;
+            tx.execute("UPDATE devices SET enabled=0 WHERE id IN (SELECT id FROM enrolled_certificates WHERE scope IN (SELECT scope FROM enrolled_certificates WHERE id=?1))", [id]).map_err(error)?;
+        }
+        tx.commit().map_err(error)?;
         crate::audit::record("device_disable", "disabled", Some(id), None);
         Ok(())
     }

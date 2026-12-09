@@ -27,7 +27,7 @@ def wait_for(check, description):
     raise RuntimeError(f"Timed out waiting for {description}")
 
 
-def run_round(root, project, port, https_port=None, *, exercise=None):
+def run_round(root, project, port, https_port=None, *, exercise=None, https_verify=None):
     data = root / "data"
     data.mkdir(mode=0o700)
     config = {
@@ -143,6 +143,7 @@ def run_round(root, project, port, https_port=None, *, exercise=None):
         print(json.dumps({"certificate_sha256": fingerprints}), flush=True)
         if https_port is not None:
             from https_reference import verify_https
+            verify_https = https_verify or verify_https
             compose("up", "-d", "https")
             verify_https(data, https_port)
             compose("down", "--volumes", "--remove-orphans")

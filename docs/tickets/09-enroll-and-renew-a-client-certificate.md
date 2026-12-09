@@ -8,7 +8,9 @@ Implement the observed enrollment workflow with scoped enrollment credentials, c
 
 ## Acceptance
 
-- [ ] A client obtains a certificate via the reference-compatible exchange, reconnects with it and renews according to documented expiry policy.
-- [ ] An unauthorized enrollment fails. Verify disabled identities stay disabled after renewal and redact credentials from logs.
+- [x] A client obtains a certificate via the reference-compatible exchange, reconnects with it and renews according to documented expiry policy.
+- [x] An unauthorized enrollment fails. Verify disabled identities stay disabled after renewal and redact credentials from logs.
 
 Record results against [the roadmap’s evidence rules](../roadmap.md#closing-a-ticket) and link them from the [backlog](../backlog.md).
+
+[Verification evidence](../evidence/rt-09-enrollment.md) · [Operator instructions](../enrollment.md)

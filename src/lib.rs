@@ -2,6 +2,8 @@
 pub mod audit;
 pub mod channel;
 pub mod device;
+pub mod enrollment;
+pub mod https;
 pub mod listener;
 pub mod monitor;
 pub mod package;
