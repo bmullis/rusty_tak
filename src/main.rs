@@ -70,12 +70,16 @@ fn run() -> Result<(), String> {
         "Listening on {}",
         listener.local_addr().map_err(|e| e.to_string())?
     );
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let stopping = stop.clone();
+    ctrlc::set_handler(move || stopping.store(true, std::sync::atomic::Ordering::Release))
+        .map_err(|e| format!("install shutdown handler: {e}"))?;
     rusty_tak::server::serve(
         listener,
         config,
         policy,
         rusty_tak::server::Limits::default(),
-        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        stop,
         |_, event| println!("Accepted CoT event ({} bytes)", event.len()),
     )
     .map_err(|e| e.to_string())?;

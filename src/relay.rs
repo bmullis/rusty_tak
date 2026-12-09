@@ -14,7 +14,7 @@ type Tls = Arc<Mutex<StreamOwned<ServerConnection, TcpStream>>>;
 struct Peer {
     // Retain the authenticated identity independently of untrusted event UIDs.
     identity: Vec<u8>,
-    outgoing: mpsc::SyncSender<Arc<Vec<u8>>>,
+    outgoing: mpsc::SyncSender<crate::monitor::Delivery>,
     socket: TcpStream,
 }
 
@@ -26,9 +26,13 @@ struct Members {
 
 /// Shared by all connections to a listener. Events are never retained for replay.
 #[derive(Clone, Default)]
-pub struct Channel(Arc<Mutex<Members>>);
+pub struct Channel(Arc<Mutex<Members>>, crate::monitor::Monitor);
 
 impl Channel {
+    pub(crate) fn monitored(monitor: crate::monitor::Monitor) -> Self {
+        Self(Arc::default(), monitor)
+    }
+
     /// Join only after certificate verification; exclude the sending session,
     /// not other sessions that happen to use the same certificate or event UID.
     pub fn receive(
@@ -53,7 +57,10 @@ impl Channel {
         let mut audit = crate::audit::Session::new();
         let (stream, identity) =
             listener::authenticate_with_timeout(socket, config, limits.handshake_timeout)
-                .inspect_err(|_| audit.record("authentication", "rejected"))?;
+                .inspect_err(|_| {
+                    audit.record("authentication", "rejected");
+                    self.1.update(|s| s.authentication_rejected += 1);
+                })?;
         audit.authenticated(&identity);
         stream.sock.set_write_timeout(Some(limits.write_timeout))?;
         let _authorization = policy
@@ -61,6 +68,7 @@ impl Channel {
             .transpose()
             .inspect_err(|_| {
                 audit.record("authorization", "rejected");
+                self.1.update(|s| s.authorization_rejected += 1);
             })?;
         audit.record(
             "authorization",
@@ -71,6 +79,7 @@ impl Channel {
             },
         );
         audit.open();
+        let _session = self.1.session();
         let device_id = policy.map(|_| device::identity(&identity));
         // Let the writer acquire the TLS state while the reader is idle. The
         // adapter below hides these short timeouts from the framing parser.
@@ -79,12 +88,13 @@ impl Channel {
             .set_read_timeout(Some(Duration::from_millis(25)))?;
         let socket = stream.sock.try_clone()?;
         let cleanup_socket = socket.try_clone()?;
-        let (outgoing, incoming) = mpsc::sync_channel::<Arc<Vec<u8>>>(limits.recipient_queue);
+        let (outgoing, incoming) =
+            mpsc::sync_channel::<crate::monitor::Delivery>(limits.recipient_queue);
         let tls = Arc::new(Mutex::new(stream));
         let writer_tls = tls.clone();
         let writer_policy = policy.cloned().zip(device_id.clone());
         let writer = std::thread::spawn(move || {
-            while let Ok(event) = incoming.recv() {
+            while let Ok(mut delivery) = incoming.recv() {
                 let mut stream = writer_tls.lock().unwrap();
                 if writer_policy
                     .as_ref()
@@ -94,13 +104,14 @@ impl Channel {
                     break;
                 }
                 if stream
-                    .write_all(&event)
+                    .write_all(&delivery.event)
                     .and_then(|()| stream.flush())
                     .is_err()
                 {
                     let _ = stream.sock.shutdown(Shutdown::Both);
                     break;
                 }
+                delivery.complete();
             }
         });
         let id = {
@@ -138,7 +149,12 @@ impl Channel {
                 // Never block a sender on another peer's network writes. A
                 // full or closed queue removes only that recipient.
                 members.peers.retain(|&recipient, peer| {
-                    if recipient == id || peer.outgoing.try_send(event.clone()).is_ok() {
+                    if recipient == id
+                        || peer
+                            .outgoing
+                            .try_send(self.1.delivery(event.clone()))
+                            .is_ok()
+                    {
                         true
                     } else {
                         let _ = peer.socket.shutdown(Shutdown::Both);

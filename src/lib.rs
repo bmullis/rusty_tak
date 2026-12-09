@@ -2,6 +2,7 @@
 pub mod audit;
 pub mod device;
 pub mod listener;
+pub mod monitor;
 pub mod relay;
 pub mod server;
 use quick_xml::{Reader, events::Event};

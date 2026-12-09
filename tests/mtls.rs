@@ -465,10 +465,241 @@ fn executable_relays_original_frames_in_order_and_reconnects_without_replay() {
 }
 
 struct BoundedServer {
+    monitor: rusty_tak::monitor::Monitor,
     address: std::net::SocketAddr,
     stop: Arc<std::sync::atomic::AtomicBool>,
     worker: Option<thread::JoinHandle<std::io::Result<()>>>,
     events: std::sync::mpsc::Receiver<Vec<u8>>,
+}
+
+fn wait_snapshot(
+    monitor: &rusty_tak::monitor::Monitor,
+    predicate: impl Fn(rusty_tak::monitor::Snapshot) -> bool,
+) -> rusty_tak::monitor::Snapshot {
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        let snapshot = monitor.snapshot();
+        if predicate(snapshot) {
+            return snapshot;
+        }
+        assert!(std::time::Instant::now() < deadline, "{snapshot}");
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn monitoring_reconciles_connections_rejections_and_disconnects() {
+    let fixture = Fixture::new();
+    let server = BoundedServer::start(
+        &fixture,
+        rusty_tak::server::Limits {
+            connections: 1,
+            handshake_timeout: Duration::from_millis(300),
+            ..Default::default()
+        },
+    );
+    let initial = server.monitor.snapshot();
+    assert!(initial.ready);
+    assert_eq!(initial.accepted, 0);
+    let client = server.connect(&fixture);
+    let counts = server.monitor.snapshot();
+    assert_eq!(
+        (counts.connections, counts.sessions, counts.accepted),
+        (1, 1, 1)
+    );
+    let mut excess = TcpStream::connect(server.address).unwrap();
+    excess
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    assert_closed(excess.read(&mut [0]));
+    assert_eq!(server.monitor.snapshot().capacity_rejected, 1);
+    drop(client);
+    wait_snapshot(&server.monitor, |s| s.closed == 1);
+    let _ = submit(server.address, fixture.client(None), b"<event/>");
+    wait_snapshot(&server.monitor, |s| s.closed == 2);
+    let _stalled = TcpStream::connect(server.address).unwrap();
+    let counts = wait_snapshot(&server.monitor, |s| s.closed == 3);
+    assert_eq!(counts.authentication_rejected, 2);
+    assert_eq!((counts.connections, counts.sessions), (0, 0));
+    assert_eq!(counts.accepted, counts.closed);
+    assert!(counts.ready);
+    let monitor = server.monitor.clone();
+    drop(server);
+    assert!(!monitor.snapshot().ready);
+}
+
+#[test]
+fn monitoring_counts_managed_admission_denial() {
+    let fixture = Fixture::new();
+    let store = rusty_tak::device::Store::init(&fixture.dir.path().join("devices.db")).unwrap();
+    let (listener, config) = fixture.bind();
+    let address = listener.local_addr().unwrap();
+    let monitor = rusty_tak::monitor::Monitor::default();
+    let monitoring = monitor.clone();
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let stopping = stop.clone();
+    let server = thread::spawn(move || {
+        rusty_tak::server::serve_with_monitor(
+            listener,
+            config,
+            Some(store),
+            Default::default(),
+            stopping,
+            monitoring,
+            |_, _| panic!("unauthorized event"),
+        )
+    });
+    wait_snapshot(&monitor, |s| s.ready);
+    let identity = leaf(&fixture.issuer, false, false);
+    let _ = submit(address, fixture.client(Some(&identity)), b"<event/>");
+    let counts = wait_snapshot(&monitor, |s| s.closed == 1);
+    assert_eq!(counts.authorization_rejected, 1);
+    assert_eq!(counts.authentication_rejected, 0);
+    assert_eq!(counts.sessions, 0);
+    stop.store(true, std::sync::atomic::Ordering::Release);
+    server.join().unwrap().unwrap();
+    assert!(!monitor.snapshot().ready);
+}
+
+#[cfg(unix)]
+#[test]
+fn executable_emits_private_monitoring_and_gracefully_stops() {
+    use std::{io::BufRead, process::Stdio};
+    struct Running(std::process::Child);
+    impl Drop for Running {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let fixture = Fixture::new();
+    let mut server = Running(
+        Command::new(env!("CARGO_BIN_EXE_rusty-tak"))
+            .args([
+                "--bind",
+                "127.0.0.1:0",
+                "--cert",
+                "server.pem",
+                "--key",
+                "key.pem",
+                "--client-ca",
+                "ca.pem",
+            ])
+            .current_dir(fixture.dir.path())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut stdout = std::io::BufReader::new(server.0.stdout.take().unwrap());
+    let mut line = String::new();
+    stdout.read_line(&mut line).unwrap();
+    let address = line
+        .trim()
+        .strip_prefix("Listening on ")
+        .unwrap()
+        .parse()
+        .unwrap();
+    let stderr = server.0.stderr.take().unwrap();
+    let (send, logs) = std::sync::mpsc::channel();
+    let reader = thread::spawn(move || {
+        for line in std::io::BufReader::new(stderr).lines() {
+            send.send(line.unwrap()).unwrap();
+        }
+    });
+    let mut captured = Vec::new();
+    loop {
+        let line = logs.recv_timeout(Duration::from_secs(5)).unwrap();
+        let ready = line.starts_with("monitor_v1 ready=true");
+        captured.push(line);
+        if ready {
+            break;
+        }
+    }
+    let identity = leaf(&fixture.issuer, false, false);
+    let _ = submit(
+        address,
+        fixture.client(Some(&identity)),
+        b"<event uid='PRIVATE-DEVICE'><point lat='12.345' lon='67.890'/></event>",
+    );
+    line.clear();
+    stdout.read_line(&mut line).unwrap();
+    assert!(line.starts_with("Accepted CoT event"));
+    // Observe a periodic snapshot as well as the startup snapshot.
+    loop {
+        let line = logs.recv_timeout(Duration::from_secs(5)).unwrap();
+        let periodic = line.starts_with("monitor_v1 ready=true") && line.contains("closed=1 ");
+        captured.push(line);
+        if periodic {
+            break;
+        }
+    }
+    assert!(
+        Command::new("kill")
+            .args(["-TERM", &server.0.id().to_string()])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        if let Some(status) = server.0.try_wait().unwrap() {
+            assert!(status.success());
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(5));
+    }
+    reader.join().unwrap();
+    captured.extend(logs.try_iter());
+    let monitoring: Vec<_> = captured
+        .iter()
+        .filter(|s| s.starts_with("monitor_v1 "))
+        .collect();
+    let last = monitoring.last().unwrap();
+    assert!(last.contains("ready=false"));
+    assert!(last.contains("connections=0 sessions=0 accepted=1 closed=1"));
+    let allowed = [
+        "ready",
+        "connection_limit",
+        "connections",
+        "sessions",
+        "accepted",
+        "closed",
+        "capacity_rejected",
+        "authentication_rejected",
+        "authorization_rejected",
+        "deliveries",
+        "delivered",
+        "dropped",
+        "pending",
+    ];
+    for line in monitoring {
+        let fields: Vec<_> = line.split_whitespace().skip(1).collect();
+        assert_eq!(fields.len(), allowed.len());
+        for (field, expected) in fields.iter().zip(allowed) {
+            let (key, value) = field.split_once('=').unwrap();
+            assert_eq!(key, expected);
+            if key == "ready" {
+                assert!(["true", "false"].contains(&value));
+            } else {
+                value.parse::<u64>().unwrap();
+            }
+        }
+        for private in [
+            "PRIVATE-DEVICE",
+            "12.345",
+            "67.890",
+            &rusty_tak::device::identity(identity.0.der()),
+        ] {
+            assert!(!line.contains(private));
+        }
+    }
+    assert!(
+        captured
+            .iter()
+            .any(|s| s.starts_with("audit_v1 ") && s.contains("event=session outcome=closed"))
+    );
 }
 
 fn assert_closed(result: std::io::Result<usize>) {
@@ -498,12 +729,24 @@ impl BoundedServer {
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let stopping = stop.clone();
         let (send, events) = std::sync::mpsc::channel();
+        let monitor = rusty_tak::monitor::Monitor::default();
+        let monitoring = monitor.clone();
         let worker = thread::spawn(move || {
-            rusty_tak::server::serve(listener, config, None, limits, stopping, move |_, event| {
-                send.send(event.to_vec()).unwrap();
-            })
+            rusty_tak::server::serve_with_monitor(
+                listener,
+                config,
+                None,
+                limits,
+                stopping,
+                monitoring,
+                move |_, event| {
+                    send.send(event.to_vec()).unwrap();
+                },
+            )
         });
+        wait_snapshot(&monitor, |s| s.ready);
         Self {
+            monitor,
             address,
             stop,
             worker: Some(worker),
@@ -659,6 +902,8 @@ fn slow_recipient_queue_disconnects_and_shutdown_releases_address() {
             ))
     );
     assert!(drained.len() < event.len() * 100);
+    assert!(server.monitor.snapshot().dropped > 0);
+    wait_snapshot(&server.monitor, |s| s.sessions == 2 && s.connections == 2);
     assert!(
         began.elapsed() < Duration::from_secs(15),
         "queue overflow must precede the 60-second read/write deadlines"
@@ -668,7 +913,16 @@ fn slow_recipient_queue_disconnects_and_shutdown_releases_address() {
     recipient.read_exact(&mut ready).unwrap();
     server.exchange(&mut sender, &mut recipient, b"<event uid='after-slow'/>");
     let start = std::time::Instant::now();
+    let monitor = server.monitor.clone();
     drop(server);
+    let counts = monitor.snapshot();
+    assert!(!counts.ready);
+    assert_eq!(
+        (counts.connections, counts.sessions, counts.pending),
+        (0, 0, 0)
+    );
+    assert_eq!(counts.accepted, counts.closed);
+    assert_eq!(counts.deliveries, counts.delivered + counts.dropped);
     assert!(start.elapsed() < Duration::from_secs(2));
     let (_, config) = fixture.bind();
     let listener = std::net::TcpListener::bind(address).unwrap();

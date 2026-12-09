@@ -6,6 +6,7 @@ publish = false
 description = "A Rust server for Team Awareness Kit clients"
 
 [dependencies]
+ctrlc = { version = "3.5.4", features = ["termination"] }
 quick-xml = "0.41.0"
 ring = "0.17.14"
 rusqlite = { version = "0.43.0", features = ["bundled"] }

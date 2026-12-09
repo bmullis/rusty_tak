@@ -8,7 +8,9 @@ Provide local readiness and session, rejection and dropped-delivery counts suita
 
 ## Acceptance
 
-- [ ] Observe readiness at startup and shutdown and exercise connected, rejected and slow clients against the listener.
-- [ ] Counts reconcile after disconnect. Monitoring output excludes device identifiers and coordinates.
+- [x] Observe readiness at startup and shutdown and exercise connected, rejected and slow clients against the listener.
+- [x] Counts reconcile after disconnect. Monitoring output excludes device identifiers and coordinates.
 
 Record results against [the roadmap’s evidence rules](../roadmap.md#closing-a-ticket) and link them from the [backlog](../backlog.md).
+
+Evidence: [local readiness and resource counts](../evidence/rt-16-readiness.md). Backlog closure is reserved for coordinator integration.

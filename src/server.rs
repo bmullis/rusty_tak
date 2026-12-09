@@ -9,7 +9,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 #[derive(Clone, Debug)]
@@ -64,12 +64,44 @@ pub fn serve(
     stop: Arc<AtomicBool>,
     on_event: impl Fn(&[u8], &[u8]) + Send + Sync + 'static,
 ) -> io::Result<()> {
+    serve_with_monitor(
+        listener,
+        config,
+        policy,
+        limits,
+        stop,
+        crate::monitor::Monitor::default(),
+        on_event,
+    )
+}
+
+/// Like `serve`, exposing aggregate snapshots through a fresh monitor handle.
+/// Emits local stderr snapshots at startup, once per second and during shutdown.
+pub fn serve_with_monitor(
+    listener: TcpListener,
+    config: Arc<ServerConfig>,
+    policy: Option<crate::device::Store>,
+    limits: Limits,
+    stop: Arc<AtomicBool>,
+    monitor: crate::monitor::Monitor,
+    on_event: impl Fn(&[u8], &[u8]) + Send + Sync + 'static,
+) -> io::Result<()> {
     limits.validate()?;
     listener.set_nonblocking(true)?;
-    let channel = Channel::default();
+    let channel = Channel::monitored(monitor.clone());
     let on_event = Arc::new(on_event);
     let mut sessions: Vec<(std::net::TcpStream, thread::JoinHandle<()>)> = Vec::new();
+    monitor.update(|s| {
+        s.ready = !stop.load(Ordering::Acquire);
+        s.connection_limit = limits.connections;
+    });
+    monitor.emit();
+    let mut last_report = Instant::now();
     let result = loop {
+        if last_report.elapsed() >= Duration::from_secs(1) {
+            monitor.emit();
+            last_report = Instant::now();
+        }
         let mut index = 0;
         while index < sessions.len() {
             if sessions[index].1.is_finished() {
@@ -88,6 +120,7 @@ pub fn serve(
                     break Err(error);
                 }
                 if sessions.len() >= limits.connections {
+                    monitor.update(|s| s.capacity_rejected += 1);
                     let _ = socket.shutdown(Shutdown::Both);
                     continue;
                 }
@@ -100,7 +133,9 @@ pub fn serve(
                 let policy = policy.clone();
                 let limits = limits.clone();
                 let on_event = on_event.clone();
+                let connection = monitor.connection();
                 let worker = thread::spawn(move || {
+                    let _connection = connection;
                     if channel
                         .receive_with_limits(
                             socket,
@@ -123,6 +158,8 @@ pub fn serve(
             Err(error) => break Err(error),
         }
     };
+    monitor.update(|s| s.ready = false);
+    monitor.emit();
     drop(listener);
     for (socket, _) in &sessions {
         let _ = socket.shutdown(Shutdown::Both);
@@ -130,5 +167,6 @@ pub fn serve(
     for (_, worker) in sessions {
         let _ = worker.join();
     }
+    monitor.emit();
     result
 }
