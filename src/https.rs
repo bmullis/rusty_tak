@@ -30,7 +30,7 @@ impl Request {
             )
         })?;
         let id = crate::device::identity(leaf);
-        store.authorize(&id)?;
+        store.admit(&id)?;
         Ok(id)
     }
     pub fn header(&self, name: &str) -> Option<&str> {

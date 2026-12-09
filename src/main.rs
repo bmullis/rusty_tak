@@ -1,6 +1,6 @@
 use std::{collections::HashMap, env, net::SocketAddr, path::Path, process::ExitCode};
 
-const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--encoding xml|tak-v1] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH] [--missions enabled]] [--package-store PATH --package-origin https://localhost:8443] (or: device init|create|disable|list --store PATH; channel create|set|list --store PATH; package init --store PATH; profile ...; directory ...; mission init|bind --store PATH ...; enrollment grant|disable --store PATH --name NAME ...)";
+const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--directory-admission cached | --directory-admission fresh --directory-config PATH] [--encoding xml|tak-v1] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH] [--missions enabled]] [--package-store PATH --package-origin https://localhost:8443] (or: device init|create|disable|list --store PATH; channel create|set|list --store PATH; package init --store PATH; profile ...; directory ...; mission init|bind --store PATH ...; enrollment grant|disable --store PATH --name NAME ...)";
 
 fn run() -> Result<(), String> {
     let mut args = env::args().skip(1).peekable();
@@ -63,6 +63,8 @@ fn run() -> Result<(), String> {
             "--key",
             "--client-ca",
             "--device-store",
+            "--directory-admission",
+            "--directory-config",
             "--encoding",
             "--https-bind",
             "--enrollment-ca-key",
@@ -104,11 +106,22 @@ fn run() -> Result<(), String> {
             ));
         }
     };
-    let policy = options
+    let mut policy = options
         .get("--device-store")
         .map(|path| rusty_tak::device::Store::open(Path::new(path)))
         .transpose()
         .map_err(|e| e.to_string())?;
+    match (
+        options.get("--directory-admission").map(String::as_str).unwrap_or("cached"),
+        options.get("--directory-config"),
+    ) {
+        ("cached", None) => (),
+        ("fresh", Some(config)) => {
+            policy = Some(policy.ok_or("fresh directory admission requires --device-store")?
+                .with_fresh_directory(Path::new(config)));
+        }
+        _ => return Err("use --directory-admission cached, or --directory-admission fresh --directory-config PATH".into()),
+    }
     let packages = match (
         options.get("--package-store"),
         options.get("--package-origin"),
@@ -200,6 +213,16 @@ fn run() -> Result<(), String> {
         configuration.extend(address.as_bytes());
     }
     if let Some(path) = options.get("--device-store") {
+        configuration.extend(path.as_bytes());
+    }
+    configuration.extend(
+        options
+            .get("--directory-admission")
+            .map(String::as_str)
+            .unwrap_or("cached")
+            .as_bytes(),
+    );
+    if let Some(path) = options.get("--directory-config") {
         configuration.extend(path.as_bytes());
     }
     if let Some(path) = options.get("--profile-store") {

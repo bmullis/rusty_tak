@@ -75,17 +75,6 @@ impl Store {
         {
             return None;
         }
-        if let Err(e) = request.authorized_device(devices) {
-            return Some(crate::https::Response::empty(
-                if request.verified_client_leaf.is_none() {
-                    401
-                } else if e.kind() == io::ErrorKind::PermissionDenied {
-                    403
-                } else {
-                    503
-                },
-            ));
-        }
         let response = self.handle(
             devices,
             request.verified_client_leaf.as_deref(),
@@ -175,7 +164,7 @@ impl Store {
             return Ok(Response::empty(401));
         };
         let identity = device::identity(leaf);
-        if let Err(e) = devices.authorize(&identity) {
+        if let Err(e) = devices.admit(&identity) {
             return if e.kind() == io::ErrorKind::PermissionDenied {
                 Ok(Response::empty(403))
             } else {

@@ -87,9 +87,17 @@ fn eligible(
 ) -> io::Result<Vec<(String, bool, bool)>> {
     let mut ldap = connect(config)?;
     bind(&mut ldap, dn, password)?;
+    lookup(&mut ldap, config, dn)
+}
+
+fn lookup(
+    ldap: &mut LdapConn,
+    config: &serde_json::Value,
+    dn: &str,
+) -> io::Result<Vec<(String, bool, bool)>> {
     let service_password = fs::read_to_string(required(config, "service_password_file")?)?;
     bind(
-        &mut ldap,
+        ldap,
         required(config, "service_dn")?,
         service_password.trim_end_matches(['\r', '\n']),
     )?;
@@ -143,6 +151,89 @@ fn eligible(
         return Err(denied());
     }
     Ok(grants)
+}
+
+/// Recheck a previously authenticated certificate association. Never extends its
+/// password-authenticated lease. Network I/O occurs outside the write lock.
+pub(crate) fn admit(store: &Store, id: &str, config_path: &Path) -> io::Result<()> {
+    let mut db = store.connect(true)?;
+    let exists: bool = db
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='directory_leases')",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(error)?;
+    if !exists {
+        return Ok(());
+    }
+    let lease: Option<(String, i64)> = db
+        .query_row(
+            "SELECT dn,generation FROM directory_leases WHERE device=?1 AND expires>unixepoch()",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+        .map_err(error)?;
+    let Some((dn, generation)) = lease else {
+        return authorize(store, id);
+    };
+    let result = (|| {
+        let config: serde_json::Value =
+            serde_json::from_slice(&fs::read(config_path)?).map_err(error)?;
+        lookup(&mut connect(&config)?, &config, &dn)
+    })();
+    let tx = db
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(error)?;
+    let current: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM directory_leases l JOIN devices d ON d.id=l.device WHERE l.device=?1 AND generation=?2 AND expires>unixepoch() AND d.enabled=1)", params![id,generation], |r| r.get(0)).map_err(error)?;
+    if !current {
+        return Err(denied());
+    }
+    let result = result.and_then(|grants| {
+        for (channel, _, _) in &grants {
+            let exists: bool = tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM channels WHERE name=?1)",
+                    [channel],
+                    |r| r.get(0),
+                )
+                .map_err(error)?;
+            if !exists {
+                return Err(denied());
+            }
+        }
+        Ok(grants)
+    });
+    // Serialize competing admissions too: an older successful lookup must not
+    // resurrect state revoked or replaced by a newer completed admission.
+    tx.execute(
+        "UPDATE directory_leases SET generation=generation+1 WHERE device=?1",
+        [id],
+    )
+    .map_err(error)?;
+    tx.execute("DELETE FROM memberships WHERE device=?1", [id])
+        .map_err(error)?;
+    let granted = result.is_ok();
+    if let Ok(grants) = result {
+        for (channel, send, receive) in grants {
+            tx.execute("INSERT INTO memberships(channel,device,send,receive) VALUES (?1,?2,?3,?4) ON CONFLICT(channel,device) DO UPDATE SET send=MAX(send,excluded.send),receive=MAX(receive,excluded.receive)", params![channel,id,send,receive]).map_err(error)?;
+        }
+    } else {
+        tx.execute(
+            "UPDATE directory_leases SET expires=0 WHERE device=?1",
+            [id],
+        )
+        .map_err(error)?;
+    }
+    tx.commit().map_err(error)?;
+    crate::audit::record(
+        "directory_admission",
+        if granted { "granted" } else { "denied" },
+        Some(id),
+        None,
+    );
+    if granted { Ok(()) } else { Err(denied()) }
 }
 
 /// Operator-only bridge, not an HTTP login or enrollment endpoint. Passwords are

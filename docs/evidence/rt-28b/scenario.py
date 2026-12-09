@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Local synthetic LDAP + real Rust mTLS delivery. Secrets stay in a mode-0700 temp dir."""
-import json, os, pathlib, secrets, socket, ssl, subprocess, tempfile, time
+import http.client, json, os, pathlib, secrets, socket, sqlite3, ssl, subprocess, sys, tempfile, time
+sys.dont_write_bytecode = True
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 BIN = ROOT / 'target/debug/rusty-tak'
@@ -87,6 +88,10 @@ try:
     run('docker', 'exec', NAME, 'ldapmodify', '-Y', 'EXTERNAL', '-H', 'ldapi:///', '-f', '/tmp/acl.ldif')
     config = {'url': f'ldaps://127.0.0.1:{port}', 'ca': str(WORK/'ca.crt'), 'service_dn': service, 'service_password_file': str(WORK/'service.pass'), 'group_base': BASE, 'groups': {GROUP: {'channel': 'blue', 'mode': 'both'}}}
     write('config.json', json.dumps(config))
+    if '--ots' in sys.argv:
+        from ots_live import exercise
+        exercise(globals())
+        raise SystemExit(0)
     cli('device', 'init', '--store', 'devices.sqlite')
     cli('channel', 'create', '--store', 'devices.sqlite', '--name', 'blue')
     ids = {}
@@ -102,38 +107,109 @@ try:
     config['ca'] = str(WORK/'ca.crt')
     write('config.json', json.dumps(config))
     auth('sender')
-    server = subprocess.Popen([str(BIN), '--bind', '127.0.0.1:0', '--cert', 'server.crt', '--key', 'server.key', '--client-ca', 'ca.crt', '--device-store', 'devices.sqlite'], cwd=WORK, stdout=subprocess.PIPE, stderr=(WORK/'server.log').open('w'), text=True)
+    fresh = '--fresh' in sys.argv
+    admission = ['--directory-admission', 'fresh', '--directory-config', str(WORK/'config.json')] if fresh else ['--directory-admission', 'cached']
+    REPORT['admission'] = 'fresh' if fresh else 'cached'
+    if fresh:
+        cli('profile', 'init', '--store', 'profiles.sqlite')
+        write('enrollment.pass', secrets.token_hex(32))
+        cli('enrollment', 'grant', '--store', 'devices.sqlite', '--name', 'unused', '--uid', 'unused', '--secret-file', 'enrollment.pass')
+        cli('enrollment', 'disable', '--store', 'devices.sqlite', '--name', 'unused')
+        admission += ['--https-bind', '127.0.0.1:0', '--enrollment-ca-key', 'ca.key', '--profile-store', 'profiles.sqlite']
+    server = subprocess.Popen([str(BIN), '--bind', '127.0.0.1:0', '--cert', 'server.crt', '--key', 'server.key', '--client-ca', 'ca.crt', '--device-store', 'devices.sqlite', *admission], cwd=WORK, stdout=subprocess.PIPE, stderr=(WORK/'server.log').open('w'), text=True)
     address = server.stdout.readline().strip().split()[-1]
     REPORT['cot'] = address
     cotport = int(address.rsplit(':', 1)[1])
+    if fresh:
+        https_address = server.stdout.readline().strip().split()[-1]
+        REPORT['https'] = https_address
+        https_port = int(https_address.rsplit(':', 1)[1])
+    def profile_status(user):
+        ctx = ssl.create_default_context(cafile=str(WORK/'ca.crt'))
+        ctx.load_cert_chain(str(WORK/(user+'.crt')), str(WORK/(user+'.key')))
+        conn = http.client.HTTPSConnection('localhost', https_port, context=ctx, timeout=12)
+        try:
+            conn.request('GET', '/api/connection')
+            return conn.getresponse().status
+        finally: conn.close()
+    if fresh:
+        assert profile_status('sender') == 204
+        REPORT['observations'].append('fresh HTTPS profile admission allowed active directory member')
     def client(user):
         ctx = ssl.create_default_context(cafile=str(WORK/'ca.crt'))
         ctx.load_cert_chain(str(WORK/(user+'.crt')), str(WORK/(user+'.key')))
         s = ctx.wrap_socket(socket.create_connection(('127.0.0.1', cotport)), server_hostname='localhost')
-        s.settimeout(2)
+        s.settimeout(12)
         return s
+    with sqlite3.connect(WORK/'devices.sqlite') as db:
+        expiry = db.execute('SELECT expires FROM directory_leases WHERE device=?', (ids['sender'],)).fetchone()[0]
     sender, recipient = client('sender'), client('recipient')
     time.sleep(.2)
     event = b'<event uid="rt28b"/>'
     sender.sendall(event)
     assert recipient.recv(4096) == event
     REPORT['observations'].append('allowed real mTLS delivery sender -> recipient')
+    with sqlite3.connect(WORK/'devices.sqlite') as db:
+        assert db.execute('SELECT expires FROM directory_leases WHERE device=?', (ids['sender'],)).fetchone()[0] == expiry
+    REPORT['observations'].append('admission did not extend password-authenticated lease')
     outsider = client('outsider')
     try:
         outsider.sendall(event)
         assert outsider.recv(4096) == b''
     except (ssl.SSLError, ConnectionResetError): pass
     REPORT['observations'].append('outsider real mTLS application access denied')
+    def rejected(user):
+        s = client(user)
+        try:
+            s.sendall(event)
+            assert s.recv(4096) == b''
+        except (ssl.SSLError, ConnectionResetError): pass
+        finally: s.close()
+    if fresh:
+        config['service_password_file'] = str(WORK/'wrong.pass')
+        write('config.json', json.dumps(config))
+        rejected('sender')
+        assert sender.recv(4096) == b''
+        REPORT['observations'].append('fresh admission rejected invalid service credential and revoked existing session')
+        config['service_password_file'] = str(WORK/'service.pass')
+        write('config.json', json.dumps(config))
+        auth('sender')
+        sender = client('sender')
+        # Admission rechecks account eligibility even while its old lease is valid.
+        modify(f'dn: {dn("sender")}\nchangetype: modify\nreplace: employeeType\nemployeeType: disabled\n')
+        assert profile_status('sender') == 403
+        REPORT['observations'].append('fresh HTTPS profile admission denied newly disabled account')
+        rejected('sender')
+        assert sender.recv(4096) == b''
+        REPORT['observations'].append('fresh admission denied newly disabled account and revoked existing session without password refresh')
+        modify(f'dn: {dn("sender")}\nchangetype: modify\nreplace: employeeType\nemployeeType: active\n')
+        auth('sender')
+        sender = client('sender')
     modify(f'dn: {GROUP}\nchangetype: modify\ndelete: member\nmember: {dn("recipient")}\n')
-    auth('recipient', expected=False)
+    if fresh:
+        rejected('recipient')
+        REPORT['observations'].append('fresh admission denied group-removed recipient without password refresh')
+    else:
+        cached = client('recipient')
+        time.sleep(.2)
+        cached.sendall(event)
+        assert sender.recv(4096) == event
+        assert recipient.recv(4096) == event
+        cached.close()
+        REPORT['observations'].append('explicit cached mode permitted reconnect before lease expiry despite group removal')
+        auth('recipient', expected=False)
     time.sleep(.3)
     assert recipient.recv(4096) == b''
-    REPORT['observations'].append('group removal + explicit refresh disconnected existing recipient')
+    REPORT['observations'].append('group removal + admission or explicit refresh disconnected existing recipient')
     run('docker', 'stop', NAME)
-    auth('sender', expected=False)
+    if fresh:
+        rejected('sender')
+        REPORT['observations'].append('fresh admission denied directory outage while old lease was valid')
+    else:
+        auth('sender', expected=False)
     time.sleep(.3)
     assert sender.recv(4096) == b''
-    REPORT['observations'].append('directory outage + refresh disconnected existing sender')
+    REPORT['observations'].append('directory outage + admission or explicit refresh disconnected existing sender')
     REPORT['result'] = 'passed'
 finally:
     if server:

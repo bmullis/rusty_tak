@@ -1,0 +1,73 @@
+Synthetic LDAP server logs; no password attributes or tokens recorded.
+6b19e7ca conn=1000 fd=12 TLS established tls_ssf=256 ssf=256
+6b19e7ca conn=1001 op=0 RESULT tag=97 err=0 text=
+6b19e7ca conn=1002 op=0 RESULT tag=97 err=0 text=
+6b19e7ca conn=1003 op=0 RESULT tag=97 err=0 text=
+6b19e7d4 conn=1005 fd=13 TLS established tls_ssf=256 ssf=256
+6b19e7d4 conn=1005 op=0 BIND dn="uid=reader,dc=example,dc=test" method=128
+6b19e7d4 conn=1005 op=0 BIND dn="uid=reader,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19e7d4 conn=1005 op=0 RESULT tag=97 err=0 text=
+6b19e7d4 conn=1005 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19e7d4 conn=1005 op=2 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19e7d4 conn=1005 op=3 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(&(objectClass=inetOrgPerson)(employeeType=active))(uid=sender))"
+6b19e7d4 conn=1005 op=3 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19e7d4 conn=1007 fd=12 TLS established tls_ssf=256 ssf=256
+6b19e7d4 conn=1007 op=0 BIND dn="uid=sender,dc=example,dc=test" method=128
+6b19e7d4 conn=1007 op=0 BIND dn="uid=sender,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19e7d4 conn=1007 op=0 RESULT tag=97 err=0 text=
+6b19e7d4 conn=1007 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19e7d4 conn=1007 op=2 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19e7d4 conn=1005 op=4 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(objectClass=groupOfNames)(member=uid=sender,dc=example,dc=test))"
+6b19e7d4 conn=1005 op=4 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19e7d4 conn=1009 fd=13 TLS established tls_ssf=256 ssf=256
+6b19e7d4 conn=1009 op=0 BIND dn="uid=reader,dc=example,dc=test" method=128
+6b19e7d4 conn=1009 op=0 BIND dn="uid=reader,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19e7d4 conn=1009 op=0 RESULT tag=97 err=0 text=
+6b19e7d4 conn=1009 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19e7d4 conn=1009 op=2 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19e7d4 conn=1009 op=3 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(&(objectClass=inetOrgPerson)(employeeType=active))(uid=sender))"
+6b19e7d4 conn=1009 op=3 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19e7d4 conn=1011 fd=14 TLS established tls_ssf=256 ssf=256
+6b19e7d4 conn=1011 op=0 BIND dn="uid=sender,dc=example,dc=test" method=128
+6b19e7d4 conn=1011 op=0 RESULT tag=97 err=49 text=
+6b19e7d4 conn=1013 fd=12 TLS established tls_ssf=256 ssf=256
+6b19e7d4 conn=1013 op=0 BIND dn="uid=reader,dc=example,dc=test" method=128
+6b19e7d4 conn=1013 op=0 BIND dn="uid=reader,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19e7d4 conn=1013 op=0 RESULT tag=97 err=0 text=
+6b19e7d4 conn=1013 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19e7d4 conn=1013 op=2 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19e7d4 conn=1013 op=3 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(&(objectClass=inetOrgPerson)(employeeType=active))(uid=disabled))"
+6b19e7d4 conn=1013 op=3 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19e7d4 conn=1015 fd=12 TLS established tls_ssf=256 ssf=256
+6b19e7d4 conn=1015 op=0 BIND dn="uid=reader,dc=example,dc=test" method=128
+6b19e7d4 conn=1015 op=0 BIND dn="uid=reader,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19e7d4 conn=1015 op=0 RESULT tag=97 err=0 text=
+6b19e7d4 conn=1015 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19e7d4 conn=1015 op=2 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19e7d4 conn=1015 op=3 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(&(objectClass=inetOrgPerson)(employeeType=active))(uid=outsider))"
+6b19e7d4 conn=1015 op=3 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19e7d4 conn=1017 fd=13 TLS established tls_ssf=256 ssf=256
+6b19e7d4 conn=1017 op=0 BIND dn="uid=outsider,dc=example,dc=test" method=128
+6b19e7d4 conn=1017 op=0 BIND dn="uid=outsider,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19e7d4 conn=1017 op=0 RESULT tag=97 err=0 text=
+6b19e7d4 conn=1017 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19e7d4 conn=1017 op=2 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19e7d4 conn=1015 op=4 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(objectClass=groupOfNames)(member=uid=outsider,dc=example,dc=test))"
+6b19e7d4 conn=1015 op=4 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19e7d4 conn=1018 op=0 RESULT tag=97 err=0 text=
+6b19e7d4 conn=1020 fd=13 TLS established tls_ssf=256 ssf=256
+6b19e7d4 conn=1020 op=0 BIND dn="uid=reader,dc=example,dc=test" method=128
+6b19e7d4 conn=1020 op=0 BIND dn="uid=reader,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19e7d4 conn=1020 op=0 RESULT tag=97 err=0 text=
+6b19e7d4 conn=1020 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19e7d4 conn=1020 op=2 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19e7d4 conn=1020 op=3 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(&(objectClass=inetOrgPerson)(employeeType=active))(uid=sender))"
+6b19e7d4 conn=1020 op=3 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19e7d4 conn=1022 fd=12 TLS established tls_ssf=256 ssf=256
+6b19e7d4 conn=1022 op=0 BIND dn="uid=sender,dc=example,dc=test" method=128
+6b19e7d4 conn=1022 op=0 BIND dn="uid=sender,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19e7d4 conn=1022 op=0 RESULT tag=97 err=0 text=
+6b19e7d4 conn=1022 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19e7d4 conn=1022 op=2 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19e7d4 conn=1020 op=4 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(objectClass=groupOfNames)(member=uid=sender,dc=example,dc=test))"
+6b19e7d4 conn=1020 op=4 SEARCH RESULT tag=101 err=0 nentries=0 text=

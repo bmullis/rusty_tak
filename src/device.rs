@@ -35,6 +35,7 @@ fn certificate(path: &Path) -> io::Result<String> {
 #[derive(Clone)]
 pub struct Store {
     path: PathBuf,
+    directory_config: Option<PathBuf>,
 }
 impl Store {
     /// Explicit initialization only; server startup never creates an empty store.
@@ -68,6 +69,7 @@ impl Store {
     pub fn open(path: &Path) -> io::Result<Self> {
         let store = Self {
             path: path.to_path_buf(),
+            directory_config: None,
         };
         store.connect(false)?;
         Ok(store)
@@ -183,10 +185,23 @@ impl Store {
             ))
         }
     }
+    /// Select fresh directory checks at application admission, not per frame.
+    pub fn with_fresh_directory(mut self, config: &Path) -> Self {
+        self.directory_config = Some(config.to_path_buf());
+        self
+    }
+
+    pub fn admit(&self, id: &str) -> io::Result<()> {
+        self.authorize(id)?;
+        if let Some(config) = &self.directory_config {
+            crate::directory::admit(self, id, config)?;
+        }
+        self.authorize(id)
+    }
     /// Check admission and watch idle/partial-frame sessions as well as active ones.
     pub fn watch(&self, der: &[u8], socket: &TcpStream) -> io::Result<Session> {
         let id = identity(der);
-        self.authorize(&id)?;
+        self.admit(&id)?;
         let socket = socket.try_clone()?;
         let store = self.clone();
         let (stop, stopped) = mpsc::channel();

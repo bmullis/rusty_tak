@@ -114,7 +114,7 @@ impl Store {
             return Response::empty(401);
         };
         let identity = device::identity(leaf);
-        if let Err(e) = devices.authorize(&identity) {
+        if let Err(e) = devices.admit(&identity) {
             return Response::empty(if e.kind() == io::ErrorKind::PermissionDenied {
                 403
             } else {
