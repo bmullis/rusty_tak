@@ -20,10 +20,10 @@
 
 See the [roadmap](roadmap.md) for execution order, external prerequisites and completion rules.
 
-- [ ] [RT-01 · Authenticated CoT listener](tickets/01-authenticated-cot-listener.md)
+- [x] [RT-01 · Authenticated CoT listener](tickets/01-authenticated-cot-listener.md) · [Verification evidence](evidence/rt-01-mtls.md)
 - [ ] [RT-02 · Two-client relay](tickets/02-two-client-relay.md)
 - [ ] [RT-03 · Bound concurrent sessions](tickets/03-bound-concurrent-sessions.md)
-- [ ] [RT-04 · Rebuild the reference environment](tickets/04-rebuild-the-reference-environment.md)
+- [x] [RT-04 · Rebuild the reference environment](tickets/04-rebuild-the-reference-environment.md) · [Verification evidence](evidence/rt-04-reference-rebuild.md)
 - [ ] [RT-05 · Compare the scripted exchange](tickets/05-compare-the-scripted-exchange.md)
 - [ ] [RT-06 · Verify the ATAK map on Rusty TAK](tickets/06-verify-the-atak-map-on-rusty-tak.md)
 - [ ] [RT-07 · Reproduce authenticated HTTPS reference requests](tickets/07-reproduce-authenticated-https-reference-requests.md)
