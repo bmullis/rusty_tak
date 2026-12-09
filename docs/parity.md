@@ -91,3 +91,16 @@ reference. The same pinned ATAK session displayed a fresh coordinate update
 103 seconds after opening and stayed connected until deliberate teardown at
 125 seconds. This closes the RT-06 stable-stream gap for the exercised XML,
 CA-only broadcast configuration; protobuf and managed channels remain separate.
+
+## TAK version-1 encoding comparison (RT-28a)
+
+The [live synthetic comparison](evidence/rt-28a-live/README.md) exercised the
+adapted official TAK Server 5.7-RELEASE-14 build and Rusty integrated snapshot
+`1d12eb6`. XML fallback, fresh-session negotiation and XML/protobuf exchange
+preserved the fixture UID, nonzero point and unfamiliar detail on both.
+The reference accepted a version-1 request after 65 seconds while Rusty kept
+XML; after an unsupported request, bounded retries received no reference
+response but succeeded on Rusty. Malformed-input handling also differs.
+These are recorded compatibility gaps, not full parity. Build adaptations,
+zero-valued protobuf compatibility and native-client qualification remain
+explicit limitations in the linked evidence.

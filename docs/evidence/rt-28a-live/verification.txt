@@ -1,0 +1,5 @@
+cargo build --locked: PASS
+cargo test --locked: PASS, 52 top-level tests
+cargo fmt --check: PASS, no output
+cargo clippy --locked --all-targets -- -D warnings: PASS
+Python AST syntax, JSON/XML parsing, trace assertions, artifact pin, namespace isolation, local links, generated-secret/private-key scans: PASS

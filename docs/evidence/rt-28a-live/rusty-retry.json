@@ -1,0 +1,108 @@
+[
+  {
+    "delay_seconds": 0,
+    "announcement": {
+      "encoding": "xml",
+      "raw": "<event version=\"2.0\" uid=\"f66363cbb59e2c1d66d84894c4eed6db\" type=\"t-x-takp-v\" time=\"2026-12-09T23:46:17.20783Z\" start=\"2026-12-09T23:46:17.20783Z\" stale=\"2026-12-09T23:47:17.20783Z\" how=\"m-g\"><point lat=\"0\" lon=\"0\" hae=\"0\" ce=\"999999\" le=\"999999\"/><detail><TakControl><TakProtocolSupport version=\"1\"/></TakControl></detail></event>",
+      "hex": "3c6576656e742076657273696f6e3d22322e3022207569643d2266363633363363626235396532633164363664383438393463346565643664622220747970653d22742d782d74616b702d76222074696d653d22323032362d31322d30395432333a34363a31372e32303738335a222073746172743d22323032362d31322d30395432333a34363a31372e32303738335a22207374616c653d22323032362d31322d30395432333a34373a31372e32303738335a2220686f773d226d2d67223e3c706f696e74206c61743d223022206c6f6e3d223022206861653d2230222063653d2239393939393922206c653d22393939393939222f3e3c64657461696c3e3c54616b436f6e74726f6c3e3c54616b50726f746f636f6c537570706f72742076657273696f6e3d2231222f3e3c2f54616b436f6e74726f6c3e3c2f64657461696c3e3c2f6576656e743e",
+      "uid": "f66363cbb59e2c1d66d84894c4eed6db",
+      "type": "t-x-takp-v",
+      "point": {
+        "lat": "0",
+        "lon": "0",
+        "hae": "0",
+        "ce": "999999",
+        "le": "999999"
+      },
+      "detail": "<detail><TakControl><TakProtocolSupport version=\"1\" /></TakControl></detail>"
+    },
+    "unsupported": {
+      "request": "<event version=\"2.0\" uid=\"rt28a-request\" type=\"t-x-takp-q\" how=\"m-g\" time=\"2026-12-09T23:46:17Z\" start=\"2026-12-09T23:46:17Z\" stale=\"2026-12-09T23:56:17Z\"><point lat=\"35\" lon=\"-110\" hae=\"12\" ce=\"3\" le=\"4\"/><detail><TakControl><TakRequest version=\"99\"/></TakControl></detail></event>",
+      "response": {
+        "encoding": "xml",
+        "raw": "<event version=\"2.0\" uid=\"f66363cbb59e2c1d66d84894c4eed6db\" type=\"t-x-takp-r\" time=\"2026-12-09T23:46:17.208312Z\" start=\"2026-12-09T23:46:17.208312Z\" stale=\"2026-12-09T23:47:17.208312Z\" how=\"m-g\"><point lat=\"0\" lon=\"0\" hae=\"0\" ce=\"999999\" le=\"999999\"/><detail><TakControl><TakResponse status=\"false\"/></TakControl></detail></event>",
+        "hex": "3c6576656e742076657273696f6e3d22322e3022207569643d2266363633363363626235396532633164363664383438393463346565643664622220747970653d22742d782d74616b702d72222074696d653d22323032362d31322d30395432333a34363a31372e3230383331325a222073746172743d22323032362d31322d30395432333a34363a31372e3230383331325a22207374616c653d22323032362d31322d30395432333a34373a31372e3230383331325a2220686f773d226d2d67223e3c706f696e74206c61743d223022206c6f6e3d223022206861653d2230222063653d2239393939393922206c653d22393939393939222f3e3c64657461696c3e3c54616b436f6e74726f6c3e3c54616b526573706f6e7365207374617475733d2266616c7365222f3e3c2f54616b436f6e74726f6c3e3c2f64657461696c3e3c2f6576656e743e",
+        "uid": "f66363cbb59e2c1d66d84894c4eed6db",
+        "type": "t-x-takp-r",
+        "point": {
+          "lat": "0",
+          "lon": "0",
+          "hae": "0",
+          "ce": "999999",
+          "le": "999999"
+        },
+        "detail": "<detail><TakControl><TakResponse status=\"false\" /></TakControl></detail>"
+      },
+      "supported": false
+    },
+    "retry_request": "<event version=\"2.0\" uid=\"rt28a-retry-0\" type=\"t-x-takp-q\" how=\"m-g\" time=\"2026-12-09T23:46:17Z\" start=\"2026-12-09T23:46:17Z\" stale=\"2026-12-09T23:56:17Z\"><point lat=\"35\" lon=\"-110\" hae=\"12\" ce=\"3\" le=\"4\"/><detail><TakControl><TakRequest version=\"1\"/></TakControl></detail></event>",
+    "response": {
+      "encoding": "xml",
+      "raw": "<event version=\"2.0\" uid=\"f66363cbb59e2c1d66d84894c4eed6db\" type=\"t-x-takp-r\" time=\"2026-12-09T23:46:17.208724Z\" start=\"2026-12-09T23:46:17.208724Z\" stale=\"2026-12-09T23:47:17.208724Z\" how=\"m-g\"><point lat=\"0\" lon=\"0\" hae=\"0\" ce=\"999999\" le=\"999999\"/><detail><TakControl><TakResponse status=\"true\"/></TakControl></detail></event>",
+      "hex": "3c6576656e742076657273696f6e3d22322e3022207569643d2266363633363363626235396532633164363664383438393463346565643664622220747970653d22742d782d74616b702d72222074696d653d22323032362d31322d30395432333a34363a31372e3230383732345a222073746172743d22323032362d31322d30395432333a34363a31372e3230383732345a22207374616c653d22323032362d31322d30395432333a34373a31372e3230383732345a2220686f773d226d2d67223e3c706f696e74206c61743d223022206c6f6e3d223022206861653d2230222063653d2239393939393922206c653d22393939393939222f3e3c64657461696c3e3c54616b436f6e74726f6c3e3c54616b526573706f6e7365207374617475733d2274727565222f3e3c2f54616b436f6e74726f6c3e3c2f64657461696c3e3c2f6576656e743e",
+      "uid": "f66363cbb59e2c1d66d84894c4eed6db",
+      "type": "t-x-takp-r",
+      "point": {
+        "lat": "0",
+        "lon": "0",
+        "hae": "0",
+        "ce": "999999",
+        "le": "999999"
+      },
+      "detail": "<detail><TakControl><TakResponse status=\"true\" /></TakControl></detail>"
+    }
+  },
+  {
+    "delay_seconds": 1,
+    "announcement": {
+      "encoding": "xml",
+      "raw": "<event version=\"2.0\" uid=\"e7f50320181cba2eede7695081ee30a0\" type=\"t-x-takp-v\" time=\"2026-12-09T23:46:17.214816Z\" start=\"2026-12-09T23:46:17.214816Z\" stale=\"2026-12-09T23:47:17.214816Z\" how=\"m-g\"><point lat=\"0\" lon=\"0\" hae=\"0\" ce=\"999999\" le=\"999999\"/><detail><TakControl><TakProtocolSupport version=\"1\"/></TakControl></detail></event>",
+      "hex": "3c6576656e742076657273696f6e3d22322e3022207569643d2265376635303332303138316362613265656465373639353038316565333061302220747970653d22742d782d74616b702d76222074696d653d22323032362d31322d30395432333a34363a31372e3231343831365a222073746172743d22323032362d31322d30395432333a34363a31372e3231343831365a22207374616c653d22323032362d31322d30395432333a34373a31372e3231343831365a2220686f773d226d2d67223e3c706f696e74206c61743d223022206c6f6e3d223022206861653d2230222063653d2239393939393922206c653d22393939393939222f3e3c64657461696c3e3c54616b436f6e74726f6c3e3c54616b50726f746f636f6c537570706f72742076657273696f6e3d2231222f3e3c2f54616b436f6e74726f6c3e3c2f64657461696c3e3c2f6576656e743e",
+      "uid": "e7f50320181cba2eede7695081ee30a0",
+      "type": "t-x-takp-v",
+      "point": {
+        "lat": "0",
+        "lon": "0",
+        "hae": "0",
+        "ce": "999999",
+        "le": "999999"
+      },
+      "detail": "<detail><TakControl><TakProtocolSupport version=\"1\" /></TakControl></detail>"
+    },
+    "unsupported": {
+      "request": "<event version=\"2.0\" uid=\"rt28a-request\" type=\"t-x-takp-q\" how=\"m-g\" time=\"2026-12-09T23:46:17Z\" start=\"2026-12-09T23:46:17Z\" stale=\"2026-12-09T23:56:17Z\"><point lat=\"35\" lon=\"-110\" hae=\"12\" ce=\"3\" le=\"4\"/><detail><TakControl><TakRequest version=\"99\"/></TakControl></detail></event>",
+      "response": {
+        "encoding": "xml",
+        "raw": "<event version=\"2.0\" uid=\"e7f50320181cba2eede7695081ee30a0\" type=\"t-x-takp-r\" time=\"2026-12-09T23:46:17.215203Z\" start=\"2026-12-09T23:46:17.215203Z\" stale=\"2026-12-09T23:47:17.215203Z\" how=\"m-g\"><point lat=\"0\" lon=\"0\" hae=\"0\" ce=\"999999\" le=\"999999\"/><detail><TakControl><TakResponse status=\"false\"/></TakControl></detail></event>",
+        "hex": "3c6576656e742076657273696f6e3d22322e3022207569643d2265376635303332303138316362613265656465373639353038316565333061302220747970653d22742d782d74616b702d72222074696d653d22323032362d31322d30395432333a34363a31372e3231353230335a222073746172743d22323032362d31322d30395432333a34363a31372e3231353230335a22207374616c653d22323032362d31322d30395432333a34373a31372e3231353230335a2220686f773d226d2d67223e3c706f696e74206c61743d223022206c6f6e3d223022206861653d2230222063653d2239393939393922206c653d22393939393939222f3e3c64657461696c3e3c54616b436f6e74726f6c3e3c54616b526573706f6e7365207374617475733d2266616c7365222f3e3c2f54616b436f6e74726f6c3e3c2f64657461696c3e3c2f6576656e743e",
+        "uid": "e7f50320181cba2eede7695081ee30a0",
+        "type": "t-x-takp-r",
+        "point": {
+          "lat": "0",
+          "lon": "0",
+          "hae": "0",
+          "ce": "999999",
+          "le": "999999"
+        },
+        "detail": "<detail><TakControl><TakResponse status=\"false\" /></TakControl></detail>"
+      },
+      "supported": false
+    },
+    "retry_request": "<event version=\"2.0\" uid=\"rt28a-retry-1\" type=\"t-x-takp-q\" how=\"m-g\" time=\"2026-12-09T23:46:18Z\" start=\"2026-12-09T23:46:18Z\" stale=\"2026-12-09T23:56:18Z\"><point lat=\"35\" lon=\"-110\" hae=\"12\" ce=\"3\" le=\"4\"/><detail><TakControl><TakRequest version=\"1\"/></TakControl></detail></event>",
+    "response": {
+      "encoding": "xml",
+      "raw": "<event version=\"2.0\" uid=\"e7f50320181cba2eede7695081ee30a0\" type=\"t-x-takp-r\" time=\"2026-12-09T23:46:18.21746Z\" start=\"2026-12-09T23:46:18.21746Z\" stale=\"2026-12-09T23:47:18.21746Z\" how=\"m-g\"><point lat=\"0\" lon=\"0\" hae=\"0\" ce=\"999999\" le=\"999999\"/><detail><TakControl><TakResponse status=\"true\"/></TakControl></detail></event>",
+      "hex": "3c6576656e742076657273696f6e3d22322e3022207569643d2265376635303332303138316362613265656465373639353038316565333061302220747970653d22742d782d74616b702d72222074696d653d22323032362d31322d30395432333a34363a31382e32313734365a222073746172743d22323032362d31322d30395432333a34363a31382e32313734365a22207374616c653d22323032362d31322d30395432333a34373a31382e32313734365a2220686f773d226d2d67223e3c706f696e74206c61743d223022206c6f6e3d223022206861653d2230222063653d2239393939393922206c653d22393939393939222f3e3c64657461696c3e3c54616b436f6e74726f6c3e3c54616b526573706f6e7365207374617475733d2274727565222f3e3c2f54616b436f6e74726f6c3e3c2f64657461696c3e3c2f6576656e743e",
+      "uid": "e7f50320181cba2eede7695081ee30a0",
+      "type": "t-x-takp-r",
+      "point": {
+        "lat": "0",
+        "lon": "0",
+        "hae": "0",
+        "ce": "999999",
+        "le": "999999"
+      },
+      "detail": "<detail><TakControl><TakResponse status=\"true\" /></TakControl></detail>"
+    }
+  }
+]

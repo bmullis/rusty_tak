@@ -1,5 +1,9 @@
 # RT-28a · Source-derived TAK v1 encoding implementation
 
+The later [live official-reference comparison](rt-28a-live/README.md) records
+successful synthetic exchanges and explicit negotiation lifecycle differences.
+The unobserved-reference statements below describe this original snapshot.
+
 This records the original implementation. The [main integration follow-up](rt-28a-merge.md)
 adds directional channel checks, frame-start timing and session-local heartbeat
 behavior while retaining the open reference and client qualification criteria.

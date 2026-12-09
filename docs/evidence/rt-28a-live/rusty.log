@@ -1,0 +1,141 @@
+audit_v1 timestamp_ms=1796859964414 event=configuration outcome=applied actor=local_cli identity=79e8adc6509abeb52899d6e1e2208c541b609a5c2b960508f17bb562c306dee3 session=none
+monitor_v1 ready=true connection_limit=64 connections=0 sessions=0 accepted=0 closed=0 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+audit_v1 timestamp_ms=1796859964458 event=connection outcome=accepted actor=peer identity=unknown session=69ea-1a25d332c2a-0
+audit_v1 timestamp_ms=1796859964461 event=authentication outcome=success actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d332c2a-0
+audit_v1 timestamp_ms=1796859964461 event=authorization outcome=allowed actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d332c2a-0
+audit_v1 timestamp_ms=1796859964461 event=session outcome=opened actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d332c2a-0
+audit_v1 timestamp_ms=1796859964463 event=connection outcome=accepted actor=peer identity=unknown session=69ea-1a25d332c2f-1
+audit_v1 timestamp_ms=1796859964466 event=authentication outcome=success actor=peer identity=3e6dd2f633140dfcba058fa4b7f836ecd16ed051911a5866373383088034acfe session=69ea-1a25d332c2f-1
+audit_v1 timestamp_ms=1796859964466 event=authorization outcome=allowed actor=peer identity=3e6dd2f633140dfcba058fa4b7f836ecd16ed051911a5866373383088034acfe session=69ea-1a25d332c2f-1
+audit_v1 timestamp_ms=1796859964466 event=session outcome=opened actor=peer identity=3e6dd2f633140dfcba058fa4b7f836ecd16ed051911a5866373383088034acfe session=69ea-1a25d332c2f-1
+audit_v1 timestamp_ms=1796859964517 event=session outcome=closed actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d332c2a-0
+Session closed: protocol, transport or authorization failure
+audit_v1 timestamp_ms=1796859964519 event=connection outcome=accepted actor=peer identity=unknown session=69ea-1a25d332c67-2
+audit_v1 timestamp_ms=1796859964522 event=authentication outcome=success actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d332c67-2
+audit_v1 timestamp_ms=1796859964522 event=authorization outcome=allowed actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d332c67-2
+audit_v1 timestamp_ms=1796859964522 event=session outcome=opened actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d332c67-2
+audit_v1 timestamp_ms=1796859964589 event=connection outcome=accepted actor=peer identity=unknown session=69ea-1a25d332cad-3
+audit_v1 timestamp_ms=1796859964593 event=authentication outcome=success actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d332cad-3
+audit_v1 timestamp_ms=1796859964593 event=authorization outcome=allowed actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d332cad-3
+audit_v1 timestamp_ms=1796859964593 event=session outcome=opened actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d332cad-3
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=4 closed=1 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=4 closed=1 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=4 closed=1 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=4 closed=1 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=4 closed=1 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=4 closed=1 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=4 closed=1 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=4 closed=1 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=4 closed=1 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=4 closed=1 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=4 closed=1 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=4 closed=1 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+audit_v1 timestamp_ms=1796859977204 event=connection outcome=accepted actor=peer identity=unknown session=69ea-1a25d335df4-4
+audit_v1 timestamp_ms=1796859977207 event=authentication outcome=success actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d335df4-4
+audit_v1 timestamp_ms=1796859977207 event=authorization outcome=allowed actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d335df4-4
+audit_v1 timestamp_ms=1796859977207 event=session outcome=opened actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d335df4-4
+audit_v1 timestamp_ms=1796859977208 event=session outcome=closed actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d335df4-4
+Session closed: protocol, transport or authorization failure
+audit_v1 timestamp_ms=1796859977211 event=connection outcome=accepted actor=peer identity=unknown session=69ea-1a25d335dfb-5
+audit_v1 timestamp_ms=1796859977214 event=authentication outcome=success actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d335dfb-5
+audit_v1 timestamp_ms=1796859977214 event=authorization outcome=allowed actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d335dfb-5
+audit_v1 timestamp_ms=1796859977214 event=session outcome=opened actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d335dfb-5
+monitor_v1 ready=true connection_limit=64 connections=4 sessions=4 accepted=6 closed=2 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+audit_v1 timestamp_ms=1796859978218 event=session outcome=closed actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d335dfb-5
+Session closed: protocol, transport or authorization failure
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=10 delivered=10 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=10 delivered=10 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=6 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=10 delivered=10 dropped=0 pending=0
+audit_v1 timestamp_ms=1796860032636 event=connection outcome=accepted actor=peer identity=unknown session=69ea-1a25d34367c-6
+audit_v1 timestamp_ms=1796860032639 event=authentication outcome=success actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d34367c-6
+audit_v1 timestamp_ms=1796860032639 event=authorization outcome=allowed actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d34367c-6
+audit_v1 timestamp_ms=1796860032640 event=session outcome=opened actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d34367c-6
+audit_v1 timestamp_ms=1796860032640 event=session outcome=closed actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d34367c-6
+Session closed: protocol, transport or authorization failure
+audit_v1 timestamp_ms=1796860032666 event=connection outcome=accepted actor=peer identity=unknown session=69ea-1a25d34369a-7
+audit_v1 timestamp_ms=1796860032669 event=authentication outcome=success actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d34369a-7
+audit_v1 timestamp_ms=1796860032669 event=authorization outcome=allowed actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d34369a-7
+audit_v1 timestamp_ms=1796860032669 event=session outcome=opened actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d34369a-7
+audit_v1 timestamp_ms=1796860032670 event=session outcome=closed actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d34369a-7
+Session closed: protocol, transport or authorization failure
+monitor_v1 ready=true connection_limit=64 connections=3 sessions=3 accepted=8 closed=5 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=16 delivered=16 dropped=0 pending=0
+audit_v1 timestamp_ms=1796860032697 event=connection outcome=accepted actor=peer identity=unknown session=69ea-1a25d3436b9-8
+audit_v1 timestamp_ms=1796860032706 event=authentication outcome=success actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d3436b9-8
+audit_v1 timestamp_ms=1796860032707 event=authorization outcome=allowed actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d3436b9-8
+audit_v1 timestamp_ms=1796860032707 event=session outcome=opened actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d3436b9-8
+monitor_v1 ready=true connection_limit=64 connections=4 sessions=4 accepted=9 closed=5 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=16 delivered=16 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=4 sessions=4 accepted=9 closed=5 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=16 delivered=16 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=4 sessions=4 accepted=9 closed=5 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=16 delivered=16 dropped=0 pending=0
+audit_v1 timestamp_ms=1796860035710 event=session outcome=closed actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d3436b9-8
+Session closed: protocol, transport or authorization failure
+audit_v1 timestamp_ms=1796860035750 event=connection outcome=accepted actor=peer identity=unknown session=69ea-1a25d3442a6-9
+audit_v1 timestamp_ms=1796860035761 event=authentication outcome=success actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d3442a6-9
+audit_v1 timestamp_ms=1796860035762 event=authorization outcome=allowed actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d3442a6-9
+audit_v1 timestamp_ms=1796860035763 event=session outcome=opened actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d3442a6-9
+audit_v1 timestamp_ms=1796860035766 event=session outcome=closed actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d3442a6-9
+Session closed: protocol, transport or authorization failure
+audit_v1 timestamp_ms=1796860035801 event=connection outcome=accepted actor=peer identity=unknown session=69ea-1a25d3442d9-a
+audit_v1 timestamp_ms=1796860035811 event=authentication outcome=success actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d3442d9-a
+audit_v1 timestamp_ms=1796860035812 event=authorization outcome=allowed actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d3442d9-a
+audit_v1 timestamp_ms=1796860035812 event=session outcome=opened actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d3442d9-a
+audit_v1 timestamp_ms=1796860035813 event=session outcome=closed actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d3442d9-a
+Session closed: protocol, transport or authorization failure
+audit_v1 timestamp_ms=1796860035826 event=session outcome=closed actor=peer identity=3e6dd2f633140dfcba058fa4b7f836ecd16ed051911a5866373383088034acfe session=69ea-1a25d332c2f-1
+Session closed: protocol, transport or authorization failure
+audit_v1 timestamp_ms=1796860035826 event=session outcome=closed actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d332c67-2
+Session closed: protocol, transport or authorization failure
+audit_v1 timestamp_ms=1796860035826 event=session outcome=closed actor=peer identity=815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94 session=69ea-1a25d332cad-3
+Session closed: protocol, transport or authorization failure
+monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=11 closed=11 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=22 delivered=22 dropped=0 pending=0
+monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=11 closed=11 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=22 delivered=22 dropped=0 pending=0

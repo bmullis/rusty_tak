@@ -1,0 +1,81 @@
+2026-12-09-23:41:55.455 [main] INFO tak.server.ServerConfiguration - Starting ServerConfiguration v5.7-RELEASE-14 using Java 17.0.21.1 with PID 1 (/opt/tak/takserver.war started by root in /opt/tak)
+2026-12-09-23:41:55.458 [main] INFO tak.server.ServerConfiguration - The following 3 profiles are active: "plugins", "messaging", "duplicatelogs"
+2026-12-09-23:42:01.158 [main] WARN o.s.c.s.PostProcessorRegistrationDelegate$BeanPostProcessorChecker - Bean 'serverConfiguration' of type [tak.server.ServerConfiguration$$SpringCGLIB$$0] is not eligible for getting processed by all BeanPostProcessors (for example: not eligible for auto-proxying). The currently created BeanPostProcessor [persistenceAnnotationBeanPostProcessor] is declared through a non-static factory method on that class; consider declaring it as static instead.
+2026-12-09-23:42:03.387 [main] INFO tak.server.util.DataSourceUtils - 2 CPU cores detected. Postgres server maximum allowed connections value is 100. The computed connection pool size is: 49
+2026-12-09-23:42:04.334 [main] WARN org.hibernate.orm.deprecation - HHH90000025: PostgreSQLDialect does not need to be specified explicitly using 'hibernate.dialect' (remove the property setting and it will be selected by default)
+2026-12-09-23:42:14.603 [services-deployment-worker-#55] WARN com.bbn.marti.service.SSLConfig - TLS enabled, but no certificate revocation lists, and OSCP is not enabled in Core Config!
+2026-12-09-23:42:15.464 [main] INFO tak.server.cache.CoTCacheHelper - CoT cache disabled
+2026-12-09-23:42:24.592 [main] INFO c.b.m.sync.JDBCEnterpriseSyncService - file cache explicity disabled.
+2026-12-09-23:42:24.599 [main] INFO c.b.marti.service.SubmissionService - input class type: Input
+2026-12-09-23:42:24.600 [main] INFO c.b.marti.service.SubmissionService - Configuring network input com.bbn.marti.config.Input stdssl:
+2026-12-09-23:42:24.740 [main] WARN com.bbn.marti.service.SSLConfig - TLS enabled, but no certificate revocation lists, and OSCP is not enabled in Core Config!
+2026-12-09-23:42:25.120 [main] INFO c.b.marti.nio.netty.NioNettyBuilder - netty worker pool size 4
+2026-12-09-23:42:25.208 [Thread-5] WARN i.netty.util.internal.MacAddressUtil - Failed to find a usable hardware address from the network interfaces; using random bytes: 43:5c:8e:48:00:aa:f6:7c
+2026-12-09-23:42:25.370 [Thread-5] INFO c.b.marti.nio.netty.NioNettyBuilder - Successfully Started Netty Server for TlsServerInitializer on Port 28089 with watermark WriteBufferWaterMark(low: 4096, high: 8192)
+2026-12-09-23:42:25.628 [main] INFO t.server.federation.FederationServer - Federation disabled in config. Not starting V2 federation server.
+2026-12-09-23:42:25.638 [main] INFO com.bbn.marti.nio.server.NioServer - max memory (bytes): 1073741824
+2026-12-09-23:42:25.638 [main] INFO com.bbn.marti.nio.server.NioServer - Server started
+2026-12-09-23:42:25.691 [main] INFO t.server.cache.DatafeedCacheHelper - Done initializing PluginDatafeedCacheHelper with buffer cache value: 300 seconds
+2026-12-09-23:42:25.706 [main] INFO com.bbn.marti.util.VersionBean - TAK Server version 5.7-RELEASE-14-HEAD
+2026-12-09-23:42:25.706 [main] INFO c.b.m.sync.EnterpriseSyncCacheHelper - file cache explicity disabled.
+2026-12-09-23:42:25.706 [main] INFO c.b.m.sync.EnterpriseSyncCacheHelper - Initialzed EnterpriseSyncCacheHelper with file cache TTL 120 seconds. Implementation: caffeine
+2026-12-09-23:42:25.707 [main] INFO tak.server.ServerConfiguration - Started ServerConfiguration in 32.226 seconds (process running for 45.839)
+2026-12-09-23:42:25.723 [main] INFO tak.server.ServerConfiguration - Started TAK Server messaging Microservice.
+2026-12-09-23:43:03.227 [epollEventLoopGroup-4-1] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:1 source=127.0.0.1
+2026-12-09-23:43:04.214 [epollEventLoopGroup-4-2] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:2 source=127.0.0.1
+2026-12-09-23:43:12.445 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:1
+2026-12-09-23:43:12.477 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:2
+2026-12-09-23:43:43.813 [epollEventLoopGroup-4-3] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:3 source=127.0.0.1
+2026-12-09-23:43:43.876 [epollEventLoopGroup-4-4] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:4 source=127.0.0.1
+2026-12-09-23:43:43.991 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:3
+2026-12-09-23:43:44.009 [epollEventLoopGroup-4-1] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:5 source=127.0.0.1
+2026-12-09-23:43:44.186 [epollEventLoopGroup-4-2] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:6 source=127.0.0.1
+2026-12-09-23:44:53.329 [epollEventLoopGroup-4-3] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:7 source=127.0.0.1
+2026-12-09-23:44:56.420 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:7
+2026-12-09-23:44:56.431 [epollEventLoopGroup-4-4] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:8 source=127.0.0.1
+2026-12-09-23:44:57.302 [epollEventLoopGroup-4-1] ERROR c.b.m.n.n.h.NioNettyHandlerBase - NioNettyServerHandler error. Cause: recvAddress(..) failed with error(-104): Connection reset by peer. Additional info: Remote address: 127.0.0.1; Remote port: 40290; Local port: 28089; Peer certificate Subject DN: CN=rt26-receiver, OU=RT26, O=TAK, L=Synthetic, ST=Arizona, C=US;
+2026-12-09-23:44:57.362 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:4
+2026-12-09-23:44:57.389 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:6
+2026-12-09-23:44:57.401 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:5
+2026-12-09-23:45:00.550 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:8
+2026-12-09-23:45:44.403 [epollEventLoopGroup-4-1] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:9 source=127.0.0.1
+2026-12-09-23:45:44.445 [epollEventLoopGroup-4-2] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:10 source=127.0.0.1
+2026-12-09-23:45:44.540 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:9
+2026-12-09-23:45:44.548 [epollEventLoopGroup-4-3] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:11 source=127.0.0.1
+2026-12-09-23:45:44.691 [epollEventLoopGroup-4-4] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:12 source=127.0.0.1
+2026-12-09-23:46:49.775 [epollEventLoopGroup-4-1] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:13 source=127.0.0.1
+2026-12-09-23:46:49.799 [readParseProcessor-0] ERROR c.b.m.n.n.h.NioNettyTlsServerHandler - Failed to find magic byte, instead found 0
+2026-12-09-23:46:52.858 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:13
+2026-12-09-23:46:52.868 [epollEventLoopGroup-4-2] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:14 source=127.0.0.1
+2026-12-09-23:46:52.892 [readParseProcessor-0] ERROR c.b.m.n.n.h.NioNettyTlsServerHandler - Exception in convertAndSubmitProtoBufBytesAsCot!
+com.google.protobuf.InvalidProtocolBufferException: While parsing a protocol message, the input ended unexpectedly in the middle of a field.  This could mean either that the input has been truncated or that an embedded message misreported its own length.
+	at com.google.protobuf.InvalidProtocolBufferException.truncatedMessage(InvalidProtocolBufferException.java:92)
+	at com.google.protobuf.CodedInputStream$ArrayDecoder.readRawByte(CodedInputStream.java:1224)
+	at com.google.protobuf.CodedInputStream$ArrayDecoder.readRawVarint64SlowPath(CodedInputStream.java:1109)
+	at com.google.protobuf.CodedInputStream$ArrayDecoder.readRawVarint32(CodedInputStream.java:1003)
+	at com.google.protobuf.CodedInputStream$ArrayDecoder.readTag(CodedInputStream.java:631)
+	at atakmap.commoncommo.protobuf.v1.Takmessage$TakMessage$Builder.mergeFrom(Takmessage.java:623)
+	at atakmap.commoncommo.protobuf.v1.Takmessage$TakMessage$1.parsePartialFrom(Takmessage.java:1090)
+	at atakmap.commoncommo.protobuf.v1.Takmessage$TakMessage$1.parsePartialFrom(Takmessage.java:1082)
+	at com.google.protobuf.AbstractParser.parsePartialFrom(AbstractParser.java:135)
+	at com.google.protobuf.AbstractParser.parseFrom(AbstractParser.java:168)
+	at com.google.protobuf.AbstractParser.parseFrom(AbstractParser.java:180)
+	at com.google.protobuf.AbstractParser.parseFrom(AbstractParser.java:185)
+	at com.google.protobuf.AbstractParser.parseFrom(AbstractParser.java:25)
+	at atakmap.commoncommo.protobuf.v1.Takmessage$TakMessage.parseFrom(Takmessage.java:366)
+	at com.bbn.marti.nio.netty.handlers.NioNettyTlsServerHandler.convertAndSubmitProtoBufBytesAsCot(NioNettyTlsServerHandler.java:396)
+	at com.bbn.marti.nio.netty.handlers.NioNettyTlsServerHandler.lambda$setReader$1(NioNettyTlsServerHandler.java:212)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+2026-12-09-23:46:52.910 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:14
+2026-12-09-23:46:52.928 [epollEventLoopGroup-4-3] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:15 source=127.0.0.1
+2026-12-09-23:46:56.148 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:15
+2026-12-09-23:46:56.186 [epollEventLoopGroup-4-4] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:16 source=127.0.0.1
+2026-12-09-23:46:59.274 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:16
+2026-12-09-23:46:59.289 [epollEventLoopGroup-4-1] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:17 source=127.0.0.1
+2026-12-09-23:46:59.321 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:17
+2026-12-09-23:46:59.324 [epollEventLoopGroup-4-3] ERROR c.b.m.n.n.h.NioNettyHandlerBase - NioNettyServerHandler error. Cause: recvAddress(..) failed with error(-104): Connection reset by peer. Additional info: Remote address: 127.0.0.1; Remote port: 47442; Local port: 28089; Peer certificate Subject DN: CN=rt26-receiver, OU=RT26, O=TAK, L=Synthetic, ST=Arizona, C=US;
+2026-12-09-23:46:59.333 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:11
+2026-12-09-23:46:59.353 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:10
+2026-12-09-23:46:59.364 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:12

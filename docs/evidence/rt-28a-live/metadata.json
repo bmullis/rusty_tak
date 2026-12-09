@@ -1,0 +1,95 @@
+{
+  "runtime_path": "/var/folders/1b/pcqhkh6d7gq8r7_tg0nqgn9h0000gn/T/rt28a-live-e7s7bp_d",
+  "rusty_commit": "1d12eb61baa669ca40ff85f7c7a76282611706e9",
+  "reference_commit": "5187abd46d827d37cfc5708805eced197a837e49",
+  "sha256": {
+    "takserver.war": "7c1ecac74e88a98ef73d34ca4b2d5e773dea06c741e71c39e305df2581ea2401",
+    "schemamanager.jar": "b08ea6ce9a3437fceb1bf381b067ef353351664bd8ed72482ad1e83933dae30e",
+    "rusty-tak": "d729c917e249fc3558d50c4fbd3c3a7bc1cad159e456fef569a8e580a090001d"
+  },
+  "client_certificates": {
+    "ca": "25422c05dd6eee3302c23e51e7c4714181bc5db98a1359e8fc355c8269834a04",
+    "rt26-a": "27f6cc035b0ebec5feec4461bc1d761fe0b0f7f6d6d365297dc592a49de02fdf",
+    "rt26-sender": "3e6dd2f633140dfcba058fa4b7f836ecd16ed051911a5866373383088034acfe",
+    "rt26-receiver": "815d9f6bcc1f5eaf238661e0634a8b815483ed941511eda9ff267ce645452f94"
+  },
+  "containers": [
+    {
+      "name": "rt28a-live-db",
+      "image": "sha256:a2fc46b52819d25add4ed93d3da83e106e17ea3ace6883cce3791631c9820bb2",
+      "network_mode": "none",
+      "published_ports": {},
+      "state": {
+        "Status": "running",
+        "Running": true,
+        "Paused": false,
+        "Restarting": false,
+        "OOMKilled": false,
+        "Dead": false,
+        "Pid": 144086,
+        "ExitCode": 0,
+        "Error": "",
+        "StartedAt": "2026-12-09T23:41:29.366093757Z",
+        "FinishedAt": "0001-01-01T00:00:00Z"
+      },
+      "command": [
+        "docker-entrypoint.sh",
+        "postgres",
+        "-c",
+        "listen_addresses=127.0.0.1",
+        "-p",
+        "15432"
+      ]
+    },
+    {
+      "name": "rt28a-live-config",
+      "image": "sha256:8fa8154a51eb54bcc7d2579576ed1003beeb81e1efd6b9b2e2bee92d3e42ece3",
+      "network_mode": "container:4197a7ca0f16116c3a1ce95b2e79b69122ced5cec5d45abdd6b7e551d24ccf5f",
+      "published_ports": {},
+      "state": {
+        "Status": "running",
+        "Running": true,
+        "Paused": false,
+        "Restarting": false,
+        "OOMKilled": false,
+        "Dead": false,
+        "Pid": 144696,
+        "ExitCode": 0,
+        "Error": "",
+        "StartedAt": "2026-12-09T23:41:39.630748405Z",
+        "FinishedAt": "0001-01-01T00:00:00Z"
+      },
+      "command": [
+        "/__cacert_entrypoint.sh",
+        "bash",
+        "-c",
+        ". ./setenv.sh; exec java -XX:ActiveProcessorCount=2 -Xmx512m -Dkeystore.pkcs12.legacy -Dspring.profiles.active=config,duplicatelogs -jar takserver.war"
+      ]
+    },
+    {
+      "name": "rt28a-live-messaging",
+      "image": "sha256:8fa8154a51eb54bcc7d2579576ed1003beeb81e1efd6b9b2e2bee92d3e42ece3",
+      "network_mode": "container:4197a7ca0f16116c3a1ce95b2e79b69122ced5cec5d45abdd6b7e551d24ccf5f",
+      "published_ports": {},
+      "state": {
+        "Status": "running",
+        "Running": true,
+        "Paused": false,
+        "Restarting": false,
+        "OOMKilled": false,
+        "Dead": false,
+        "Pid": 144734,
+        "ExitCode": 0,
+        "Error": "",
+        "StartedAt": "2026-12-09T23:41:39.728636095Z",
+        "FinishedAt": "0001-01-01T00:00:00Z"
+      },
+      "command": [
+        "/__cacert_entrypoint.sh",
+        "bash",
+        "-c",
+        ". ./setenv.sh; exec java -XX:ActiveProcessorCount=2 -Xmx1024m -Dkeystore.pkcs12.legacy -Dspring.profiles.active=messaging,duplicatelogs -jar takserver.war"
+      ]
+    }
+  ]
+}

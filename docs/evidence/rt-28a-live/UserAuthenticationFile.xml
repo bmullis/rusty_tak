@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<UserAuthenticationFile xmlns="http://bbn.com/marti/xml/bindings">
+    <User identifier="rt26-sender">
+        <groupList>RT26</groupList>
+    </User>
+    <User identifier="rt26-receiver">
+        <groupList>RT26</groupList>
+    </User>
+    <User identifier="rt26-admin" role="ROLE_ADMIN">
+        <groupList>RT26</groupList>
+    </User>
+</UserAuthenticationFile>

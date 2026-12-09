@@ -42,8 +42,9 @@ retains the existing XML-only stream. Negotiated binary events are decoded to
 CoT XML for the handler and XML recipients. Conversion requires the TAK event,
 timestamp and point fields; XML lacking those fields is dropped only for
 binary recipients. [RT-28a evidence](docs/evidence/rt-28a-encodings.md) records
-the source-derived contract and bounds. Live official-reference comparison
-and actual-client qualification remain open.
+the source-derived contract and bounds. The
+[live official-reference comparison](docs/evidence/rt-28a-live/README.md) records
+negotiation lifecycle differences; actual-client qualification remains open.
 
 The local `directory` operator command can bind an existing certificate identity to verified LDAP authentication and expiring group permissions. See the [configuration, refresh rule and qualification limits](docs/evidence/rt-28b/README.md); opt-in fresh CoT/HTTPS admission is qualified locally, while reference parity and directory-backed enrollment remain open.
 
