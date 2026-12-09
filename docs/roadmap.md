@@ -21,6 +21,8 @@ Use the [backlog](backlog.md) as the queue. Start with RT-01. RT-04, RT-26 and R
 
 Use Orca workers for independent tickets. Assign one owner per ticket. Use separate Orca worktrees for overlapping code changes once there is a baseline commit. With an unborn branch, keep a single writer for shared Rust files and distribute read-only review or disjoint tasks. Integrate and test dependency changes before dispatching dependents. A coordinator owns backlog updates. Keep issue tracking, credentials provisioning for tests and release rehearsal local. External publication and deployment require a separate user request.
 
+After integrating and verifying a worker's result, remove its clean, settled Orca worktree when it has no remaining assignment. Keep the branch and use Orca's ordinary removal path. Preserve active workspaces and any workspace with uncommitted or unintegrated work.
+
 ## Closing a ticket
 
 Run acceptance checks through the client connection, operator command or persisted artifact named in the ticket. For Rust changes run the locked Cargo test suite, formatting check and Clippy. Preserve a minimal synthetic fixture on failure. Record build or snapshot identity, configuration, commands, client build when relevant, expected and actual observations, and known limitations. Keep secrets and personal device data outside the repo. Check the ticket criteria and its backlog checkbox together, linking the result. Update the parity or government register when the evidence applies. An unavailable platform, failed comparison or proposed authority mapping stays visible as an open gap.
