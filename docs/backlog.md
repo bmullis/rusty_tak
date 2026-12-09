@@ -32,7 +32,7 @@ See the [roadmap](roadmap.md) for execution order, external prerequisites and co
 - [x] [RT-09 · Enroll and renew a client certificate](tickets/09-enroll-and-renew-a-client-certificate.md) · [Verification evidence](evidence/rt-09-enrollment.md)
 - [x] [RT-10 · Enforce directional channel membership](tickets/10-enforce-directional-channel-membership.md) · [Verification evidence](evidence/rt-10-channel-membership.md)
 - [x] [RT-11 · Upload and retrieve a data package](tickets/11-upload-and-retrieve-a-data-package.md) · [Verification evidence](evidence/rt-11-data-packages.md)
-- [ ] [RT-12 · Create missions and manage subscriptions](tickets/12-create-missions-and-manage-subscriptions.md)
+- [x] [RT-12 · Create missions and manage subscriptions](tickets/12-create-missions-and-manage-subscriptions.md) · [Compiled-server evidence](evidence/rt-12-production.md)
 - [ ] [RT-13 · Synchronize mission changes after reconnect](tickets/13-synchronize-mission-changes-after-reconnect.md)
 - [x] [RT-14 · Deliver assigned device profiles](tickets/14-deliver-assigned-device-profiles.md) · [Verification evidence](evidence/rt-14-device-profiles.md)
 - [x] [RT-15 · Record operator and session audit events](tickets/15-record-operator-and-session-audit-events.md) · [Verification evidence](evidence/rt-15-audit-events.md)

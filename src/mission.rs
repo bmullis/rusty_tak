@@ -18,29 +18,44 @@ impl Missions {
     pub fn init(devices: device::Store) -> io::Result<Self> {
         devices.connect(true)?.execute_batch("CREATE TABLE IF NOT EXISTS mission_identities(identity TEXT PRIMARY KEY REFERENCES devices(id), uid TEXT NOT NULL UNIQUE);
           CREATE TABLE IF NOT EXISTS missions(name TEXT PRIMARY KEY, guid TEXT NOT NULL UNIQUE, channel TEXT NOT NULL REFERENCES channels(name), owner TEXT NOT NULL REFERENCES devices(id), metadata TEXT NOT NULL);
-          CREATE TABLE IF NOT EXISTS mission_subscriptions(mission TEXT NOT NULL REFERENCES missions(name), identity TEXT NOT NULL REFERENCES devices(id), created TEXT NOT NULL, PRIMARY KEY(mission,identity));").map_err(io::Error::other)?;
+          CREATE TABLE IF NOT EXISTS mission_subscriptions(mission TEXT NOT NULL REFERENCES missions(name), identity TEXT NOT NULL REFERENCES devices(id), created TEXT NOT NULL, PRIMARY KEY(mission,identity));
+          CREATE TABLE IF NOT EXISTS mission_tokens(mission TEXT NOT NULL, identity TEXT NOT NULL, token TEXT NOT NULL UNIQUE, PRIMARY KEY(mission,identity), FOREIGN KEY(mission,identity) REFERENCES mission_subscriptions(mission,identity));
+          CREATE TABLE IF NOT EXISTS mission_usernames(identity TEXT PRIMARY KEY REFERENCES mission_identities(identity), username TEXT NOT NULL);
+          INSERT OR IGNORE INTO mission_usernames SELECT identity,uid FROM mission_identities;").map_err(io::Error::other)?;
         Ok(Self { devices })
     }
     pub fn open(devices: device::Store) -> io::Result<Self> {
         devices
             .connect(false)?
-            .prepare("SELECT mission,identity,created FROM mission_subscriptions")
+            .prepare("SELECT s.mission,s.identity,s.created,t.token,u.username FROM mission_subscriptions s LEFT JOIN mission_tokens t ON t.mission=s.mission AND t.identity=s.identity LEFT JOIN mission_usernames u ON u.identity=s.identity")
             .map_err(io::Error::other)?;
         Ok(Self { devices })
     }
     /// Local operator binding, never sourced from an HTTP UID claim.
     pub fn bind_uid(&self, identity: &str, uid: &str) -> io::Result<()> {
+        self.bind_identity(identity, uid, uid)
+    }
+    pub fn bind_identity(&self, identity: &str, uid: &str, username: &str) -> io::Result<()> {
         self.devices.authorize(identity)?;
-        if uid.is_empty() || uid.len() > 255 || uid.chars().any(char::is_control) {
+        if [uid, username]
+            .iter()
+            .any(|s| s.is_empty() || s.len() > 255 || s.chars().any(char::is_control))
+        {
             return Err(io::Error::other("invalid UID"));
         }
-        self.devices
-            .connect(true)?
-            .execute(
-                "INSERT INTO mission_identities VALUES(?1,?2)",
-                params![identity, uid],
-            )
-            .map_err(io::Error::other)?;
+        let mut db = self.devices.connect(true)?;
+        let tx = db.transaction().map_err(io::Error::other)?;
+        tx.execute(
+            "INSERT INTO mission_identities VALUES(?1,?2)",
+            params![identity, uid],
+        )
+        .map_err(io::Error::other)?;
+        tx.execute(
+            "INSERT INTO mission_usernames VALUES(?1,?2)",
+            params![identity, username],
+        )
+        .map_err(io::Error::other)?;
+        tx.commit().map_err(io::Error::other)?;
         Ok(())
     }
     pub fn handle(&self, request: Request) -> Response {
@@ -55,6 +70,9 @@ impl Missions {
         }
     }
     fn execute(&self, request: &Request) -> Result<(u16, Value), u16> {
+        if request.verified_client_leaf.is_none() {
+            return Err(401);
+        }
         let identity = request.authorized_device(&self.devices).map_err(|e| {
             if e.kind() == io::ErrorKind::PermissionDenied {
                 403u16
@@ -104,9 +122,22 @@ impl Missions {
                 .map_err(|_| 503u16)?;
             let mut data = Vec::new();
             for row in rows {
-                data.push(
-                    serde_json::from_str::<Value>(&row.map_err(|_| 503u16)?).map_err(|_| 503u16)?,
+                let mut metadata =
+                    serde_json::from_str::<Value>(&row.map_err(|_| 503u16)?).map_err(|_| 503u16)?;
+                metadata["groups"] = json!(
+                    metadata["groups"]
+                        .as_array()
+                        .ok_or(503u16)?
+                        .iter()
+                        .map(|g| g["name"].clone())
+                        .collect::<Vec<_>>()
                 );
+                if get("tool").is_empty()
+                    || get("tool") == "public"
+                    || metadata["tool"] == get("tool")
+                {
+                    data.push(metadata);
+                }
             }
             return Ok((
                 200,
@@ -179,7 +210,48 @@ impl Missions {
                 &hex[20..]
             );
             let created = timestamp()?;
-            let metadata = json!({"name":key,"guid":guid,"creatorUid":uid,"description":get("description"),"groups":[{"name":channel}],"tool":if get("tool").is_empty(){"public"}else{get("tool")},"createTime":created,"passwordProtected":false,"inviteOnly":false,"contents":[],"uids":[],"defaultRole":{"type":"MISSION_SUBSCRIBER","permissions":["MISSION_READ"]}});
+            let username = username(&tx, &identity)?;
+            let group_id: i64 = tx
+                .query_row("SELECT rowid FROM channels WHERE name=?1", [channel], |r| {
+                    r.get(0)
+                })
+                .map_err(|_| 503u16)?;
+            let mut metadata = json!({"name":key,"guid":guid,"creatorUid":uid,"description":get("description"),"groups":[{"id":group_id,"name":channel}],"tool":if get("tool").is_empty(){"public"}else{get("tool")},"createTime":created,"passwordProtected":false,"inviteOnly":false,"contents":[],"uids":[],"defaultRole":role(false)});
+            for field in [
+                "baseLayer",
+                "bbox",
+                "chatRoom",
+                "classification",
+                "path",
+                "qr_code",
+            ] {
+                metadata[field] = json!("");
+            }
+            for field in ["externalData", "feeds", "keywords", "mapLayers"] {
+                metadata[field] = json!([]);
+            }
+            metadata["expiration"] = json!(-1);
+            metadata["missionChanges"] = json!([{"contentUid":null,"creatorUid":uid,"isFederatedChange":false,"missionGuid":null,"missionName":key,"serverTime":created,"timestamp":created,"type":"CREATE_MISSION"}]);
+            let mut owner = json!({"uid":uid,"username":username});
+            for field in [
+                "callsign",
+                "config_hash",
+                "data_packages",
+                "device",
+                "last_event_time",
+                "last_point",
+                "last_status",
+                "os",
+                "phone_number",
+                "platform",
+                "team",
+                "team_color",
+                "team_role",
+                "version",
+            ] {
+                owner[field] = Value::Null;
+            }
+            metadata["owner"] = owner;
             tx.execute(
                 "INSERT INTO missions VALUES(?1,?2,?3,?4,?5)",
                 params![key, guid, channel, identity, metadata.to_string()],
@@ -190,14 +262,23 @@ impl Missions {
                 params![key, identity, created],
             )
             .map_err(|_| 503u16)?;
+            metadata["token"] = json!(token(&tx, key, &identity)?);
+            metadata["ownerRole"] = role(true);
             tx.commit().map_err(|_| 503u16)?;
             return Ok((201, envelope(metadata)));
         }
-        let (name, channel, _, metadata) = found.ok_or(404u16)?;
+        let (name, channel, owner, metadata) = found.ok_or(404u16)?;
         if !access(&channel, false)? {
             return Err(404);
         }
         let metadata: Value = serde_json::from_str(&metadata).map_err(|_| 503u16)?;
+        if let Some(authorization) = request.header("Authorization") {
+            let supplied = authorization.strip_prefix("Bearer ").ok_or(401u16)?;
+            let valid:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM mission_tokens WHERE mission=?1 AND identity=?2 AND token=?3)",params![name,identity,supplied],|r|r.get(0)).map_err(|_|503u16)?;
+            if !valid {
+                return Err(401);
+            }
+        }
         if request.method == "GET" && !subscription {
             return Ok((200, envelope(metadata)));
         }
@@ -206,7 +287,9 @@ impl Missions {
                 return Err(400);
             }
             let uid = bound_uid(&tx, &identity)?;
-            if uid != get("uid") {
+            if uid != get("uid")
+                && !(get("uid").is_empty() && request.header("Authorization").is_some())
+            {
                 return Err(403);
             }
             tx.execute(
@@ -221,14 +304,76 @@ impl Missions {
                     |r| r.get(0),
                 )
                 .map_err(|_| 503u16)?;
+            let token = token(&tx, &name, &identity)?;
+            let username = username(&tx, &identity)?;
+            let created=time::OffsetDateTime::parse(&created,&time::format_description::well_known::Rfc3339).map_err(|_|503u16)?.format(&time::format_description::parse_borrowed::<2>("[weekday repr:short], [day] [month repr:short] [year] [hour]:[minute]:[second] GMT").map_err(|_|503u16)?).map_err(|_|503u16)?;
             tx.commit().map_err(|_| 503u16)?;
             return Ok((
                 201,
-                json!({"version":"3","type":"com.bbn.marti.sync.model.MissionSubscription","nodeId":"rusty-tak","data":{"clientUid":uid,"createTime":created,"mission":metadata,"role":{"type":"MISSION_SUBSCRIBER","permissions":["MISSION_READ"]}}}),
+                json!({"version":"3","type":"com.bbn.marti.sync.model.MissionSubscription","nodeId":"rusty-tak","data":{"clientUid":uid,"createTime":created,"mission":metadata,"role":role(owner==identity),"username":username,"token":token}}),
             ));
         }
         Err(405)
     }
+}
+fn role(owner: bool) -> Value {
+    if owner {
+        json!({"type":"MISSION_OWNER","permissions":["MISSION_MANAGE_FEEDS","MISSION_SET_PASSWORD","MISSION_WRITE","MISSION_MANAGE_LAYERS","MISSION_UPDATE_GROUPS","MISSION_DELETE","MISSION_SET_ROLE","MISSION_READ"]})
+    } else {
+        json!({"type":"MISSION_SUBSCRIBER","permissions":["MISSION_READ","MISSION_WRITE"]})
+    }
+}
+fn username(tx: &rusqlite::Transaction<'_>, identity: &str) -> Result<String, u16> {
+    tx.query_row(
+        "SELECT username FROM mission_usernames WHERE identity=?1",
+        [identity],
+        |r| r.get(0),
+    )
+    .map_err(|_| 503)
+}
+// Opaque, high-entropy handles are bound to both the TLS identity and mission.
+// Persisting them permits client re-subscription after a server restart.
+fn token(tx: &rusqlite::Transaction<'_>, mission: &str, identity: &str) -> Result<String, u16> {
+    if let Some(value) = tx
+        .query_row(
+            "SELECT token FROM mission_tokens WHERE mission=?1 AND identity=?2",
+            params![mission, identity],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|_| 503u16)?
+    {
+        return Ok(value);
+    }
+    let mut random = [0u8; 32];
+    ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut random)
+        .map_err(|_| 503u16)?;
+    let value = device::identity(&random);
+    tx.execute(
+        "INSERT INTO mission_tokens VALUES(?1,?2,?3)",
+        params![mission, identity, value],
+    )
+    .map_err(|_| 503u16)?;
+    Ok(value)
+}
+
+/// Mission setup is local operator authority; HTTP cannot bind a claimed UID.
+pub fn command(args: &[String]) -> io::Result<()> {
+    let usage = "mission init --store PATH; mission bind --store PATH --id SHA256 --uid UID --username NAME";
+    if args.len() < 3 || args[1] != "--store" {
+        return Err(io::Error::other(usage));
+    }
+    let devices = device::Store::open(std::path::Path::new(&args[2]))?;
+    match (args[0].as_str(), args.len()) {
+        ("init", 3) => {
+            Missions::init(devices)?;
+        }
+        ("bind", 9) if args[3] == "--id" && args[5] == "--uid" && args[7] == "--username" => {
+            Missions::open(devices)?.bind_identity(&args[4], &args[6], &args[8])?
+        }
+        _ => return Err(io::Error::other(usage)),
+    }
+    Ok(())
 }
 fn timestamp() -> Result<String, u16> {
     time::OffsetDateTime::now_utc()

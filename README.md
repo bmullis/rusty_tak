@@ -8,6 +8,7 @@ Rusty TAK is an early-stage Rust server project for Team Awareness Kit clients. 
 | [Backlog](docs/backlog.md) | Pick the next task and find its acceptance criteria |
 | [Server parity](docs/parity.md) | Compare observable behavior and track client test results |
 | [Certificate enrollment](docs/enrollment.md) | Provision scoped credentials, issue and renew client certificates |
+| [Missions](docs/missions.md) | Create channel-scoped missions and persist certificate-bound subscriptions |
 | [Government requirements](docs/government.md) | Scope the deployment and map applicable requirements to evidence |
 | [Contributor instructions](AGENTS.md) | Find the repository skills and update the local records |
 

@@ -1,6 +1,9 @@
 # RT-12 mission capture and isolated workflow — 2026-12-09
 
-Status: implementation seam and HTTPS module tests complete; ticket remains open
+Historical initial delivery; see [production follow-up](rt-12-production.md) for
+completed router integration and compiled-server restart evidence.
+
+Initial status: implementation seam and HTTPS module tests complete; ticket remains open
 for production dispatch, process-restart acceptance and full client contract.
 Coordinator owns backlog and shared router integration.
 

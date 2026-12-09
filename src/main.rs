@@ -1,6 +1,6 @@
 use std::{collections::HashMap, env, net::SocketAddr, path::Path, process::ExitCode};
 
-const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--encoding xml|tak-v1] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH]] [--package-store PATH --package-origin https://localhost:8443] (or: device init|create|disable|list --store PATH; channel create|set|list --store PATH; package init --store PATH; profile ...; enrollment grant|disable --store PATH --name NAME ...)";
+const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--encoding xml|tak-v1] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH] [--missions enabled]] [--package-store PATH --package-origin https://localhost:8443] (or: device init|create|disable|list --store PATH; channel create|set|list --store PATH; package init --store PATH; profile ...; mission init|bind --store PATH ...; enrollment grant|disable --store PATH --name NAME ...)";
 
 fn run() -> Result<(), String> {
     let mut args = env::args().skip(1).peekable();
@@ -13,6 +13,10 @@ fn run() -> Result<(), String> {
         return rusty_tak::package::Store::init(Path::new(&args[2]))
             .map(|_| ())
             .map_err(|e| e.to_string());
+    }
+    if args.peek().is_some_and(|arg| arg == "mission") {
+        args.next();
+        return rusty_tak::mission::command(&args.collect::<Vec<_>>()).map_err(|e| e.to_string());
     }
     if args.peek().is_some_and(|arg| arg == "enrollment") {
         args.next();
@@ -57,6 +61,7 @@ fn run() -> Result<(), String> {
             "--profile-store",
             "--package-store",
             "--package-origin",
+            "--missions",
         ]
         .contains(&flag.as_str())
         {
@@ -148,6 +153,16 @@ fn run() -> Result<(), String> {
         }
         _ => return Err("--https-bind and --enrollment-ca-key must be supplied together".into()),
     };
+    let missions = match options.get("--missions").map(String::as_str) {
+        None => None,
+        Some("enabled") if https.is_some() => Some(
+            rusty_tak::mission::Missions::open(
+                policy.clone().ok_or("missions require --device-store")?,
+            )
+            .map_err(|e| e.to_string())?,
+        ),
+        _ => return Err("--missions accepts enabled and requires --https-bind".into()),
+    };
     let profiles = options
         .get("--profile-store")
         .map(|path| {
@@ -188,6 +203,9 @@ fn run() -> Result<(), String> {
         configuration.extend(origin.as_bytes());
         configuration.extend(options["--package-store"].as_bytes());
     }
+    if missions.is_some() {
+        configuration.extend(b"missions:enabled");
+    }
     configuration.extend(if policy.is_some() {
         b"managed".as_slice()
     } else {
@@ -207,6 +225,12 @@ fn run() -> Result<(), String> {
         std::thread::spawn(move || {
             if rusty_tak::https::serve(listener, config, move |request| {
                 let path = request.target.split('?').next().unwrap_or(&request.target);
+                if path == "/Marti/api/missions" || path.starts_with("/Marti/api/missions/") {
+                    return match &missions {
+                        Some(missions) => missions.handle(request),
+                        None => rusty_tak::https::Response::empty(404),
+                    };
+                }
                 if matches!(
                     path,
                     "/Marti/api/device/profile/connection" | "/api/connection"

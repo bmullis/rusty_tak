@@ -201,6 +201,7 @@ pub fn serve(
                 };
                 let reason = match response.status {
                     200 => "OK",
+                    201 => "Created",
                     204 => "No Content",
                     401 => "Unauthorized",
                     403 => "Forbidden",
