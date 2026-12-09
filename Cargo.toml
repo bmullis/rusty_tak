@@ -1,0 +1,9 @@
+[package]
+name = "rusty-tak"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "A Rust server for Team Awareness Kit clients"
+
+[dependencies]
+quick-xml = "0.41.0"

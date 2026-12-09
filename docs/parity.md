@@ -1,0 +1,35 @@
+# Server parity
+
+A parity claim covers a capability, reference server version, client build and deployment configuration. The initial inventory below records upstream documentation reviewed on 2026-12-09. Every Rusty TAK row is unimplemented.
+
+| Capability | Upstream evidence | First client-visible check |
+| --- | --- | --- |
+| CoT streaming | OpenTAKServer (OTS) lists TCP and TLS. CivTAK describes TLS for taky and TCP for FreeTAKServer. | Two authorized clients on a local TLS listener exchange a synthetic event and preserve its UID and location. |
+| Client identity | OTS lists certificate enrollment and authentication. | A client enrolls and reconnects. A client presenting an untrusted certificate is denied. |
+| Groups and channels | OTS lists groups and channels. | An authorized group member receives an event while a client outside that group receives none. |
+| Data packages | OTS and both community listings describe package sharing. | A second authorized client retrieves a published test file with the original digest. |
+| Mission sync | OTS lists Data Sync and the Mission API. | A subscribed client reconnects and receives a missed update. |
+| Device profiles | OTS lists device profiles. | A matching client receives the assigned profile. |
+| Federation | The OTS 1.7.0 overview lists federation as planned. | Pin a reference implementation and document its behavior before defining a parity test. |
+
+[OpenTAKServer 1.7.0 overview](https://docs.opentakserver.io/) · [CivTAK community deployment listings](https://www.civtak.org/community-tak-server/) · [TAK Product Center server repository](https://github.com/TAK-Product-Center/Server)
+
+For the first comparison, record the reference release or commit, client name and build, configuration, fixture, expected observation and actual result. Run comparisons against local instances. Track ATAK, WinTAK and iTAK results individually. Expand the inventory as additional workflows are selected.
+
+## First milestone baseline
+
+| Role | Pinned release | Selection |
+| --- | --- | --- |
+| Local reference server | [OpenTAKServer 1.7.0](https://pypi.org/project/OpenTAKServer/1.7.0/) | Matches the version of the overview used for the initial feature inventory. |
+| Synthetic sender | [PyTAK 7.6.1](https://pypi.org/project/pytak/7.6.1/) | A scripted client can send the same CoT event to each server. |
+| Android recipient | [ATAK-CIV 5.5.1.8](https://github.com/TAK-Product-Center/atak-civ/releases/tag/5.5.1.8) | Upstream tag points to commit `7d583c8834f7f432da8dfc4a1e7c61d7df65e846`. Record the installed APK build and digest at test time. |
+
+Use separate test client certificates on the local TLS listener. Give the sender and recipient access to the same channel. Send a synthetic point with UID `rustytak-test-001`, callsign `TEST-001`, latitude `35.0000`, longitude `-110.0000`, and a fresh timestamp and expiry. Expect ATAK to display the marker at those coordinates and preserve the UID in its event data. Repeat against Rusty TAK with the same fixture. See the reference observations below. The Rusty TAK run is pending.
+
+### Reference observations on 2026-12-09
+
+- Installed the APK bundled inside the pinned ATAK SDK on a Pixel 9. Android reports version `5.5.1.8 (7f381e4d)`, versionCode `1761249075`. APK SHA-256 is `cbb51757d8adaa5c24186d17153472c7a6df40f3c923aa9b5d8f3c69f748d007`.
+- Configured the QA app with precise and background location and all-files access. Imported the Android identity through Tools → Import → Local SD. ADB reverse connects device port 18089 to host port 18089 over USB. ATAK logged a valid client certificate for localhost.
+- At 22:31:40 UTC, the PyTAK sender wrote a fresh event to the reference listener. OpenTAKServer recorded callsign `TEST-001`, UID `rustytak-test-001`, latitude 35.0 and longitude −110.0. This send preceded ATAK's connection.
+- After the Pixel connected, PyTAK sent the marker again at 22:37:02 UTC. OTS recorded UID `rustytak-test-001` at (35.0, −110.0). On the Pixel, ATAK's Overlay Manager found `TEST-001` at MGRS `12S WD 91253 73499`. Selecting the result centered the map on the labeled marker. The screenshot is cropped to the marker and search result. [ATAK map evidence](evidence/test-001-atak.png)
+- This run verifies marker delivery and display for the pinned reference combination. The UID was verified in the server record. The recipient UI exposed the callsign and coordinate. Rusty TAK comparison remains pending.

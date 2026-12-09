@@ -1,0 +1,15 @@
+# Working in Rusty TAK
+
+Use the [backlog](docs/backlog.md) as the local issue tracker. When completing a task, update its checkbox and link its result in the same change. Add new tasks with an observable completion criterion.
+
+| Work | Repository skill |
+| --- | --- |
+| Comparing servers or testing a TAK client | [TAK interoperability](.agents/skills/tak-interoperability/SKILL.md) |
+| Designing or implementing a Rust server change | [Rust TAK development](.agents/skills/rust-tak-development/SKILL.md) |
+| Assessing a government requirement or recording evidence | [Government requirements](.agents/skills/government-requirements/SKILL.md) |
+
+## Agent skills
+
+The repository includes the 27 skills in Matt Pocock's release manifest at commit `1fffdf0c54d934d4cde43044cdf7477ec5284dfd`. Their MIT license accompanies the local copies. [Upstream manifest](https://github.com/mattpocock/skills/blob/1fffdf0c54d934d4cde43044cdf7477ec5284dfd/.claude-plugin/plugin.json) · [Installed skills](.agents/skills/) · [License](.agents/skills/LICENSE-mattpocock.md)
+
+Use the [local tracker conventions](docs/agents/issue-tracker.md) for planning and the [triage labels](docs/agents/triage-labels.md) when triaging. See the [domain documentation layout](docs/agents/domain.md) when recording terminology or design decisions.

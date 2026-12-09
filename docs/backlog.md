@@ -1,0 +1,51 @@
+# Local backlog
+
+## Foundation decisions
+
+- [x] Install Matt Pocock’s published skill set and document its [local repository configuration](../AGENTS.md#agent-skills).
+
+- [x] Create the [delivery roadmap](roadmap.md) and a dependency-linked local ticket for every planned work item.
+
+## First milestone — secure CoT exchange
+
+- [x] Pin a reference server release and two client builds. Capture the expected exchange with synthetic data in the [parity tracker](parity.md#first-milestone-baseline).
+- [x] Provision the local OpenTAKServer 1.7.0 reference with separate client credentials and verify localhost mTLS acceptance and missing-certificate rejection. Record the [runtime and repeatable setup](reference-server.md).
+- [x] Recover the reference stack after OrbStack restart; verify host mTLS and an active parser consumer, and record the [network recovery procedure](reference-server.md#observed-checks-and-limitations).
+- [x] Create a single-shot PyTAK 7.6.1 TEST-001 sender with verified mutual TLS. Verify one event at a temporary loopback receiver and rejection of hostname and trust mismatches; see [sender invocation and smoke evidence](../tools/reference/README.md).
+- [x] Deliver TEST-001 from PyTAK through OpenTAKServer and observe it on the pinned ATAK map. [Reference run and screenshot](parity.md#reference-observations-on-2026-12-09)
+- [x] Create the first Cargo package. A clean checkout of a local verification snapshot built offline with rustc and Cargo 1.94.1. One startup integration test passed and the binary printed `Rusty TAK 0.1.0`. [Build and test commands](../README.md#build-and-test)
+- [x] Implement the [XML CoT reader](../README.md#cot-stream-reader) with a 1 MiB frame limit. [Integration tests](../tests/cot_stream.rs) cover split and concatenated events, exact-limit acceptance, oversized input and incomplete streams.
+
+## Open delivery tickets
+
+See the [roadmap](roadmap.md) for execution order, external prerequisites and completion rules.
+
+- [ ] [RT-01 · Authenticated CoT listener](tickets/01-authenticated-cot-listener.md)
+- [ ] [RT-02 · Two-client relay](tickets/02-two-client-relay.md)
+- [ ] [RT-03 · Bound concurrent sessions](tickets/03-bound-concurrent-sessions.md)
+- [ ] [RT-04 · Rebuild the reference environment](tickets/04-rebuild-the-reference-environment.md)
+- [ ] [RT-05 · Compare the scripted exchange](tickets/05-compare-the-scripted-exchange.md)
+- [ ] [RT-06 · Verify the ATAK map on Rusty TAK](tickets/06-verify-the-atak-map-on-rusty-tak.md)
+- [ ] [RT-07 · Reproduce authenticated HTTPS reference requests](tickets/07-reproduce-authenticated-https-reference-requests.md)
+- [ ] [RT-08 · Persist operator-managed device access](tickets/08-persist-operator-managed-device-access.md)
+- [ ] [RT-09 · Enroll and renew a client certificate](tickets/09-enroll-and-renew-a-client-certificate.md)
+- [ ] [RT-10 · Enforce directional channel membership](tickets/10-enforce-directional-channel-membership.md)
+- [ ] [RT-11 · Upload and retrieve a data package](tickets/11-upload-and-retrieve-a-data-package.md)
+- [ ] [RT-12 · Create missions and manage subscriptions](tickets/12-create-missions-and-manage-subscriptions.md)
+- [ ] [RT-13 · Synchronize mission changes after reconnect](tickets/13-synchronize-mission-changes-after-reconnect.md)
+- [ ] [RT-14 · Deliver assigned device profiles](tickets/14-deliver-assigned-device-profiles.md)
+- [ ] [RT-15 · Record operator and session audit events](tickets/15-record-operator-and-session-audit-events.md)
+- [ ] [RT-16 · Expose readiness and resource counts](tickets/16-expose-readiness-and-resource-counts.md)
+- [ ] [RT-17 · Restore durable server state](tickets/17-restore-durable-server-state.md)
+- [ ] [RT-18 · Rehearse a local release](tickets/18-rehearse-a-local-release.md)
+- [ ] [RT-19 · Run ATAK content workflows](tickets/19-run-atak-content-workflows.md)
+- [ ] [RT-20 · Verify WinTAK workflows](tickets/20-verify-wintak-workflows.md)
+- [ ] [RT-21 · Verify iTAK workflows](tickets/21-verify-itak-workflows.md)
+- [ ] [RT-22 · Select the open-source license](tickets/22-select-the-open-source-license.md)
+- [ ] [RT-23 · Scope the government deployment](tickets/23-scope-the-government-deployment.md)
+- [ ] [RT-24 · Assemble engineering evidence](tickets/24-assemble-engineering-evidence.md)
+- [ ] [RT-25 · Map the sponsor baseline and ticket gaps](tickets/25-map-the-sponsor-baseline-and-ticket-gaps.md)
+- [ ] [RT-26 · Bound federation against a reference](tickets/26-bound-federation-against-a-reference.md)
+- [ ] [RT-27 · Relay between authorized federation peers](tickets/27-relay-between-authorized-federation-peers.md)
+- [ ] [RT-28 · Inventory remaining server capabilities](tickets/28-inventory-remaining-server-capabilities.md)
+- [ ] [RT-29 · Publish a local capability and release report](tickets/29-publish-a-local-capability-and-release-report.md)

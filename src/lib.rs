@@ -1,0 +1,156 @@
+//! Framing for XML Cursor on Target streams.
+use quick_xml::{Reader, events::Event};
+use std::io::{self, BufRead, BufReader, ErrorKind, Read};
+
+fn xml_space(byte: u8) -> bool {
+    matches!(byte, b' ' | b'\n' | b'\r' | b'\t')
+}
+
+/// Maximum encoded bytes in one frame, including its optional XML declaration.
+pub const MAX_EVENT_BYTES: usize = 1024 * 1024;
+
+/// Reads one original XML event at a time. An error terminates this stream.
+pub struct CotReader<R> {
+    input: BufReader<R>,
+    finished: bool,
+}
+
+impl<R: Read> CotReader<R> {
+    pub fn new(input: R) -> Self {
+        Self {
+            input: BufReader::new(input),
+            finished: false,
+        }
+    }
+
+    fn read_frame(&mut self) -> io::Result<Option<Vec<u8>>> {
+        // Ignore XML whitespace between frames without storing it.
+        loop {
+            let available = match self.input.fill_buf() {
+                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                other => other?,
+            };
+            if available.is_empty() {
+                return Ok(None);
+            }
+            let spaces = available.iter().take_while(|&&b| xml_space(b)).count();
+            if spaces == 0 {
+                if available[0] != b'<' {
+                    return Err(io::Error::new(
+                        ErrorKind::InvalidData,
+                        "expected XML markup",
+                    ));
+                }
+                break;
+            }
+            self.input.consume(spaces);
+        }
+
+        let mut capture = FrameInput {
+            input: &mut self.input,
+            frame: Vec::new(),
+        };
+        let mut reader = Reader::from_reader(&mut capture);
+        let mut token = Vec::new();
+        let mut depth = 0;
+        loop {
+            let event = reader.read_event_into(&mut token).map_err(|e| match e {
+                quick_xml::Error::Io(err) => io::Error::new(err.kind(), err),
+                other => io::Error::new(ErrorKind::InvalidData, other),
+            })?;
+            match event {
+                Event::Start(ref tag) | Event::Empty(ref tag)
+                    if depth == 0 && tag.name().as_ref() != b"event" =>
+                {
+                    return Err(io::Error::new(
+                        ErrorKind::InvalidData,
+                        "expected event root",
+                    ));
+                }
+                Event::Start(_) => depth += 1,
+                Event::Empty(_) if depth == 0 => break,
+                Event::End(_) => {
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                Event::Eof => {
+                    return Err(io::Error::new(
+                        ErrorKind::UnexpectedEof,
+                        "incomplete CoT frame",
+                    ));
+                }
+                Event::DocType(_) => {
+                    return Err(io::Error::new(
+                        ErrorKind::InvalidData,
+                        "DOCTYPE is unsupported",
+                    ));
+                }
+                Event::Decl(_) if depth == 0 => (),
+                Event::Text(text) if depth == 0 && text.as_ref().iter().copied().all(xml_space) => {
+                }
+                Event::Comment(_) | Event::PI(_) => (),
+                _ if depth == 0 => {
+                    return Err(io::Error::new(
+                        ErrorKind::InvalidData,
+                        "expected event root",
+                    ));
+                }
+                _ => (),
+            }
+            token.clear();
+        }
+        Ok(Some(capture.frame))
+    }
+}
+
+impl<R: Read> Iterator for CotReader<R> {
+    type Item = io::Result<Vec<u8>>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.finished {
+            return None;
+        }
+        let frame = self.read_frame();
+        self.finished = !matches!(frame, Ok(Some(_)));
+        frame.transpose()
+    }
+}
+
+// Capture bytes on consumption, not on read-ahead: the buffer can already
+// contain the start of the next event when the XML reader finishes this one.
+struct FrameInput<'a, R> {
+    input: &'a mut BufReader<R>,
+    frame: Vec<u8>,
+}
+
+impl<R: Read> BufRead for FrameInput<'_, R> {
+    fn fill_buf(&mut self) -> io::Result<&[u8]> {
+        let remaining = MAX_EVENT_BYTES - self.frame.len();
+        if remaining == 0 {
+            return Err(io::Error::new(
+                ErrorKind::InvalidData,
+                "CoT event exceeds 1 MiB limit",
+            ));
+        }
+        let buf = self.input.fill_buf()?;
+        Ok(&buf[..buf.len().min(remaining)])
+    }
+
+    fn consume(&mut self, size: usize) {
+        self.frame.extend_from_slice(&self.input.buffer()[..size]);
+        self.input.consume(size);
+    }
+}
+
+impl<R: Read> Read for FrameInput<'_, R> {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        if out.is_empty() {
+            return Ok(0);
+        }
+        let count = self.fill_buf()?.read(out)?;
+        self.consume(count);
+        Ok(count)
+    }
+}
