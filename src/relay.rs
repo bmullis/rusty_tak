@@ -1,4 +1,4 @@
-//! One ephemeral local channel, containing authenticated sessions only.
+//! Bounded relay sessions with durable directional channel authorization.
 use crate::{CotReader, device, listener, server::Limits};
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use std::{
@@ -14,7 +14,7 @@ type Tls = Arc<Mutex<StreamOwned<ServerConnection, TcpStream>>>;
 struct Peer {
     // Retain the authenticated identity independently of untrusted event UIDs.
     identity: Vec<u8>,
-    outgoing: mpsc::SyncSender<crate::monitor::Delivery>,
+    outgoing: mpsc::SyncSender<(String, crate::monitor::Delivery)>,
     socket: TcpStream,
 }
 
@@ -89,12 +89,12 @@ impl Channel {
         let socket = stream.sock.try_clone()?;
         let cleanup_socket = socket.try_clone()?;
         let (outgoing, incoming) =
-            mpsc::sync_channel::<crate::monitor::Delivery>(limits.recipient_queue);
+            mpsc::sync_channel::<(String, crate::monitor::Delivery)>(limits.recipient_queue);
         let tls = Arc::new(Mutex::new(stream));
         let writer_tls = tls.clone();
         let writer_policy = policy.cloned().zip(device_id.clone());
         let writer = std::thread::spawn(move || {
-            while let Ok(mut delivery) = incoming.recv() {
+            while let Ok((sender, mut delivery)) = incoming.recv() {
                 let mut stream = writer_tls.lock().unwrap();
                 if writer_policy
                     .as_ref()
@@ -102,6 +102,16 @@ impl Channel {
                 {
                     let _ = stream.sock.shutdown(Shutdown::Both);
                     break;
+                }
+                if let Some((store, recipient)) = &writer_policy {
+                    match store.can_relay(&sender, recipient) {
+                        Ok(true) => (),
+                        Ok(false) => continue,
+                        Err(_) => {
+                            let _ = stream.sock.shutdown(Shutdown::Both);
+                            break;
+                        }
+                    }
                 }
                 if stream
                     .write_all(&delivery.event)
@@ -148,11 +158,22 @@ impl Channel {
                 on_event(&sender.identity, &event);
                 // Never block a sender on another peer's network writes. A
                 // full or closed queue removes only that recipient.
+                let sender_id = device::identity(&sender.identity);
                 members.peers.retain(|&recipient, peer| {
+                    if let Some(store) = policy {
+                        match store.can_relay(&sender_id, &device::identity(&peer.identity)) {
+                            Ok(true) => (),
+                            Ok(false) => return true,
+                            Err(_) => {
+                                let _ = peer.socket.shutdown(Shutdown::Both);
+                                return false;
+                            }
+                        }
+                    }
                     if recipient == id
                         || peer
                             .outgoing
-                            .try_send(self.1.delivery(event.clone()))
+                            .try_send((sender_id.clone(), self.1.delivery(event.clone())))
                             .is_ok()
                     {
                         true

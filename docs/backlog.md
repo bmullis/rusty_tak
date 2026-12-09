@@ -30,7 +30,7 @@ See the [roadmap](roadmap.md) for execution order, external prerequisites and co
 - [x] [RT-07 · Reproduce authenticated HTTPS reference requests](tickets/07-reproduce-authenticated-https-reference-requests.md) · [Verification evidence](evidence/rt-07-reference-https.md)
 - [x] [RT-08 · Persist operator-managed device access](tickets/08-persist-operator-managed-device-access.md) · [Verification evidence](evidence/rt-08-device-access.md)
 - [ ] [RT-09 · Enroll and renew a client certificate](tickets/09-enroll-and-renew-a-client-certificate.md)
-- [ ] [RT-10 · Enforce directional channel membership](tickets/10-enforce-directional-channel-membership.md)
+- [x] [RT-10 · Enforce directional channel membership](tickets/10-enforce-directional-channel-membership.md) · [Verification evidence](evidence/rt-10-channel-membership.md)
 - [ ] [RT-11 · Upload and retrieve a data package](tickets/11-upload-and-retrieve-a-data-package.md)
 - [ ] [RT-12 · Create missions and manage subscriptions](tickets/12-create-missions-and-manage-subscriptions.md)
 - [ ] [RT-13 · Synchronize mission changes after reconnect](tickets/13-synchronize-mission-changes-after-reconnect.md)

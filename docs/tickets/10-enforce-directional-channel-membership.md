@@ -8,7 +8,9 @@ Persist named channels and send/receive membership. Apply authorization on every
 
 ## Acceptance
 
-- [ ] Exercise sender-only, recipient-only, both, and unrelated clients. Only allowed deliveries occur, including after restart.
-- [ ] Removing membership during an active session stops subsequent delivery. Verify duplicate sessions cannot gain extra channel access.
+- [x] Exercise sender-only, recipient-only, both, and unrelated clients. Only allowed deliveries occur, including after restart.
+- [x] Removing membership during an active session stops subsequent delivery. Verify duplicate sessions cannot gain extra channel access.
 
 Record results against [the roadmap’s evidence rules](../roadmap.md#closing-a-ticket) and link them from the [backlog](../backlog.md).
+
+[Verification evidence](../evidence/rt-10-channel-membership.md) · [Operator commands](../channels.md)

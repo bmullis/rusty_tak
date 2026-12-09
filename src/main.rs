@@ -1,12 +1,16 @@
 use std::{collections::HashMap, env, net::SocketAddr, path::Path, process::ExitCode};
 
-const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] (or: device init|create|disable|list --store PATH)";
+const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] (or: device init|create|disable|list --store PATH; channel create|set|list --store PATH)";
 
 fn run() -> Result<(), String> {
     let mut args = env::args().skip(1).peekable();
     if args.peek().is_some_and(|arg| arg == "profile") {
         args.next();
         return rusty_tak::profile::command(&args.collect::<Vec<_>>()).map_err(|e| e.to_string());
+    }
+    if args.peek().is_some_and(|arg| arg == "channel") {
+        args.next();
+        return rusty_tak::channel::command(&args.collect::<Vec<_>>()).map_err(|e| e.to_string());
     }
     if args.peek().is_some_and(|arg| arg == "device") {
         args.next();

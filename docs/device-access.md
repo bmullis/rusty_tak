@@ -13,12 +13,12 @@ target/debug/rusty-tak device disable --store /private/operator/devices.sqlite -
 
 `create` takes exactly one PEM leaf certificate and prints its lowercase SHA-256 fingerprint. The certificate still needs to pass the listener's client CA, validity and client-authentication checks. Creating an authorization does not issue a certificate or expand CA trust. `list` prints one `fingerprint enabled|disabled` row per device, ordered by fingerprint. Unknown devices are denied. Repeated `init`, `create` and `disable` are idempotent; creating a previously disabled certificate leaves it disabled. Re-enabling is intentionally not exposed in this milestone; authorize a replacement certificate. Disabling an unknown fingerprint fails without changing other rows.
 
-SQLite commits each administrative mutation atomically and serializes concurrent writers. Failed mutations return nonzero. The schema uses `PRAGMA user_version = 1`; unsupported versions fail closed rather than being overwritten. Only explicit `device init` can initialize a new store. Listener startup, create, disable and list do not create missing stores.
+SQLite commits each administrative mutation atomically and serializes concurrent writers. Failed mutations return nonzero. The schema uses `PRAGMA user_version = 2`; `device init` explicitly migrates version 1 without granting channel access (see [channel policy](channels.md)); unsupported versions fail closed rather than being overwritten. Only explicit `device init` can initialize a new store. Listener startup, create, disable and list do not create missing stores.
 
 ## Migrate from bootstrap trust
 
 1. Keep the existing server certificate, key and client CA bundle. Inventory the individual client leaf certificates that should retain access; a CA bundle cannot identify which individual devices the operator intends to authorize.
-2. Initialize a store outside the repository and run `device create` for each approved leaf. Check `device list` before switching the listener.
+2. Initialize a store outside the repository and run `device create` for each approved leaf. Check `device list` and configure explicit [channel membership](channels.md) before switching the listener.
 3. Stop the bootstrap listener and restart with its existing arguments plus `--device-store /private/operator/devices.sqlite`:
 
    ```sh

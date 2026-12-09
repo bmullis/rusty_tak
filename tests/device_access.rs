@@ -172,6 +172,198 @@ fn successful(output: std::process::Output) -> String {
     );
     String::from_utf8(output.stdout).unwrap()
 }
+
+fn channel_admin(fixture: &Fixture, action: &str, extra: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_rusty-tak"))
+        .args(["channel", action, "--store", "devices.sqlite"])
+        .args(extra)
+        .current_dir(fixture.dir.path())
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn channel_migration_is_explicit_and_failed_updates_preserve_policy() {
+    let fixture = Fixture::new();
+    let path = fixture.dir.path().join("devices.sqlite");
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch("CREATE TABLE devices (id TEXT PRIMARY KEY, enabled INTEGER NOT NULL CHECK(enabled IN (0,1))); PRAGMA user_version = 1;").unwrap();
+    let identity = leaf(&fixture.issuer, false, false);
+    let id = rusty_tak::device::identity(identity.0.der());
+    db.execute("INSERT INTO devices VALUES (?1, 1)", [&id])
+        .unwrap();
+    assert!(rusty_tak::device::Store::open(&path).is_err());
+    successful(admin(&fixture, "init", &[]));
+    let store = rusty_tak::device::Store::open(&path).unwrap();
+    store.authorize(&id).unwrap();
+    assert!(!store.can_relay(&id, &id).unwrap());
+    successful(channel_admin(&fixture, "create", &["--name", "alpha"]));
+    successful(channel_admin(
+        &fixture,
+        "set",
+        &["--name", "alpha", "--id", &id, "--mode", "both"],
+    ));
+    assert!(store.can_relay(&id, &id).unwrap());
+    db.execute_batch("CREATE TRIGGER fail_membership BEFORE UPDATE ON memberships BEGIN SELECT RAISE(ABORT, 'synthetic write failure'); END;").unwrap();
+    assert!(
+        !channel_admin(
+            &fixture,
+            "set",
+            &["--name", "alpha", "--id", &id, "--mode", "send"]
+        )
+        .status
+        .success()
+    );
+    assert!(store.can_relay(&id, &id).unwrap());
+    db.execute_batch("DROP TRIGGER fail_membership;").unwrap();
+    successful(admin(&fixture, "init", &[]));
+    assert!(store.can_relay(&id, &id).unwrap());
+    successful(admin(&fixture, "disable", &["--id", &id]));
+    assert!(!store.can_relay(&id, &id).unwrap());
+    successful(channel_admin(
+        &fixture,
+        "set",
+        &["--name", "alpha", "--id", &id, "--mode", "none"],
+    ));
+    db.execute_batch("DROP TABLE memberships;").unwrap();
+    assert!(store.can_relay(&id, &id).is_err());
+}
+
+#[test]
+fn directional_channels_persist_and_live_changes_cover_duplicate_sessions() {
+    let fixture = Fixture::new();
+    successful(admin(&fixture, "init", &[]));
+    for name in ["alpha", "beta"] {
+        successful(channel_admin(&fixture, "create", &["--name", name]));
+    }
+    let identities: Vec<_> = (0..4)
+        .map(|_| leaf(&fixture.issuer, false, false))
+        .collect();
+    let mut ids = Vec::new();
+    for (i, identity) in identities.iter().enumerate() {
+        let name = format!("client-{i}.pem");
+        fs::write(fixture.dir.path().join(&name), identity.0.pem()).unwrap();
+        ids.push(
+            successful(admin(&fixture, "create", &["--cert", &name]))
+                .trim()
+                .to_owned(),
+        );
+    }
+    let set = |i: usize, name: &str, mode: &str| {
+        successful(channel_admin(
+            &fixture,
+            "set",
+            &["--name", name, "--id", &ids[i], "--mode", mode],
+        ));
+    };
+    set(0, "alpha", "send");
+    set(1, "alpha", "receive");
+    set(2, "alpha", "both");
+    set(3, "beta", "both");
+    let persisted = successful(channel_admin(&fixture, "list", &[]));
+    let event = b"<event uid=\"shared\"/>";
+    for restart in 0..3 {
+        let server = Server::start(&fixture);
+        let mut streams: Vec<_> = identities
+            .iter()
+            .chain([&identities[0], &identities[1]])
+            .map(|identity| server.connect(&fixture, identity))
+            .collect();
+        // Complete handshakes and register every session without emitting a frame.
+        for stream in &mut streams {
+            stream.write_all(b" ").unwrap();
+            stream.flush().unwrap();
+        }
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        loop {
+            let log = fs::read_to_string(fixture.dir.path().join("audit.log")).unwrap();
+            if log.matches("event=session outcome=opened").count() == 6 {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline);
+            thread::sleep(Duration::from_millis(10));
+        }
+        // The session-open audit precedes relay registration; settle registration.
+        thread::sleep(Duration::from_millis(50));
+        let owners = [0, 1, 2, 3, 0, 1];
+        let verify = |streams: &mut Vec<StreamOwned<ClientConnection, TcpStream>>,
+                      removed: bool| {
+            for sender in 0..streams.len() {
+                streams[sender].write_all(event).unwrap();
+                server.accepted();
+                for recipient in 0..streams.len() {
+                    let allowed = sender != recipient
+                        && matches!(owners[sender], 0 | 2)
+                        && matches!(owners[recipient], 1 | 2)
+                        && !(removed && (owners[sender] == 0 || owners[recipient] == 1));
+                    streams[recipient]
+                        .sock
+                        .set_read_timeout(Some(Duration::from_millis(if allowed {
+                            3000
+                        } else {
+                            100
+                        })))
+                        .unwrap();
+                    if allowed {
+                        let mut got = [0; 21];
+                        streams[recipient].read_exact(&mut got).unwrap();
+                        assert_eq!(&got, event);
+                    } else {
+                        let error = streams[recipient].read(&mut [0; 1]).unwrap_err();
+                        assert!(matches!(
+                            error.kind(),
+                            std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                        ));
+                    }
+                }
+            }
+        };
+        verify(&mut streams, restart == 2);
+        if restart < 2 {
+            assert_eq!(persisted, successful(channel_admin(&fixture, "list", &[])));
+        }
+        if restart == 1 {
+            set(0, "alpha", "none");
+            set(1, "alpha", "none");
+            verify(&mut streams, true);
+            // A fresh duplicate does not recover removed access.
+            let mut duplicate = server.connect(&fixture, &identities[0]);
+            duplicate.write_all(event).unwrap();
+            server.accepted();
+            assert!(streams[2].read(&mut [0; 1]).is_err());
+        }
+    }
+    let before = successful(channel_admin(&fixture, "list", &[]));
+    successful(admin(&fixture, "disable", &["--id", &ids[0]]));
+    assert!(
+        !channel_admin(
+            &fixture,
+            "set",
+            &["--name", "alpha", "--id", &ids[0], "--mode", "both"]
+        )
+        .status
+        .success()
+    );
+    assert!(
+        !channel_admin(
+            &fixture,
+            "set",
+            &["--name", "absent", "--id", &ids[2], "--mode", "both"]
+        )
+        .status
+        .success()
+    );
+    assert!(
+        !channel_admin(
+            &fixture,
+            "set",
+            &["--name", "alpha", "--id", &ids[2], "--mode", "invalid"]
+        )
+        .status
+        .success()
+    );
+    assert_eq!(before, successful(channel_admin(&fixture, "list", &[])));
+}
 fn closed(stream: &mut StreamOwned<ClientConnection, TcpStream>) {
     match stream.read(&mut [0; 1]) {
         Ok(0) => (),
@@ -197,6 +389,14 @@ fn operator_commands_persist_distinct_devices_and_revoke_live_access() {
     successful(admin(&fixture, "init", &[]));
     let first_id = successful(admin(&fixture, "create", &["--cert", "first.pem"]));
     let second_id = successful(admin(&fixture, "create", &["--cert", "second.pem"]));
+    successful(channel_admin(&fixture, "create", &["--name", "local"]));
+    for id in [&first_id, &second_id] {
+        successful(channel_admin(
+            &fixture,
+            "set",
+            &["--name", "local", "--id", id.trim(), "--mode", "both"],
+        ));
+    }
     assert_ne!(first_id, second_id);
     assert_eq!(first_id.trim(), rusty_tak::device::identity(first.0.der()));
     let before = successful(admin(&fixture, "list", &[]));
