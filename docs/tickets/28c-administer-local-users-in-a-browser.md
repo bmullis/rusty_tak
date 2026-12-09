@@ -8,9 +8,11 @@ Selected by [RT-28](28-inventory-remaining-server-capabilities.md); scope and pr
 
 ## Acceptance
 
-- [ ] Record the pinned reference admin flow for local-user creation and IN/OUT group updates; explicitly keep directory account editing outside this local-user workflow.
-- [ ] Implement a browser flow backed by authenticated operator APIs; create a synthetic local user, change its groups and demonstrate the resulting delivery after reconnect.
-- [ ] Verify non-admin reads and mutations are denied at the server, including direct API requests, and record the resulting audit events.
-- [ ] Record browser version, screenshots with synthetic content, server snapshots and commands; run locked Cargo tests, formatting and Clippy for implementation changes.
+- [x] Record the pinned reference admin flow for local-user creation and IN/OUT group updates; explicitly keep directory account editing outside this local-user workflow.
+- [x] Implement a browser flow backed by authenticated operator APIs; create a synthetic local user, change its groups and demonstrate the resulting delivery after reconnect.
+- [x] Verify non-admin reads and mutations are denied at the server, including direct API requests, and record the resulting audit events.
+- [x] Record browser version, screenshots with synthetic content, server snapshots and commands; run locked Cargo tests, formatting and Clippy for implementation changes.
 
-Use a separate ticket-specific temporary directory and available loopback-only ports; do not modify the QA device host stack. Record ports, identity setup, sender/recipient permissions and expected/actual observations. Keep observed behavior separate from source documentation and proposed behavior. Apply the [roadmap evidence rules](../roadmap.md#closing-a-ticket); coordinator owns the shared backlog entry. This ticket is specified, not dispatched or complete.
+Use a separate ticket-specific temporary directory and available loopback-only ports; do not modify the QA device host stack. Record ports, identity setup, sender/recipient permissions and expected/actual observations. Keep observed behavior separate from source documentation and proposed behavior. Apply the [roadmap evidence rules](../roadmap.md#closing-a-ticket); coordinator owns the shared backlog entry.
+
+Implemented and locally verified: [evidence, screenshots, commands and limitations](../evidence/rt-28c-browser-admin.md), [operator instructions](../browser-admin.md). Browser evidence uses a test-only loopback proxy to the certificate-verified HTTPS backend; direct HTTPS denial and relay checks are recorded separately. Shared backlog completion remains with the coordinator.

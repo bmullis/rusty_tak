@@ -4,6 +4,10 @@ const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 --cert SERVER.pem --
 
 fn run() -> Result<(), String> {
     let mut args = env::args().skip(1).peekable();
+    if args.peek().is_some_and(|arg| arg == "admin") {
+        args.next();
+        return rusty_tak::admin::command(&args.collect::<Vec<_>>()).map_err(|e| e.to_string());
+    }
     if args.peek().is_some_and(|arg| arg == "package") {
         args.next();
         let args = args.collect::<Vec<_>>();

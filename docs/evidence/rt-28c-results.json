@@ -1,0 +1,156 @@
+{
+  "listeners": {
+    "relay": {
+      "pid": 7763,
+      "port": 65185,
+      "command": [
+        "/Users/brian/orca/workspaces/rusty_tak/rt-28c-browser-admin/target/debug/rusty-tak",
+        "--bind",
+        "127.0.0.1:65185",
+        "--cert",
+        "server.pem",
+        "--key",
+        "server.key",
+        "--client-ca",
+        "ca.pem",
+        "--device-store",
+        "devices.db"
+      ]
+    },
+    "admin": {
+      "pid": 6452,
+      "port": 65186,
+      "command": [
+        "/Users/brian/orca/workspaces/rusty_tak/rt-28c-browser-admin/target/debug/rusty-tak",
+        "admin",
+        "--bind",
+        "127.0.0.1:65186",
+        "--cert",
+        "server.pem",
+        "--key",
+        "server.key",
+        "--client-ca",
+        "ca.pem",
+        "--device-store",
+        "devices.db",
+        "--operators",
+        "operators.json"
+      ]
+    }
+  },
+  "observations": [
+    {
+      "token": "viewer",
+      "method": "GET",
+      "path": "/admin/api/users",
+      "expected": 403,
+      "actual": 403
+    },
+    {
+      "token": "viewer",
+      "method": "POST",
+      "path": "/admin/api/users",
+      "expected": 403,
+      "actual": 403
+    },
+    {
+      "token": "viewer",
+      "method": "PUT",
+      "path": "/admin/api/groups",
+      "expected": 403,
+      "actual": 403
+    },
+    {
+      "token": "device certificate only",
+      "method": "GET",
+      "path": "/admin/api/users",
+      "expected": 401,
+      "actual": 401
+    },
+    {
+      "token": "device certificate only",
+      "method": "POST",
+      "path": "/admin/api/users",
+      "expected": 401,
+      "actual": 401
+    },
+    {
+      "token": "device certificate only",
+      "method": "PUT",
+      "path": "/admin/api/groups",
+      "expected": 401,
+      "actual": 401
+    },
+    {
+      "recipient_mode": "receive",
+      "sender_mode": "send",
+      "reconnected": true,
+      "expected_delivery": true,
+      "actual_delivery": true
+    },
+    {
+      "recipient_mode": "send",
+      "sender_mode": "send",
+      "reconnected": true,
+      "expected_delivery": false,
+      "actual_delivery": false
+    },
+    {
+      "recipient_mode": "both",
+      "sender_mode": "send",
+      "reconnected": true,
+      "expected_delivery": true,
+      "actual_delivery": true
+    },
+    {
+      "recipient_mode": "none",
+      "sender_mode": "send",
+      "reconnected": true,
+      "expected_delivery": false,
+      "actual_delivery": false
+    }
+  ],
+  "snapshot": {
+    "devices": [
+      [
+        "65c9077ec4308826ed0169f4f71f9622dc51171315aa628a5227b2a42ef74903",
+        1
+      ],
+      [
+        "27a27d15ff41f8eddb630ae60835da8633ac3fb53ecf797bd76b661212b3a6b2",
+        1
+      ]
+    ],
+    "local_users": [
+      [
+        "synthetic-recipient",
+        "27a27d15ff41f8eddb630ae60835da8633ac3fb53ecf797bd76b661212b3a6b2"
+      ]
+    ],
+    "channels": [
+      [
+        "rescue"
+      ]
+    ],
+    "memberships": [
+      [
+        "rescue",
+        "65c9077ec4308826ed0169f4f71f9622dc51171315aa628a5227b2a42ef74903",
+        1,
+        0
+      ],
+      [
+        "rescue",
+        "27a27d15ff41f8eddb630ae60835da8633ac3fb53ecf797bd76b661212b3a6b2",
+        0,
+        1
+      ]
+    ]
+  },
+  "versions": {
+    "rustc": "rustc 1.94.1 (e408947bf 2026-03-25)",
+    "cargo": "cargo 1.94.1 (29ea6fb6a 2026-03-24)",
+    "openssl": "LibreSSL 3.3.6"
+  },
+  "binary_sha256": "bbe77f7dadbae77163a757bf667a41b7c5991ff4174be20e936bffe7765e99e1"
+}
