@@ -1,0 +1,8 @@
+{
+  "endpoint": "127.0.0.1:22601",
+  "event": "<event version=\"2.0\" uid=\"rt-26-synthetic-001\" type=\"a-f-G-U-C\" how=\"m-g\" time=\"2026-12-09T22:55:54.225Z\" start=\"2026-12-09T22:55:54.225Z\" stale=\"2026-12-09T22:57:54.225Z\"><point lat=\"35.0\" lon=\"-110.0\" hae=\"0\" ce=\"9999999\" le=\"9999999\"/><detail><contact callsign=\"RT26-TEST\"/></detail></event>",
+  "client": "3.11.18",
+  "remote_delivery": "not tested",
+  "admission": "failed before send",
+  "error": "[Errno 111] Connection refused"
+}

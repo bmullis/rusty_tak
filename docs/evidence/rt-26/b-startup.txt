@@ -1,0 +1,156 @@
+Running headless-mode config file generation for containers.
+All options will be set to default.
+Cannot find CA file locally so generating one
+Generating Key...
+Generating Key...
+/home/freetak/FreeTAKServer/components/extended/mission/controllers/mission_persistence_controller.py:91: SAWarning: Object of type <RolePermission> not in session, add operation along 'Permission.roles' will not proceed (This warning originated from the Session 'autoflush' process, which was invoked automatically in response to a user-initiated operation.)
+  return self.ses.query(Permission).filter(Permission.permission_type == permission_type).first() # type: ignore
+/home/freetak/FreeTAKServer/components/extended/mission/controllers/mission_persistence_controller.py:294: SAWarning: Object of type <MissionChange> not in session, add operation along 'Mission.changes' will not proceed (This warning originated from the Session 'autoflush' process, which was invoked automatically in response to a user-initiated operation.)
+  mission_content: MissionContent = self.ses.query(MissionContent).filter(MissionContent.PrimaryKey == id).first() # type: ignore
+failed to register component: /home/freetak/.local/lib/python3.11/site-packages/digitalpy/core/component_management, with error: module 'digitalpy.core.component_management.component_management_facade' has no attribute 'ComponentManagement'
+failed to register component: /home/freetak/.local/lib/python3.11/site-packages/digitalpy/core/cot_management, with error: inconsistent use of tabs and spaces in indentation (cot_management_facade.py, line 21)
+failed to register component: /home/freetak/.local/lib/python3.11/site-packages/digitalpy/core/health, with error: No module named 'Catalog'
+failed to register component: /home/freetak/.local/lib/python3.11/site-packages/digitalpy/core/logic, with error: No module named 'Catalog'
+failed to register component: /home/freetak/.local/lib/python3.11/site-packages/digitalpy/core/network, with error: name 'Facade' is not defined
+failed to register component: /home/freetak/.local/lib/python3.11/site-packages/digitalpy/core/persistence, with error: module 'digitalpy.core.persistence.persistence_facade' has no attribute 'Persistence'
+failed to register component: /home/freetak/.local/lib/python3.11/site-packages/digitalpy/core/queries, with error: No module named 'Catalog'
+failed to register component: /home/freetak/.local/lib/python3.11/site-packages/digitalpy/core/telemetry, with error: No module named 'Catalog'
+failed to register component: /home/freetak/.local/lib/python3.11/site-packages/digitalpy/core/translation, with error: No module named 'Catalog'
+failed to register component: /home/freetak/.local/lib/python3.11/site-packages/digitalpy/core/util, with error: No module named 'Catalog'
+failed to register component: /home/freetak/.local/lib/python3.11/site-packages/digitalpy/core/zmanager, with error: No module named 'Catalog'
+failed to register component: /home/freetak/FreeTAKServer/core/domain, with error: module 'FreeTAKServer.core.domain.domain_facade' has no attribute 'Domain'
+failed to register component: /home/freetak/FreeTAKServer/core/fts_configuration, with error: module 'FreeTAKServer.core.fts_configuration.fts_configuration_facade' has no attribute 'FtsConfiguration'
+failed to register component: /home/freetak/FreeTAKServer/core/fts_core, with error: module 'FreeTAKServer.core.fts_core.fts_core_facade' has no attribute 'FtsCore'
+failed to register component: /home/freetak/FreeTAKServer/components/extended/companion_parrot, with error: module 'FreeTAKServer.components.extended.companion_parrot.companion_parrot_facade' has no attribute 'CompanionParrot'
+failed to register component: /home/freetak/FreeTAKServer/components/extended/cotmanager, with error: module 'FreeTAKServer.components.extended.cotmanager.cotmanager_facade' has no attribute 'Cotmanager'
+failed to register component: /home/freetak/FreeTAKServer/components/extended/emergency, with error: property 'span_exporter' of 'BatchSpanProcessor' object has no setter
+failed to register component: /home/freetak/FreeTAKServer/components/extended/federation, with error: module 'FreeTAKServer.components.extended.federation.federation_facade' has no attribute 'Federation'
+failed to register component: /home/freetak/FreeTAKServer/components/extended/master_parrot, with error: module 'FreeTAKServer.components.extended.master_parrot.master_parrot_facade' has no attribute 'MasterParrot'
+executing method put_mission
+failed to register component: /home/freetak/FreeTAKServer/components/extended/repeater, with error: module 'FreeTAKServer.components.extended.repeater.repeater_facade' has no attribute 'Repeater'
+failed to register component: /home/freetak/FreeTAKServer/components/extended/report, with error: module 'FreeTAKServer.components.extended.report.report_facade' has no attribute 'Report'
+failed to register component: /home/freetak/FreeTAKServer/components/extended/track_manager, with error: module 'FreeTAKServer.components.extended.track_manager.track_manager_facade' has no attribute 'TrackManager'
+starting now
+there has been an exception in Data Package service startup (sqlite3.OperationalError) table "EnterpriseSyncDataObject" already exists
+[SQL:
+CREATE TABLE "EnterpriseSyncDataObject" (
+	"PrimaryKey" VARCHAR(100),
+	id INTEGER NOT NULL,
+	file_type VARCHAR(20),
+	hash VARCHAR(150),
+	length INTEGER,
+	start_time DATETIME,
+	submitter VARCHAR(100),
+	expiration INTEGER,
+	mime_type VARCHAR(100),
+	tool VARCHAR(100),
+	creator_uid VARCHAR(100),
+	file_name VARCHAR(100),
+	private INTEGER,
+	PRIMARY KEY (id)
+)
+
+]
+(Background on this error at: https://sqlalche.me/e/20/e3q8)
+there has been an exception in Data Package service startup (sqlite3.OperationalError) table "EnterpriseSyncDataObject" already exists
+[SQL:
+CREATE TABLE "EnterpriseSyncDataObject" (
+	"PrimaryKey" VARCHAR(100),
+	id INTEGER NOT NULL,
+	file_type VARCHAR(20),
+	hash VARCHAR(150),
+	length INTEGER,
+	start_time DATETIME,
+	submitter VARCHAR(100),
+	expiration INTEGER,
+	mime_type VARCHAR(100),
+	tool VARCHAR(100),
+	creator_uid VARCHAR(100),
+	file_name VARCHAR(100),
+	private INTEGER,
+	PRIMARY KEY (id)
+)
+
+]
+(Background on this error at: https://sqlalche.me/e/20/e3q8)
+there has been an exception in Data Package service startup (sqlite3.OperationalError) table "EnterpriseSyncDataObject" already exists
+[SQL:
+CREATE TABLE "EnterpriseSyncDataObject" (
+	"PrimaryKey" VARCHAR(100),
+	id INTEGER NOT NULL,
+	file_type VARCHAR(20),
+	hash VARCHAR(150),
+	length INTEGER,
+	start_time DATETIME,
+	submitter VARCHAR(100),
+	expiration INTEGER,
+	mime_type VARCHAR(100),
+	tool VARCHAR(100),
+	creator_uid VARCHAR(100),
+	file_name VARCHAR(100),
+	private INTEGER,
+	PRIMARY KEY (id)
+)
+
+]
+(Background on this error at: https://sqlalche.me/e/20/e3q8)
+starting SSL now
+(54) wsgi starting up on https://0.0.0.0:8443
+CoT Service Started
+Process Process-6:
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.11/multiprocessing/process.py", line 314, in _bootstrap
+    self.run()
+  File "/usr/local/lib/python3.11/multiprocessing/process.py", line 108, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/freetak/FreeTAKServer/services/tcp_cot_service/tcp_cot_service_main.py", line 191, in start
+    raise ex
+  File "/home/freetak/FreeTAKServer/services/tcp_cot_service/tcp_cot_service_main.py", line 155, in start
+    self.tracer: Tracer = tracing_provider_instance.create_tracer(SERVICE_NAME)
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/freetak/.local/lib/python3.11/site-packages/digitalpy/core/telemetry/impl/opentel_tracing_provider.py", line 28, in create_tracer
+    self.initialize_tracing()
+  File "/home/freetak/.local/lib/python3.11/site-packages/digitalpy/core/telemetry/impl/opentel_tracing_provider.py", line 14, in initialize_tracing
+    self.processor = ObjectFactory.get_new_instance("TracerProcessor", dynamic_configuration={"span_exporter": exporter})
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/freetak/.local/lib/python3.11/site-packages/digitalpy/core/main/object_factory.py", line 27, in get_new_instance
+    return ObjectFactory.__factory.get_new_instance(name, dynamic_configuration)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/freetak/.local/lib/python3.11/site-packages/digitalpy/core/main/impl/default_factory.py", line 224, in get_new_instance
+    instance = self.get_instance(name, configuration)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/freetak/.local/lib/python3.11/site-packages/digitalpy/core/main/impl/default_factory.py", line 73, in get_instance
+    instance = self.create_instance(name, configuration, instance_key)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/freetak/.local/lib/python3.11/site-packages/digitalpy/core/main/impl/default_factory.py", line 142, in create_instance
+    setattr(instance, key, value)
+AttributeError: property 'span_exporter' of 'BatchSpanProcessor' object has no setter
+CoTService started
+Process Process-7:
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.11/multiprocessing/process.py", line 314, in _bootstrap
+    self.run()
+  File "/usr/local/lib/python3.11/multiprocessing/process.py", line 108, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/freetak/FreeTAKServer/services/ssl_cot_service/ssl_cot_service_main.py", line 186, in start
+    raise ex
+  File "/home/freetak/FreeTAKServer/services/ssl_cot_service/ssl_cot_service_main.py", line 148, in start
+    self.tracer: Tracer = tracing_provider_instance.create_tracer(SERVICE_NAME)
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/freetak/.local/lib/python3.11/site-packages/digitalpy/core/telemetry/impl/opentel_tracing_provider.py", line 28, in create_tracer
+    self.initialize_tracing()
+  File "/home/freetak/.local/lib/python3.11/site-packages/digitalpy/core/telemetry/impl/opentel_tracing_provider.py", line 14, in initialize_tracing
+    self.processor = ObjectFactory.get_new_instance("TracerProcessor", dynamic_configuration={"span_exporter": exporter})
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/freetak/.local/lib/python3.11/site-packages/digitalpy/core/main/object_factory.py", line 27, in get_new_instance
+    return ObjectFactory.__factory.get_new_instance(name, dynamic_configuration)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/freetak/.local/lib/python3.11/site-packages/digitalpy/core/main/impl/default_factory.py", line 224, in get_new_instance
+    instance = self.get_instance(name, configuration)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/freetak/.local/lib/python3.11/site-packages/digitalpy/core/main/impl/default_factory.py", line 73, in get_instance
+    instance = self.create_instance(name, configuration, instance_key)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/freetak/.local/lib/python3.11/site-packages/digitalpy/core/main/impl/default_factory.py", line 142, in create_instance
+    setattr(instance, key, value)
+AttributeError: property 'span_exporter' of 'BatchSpanProcessor' object has no setter

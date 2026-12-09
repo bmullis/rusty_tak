@@ -9,6 +9,10 @@ Select a public reference implementation and release documenting federation, the
 ## Acceptance
 
 - [ ] Record peer identity, permitted direction, a successful event, and a denied case. Record first divergence or unavailable prerequisites.
-- [ ] Specify loop handling, reconnect and trust expectations from evidence before implementation.
+- [x] Specify loop handling, reconnect and trust expectations from evidence before implementation.
 
 Record results against [the roadmap’s evidence rules](../roadmap.md#closing-a-ticket) and link them from the [backlog](../backlog.md).
+
+## Reference study result
+
+[FreeTAKServer 2.2.1 evidence and reproduction](../evidence/rt-26/README.md) records the pinned build, two isolated startup attempts, synthetic client fixtures and the first client-visible divergence: both CoT listeners refused connections after worker startup failures. Successful federation and authorization denial remain untested. Source-based trust, direction, loop and reconnect bounds are recorded separately from runtime claims. RT-26 remains open; the coordinator owns the backlog/parity update.
