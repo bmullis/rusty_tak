@@ -63,3 +63,15 @@ after about ten seconds and ATAK reconnected. Retrying across that cycle was
 needed for the update; stable continuous Android service remains an open gap.
 The report records the first unsuccessful sends and the likely idle/frame
 deadline interaction without claiming a confirmed root cause or a fix.
+
+### Rusty TAK idle Android service on 2026-12-09 (RT-06a)
+
+[RT-06a evidence](evidence/rt-06a-idle-atak.md) confirms the idle/frame deadline
+interaction with a failing authenticated-client regression, then verifies the
+fix while retaining absolute incomplete-frame deadlines. A second observed
+cause was ATAK's client-side receive timeout; Rusty TAK now echoes XML
+`t-x-c-t` heartbeats only to the originating session, matching the live OTS 1.7.0
+reference. The same pinned ATAK session displayed a fresh coordinate update
+103 seconds after opening and stayed connected until deliberate teardown at
+125 seconds. This closes the RT-06 stable-stream gap for the exercised XML,
+CA-only broadcast configuration; protobuf and managed channels remain separate.

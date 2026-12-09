@@ -16,7 +16,7 @@ use std::{
 pub struct Limits {
     pub connections: usize,
     pub handshake_timeout: Duration,
-    /// Includes time waiting for the first byte; resets only after a whole event.
+    /// Absolute completion budget from the first frame markup; excludes idle time.
     pub frame_timeout: Duration,
     pub frame_bytes: usize,
     pub recipient_queue: usize,

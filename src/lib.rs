@@ -39,7 +39,7 @@ impl<R: Read> CotReader<R> {
         }
     }
 
-    fn read_frame(&mut self) -> io::Result<Option<Vec<u8>>> {
+    fn read_frame(&mut self, on_start: impl FnOnce()) -> io::Result<Option<Vec<u8>>> {
         // Ignore XML whitespace between frames without storing it.
         loop {
             let available = match self.input.fill_buf() {
@@ -61,6 +61,9 @@ impl<R: Read> CotReader<R> {
             }
             self.input.consume(spaces);
         }
+        // Signal at the framing boundary, including bytes already read ahead.
+        // Whitespace between events is idle time, not an incomplete frame.
+        on_start();
 
         let mut capture = FrameInput {
             input: &mut self.input,
@@ -120,18 +123,25 @@ impl<R: Read> CotReader<R> {
         }
         Ok(Some(capture.frame))
     }
+
+    pub(crate) fn next_with_frame_start(
+        &mut self,
+        on_start: impl FnOnce(),
+    ) -> Option<io::Result<Vec<u8>>> {
+        if self.finished {
+            return None;
+        }
+        let frame = self.read_frame(on_start);
+        self.finished = !matches!(frame, Ok(Some(_)));
+        frame.transpose()
+    }
 }
 
 impl<R: Read> Iterator for CotReader<R> {
     type Item = io::Result<Vec<u8>>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        if self.finished {
-            return None;
-        }
-        let frame = self.read_frame();
-        self.finished = !matches!(frame, Ok(Some(_)));
-        frame.transpose()
+        self.next_with_frame_start(|| {})
     }
 }
 

@@ -138,24 +138,38 @@ impl Channel {
             );
             id
         };
-        let deadline = Arc::new(Mutex::new(Instant::now() + limits.frame_timeout));
+        let deadline = Arc::new(Mutex::new(None));
         let result = (|| {
             let mut reader = CotReader::with_limit(
                 SessionReader(tls.clone(), deadline.clone()),
                 limits.frame_bytes,
             );
             loop {
-                *deadline.lock().unwrap() = Instant::now() + limits.frame_timeout;
-                let Some(event) = reader.next() else { break };
+                *deadline.lock().unwrap() = None;
+                let Some(event) = reader.next_with_frame_start(|| {
+                    *deadline.lock().unwrap() = Some(Instant::now() + limits.frame_timeout);
+                }) else {
+                    break;
+                };
                 let event = Arc::new(event?);
                 if let Some((store, id)) = policy.zip(device_id.as_ref()) {
                     store.authorize(id)?;
                 }
+                let heartbeat = is_heartbeat(&event)?;
                 let mut members = self.0.lock().unwrap();
                 let Some(sender) = members.peers.get(&id) else {
                     break;
                 };
                 on_event(&sender.identity, &event);
+                if heartbeat {
+                    // OTS 1.7.0 echoes t-x-c-t to this session only. Use the
+                    // same bounded, policy-checked writer as channel traffic.
+                    sender
+                        .outgoing
+                        .try_send(self.1.delivery(event))
+                        .map_err(|_| io::Error::other("heartbeat recipient queue unavailable"))?;
+                    continue;
+                }
                 // Never block a sender on another peer's network writes. A
                 // full or closed queue removes only that recipient.
                 let sender_id = device::identity(&sender.identity);
@@ -192,13 +206,37 @@ impl Channel {
     }
 }
 
-struct SessionReader(Tls, Arc<Mutex<Instant>>);
+fn is_heartbeat(frame: &[u8]) -> io::Result<bool> {
+    use quick_xml::{Reader, events::Event};
+    let mut reader = Reader::from_reader(frame);
+    loop {
+        match reader.read_event().map_err(io::Error::other)? {
+            Event::Start(root) | Event::Empty(root) => {
+                let mut heartbeat = false;
+                for attribute in root.attributes() {
+                    let attribute = attribute.map_err(io::Error::other)?;
+                    if attribute.key.as_ref() == b"type" {
+                        heartbeat = attribute
+                            .decoded_and_normalized_value(Default::default(), reader.decoder())
+                            .map_err(io::Error::other)?
+                            == "t-x-c-t";
+                    }
+                }
+                return Ok(heartbeat);
+            }
+            Event::Eof => return Ok(false),
+            _ => (),
+        }
+    }
+}
+
+struct SessionReader(Tls, Arc<Mutex<Option<Instant>>>);
 
 impl Read for SessionReader {
     fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
         let deadline = *self.1.lock().unwrap();
         loop {
-            if Instant::now() >= deadline {
+            if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
                 return Err(io::Error::new(
                     io::ErrorKind::TimedOut,
                     "CoT frame deadline",
@@ -210,7 +248,7 @@ impl Read for SessionReader {
                     if matches!(
                         error.kind(),
                         io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
-                    ) && Instant::now() < deadline =>
+                    ) =>
                 {
                     // Release the mutex between reads so pending writes proceed.
                     std::thread::sleep(Duration::from_millis(1));

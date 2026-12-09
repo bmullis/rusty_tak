@@ -938,6 +938,116 @@ fn slow_recipient_queue_disconnects_and_shutdown_releases_address() {
 }
 
 #[test]
+fn idle_authenticated_recipient_survives_frame_timeout_and_receives_fresh_event() {
+    let fixture = Fixture::new();
+    let server = BoundedServer::start(
+        &fixture,
+        rusty_tak::server::Limits {
+            frame_timeout: Duration::from_millis(300),
+            ..Default::default()
+        },
+    );
+    let mut recipient = server.connect(&fixture);
+    thread::sleep(Duration::from_millis(700));
+    recipient.write_all(b" \n\t").unwrap();
+    recipient.flush().unwrap();
+    thread::sleep(Duration::from_millis(700));
+    let mut sender = server.connect(&fixture);
+    let mut ready = [0; 8];
+    recipient
+        .read_exact(&mut ready)
+        .expect("idle recipient disconnected");
+    server.exchange(
+        &mut sender,
+        &mut recipient,
+        b"<event uid='fresh-after-idle'/>",
+    );
+    assert_eq!(server.monitor.snapshot().closed, 0);
+}
+
+#[test]
+fn authenticated_heartbeat_reply_is_session_local_and_preserves_relay() {
+    let fixture = Fixture::new();
+    let server = BoundedServer::start(
+        &fixture,
+        rusty_tak::server::Limits {
+            frame_timeout: Duration::from_millis(300),
+            ..Default::default()
+        },
+    );
+    let mut client = server.connect(&fixture);
+    let mut observer = server.connect(&fixture);
+    client.read_exact(&mut [0; 8]).unwrap();
+    thread::sleep(Duration::from_millis(700));
+    let ping = br#"<?xml version="1.0"?><event uid="rt06a-ping" type="t-x-c-t"><point lat="0" lon="0"/><detail/></event>"#;
+    client.write_all(&ping[..30]).unwrap();
+    client.flush().unwrap();
+    thread::sleep(Duration::from_millis(50));
+    client.write_all(&ping[30..]).unwrap();
+    client.flush().unwrap();
+    assert_eq!(
+        server.events.recv_timeout(Duration::from_secs(3)).unwrap(),
+        ping
+    );
+    let mut reply = vec![0; ping.len()];
+    client
+        .read_exact(&mut reply)
+        .expect("missing session heartbeat reply");
+    assert_eq!(reply, ping);
+    observer
+        .sock
+        .set_read_timeout(Some(Duration::from_millis(100)))
+        .unwrap();
+    let error = observer
+        .read(&mut [0])
+        .expect_err("heartbeat leaked to another session");
+    assert!(matches!(
+        error.kind(),
+        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+    ));
+    observer
+        .sock
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    server.exchange(
+        &mut client,
+        &mut observer,
+        b"<event type='a-f-G-U-C'><detail><event type='t-x-c-t'/></detail></event>",
+    );
+    assert_eq!(server.monitor.snapshot().closed, 0);
+}
+
+#[test]
+fn buffered_partial_frame_expires_after_idle_and_releases_slot() {
+    let fixture = Fixture::new();
+    let server = BoundedServer::start(
+        &fixture,
+        rusty_tak::server::Limits {
+            connections: 1,
+            frame_timeout: Duration::from_millis(300),
+            ..Default::default()
+        },
+    );
+    for prefix in [b"<".as_slice(), b"<?xml version='1.0'?>", b"<!--prefix-->"] {
+        let mut client = server.connect(&fixture);
+        thread::sleep(Duration::from_millis(700));
+        // One application write supplies a complete frame plus the next prefix.
+        // The parser can read ahead; the next frame must still get a deadline.
+        client
+            .write_all(&[b"<event/>".as_slice(), prefix].concat())
+            .unwrap();
+        client.flush().unwrap();
+        assert_eq!(
+            server.events.recv_timeout(Duration::from_secs(3)).unwrap(),
+            b"<event/>"
+        );
+        assert_closed(client.read(&mut [0]));
+        wait_snapshot(&server.monitor, |s| s.connections == 0 && s.sessions == 0);
+    }
+    let _replacement = server.connect(&fixture);
+}
+
+#[test]
 fn incomplete_frame_trickle_cannot_extend_deadline() {
     let fixture = Fixture::new();
     let server = BoundedServer::start(
