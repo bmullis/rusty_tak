@@ -46,7 +46,7 @@ See the [roadmap](roadmap.md) for execution order, external prerequisites and co
 - [ ] [RT-23 · Scope the government deployment](tickets/23-scope-the-government-deployment.md)
 - [x] [RT-24 · Assemble engineering evidence](tickets/24-assemble-engineering-evidence.md) · [Engineering evidence index](evidence/rt-24-engineering-index.md)
 - [ ] [RT-25 · Map the sponsor baseline and ticket gaps](tickets/25-map-the-sponsor-baseline-and-ticket-gaps.md)
-- [ ] [RT-26 · Bound federation against a reference](tickets/26-bound-federation-against-a-reference.md) · [Open reference gap and evidence](evidence/rt-26/README.md)
+- [x] [RT-26 · Bound federation against a reference](tickets/26-bound-federation-against-a-reference.md) · [Two-peer reference evidence](evidence/rt-26/official-5.7-continuation/README.md)
 - [ ] [RT-27 · Relay between authorized federation peers](tickets/27-relay-between-authorized-federation-peers.md)
 - [x] [RT-28 · Inventory remaining server capabilities](tickets/28-inventory-remaining-server-capabilities.md) · [Capability inventory](rt-28-capability-inventory.md)
 - [ ] [RT-28a · Negotiate TAK XML and protobuf encodings](tickets/28a-negotiate-tak-encodings.md) · [Integrated synthetic evidence](evidence/rt-28a-merge.md). Live reference, native-client and negotiation expiry checks remain open.
