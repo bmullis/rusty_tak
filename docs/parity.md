@@ -24,7 +24,7 @@ For the first comparison, record the reference release or commit, client name an
 | Synthetic sender | [PyTAK 7.6.1](https://pypi.org/project/pytak/7.6.1/) | A scripted client can send the same CoT event to each server. |
 | Android recipient | [ATAK-CIV 5.5.1.8](https://github.com/TAK-Product-Center/atak-civ/releases/tag/5.5.1.8) | Upstream tag points to commit `7d583c8834f7f432da8dfc4a1e7c61d7df65e846`. Record the installed APK build and digest at test time. |
 
-Use separate test client certificates on the local TLS listener. Give the sender and recipient access to the same channel. Send a synthetic point with UID `rustytak-test-001`, callsign `TEST-001`, latitude `35.0000`, longitude `-110.0000`, and a fresh timestamp and expiry. Expect ATAK to display the marker at those coordinates and preserve the UID in its event data. Repeat against Rusty TAK with the same fixture. See the reference observations below. The Rusty TAK ATAK run is pending; the scripted comparison is recorded separately below.
+Use separate test client certificates on the local TLS listener. Give the sender and recipient access to the same channel. Send a synthetic point with UID `rustytak-test-001`, callsign `TEST-001`, latitude `35.0000`, longitude `-110.0000`, and a fresh timestamp and expiry. Expect ATAK to display the marker at those coordinates and preserve the UID in its event data. Repeat against Rusty TAK with the same fixture. See the reference observations below. The Rusty TAK ATAK display run and scripted comparison are recorded separately below.
 
 ### Reference observations on 2026-12-09
 
@@ -32,7 +32,7 @@ Use separate test client certificates on the local TLS listener. Give the sender
 - Configured the QA app with precise and background location and all-files access. Imported the Android identity through Tools → Import → Local SD. ADB reverse connects device port 18089 to host port 18089 over USB. ATAK logged a valid client certificate for localhost.
 - At 22:31:40 UTC, the PyTAK sender wrote a fresh event to the reference listener. OpenTAKServer recorded callsign `TEST-001`, UID `rustytak-test-001`, latitude 35.0 and longitude −110.0. This send preceded ATAK's connection.
 - After the Pixel connected, PyTAK sent the marker again at 22:37:02 UTC. OTS recorded UID `rustytak-test-001` at (35.0, −110.0). On the Pixel, ATAK's Overlay Manager found `TEST-001` at MGRS `12S WD 91253 73499`. Selecting the result centered the map on the labeled marker. The screenshot is cropped to the marker and search result. [ATAK map evidence](evidence/test-001-atak.png)
-- This run verifies marker delivery and display for the pinned reference combination. The UID was verified in the server record. The recipient UI exposed the callsign and coordinate. Rusty TAK ATAK comparison remains pending.
+- This run verifies marker delivery and display for the pinned reference combination. The UID was verified in the server record. The recipient UI exposed the callsign and coordinate. The subsequent Rusty TAK display comparison is recorded below.
 
 ### Scripted comparison on 2026-12-09 (RT-05)
 
@@ -47,3 +47,19 @@ the EUD announcements and rewrote XML attribute ordering; Rusty TAK delivered
 before announcements and preserved event frames. These remain explicit parity
 differences. This verifies only the scripted TLS exchange, not ATAK map display
 on Rusty TAK or group isolation.
+
+### Rusty TAK Android display on 2026-12-09 (RT-06)
+
+[RT-06 evidence and cropped screenshots](evidence/rt-06-atak-map.md) record the
+same pinned installed ATAK build and distinct QA identity through the USB tunnel
+to Rusty TAK `b606f59800ca8aaad667ebfa5407106c4907c756`. ATAK displayed synthetic
+RT06-001 at (35.0000, −110.0000), then updated its displayed coordinate after
+a fresh event moved it to (35.0100, −110.0200). UID evidence in this run comes
+from transmitted fixtures, not the recipient UI. Original client settings and
+USB mapping were restored and ATAK reconnected to OTS.
+
+The display check passed, but Rusty TAK repeatedly closed the Android stream
+after about ten seconds and ATAK reconnected. Retrying across that cycle was
+needed for the update; stable continuous Android service remains an open gap.
+The report records the first unsuccessful sends and the likely idle/frame
+deadline interaction without claiming a confirmed root cause or a fix.
