@@ -3,6 +3,7 @@ use std::process::Command;
 #[test]
 fn executable_reports_its_package_version() {
     let output = Command::new(env!("CARGO_BIN_EXE_rusty-tak"))
+        .arg("--version")
         .output()
         .expect("launch rusty-tak");
 

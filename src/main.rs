@@ -1,3 +1,73 @@
-fn main() {
-    println!("Rusty TAK {}", env!("CARGO_PKG_VERSION"));
+use std::{collections::HashMap, env, net::SocketAddr, path::Path, process::ExitCode};
+
+const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem";
+
+fn run() -> Result<(), String> {
+    let mut args = env::args().skip(1).peekable();
+    if args.peek().is_some_and(|arg| arg == "--version") {
+        args.next();
+        if args.next().is_some() {
+            return Err(USAGE.into());
+        }
+        println!("Rusty TAK {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+    if args.peek().is_some_and(|arg| arg == "--help") {
+        println!("{USAGE}");
+        return Ok(());
+    }
+    let mut options = HashMap::new();
+    while let Some(flag) = args.next() {
+        if !["--bind", "--cert", "--key", "--client-ca"].contains(&flag.as_str()) {
+            return Err(format!("unknown option {flag}\n{USAGE}"));
+        }
+        let value = args
+            .next()
+            .filter(|v| !v.starts_with("--"))
+            .ok_or_else(|| format!("missing value for {flag}\n{USAGE}"))?;
+        if options.insert(flag.clone(), value).is_some() {
+            return Err(format!("duplicate option {flag}"));
+        }
+    }
+    for flag in ["--bind", "--cert", "--key", "--client-ca"] {
+        if !options.contains_key(flag) {
+            return Err(format!("missing required option {flag}\n{USAGE}"));
+        }
+    }
+    let address: SocketAddr = options["--bind"]
+        .parse()
+        .map_err(|e| format!("invalid --bind address: {e}; use a loopback IP:port"))?;
+    let (listener, config) = rusty_tak::listener::bind(
+        address,
+        Path::new(&options["--cert"]),
+        Path::new(&options["--key"]),
+        Path::new(&options["--client-ca"]),
+    )
+    .map_err(|e| e.to_string())?;
+    println!(
+        "Listening on {}",
+        listener.local_addr().map_err(|e| e.to_string())?
+    );
+    for socket in listener.incoming() {
+        let socket = socket.map_err(|e| format!("accept connection: {e}"))?;
+        let config = config.clone();
+        std::thread::spawn(move || {
+            if let Err(e) = rusty_tak::listener::receive(socket, config, |_, event| {
+                println!("Accepted CoT event ({} bytes)", event.len());
+            }) {
+                eprintln!("Session closed: {e}");
+            }
+        });
+    }
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
 }

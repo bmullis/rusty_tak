@@ -7,3 +7,10 @@ description = "A Rust server for Team Awareness Kit clients"
 
 [dependencies]
 quick-xml = "0.41.0"
+rustls = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-pemfile = "2.2.0"
+
+[dev-dependencies]
+rcgen = "0.14.12"
+tempfile = "3.27.0"
+time = "0.3.55"

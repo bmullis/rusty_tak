@@ -1,0 +1,304 @@
+use rcgen::{
+    BasicConstraints, Certificate, CertificateParams, ExtendedKeyUsagePurpose, IsCa, Issuer,
+    KeyPair, KeyUsagePurpose,
+};
+use rustls::{
+    ClientConfig, ClientConnection, RootCertStore, StreamOwned,
+    pki_types::{PrivatePkcs8KeyDer, ServerName},
+};
+use std::{
+    fs,
+    io::{Read, Write},
+    net::TcpStream,
+    process::Command,
+    sync::Arc,
+    thread,
+    time::Duration,
+};
+
+fn ca() -> (Certificate, Issuer<'static, KeyPair>) {
+    let mut params = CertificateParams::default();
+    params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
+    let key = KeyPair::generate().unwrap();
+    (params.self_signed(&key).unwrap(), Issuer::new(params, key))
+}
+
+fn leaf(issuer: &Issuer<'_, KeyPair>, server: bool, expired: bool) -> (Certificate, KeyPair) {
+    let mut params = CertificateParams::new(vec!["localhost".into()]).unwrap();
+    params.extended_key_usages = vec![if server {
+        ExtendedKeyUsagePurpose::ServerAuth
+    } else {
+        ExtendedKeyUsagePurpose::ClientAuth
+    }];
+    if expired {
+        params.not_before = time::OffsetDateTime::now_utc() - time::Duration::days(2);
+        params.not_after = time::OffsetDateTime::now_utc() - time::Duration::days(1);
+    }
+    let key = KeyPair::generate().unwrap();
+    (params.signed_by(&key, issuer).unwrap(), key)
+}
+
+struct Fixture {
+    dir: tempfile::TempDir,
+    root: Certificate,
+    issuer: Issuer<'static, KeyPair>,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let dir = tempfile::Builder::new()
+            .prefix("rt-01-mtls-")
+            .tempdir()
+            .unwrap();
+        let (root, issuer) = ca();
+        let (cert, key) = leaf(&issuer, true, false);
+        fs::write(dir.path().join("server.pem"), cert.pem()).unwrap();
+        fs::write(dir.path().join("key.pem"), key.serialize_pem()).unwrap();
+        fs::write(dir.path().join("ca.pem"), root.pem()).unwrap();
+        Self { dir, root, issuer }
+    }
+
+    fn bind(&self) -> (std::net::TcpListener, Arc<rustls::ServerConfig>) {
+        rusty_tak::listener::bind(
+            "127.0.0.1:0".parse().unwrap(),
+            &self.dir.path().join("server.pem"),
+            &self.dir.path().join("key.pem"),
+            &self.dir.path().join("ca.pem"),
+        )
+        .unwrap()
+    }
+
+    fn client(&self, identity: Option<&(Certificate, KeyPair)>) -> Arc<ClientConfig> {
+        let mut roots = RootCertStore::empty();
+        roots.add(self.root.der().clone()).unwrap();
+        let builder = ClientConfig::builder().with_root_certificates(roots);
+        Arc::new(match identity {
+            Some((cert, key)) => builder
+                .with_client_auth_cert(
+                    vec![cert.der().clone()],
+                    PrivatePkcs8KeyDer::from(key.serialize_der()).into(),
+                )
+                .unwrap(),
+            None => builder.with_no_client_auth(),
+        })
+    }
+}
+
+fn submit(
+    address: std::net::SocketAddr,
+    config: Arc<ClientConfig>,
+    event: &[u8],
+) -> std::io::Result<()> {
+    let socket = TcpStream::connect(address)?;
+    socket.set_read_timeout(Some(Duration::from_secs(3)))?;
+    socket.set_write_timeout(Some(Duration::from_secs(3)))?;
+    let connection =
+        ClientConnection::new(config, ServerName::try_from("localhost").unwrap()).unwrap();
+    let mut stream = StreamOwned::new(connection, socket);
+    // Split the frame across application writes; also exercise concatenated events.
+    stream.write_all(&event[..event.len() / 2])?;
+    stream.write_all(&event[event.len() / 2..])?;
+    stream.flush()?;
+    stream.conn.send_close_notify();
+    stream.flush()?;
+    // TLS 1.3 can report rejection only after the client's final handshake write.
+    let _ = stream.read(&mut [0]);
+    Ok(())
+}
+
+#[test]
+fn authenticates_two_identities_and_rejects_bad_clients_before_handling() {
+    let fixture = Fixture::new();
+    let first = leaf(&fixture.issuer, false, false);
+    let second = leaf(&fixture.issuer, false, false);
+    let expired = leaf(&fixture.issuer, false, true);
+    let (_, foreign_ca) = ca();
+    let foreign = leaf(&foreign_ca, false, false);
+    let (listener, config) = fixture.bind();
+    let address = listener.local_addr().unwrap();
+    let server = thread::spawn(move || {
+        let mut outcomes = Vec::new();
+        for _ in 0..6 {
+            let (socket, _) = listener.accept().unwrap();
+            let mut events = Vec::new();
+            let result = rusty_tak::listener::receive(socket, config.clone(), |identity, event| {
+                events.push((identity.to_vec(), event))
+            });
+            outcomes.push((result, events));
+        }
+        outcomes
+    });
+    let event = b"<event uid=\"synthetic\"><detail><unknown/></detail></event>";
+    for identity in [
+        Some(&first),
+        None,
+        Some(&expired),
+        Some(&foreign),
+        Some(&second),
+    ] {
+        let _ = submit(address, fixture.client(identity), &event.repeat(2));
+    }
+    let oversized = [
+        b"<event>".as_slice(),
+        &vec![b'x'; rusty_tak::MAX_EVENT_BYTES],
+        b"</event>",
+    ]
+    .concat();
+    let _ = submit(address, fixture.client(Some(&first)), &oversized);
+    let outcomes = server.join().unwrap();
+    for index in [1, 2, 3, 5] {
+        assert!(outcomes[index].0.is_err(), "session {index} should fail");
+        assert!(
+            outcomes[index].1.is_empty(),
+            "rejected input reached handler"
+        );
+    }
+    for (index, identity) in [(0, &first), (4, &second)] {
+        assert!(outcomes[index].0.is_ok(), "{:?}", outcomes[index].0);
+        assert_eq!(
+            outcomes[index].1,
+            vec![(identity.0.der().to_vec(), event.to_vec()); 2]
+        );
+    }
+    assert_ne!(first.0.der(), second.0.der());
+}
+
+#[test]
+fn executable_rejects_invalid_configuration_with_context() {
+    let fixture = Fixture::new();
+    let run = |bind: &str, cert: &str, key: &str, ca: &str| {
+        Command::new(env!("CARGO_BIN_EXE_rusty-tak"))
+            .args([
+                "--bind",
+                bind,
+                "--cert",
+                cert,
+                "--key",
+                key,
+                "--client-ca",
+                ca,
+            ])
+            .current_dir(fixture.dir.path())
+            .output()
+            .unwrap()
+    };
+    let (_, wrong_key) = leaf(&fixture.issuer, true, false);
+    fs::write(
+        fixture.dir.path().join("wrong.pem"),
+        wrong_key.serialize_pem(),
+    )
+    .unwrap();
+    fs::write(fixture.dir.path().join("empty.pem"), "").unwrap();
+    for (bind, cert, key, ca, expected) in [
+        ("bad", "server.pem", "key.pem", "ca.pem", "invalid --bind"),
+        ("0.0.0.0:0", "server.pem", "key.pem", "ca.pem", "loopback"),
+        (
+            "127.0.0.1:0",
+            "missing.pem",
+            "key.pem",
+            "ca.pem",
+            "missing.pem",
+        ),
+        (
+            "127.0.0.1:0",
+            "server.pem",
+            "empty.pem",
+            "ca.pem",
+            "no supported PEM key",
+        ),
+        (
+            "127.0.0.1:0",
+            "server.pem",
+            "wrong.pem",
+            "ca.pem",
+            "certificate/private key",
+        ),
+        (
+            "127.0.0.1:0",
+            "server.pem",
+            "key.pem",
+            "empty.pem",
+            "no PEM certificates",
+        ),
+    ] {
+        let output = run(bind, cert, key, ca);
+        assert!(!output.status.success());
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains(expected),
+            "{:?}",
+            output
+        );
+    }
+    let occupied = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let output = run(
+        &occupied.local_addr().unwrap().to_string(),
+        "server.pem",
+        "key.pem",
+        "ca.pem",
+    );
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("bind 127.0.0.1:"));
+    let output = Command::new(env!("CARGO_BIN_EXE_rusty-tak"))
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("missing required option --bind"));
+}
+
+#[test]
+fn executable_keeps_accepting_after_a_rejected_client() {
+    use std::io::BufRead;
+    use std::process::Stdio;
+    struct Running(std::process::Child);
+    impl Drop for Running {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let fixture = Fixture::new();
+    let mut server = Running(
+        Command::new(env!("CARGO_BIN_EXE_rusty-tak"))
+            .args([
+                "--bind",
+                "127.0.0.1:0",
+                "--cert",
+                "server.pem",
+                "--key",
+                "key.pem",
+                "--client-ca",
+                "ca.pem",
+            ])
+            .current_dir(fixture.dir.path())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let output = server.0.stdout.take().unwrap();
+    let (sender, receiver) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        for line in std::io::BufReader::new(output).lines() {
+            if sender.send(line.unwrap()).is_err() {
+                break;
+            }
+        }
+    });
+    let ready = receiver.recv_timeout(Duration::from_secs(5)).unwrap();
+    let address = ready
+        .strip_prefix("Listening on ")
+        .unwrap()
+        .parse()
+        .unwrap();
+    let _ = submit(address, fixture.client(None), b"<event/>");
+    for _ in 0..2 {
+        let identity = leaf(&fixture.issuer, false, false);
+        submit(address, fixture.client(Some(&identity)), b"<event/>").unwrap();
+        assert_eq!(
+            receiver.recv_timeout(Duration::from_secs(5)).unwrap(),
+            "Accepted CoT event (8 bytes)"
+        );
+    }
+    assert!(server.0.try_wait().unwrap().is_none());
+}
