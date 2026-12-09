@@ -27,7 +27,7 @@ def wait_for(check, description):
     raise RuntimeError(f"Timed out waiting for {description}")
 
 
-def run_round(root, project, port):
+def run_round(root, project, port, https_port=None):
     data = root / "data"
     data.mkdir(mode=0o700)
     config = {
@@ -39,6 +39,11 @@ def run_round(root, project, port):
         "OTS_ENABLE_TCP_STREAMING_PORT": False, "OTS_MEDIAMTX_ENABLE": False,
         "OTS_ENABLE_PLUGINS": False, "OTS_LISTENER_ADDRESS": "0.0.0.0",
     }
+    if https_port is not None:
+        # OTS defaults generate these per process. Provisioning and web login
+        # must share the password salt; session signing must survive restart.
+        config.update(SECURITY_PASSWORD_SALT=secrets.token_hex(32),
+                      SECRET_KEY=secrets.token_hex(32))
     (data / "config.yml").write_text(json.dumps(config))
     (root / "rabbitmq.conf").write_text(
         "deprecated_features.permit.transient_nonexcl_queues = true\n")
@@ -58,6 +63,9 @@ def run_round(root, project, port):
                     ports=[f"127.0.0.1:{port}:{port}"]),
         "parser": dict(common, entrypoint=["cot_parser"]),
     }
+    if https_port is not None:
+        from https_reference import configure_https
+        configure_https(root, services, https_port)
     (root / "compose.json").write_text(json.dumps({"services": services}))
     shutil.copyfile(Path(__file__).with_name("provision_ots.py"), root / "provision.py")
     command = ["docker", "compose", "-p", project, "-f", str(root / "compose.json")]
@@ -81,7 +89,8 @@ def run_round(root, project, port):
             "import importlib.metadata; print(importlib.metadata.version('opentakserver'))").stdout.strip()
         assert version == "1.7.0", version
         compose("cp", str(root / "provision.py"), "web:/tmp/provision.py")
-        compose("exec", "-T", "web", "python", "/tmp/provision.py")
+        compose("exec", "-T", "web", "python", "/tmp/provision.py",
+                *(["--https"] if https_port is not None else []))
         compose("up", "-d", "tls", "parser")
 
         def parser_ready():
@@ -132,6 +141,15 @@ def run_round(root, project, port):
             der = ssl.PEM_cert_to_DER_cert(path.read_text())
             fingerprints[name] = hashlib.sha256(der).hexdigest()
         print(json.dumps({"certificate_sha256": fingerprints}), flush=True)
+        if https_port is not None:
+            from https_reference import verify_https
+            compose("up", "-d", "https")
+            verify_https(data, https_port)
+            compose("down", "--volumes", "--remove-orphans")
+            compose("up", "-d")
+            wait_for(parser_ready, "one cot_parser consumer after restart")
+            verify_https(data, https_port)
+            print("PASS HTTPS replay after clean stack/network restart", flush=True)
         return fingerprints
     finally:
         compose("down", "--volumes", "--remove-orphans")

@@ -1,5 +1,21 @@
 # Reference tools
 
+## Authenticated loopback HTTPS replay (RT-07)
+
+Run `python3 tools/reference/https_reference.py` to build a fresh pinned OTS
+fixture, replay an authenticated `/api/me` request and a denied request, restart
+the whole stack/network, and repeat. Defaults are loopback 27443 for HTTPS and
+27089 for CoT; `--port` and `--cot-port` select alternatives excluding 18089 and
+24089. TLS chain and hostname verification are always enabled. The isolated
+Nginx proxy uses an additional digest-pinned image. Credentials and logs are
+temporary and removed on normal exit. Only allowlisted response fields and
+public certificate fingerprints are printed.
+
+The [sanitized manifest](https_requests.json) defines replay requests. See
+[RT-07 evidence and endpoint discovery](../../docs/evidence/rt-07-reference-https.md)
+for authentication setup, restart semantics, workflow owners and limitations.
+The original RT-04 command below retains its default behavior.
+
 ## Disposable OTS rebuild (RT-04)
 
 From a clean checkout with Python 3.11+ and a running Docker engine with Compose:
