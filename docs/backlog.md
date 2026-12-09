@@ -49,7 +49,7 @@ See the [roadmap](roadmap.md) for execution order, external prerequisites and co
 - [ ] [RT-26 · Bound federation against a reference](tickets/26-bound-federation-against-a-reference.md) · [Open reference gap and evidence](evidence/rt-26/README.md)
 - [ ] [RT-27 · Relay between authorized federation peers](tickets/27-relay-between-authorized-federation-peers.md)
 - [x] [RT-28 · Inventory remaining server capabilities](tickets/28-inventory-remaining-server-capabilities.md) · [Capability inventory](rt-28-capability-inventory.md)
-- [ ] [RT-28a · Negotiate TAK XML and protobuf encodings](tickets/28a-negotiate-tak-encodings.md)
+- [ ] [RT-28a · Negotiate TAK XML and protobuf encodings](tickets/28a-negotiate-tak-encodings.md) · [Integrated synthetic evidence](evidence/rt-28a-merge.md). Live reference, native-client and negotiation expiry checks remain open.
 - [ ] [RT-28b · Qualify directory authentication and group mapping](tickets/28b-qualify-directory-authentication.md)
 - [ ] [RT-28c · Administer local users in a browser](tickets/28c-administer-local-users-in-a-browser.md)
 - [ ] [RT-28d · Qualify ATAK plugin distribution](tickets/28d-qualify-atak-plugin-distribution.md)
