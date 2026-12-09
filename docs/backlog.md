@@ -24,7 +24,7 @@ See the [roadmap](roadmap.md) for execution order, external prerequisites and co
 - [x] [RT-02 · Two-client relay](tickets/02-two-client-relay.md) · [Verification evidence](evidence/rt-02-two-client-relay.md)
 - [x] [RT-03 · Bound concurrent sessions](tickets/03-bound-concurrent-sessions.md) · [Verification evidence](evidence/rt-03-session-limits.md)
 - [x] [RT-04 · Rebuild the reference environment](tickets/04-rebuild-the-reference-environment.md) · [Verification evidence](evidence/rt-04-reference-rebuild.md)
-- [ ] [RT-05 · Compare the scripted exchange](tickets/05-compare-the-scripted-exchange.md)
+- [x] [RT-05 · Compare the scripted exchange](tickets/05-compare-the-scripted-exchange.md) · [Verification evidence](evidence/rt-05-scripted-exchange.md)
 - [ ] [RT-06 · Verify the ATAK map on Rusty TAK](tickets/06-verify-the-atak-map-on-rusty-tak.md)
 - [x] [RT-07 · Reproduce authenticated HTTPS reference requests](tickets/07-reproduce-authenticated-https-reference-requests.md) · [Verification evidence](evidence/rt-07-reference-https.md)
 - [x] [RT-08 · Persist operator-managed device access](tickets/08-persist-operator-managed-device-access.md) · [Verification evidence](evidence/rt-08-device-access.md)

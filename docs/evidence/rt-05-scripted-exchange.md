@@ -126,3 +126,7 @@ No Android map display, arbitrary unknown detail preservation by OTS, channel
 isolation, restart recovery, TLS-version matrix or long-duration replay behavior
 is claimed. QA port 18089 and the Pixel were untouched. The coordinator owns the
 backlog checkbox and should link this report when integrating the commit.
+
+## Integrated rerun
+
+After merging the HTTPS and CoT reference fixtures, ran the comparison again from main on ports 25189 and 25190. Both servers matched ordered and fresh marker values and showed no offline replay. Rusty TAK preserved the frame bytes. Setup checks and teardown passed.

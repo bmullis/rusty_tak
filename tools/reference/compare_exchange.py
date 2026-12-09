@@ -253,7 +253,7 @@ def main():
                             process.wait()
 
             report["certificate_sha256"] = run_round(
-                root, "rustytak-rt05-" + secrets.token_hex(4), args.ots_port, exercise)
+                root, "rustytak-rt05-" + secrets.token_hex(4), args.ots_port, exercise=exercise)
     except Exception as error:
         report["error"] = str(error)
         raise
