@@ -34,7 +34,7 @@ See the [roadmap](roadmap.md) for execution order, external prerequisites and co
 - [ ] [RT-12 · Create missions and manage subscriptions](tickets/12-create-missions-and-manage-subscriptions.md)
 - [ ] [RT-13 · Synchronize mission changes after reconnect](tickets/13-synchronize-mission-changes-after-reconnect.md)
 - [ ] [RT-14 · Deliver assigned device profiles](tickets/14-deliver-assigned-device-profiles.md)
-- [ ] [RT-15 · Record operator and session audit events](tickets/15-record-operator-and-session-audit-events.md)
+- [x] [RT-15 · Record operator and session audit events](tickets/15-record-operator-and-session-audit-events.md) · [Verification evidence](evidence/rt-15-audit-events.md)
 - [ ] [RT-16 · Expose readiness and resource counts](tickets/16-expose-readiness-and-resource-counts.md)
 - [ ] [RT-17 · Restore durable server state](tickets/17-restore-durable-server-state.md)
 - [ ] [RT-18 · Rehearse a local release](tickets/18-rehearse-a-local-release.md)
