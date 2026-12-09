@@ -8,6 +8,7 @@ pub mod https;
 pub mod listener;
 pub mod mission;
 pub mod monitor;
+pub mod package;
 pub mod profile;
 pub mod relay;
 pub mod server;

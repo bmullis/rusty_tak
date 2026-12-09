@@ -1,9 +1,19 @@
 use std::{collections::HashMap, env, net::SocketAddr, path::Path, process::ExitCode};
 
-const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--encoding xml|tak-v1] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH]] (or: device init|create|disable|list --store PATH; channel create|set|list --store PATH; profile ...; enrollment grant|disable --store PATH --name NAME ...)";
+const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--encoding xml|tak-v1] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH]] [--package-store PATH --package-origin https://localhost:8443] (or: device init|create|disable|list --store PATH; channel create|set|list --store PATH; package init --store PATH; profile ...; enrollment grant|disable --store PATH --name NAME ...)";
 
 fn run() -> Result<(), String> {
     let mut args = env::args().skip(1).peekable();
+    if args.peek().is_some_and(|arg| arg == "package") {
+        args.next();
+        let args = args.collect::<Vec<_>>();
+        if args.len() != 3 || args[0] != "init" || args[1] != "--store" {
+            return Err("Usage: package init --store PATH".into());
+        }
+        return rusty_tak::package::Store::init(Path::new(&args[2]))
+            .map(|_| ())
+            .map_err(|e| e.to_string());
+    }
     if args.peek().is_some_and(|arg| arg == "enrollment") {
         args.next();
         return rusty_tak::enrollment::command(&args.collect::<Vec<_>>())
@@ -45,6 +55,8 @@ fn run() -> Result<(), String> {
             "--https-bind",
             "--enrollment-ca-key",
             "--profile-store",
+            "--package-store",
+            "--package-origin",
         ]
         .contains(&flag.as_str())
         {
@@ -84,6 +96,34 @@ fn run() -> Result<(), String> {
         .map(|path| rusty_tak::device::Store::open(Path::new(path)))
         .transpose()
         .map_err(|e| e.to_string())?;
+    let packages = match (
+        options.get("--package-store"),
+        options.get("--package-origin"),
+    ) {
+        (None, None) => None,
+        (Some(path), Some(origin)) if options.contains_key("--https-bind") => {
+            let authority = origin
+                .strip_prefix("https://")
+                .ok_or("--package-origin must be an HTTPS origin")?;
+            if authority.is_empty()
+                || !authority
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b".:-[]".contains(&b))
+            {
+                return Err("invalid --package-origin authority".into());
+            }
+            Some((
+                rusty_tak::package::Store::open(Path::new(path)).map_err(|e| e.to_string())?,
+                origin.clone(),
+                policy.clone().ok_or("packages require --device-store")?,
+            ))
+        }
+        _ => {
+            return Err(
+                "--package-store and --package-origin require each other and --https-bind".into(),
+            );
+        }
+    };
     let https = match (
         options.get("--https-bind"),
         options.get("--enrollment-ca-key"),
@@ -143,6 +183,11 @@ fn run() -> Result<(), String> {
         configuration.extend(b"profiles:");
         configuration.extend(path.as_bytes());
     }
+    if let Some((_, origin, _)) = &packages {
+        configuration.extend(b"packages:");
+        configuration.extend(origin.as_bytes());
+        configuration.extend(options["--package-store"].as_bytes());
+    }
     configuration.extend(if policy.is_some() {
         b"managed".as_slice()
     } else {
@@ -187,6 +232,11 @@ fn run() -> Result<(), String> {
                         }
                         None => rusty_tak::https::Response::empty(404),
                     };
+                }
+                if let Some((store, origin, _)) = &packages
+                    && let Some(response) = store.route(&devices, origin, &request)
+                {
+                    return response;
                 }
                 enrollment.handle(request)
             })

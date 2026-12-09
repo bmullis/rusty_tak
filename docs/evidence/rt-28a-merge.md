@@ -2,8 +2,10 @@
 
 Local merge on 2026-12-09 of RT-28a
 `25908815a40d6e0f85b5325110f37a8ed3f526b0` with local `main` as resolved when
-the merge began: `f890b15bbe3a3cb2986fa7818e6506ad6e0fbc67`.
-The enclosing merge commit identifies the reconciled source. Main itself was
+the merge began: `f890b15bbe3a3cb2986fa7818e6506ad6e0fbc67`, committed as
+`31b96ff`. Main advanced during validation, so a second merge includes
+`dc5a984f830fd775da7f5b6b37ad5fcbb520efbd` and its package HTTPS integration.
+The enclosing final merge commit identifies the reconciled source. Main itself was
 not edited and nothing was pushed. This supersedes the original RT-28a idle
 deadline limitation; the original source-derived fixtures and evidence remain
 historical records.
@@ -25,14 +27,15 @@ historical records.
   session in that session's encoding, using the bounded writer and device
   authorization. They do not require channel membership and never become
   cross-session data traffic. Negotiation controls remain session-local.
-- The CLI retains HTTPS enrollment/profile flags and commands together with
+- The CLI retains HTTPS enrollment/profile/package flags and commands together with
   `--encoding xml|tak-v1`; the audit configuration digest includes both.
   Dependency reconciliation retains main's locked packages and adds the codec
   dependencies and time parsing/formatting features.
 
 ## Verification
 
-All 45 tests passed with `cargo test --locked`. `cargo fmt --check` passed
+All 49 top-level tests passed with `cargo test --locked` (including the package
+suite's separate restart-reader subprocess check). `cargo fmt --check` passed
 without output. `cargo clippy --locked --all-targets -- -D warnings` passed.
 Toolchain remains rustc/cargo 1.94.1 on macOS arm64.
 [Full test output](rt-28a/merge-cargo-test.txt) ·
