@@ -28,7 +28,8 @@ def verify(data, port):
             response = conn.getresponse()
             payload = response.read()
             result = dict(identity=identity, method=method, path=path,
-                          status=response.status, content_type=response.getheader("Content-Type"))
+                          status=response.status, content_type=response.getheader("Content-Type"),
+                          content_disposition=response.getheader("Content-Disposition"))
             if payload.startswith(b"PK"):
                 result.update(size=len(payload), sha256=hashlib.sha256(payload).hexdigest())
             else:
@@ -67,6 +68,7 @@ def verify(data, port):
         capture(identity, "HEAD", "/Marti/sync/content?hash=" + digest)
         capture(identity, "GET", "/Marti/sync/content?hash=" + "0" * 64)
     capture("rustytak-sender", "PUT", f"/Marti/api/sync/metadata/{digest}/tool", b"missionpackage")
+    capture("rustytak-recipient", "GET", f"/Marti/api/sync/metadata/{digest}/tool")
     capture("rustytak-recipient", "GET", "/Marti/api/sync/search?hash=" + digest)
     # Fixture-only permission administration, never direct package writes.
     sql = "DELETE FROM groups_users WHERE user_id=(SELECT id FROM user WHERE username='rustytak-recipient')"
@@ -75,7 +77,13 @@ def verify(data, port):
                     "exec", "-T", "web", "python", "-c", code], check=True, capture_output=True)
     print("Recipient now has no channel memberships", flush=True)
     capture("rustytak-recipient", "GET", "/Marti/api/sync/search?hash=" + digest)
-    capture("rustytak-recipient", "GET", "/Marti/sync/content?hash=" + digest)
+    outside = capture("rustytak-recipient", "GET", "/Marti/sync/content?hash=" + digest)
+    assert outside["status"] == 200 and outside["sha256"] == digest
+    sql = "INSERT INTO groups_users SELECT recipient.id, gu.group_id, gu.direction, gu.enabled FROM groups_users gu JOIN user sender ON gu.user_id=sender.id JOIN user recipient ON recipient.username='rustytak-recipient' WHERE sender.username='rustytak-sender'"
+    code = "import sqlite3; db=sqlite3.connect('/data/ots.db'); db.execute(" + repr(sql) + "); db.commit()"
+    subprocess.run(["docker", "compose", "-p", project, "-f", str(data.parent / "compose.json"),
+                    "exec", "-T", "web", "python", "-c", code], check=True, capture_output=True)
+    print("Recipient channel memberships restored for restart comparison", flush=True)
 
 
 if __name__ == "__main__":

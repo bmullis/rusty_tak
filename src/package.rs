@@ -37,6 +37,7 @@ pub struct Response {
     pub status: u16,
     pub content_type: &'static str,
     pub body: Vec<u8>,
+    pub filename: Option<String>,
 }
 impl Response {
     fn empty(status: u16) -> Self {
@@ -44,6 +45,7 @@ impl Response {
             status,
             content_type: "text/html; charset=utf-8",
             body: vec![],
+            filename: None,
         }
     }
     fn json(value: serde_json::Value) -> Self {
@@ -51,11 +53,61 @@ impl Response {
             status: 200,
             content_type: "application/json",
             body: value.to_string().into_bytes(),
+            filename: None,
         }
     }
 }
 
 impl Store {
+    /// Dispatch only the package routes; callers retain enrollment and other
+    /// shared routes. The public origin comes from operator configuration.
+    pub fn route(
+        &self,
+        devices: &device::Store,
+        origin: &str,
+        request: &crate::https::Request,
+    ) -> Option<crate::https::Response> {
+        let path = request.target.split('?').next().unwrap_or("");
+        if !(matches!(
+            path,
+            "/Marti/sync/missionupload" | "/Marti/api/sync/search" | "/Marti/sync/content"
+        ) || (path.starts_with("/Marti/api/sync/metadata/") && path.ends_with("/tool")))
+        {
+            return None;
+        }
+        if let Err(e) = request.authorized_device(devices) {
+            return Some(crate::https::Response::empty(
+                if request.verified_client_leaf.is_none() {
+                    401
+                } else if e.kind() == io::ErrorKind::PermissionDenied {
+                    403
+                } else {
+                    503
+                },
+            ));
+        }
+        let response = self.handle(
+            devices,
+            request.verified_client_leaf.as_deref(),
+            origin,
+            Request {
+                method: &request.method,
+                target: &request.target,
+                content_type: request.header("content-type").unwrap_or(""),
+                content_length: request.body.len(),
+                body: &mut &request.body[..],
+            },
+        );
+        Some(crate::https::Response {
+            status: response.status,
+            content_type: response.content_type,
+            body: response.body,
+            headers: response
+                .filename
+                .map(|name| vec![("Content-Disposition", format!("inline; filename={name}"))])
+                .unwrap_or_default(),
+        })
+    }
     pub fn init(path: &Path) -> io::Result<Self> {
         let db = Connection::open(path).map_err(error)?;
         db.execute_batch("BEGIN IMMEDIATE; CREATE TABLE IF NOT EXISTS package_schema(version INTEGER PRIMARY KEY CHECK(version=1)); INSERT OR IGNORE INTO package_schema VALUES(1); CREATE TABLE IF NOT EXISTS packages(hash TEXT PRIMARY KEY, channel TEXT NOT NULL, owner TEXT NOT NULL, filename TEXT NOT NULL, creator TEXT, submitted TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now')), keywords TEXT NOT NULL DEFAULT '', archive BLOB NOT NULL); COMMIT;").map_err(error)?;
@@ -192,9 +244,9 @@ impl Store {
             }
             tx.execute("INSERT INTO package.packages(hash,channel,owner,filename,creator,archive) VALUES(?1,?2,?3,?4,?5,?6)", params![hash,channel,identity,filename,arg("creatorUid"),archive]).map_err(error)?;
             tx.commit().map_err(error)?;
-            crate::audit::record("package_upload", "committed", Some(&identity), None);
             return Ok(Response {
                 status: 200,
+                filename: None,
                 content_type: "text/html; charset=utf-8",
                 body: format!(
                     "{}/Marti/api/sync/metadata/{hash}/tool",
@@ -258,10 +310,11 @@ impl Store {
             return Ok(Response::empty(405));
         }
         // One SQL statement checks current rights and reads the committed blob.
-        let body: Option<Vec<u8>>=db.query_row("SELECT CASE WHEN ?3 THEN X'' ELSE p.archive END FROM package.packages p JOIN memberships m ON m.channel=p.channel JOIN devices d ON d.id=m.device JOIN channels c ON c.name=m.channel WHERE p.hash=?1 AND d.id=?2 AND d.enabled=1 AND m.receive=1 AND length(p.archive)<=?4", params![hash,identity,request.method=="HEAD",MAX_PACKAGE_BYTES as i64], |r| r.get(0)).optional().map_err(error)?;
+        let body: Option<(Vec<u8>, String)>=db.query_row("SELECT CASE WHEN ?3 THEN X'' ELSE p.archive END,p.filename FROM package.packages p JOIN memberships m ON m.channel=p.channel JOIN devices d ON d.id=m.device JOIN channels c ON c.name=m.channel WHERE p.hash=?1 AND d.id=?2 AND d.enabled=1 AND m.receive=1 AND length(p.archive)<=?4", params![hash,identity,request.method=="HEAD",MAX_PACKAGE_BYTES as i64], |r| Ok((r.get(0)?,r.get(1)?))).optional().map_err(error)?;
         Ok(match body {
-            Some(body) => Response {
+            Some((body, filename)) => Response {
                 status: 200,
+                filename: (request.method != "HEAD").then_some(filename),
                 content_type: if request.method == "HEAD" {
                     "text/html; charset=utf-8"
                 } else {
