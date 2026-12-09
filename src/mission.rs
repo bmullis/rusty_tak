@@ -7,29 +7,57 @@ use crate::{
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, io};
+mod sync;
 
 #[derive(Clone)]
 pub struct Missions {
     devices: device::Store,
+    packages: Option<crate::package::Store>,
 }
 
 impl Missions {
     /// Explicit operator initialization; opening the server never invents policy.
     pub fn init(devices: device::Store) -> io::Result<Self> {
-        devices.connect(true)?.execute_batch("CREATE TABLE IF NOT EXISTS mission_identities(identity TEXT PRIMARY KEY REFERENCES devices(id), uid TEXT NOT NULL UNIQUE);
+        let mut db = devices.connect(true)?;
+        let tx = db
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(io::Error::other)?;
+        tx.execute_batch("CREATE TABLE IF NOT EXISTS mission_identities(identity TEXT PRIMARY KEY REFERENCES devices(id), uid TEXT NOT NULL UNIQUE);
           CREATE TABLE IF NOT EXISTS missions(name TEXT PRIMARY KEY, guid TEXT NOT NULL UNIQUE, channel TEXT NOT NULL REFERENCES channels(name), owner TEXT NOT NULL REFERENCES devices(id), metadata TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS mission_subscriptions(mission TEXT NOT NULL REFERENCES missions(name), identity TEXT NOT NULL REFERENCES devices(id), created TEXT NOT NULL, PRIMARY KEY(mission,identity));
           CREATE TABLE IF NOT EXISTS mission_tokens(mission TEXT NOT NULL, identity TEXT NOT NULL, token TEXT NOT NULL UNIQUE, PRIMARY KEY(mission,identity), FOREIGN KEY(mission,identity) REFERENCES mission_subscriptions(mission,identity));
           CREATE TABLE IF NOT EXISTS mission_usernames(identity TEXT PRIMARY KEY REFERENCES mission_identities(identity), username TEXT NOT NULL);
           INSERT OR IGNORE INTO mission_usernames SELECT identity,uid FROM mission_identities;").map_err(io::Error::other)?;
-        Ok(Self { devices })
+        sync::init(&tx).map_err(io::Error::other)?;
+        tx.commit().map_err(io::Error::other)?;
+        Ok(Self {
+            devices,
+            packages: None,
+        })
     }
     pub fn open(devices: device::Store) -> io::Result<Self> {
         devices
             .connect(false)?
             .prepare("SELECT s.mission,s.identity,s.created,t.token,u.username FROM mission_subscriptions s LEFT JOIN mission_tokens t ON t.mission=s.mission AND t.identity=s.identity LEFT JOIN mission_usernames u ON u.identity=s.identity")
             .map_err(io::Error::other)?;
-        Ok(Self { devices })
+        devices
+            .connect(false)?
+            .prepare("SELECT sequence,mission,body FROM mission_changes")
+            .map_err(io::Error::other)?;
+        devices.connect(false)?.prepare("SELECT i.xml,e.details FROM mission_items i LEFT JOIN mission_events e ON e.uid=i.key").map_err(io::Error::other)?;
+        Ok(Self {
+            devices,
+            packages: None,
+        })
+    }
+    pub fn with_packages(mut self, packages: Option<crate::package::Store>) -> Self {
+        self.packages = packages;
+        self
+    }
+    /// Snapshot accepted marker frames under the authenticated author. HTTPS
+    /// authorization, not the event's UID, controls mission attachment.
+    pub fn observe(&self, leaf: &[u8], event: &[u8]) -> io::Result<()> {
+        sync::observe(&self.devices, leaf, event)
     }
     /// Local operator binding, never sourced from an HTTP UID claim.
     pub fn bind_uid(&self, identity: &str, uid: &str) -> io::Result<()> {
@@ -60,6 +88,12 @@ impl Missions {
     }
     pub fn handle(&self, request: Request) -> Response {
         match self.execute(&request) {
+            Ok((status, Value::String(xml))) => Response {
+                status,
+                content_type: "application/xml",
+                body: xml.into_bytes(),
+                headers: vec![],
+            },
             Ok((status, body)) => Response {
                 status,
                 content_type: "application/json",
@@ -92,11 +126,15 @@ impl Missions {
                 return Err(400);
             }
         }
-        if !request.body.is_empty() {
+        if !(request.body.is_empty() || request.method == "PUT" && path.ends_with("/contents")) {
             return Err(400);
         }
         let get = |key: &str| args.get(key).map(String::as_str).unwrap_or("");
-        let mut db = self.devices.connect(true).map_err(|_| 503u16)?;
+        let mut db = match &self.packages {
+            Some(packages) => packages.connect(&self.devices),
+            None => self.devices.connect(true),
+        }
+        .map_err(|_| 503u16)?;
         let tx = db
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|_| 503u16)?;
@@ -124,6 +162,7 @@ impl Missions {
             for row in rows {
                 let mut metadata =
                     serde_json::from_str::<Value>(&row.map_err(|_| 503u16)?).map_err(|_| 503u16)?;
+                sync::project(&tx, &mut metadata, &identity)?;
                 metadata["groups"] = json!(
                     metadata["groups"]
                         .as_array()
@@ -145,6 +184,10 @@ impl Missions {
             ));
         }
         let rest = path.strip_prefix("/Marti/api/missions/").ok_or(404u16)?;
+        let (rest, operation) = ["/contents", "/changes", "/cot"]
+            .iter()
+            .find_map(|suffix| rest.strip_suffix(suffix).map(|rest| (rest, *suffix)))
+            .unwrap_or((rest, ""));
         let (key, subscription) = rest
             .strip_suffix("/subscription")
             .map(|v| (v, true))
@@ -172,7 +215,7 @@ impl Missions {
             )
             .optional()
             .map_err(|_| 503u16)?;
-        if request.method == "PUT" && !subscription && !by_guid {
+        if request.method == "PUT" && !subscription && !by_guid && operation.is_empty() {
             // RT-12 creates only; updates belong to the sync workflow.
             if let Some((_, channel, _, _)) = &found {
                 return Err(if access(channel, false)? { 409 } else { 404 });
@@ -262,6 +305,7 @@ impl Missions {
                 params![key, identity, created],
             )
             .map_err(|_| 503u16)?;
+            sync::record(&tx, key, &metadata["missionChanges"][0])?;
             metadata["token"] = json!(token(&tx, key, &identity)?);
             metadata["ownerRole"] = role(true);
             tx.commit().map_err(|_| 503u16)?;
@@ -271,7 +315,7 @@ impl Missions {
         if !access(&channel, false)? {
             return Err(404);
         }
-        let metadata: Value = serde_json::from_str(&metadata).map_err(|_| 503u16)?;
+        let mut metadata: Value = serde_json::from_str(&metadata).map_err(|_| 503u16)?;
         if let Some(authorization) = request.header("Authorization") {
             let supplied = authorization.strip_prefix("Bearer ").ok_or(401u16)?;
             let valid:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM mission_tokens WHERE mission=?1 AND identity=?2 AND token=?3)",params![name,identity,supplied],|r|r.get(0)).map_err(|_|503u16)?;
@@ -279,6 +323,42 @@ impl Missions {
                 return Err(401);
             }
         }
+        if !operation.is_empty() {
+            let result = sync::execute(
+                &tx,
+                sync::Context {
+                    request,
+                    args: &args,
+                    identity: &identity,
+                    name: &name,
+                    channel: &channel,
+                    can_write: access(&channel, true)?,
+                    packages: self.packages.is_some(),
+                },
+                &mut metadata,
+                operation,
+            )?;
+            tx.commit().map_err(|_| 503u16)?;
+            return Ok(result);
+        }
+        if request.method == "DELETE" && subscription {
+            if !get("uid").is_empty() && bound_uid(&tx, &identity)? != get("uid") {
+                return Err(403);
+            }
+            tx.execute(
+                "DELETE FROM mission_tokens WHERE mission=?1 AND identity=?2",
+                params![name, identity],
+            )
+            .map_err(|_| 503u16)?;
+            tx.execute(
+                "DELETE FROM mission_subscriptions WHERE mission=?1 AND identity=?2",
+                params![name, identity],
+            )
+            .map_err(|_| 503u16)?;
+            tx.commit().map_err(|_| 503u16)?;
+            return Ok((200, Value::Null));
+        }
+        sync::project(&tx, &mut metadata, &identity)?;
         if request.method == "GET" && !subscription {
             return Ok((200, envelope(metadata)));
         }
@@ -306,6 +386,7 @@ impl Missions {
                 .map_err(|_| 503u16)?;
             let token = token(&tx, &name, &identity)?;
             let username = username(&tx, &identity)?;
+            sync::project(&tx, &mut metadata, &identity)?;
             let created=time::OffsetDateTime::parse(&created,&time::format_description::well_known::Rfc3339).map_err(|_|503u16)?.format(&time::format_description::parse_borrowed::<2>("[weekday repr:short], [day] [month repr:short] [year] [hour]:[minute]:[second] GMT").map_err(|_|503u16)?).map_err(|_|503u16)?;
             tx.commit().map_err(|_| 503u16)?;
             return Ok((

@@ -8,6 +8,13 @@ uploader needs current send membership to replace keywords. Removing a channel
 grant or disabling a device takes effect on subsequent requests, including
 requests over existing TLS connections; bytes already returned cannot be recalled.
 
+Once attached to a [mission](missions.md), a package additionally requires a
+current subscription to at least one mission that has referenced its digest.
+This applies to search, content, HEAD and metadata reads, and persists after the
+reference is removed because historical changes still contain the digest.
+Unsubscribe revokes that grant; another referencing mission can still grant
+access. Packages never attached to a mission retain ordinary channel sharing.
+
 Initialize a dedicated package database with:
 
 ```sh

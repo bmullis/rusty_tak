@@ -1,0 +1,30 @@
+RT-13 validation: 2026-12-09, Darwin arm64
+Base: 06f421f2f202ee0bd87d9d2da69d95f0cf4d9980
+Rust 1.94.1; Cargo 1.94.1; Python 3.14.7
+
+python3 tools/reference/mission_sync_reference.py: exit 0
+PASS HTTPS replay after clean stack/network restart
+PASS stack stopped and project volumes removed
+PASS mission sync capture and cleanup
+
+cargo test --locked: exit 0, 49 tests passed
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.86s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.20s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.96s
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.18s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.64s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+cargo fmt --check: exit 0
+cargo clippy --locked --all-targets -- -D warnings: exit 0
+    Checking rusty-tak v0.1.0 (/Users/brian/orca/workspaces/rusty_tak/rt-13-mission-sync)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.30s
+
+git diff --check: exit 0

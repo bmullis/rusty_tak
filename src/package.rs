@@ -123,7 +123,7 @@ impl Store {
         db.prepare(&format!("SELECT hash,channel,owner,filename,creator,submitted,keywords,archive FROM {schema}.packages")).map_err(error)?;
         Ok(())
     }
-    fn connect(&self, devices: &device::Store) -> io::Result<Connection> {
+    pub(crate) fn connect(&self, devices: &device::Store) -> io::Result<Connection> {
         let db = devices.connect(true)?;
         // mode=rw prevents silently recreating a removed package database.
         let uri = format!(
@@ -248,7 +248,8 @@ impl Store {
             if request.method != "GET" {
                 return Ok(Response::empty(405));
             }
-            let mut statement = db.prepare("SELECT p.hash,p.filename,p.creator,p.submitted,p.owner,p.keywords,length(p.archive) FROM package.packages p JOIN memberships m ON m.channel=p.channel JOIN devices d ON d.id=m.device JOIN channels c ON c.name=m.channel WHERE d.id=?1 AND d.enabled=1 AND m.receive=1 AND (?2 IS NULL OR p.hash=?2) ORDER BY p.hash LIMIT 100").map_err(error)?;
+            let protection = mission_protection(&db)?;
+            let mut statement = db.prepare(&format!("SELECT p.hash,p.filename,p.creator,p.submitted,p.owner,p.keywords,length(p.archive) FROM package.packages p JOIN memberships m ON m.channel=p.channel JOIN devices d ON d.id=m.device JOIN channels c ON c.name=m.channel WHERE d.id=?1 AND d.enabled=1 AND m.receive=1 AND (?2 IS NULL OR p.hash=?2) AND {protection} ORDER BY p.hash LIMIT 100")).map_err(error)?;
             let rows = statement.query_map(params![identity,arg("hash")], |r| {
                 let hash: String = r.get(0)?; let filename: String = r.get(1)?; let keywords: String = r.get(5)?;
                 Ok(json!({"filename":filename,"name":filename,"hash":hash,"uid":hash,"creatorUid":r.get::<_,Option<String>>(2)?,"submissionTime":r.get::<_,String>(3)?,"submitter":r.get::<_,String>(4)?,"keywords":keywords.split(',').filter(|s| !s.is_empty()).collect::<Vec<_>>(),"mimeType":"application/zip","size":r.get::<_,i64>(6)?,"tool":null,"groups":[],"expiration":null,"latitude":0,"longitude":0,"altitude":0}))
@@ -299,7 +300,8 @@ impl Store {
             return Ok(Response::empty(405));
         }
         // One SQL statement checks current rights and reads the committed blob.
-        let body: Option<(Vec<u8>, String)>=db.query_row("SELECT CASE WHEN ?3 THEN X'' ELSE p.archive END,p.filename FROM package.packages p JOIN memberships m ON m.channel=p.channel JOIN devices d ON d.id=m.device JOIN channels c ON c.name=m.channel WHERE p.hash=?1 AND d.id=?2 AND d.enabled=1 AND m.receive=1 AND length(p.archive)<=?4", params![hash,identity,request.method=="HEAD",MAX_PACKAGE_BYTES as i64], |r| Ok((r.get(0)?,r.get(1)?))).optional().map_err(error)?;
+        let protection = mission_protection(&db)?;
+        let body: Option<(Vec<u8>, String)>=db.query_row(&format!("SELECT CASE WHEN ?3 THEN X'' ELSE p.archive END,p.filename FROM package.packages p JOIN memberships m ON m.channel=p.channel JOIN devices d ON d.id=m.device JOIN channels c ON c.name=m.channel WHERE p.hash=?1 AND d.id=?2 AND d.enabled=1 AND m.receive=1 AND length(p.archive)<=?4 AND {protection}"), params![hash,identity,request.method=="HEAD",MAX_PACKAGE_BYTES as i64], |r| Ok((r.get(0)?,r.get(1)?))).optional().map_err(error)?;
         Ok(match body {
             Some((body, filename)) => Response {
                 status: 200,
@@ -314,6 +316,17 @@ impl Store {
             None => Response::empty(404),
         })
     }
+}
+
+// Once mission-bound, a package remains protected even after removal from the
+// current snapshot: historical change records still reference its digest.
+fn mission_protection(db: &Connection) -> io::Result<&'static str> {
+    let initialized: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name IN ('mission_items','mission_changes','mission_sync_schema'))", [], |r|r.get(0)).map_err(error)?;
+    Ok(if initialized {
+        "(NOT EXISTS(SELECT 1 FROM mission_items i WHERE i.kind='hash' AND i.key=p.hash) OR EXISTS(SELECT 1 FROM mission_items i JOIN mission_subscriptions s ON s.mission=i.mission JOIN missions ms ON ms.name=i.mission WHERE i.kind='hash' AND i.key=p.hash AND s.identity=d.id AND ms.channel=p.channel))"
+    } else {
+        "1"
+    })
 }
 
 fn grant(db: &Connection, id: &str, channel: &str, send: bool) -> io::Result<bool> {

@@ -12,11 +12,16 @@ use std::{
     sync::Arc,
 };
 
-struct Server(Child);
+struct Server(
+    Child,
+    SocketAddr,
+    Option<BufReader<std::process::ChildStdout>>,
+);
 impl Drop for Server {
     fn drop(&mut self) {
         let _ = self.0.kill();
         let _ = self.0.wait();
+        self.2.take();
     }
 }
 fn start(path: &std::path::Path) -> (Server, SocketAddr) {
@@ -39,17 +44,32 @@ fn start(path: &std::path::Path) -> (Server, SocketAddr) {
             "ca.key",
             "--missions",
             "enabled",
+            "--package-store",
+            "packages",
+            "--package-origin",
+            "https://localhost",
         ])
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .unwrap();
-    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
-    let _cot = lines.next().unwrap().unwrap();
-    let https = lines.next().unwrap().unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    let mut cot = String::new();
+    let mut https = String::new();
+    output.read_line(&mut cot).unwrap();
+    output.read_line(&mut https).unwrap();
     (
-        Server(child),
+        Server(
+            child,
+            cot.trim()
+                .strip_prefix("Listening on ")
+                .unwrap()
+                .parse()
+                .unwrap(),
+            Some(output),
+        ),
         https
+            .trim()
             .strip_prefix("HTTPS listening on ")
             .unwrap()
             .parse()
@@ -141,6 +161,7 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
         ],
     );
     admin(path, &["mission", "init", "--store", "devices"]);
+    rusty_tak::package::Store::init(&path.join("packages")).unwrap();
     let mut clients = vec![];
     for (index, uid) in ["owner", "reader", "outsider"].iter().enumerate() {
         let key = KeyPair::generate().unwrap();
@@ -217,6 +238,9 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
     let (mut server, address) = start(path);
     let address = std::cell::Cell::new(address);
     let authorization = std::cell::RefCell::new(String::new());
+    let request_body = std::cell::RefCell::new(Vec::<u8>::new());
+    let content_type = std::cell::RefCell::new(String::from("application/json"));
+    let response_body = std::cell::RefCell::new(Vec::<u8>::new());
     let request = |client: usize, method: &str, target: &str| {
         let socket = TcpStream::connect(address.get()).unwrap();
         socket
@@ -232,24 +256,30 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
         );
         write!(
             stream,
-            "{method} {target} HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n{}\r\n",
+            "{method} {target} HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\nContent-Type: {}\r\n{}\r\n",
+            request_body.borrow().len(),
+            content_type.borrow(),
             authorization.borrow()
         )
         .unwrap();
-        let mut data = String::new();
-        match stream.read_to_string(&mut data) {
+        stream.write_all(&request_body.borrow()).unwrap();
+        let mut data = Vec::new();
+        match stream.read_to_end(&mut data) {
             Ok(_) => (),
             Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => (),
             Err(e) => panic!("{e}"),
         }
-        let (head, body) = data.split_once("\r\n\r\n").unwrap();
+        let split = data.windows(4).position(|b| b == b"\r\n\r\n").unwrap();
+        let head = std::str::from_utf8(&data[..split]).unwrap();
+        let body = &data[split + 4..];
+        *response_body.borrow_mut() = body.to_vec();
         (
             head.split_whitespace()
                 .nth(1)
                 .unwrap()
                 .parse::<u16>()
                 .unwrap(),
-            serde_json::from_str::<serde_json::Value>(body).unwrap_or_default(),
+            serde_json::from_slice::<serde_json::Value>(body).unwrap_or_default(),
         )
     };
     let root = "/Marti/api/missions";
@@ -304,6 +334,227 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
             .unwrap()
             .ends_with("GMT")
     );
+    // Simulate the exact RT-12 schema on disk, then upgrade twice without
+    // replacing any mission, identity, subscription, or persisted token.
+    server.0.kill().unwrap();
+    server.0.wait().unwrap();
+    let legacy = rusqlite::Connection::open(path.join("devices")).unwrap();
+    let legacy_metadata: String = legacy
+        .query_row("SELECT metadata FROM missions WHERE name='RT12'", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    legacy
+        .execute_batch(
+            "DROP TABLE mission_changes; DROP TABLE mission_items; DROP TABLE mission_events; DROP TABLE mission_sync_schema;",
+        )
+        .unwrap();
+    admin(path, &["mission", "init", "--store", "devices"]);
+    admin(path, &["mission", "init", "--store", "devices"]);
+    assert_eq!(
+        legacy
+            .query_row("SELECT metadata FROM missions WHERE name='RT12'", [], |r| r
+                .get::<_, String>(0))
+            .unwrap(),
+        legacy_metadata
+    );
+    let (upgraded, new_address) = start(path);
+    server = upgraded;
+    address.set(new_address);
+    let before = request(1, "GET", "/Marti/api/missions/RT12/changes").1;
+    assert_eq!(before["data"].as_array().unwrap().len(), 1);
+    let cursor = before["cursor"].as_i64().unwrap();
+    // Every request closes the TLS socket. The reader remains disconnected
+    // throughout mutations; no memory-local delivery queue can satisfy replay.
+    let archive = include_bytes!("fixtures/rt11.zip");
+    let hash = device::identity(archive);
+    *content_type.borrow_mut() = "multipart/form-data; boundary=rt13".into();
+    let mut upload = b"--rt13\r\nContent-Disposition: form-data; name=\"assetfile\"; filename=\"rt13.zip\"\r\nContent-Type: application/zip\r\n\r\n".to_vec();
+    upload.extend_from_slice(archive);
+    upload.extend_from_slice(b"\r\n--rt13--\r\n");
+    *request_body.borrow_mut() = upload;
+    assert_eq!(
+        request(
+            0,
+            "POST",
+            "/Marti/sync/missionupload?channel=alpha&creatorUid=owner"
+        )
+        .0,
+        200
+    );
+    *content_type.borrow_mut() = "application/json".into();
+    let add = serde_json::json!({"hashes":[hash]})
+        .to_string()
+        .into_bytes();
+    *request_body.borrow_mut() = add.clone();
+    assert_eq!(
+        request(
+            1,
+            "PUT",
+            "/Marti/api/missions/RT12/contents?creatorUid=reader"
+        )
+        .0,
+        403
+    );
+    assert_eq!(
+        request(
+            2,
+            "PUT",
+            "/Marti/api/missions/RT12/contents?creatorUid=outsider"
+        )
+        .0,
+        404
+    );
+    assert_eq!(
+        request(
+            0,
+            "PUT",
+            "/Marti/api/missions/RT12/contents?creatorUid=reader"
+        )
+        .0,
+        403
+    );
+    for _ in 0..2 {
+        assert_eq!(
+            request(
+                0,
+                "PUT",
+                "/Marti/api/missions/RT12/contents?creatorUid=owner"
+            )
+            .0,
+            200
+        );
+    }
+    let event_fixtures: Vec<serde_json::Value> =
+        include_str!("../docs/evidence/rt-13-reference-capture.txt")
+            .lines()
+            .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+            .filter(|v| v["case"] == "synthetic-event")
+            .collect();
+    assert_eq!(event_fixtures.len(), 2);
+    let send_events = |client: usize, events: Vec<String>| {
+        let socket = TcpStream::connect(server.1).unwrap();
+        socket
+            .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .unwrap();
+        let mut stream = StreamOwned::new(
+            ClientConnection::new(
+                clients[client].1.clone(),
+                ServerName::try_from("localhost").unwrap(),
+            )
+            .unwrap(),
+            socket,
+        );
+        for xml in events {
+            stream.write_all(xml.as_bytes()).unwrap();
+        }
+        stream.flush().unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            let count: i64 = legacy
+                .query_row(
+                    "SELECT count(*) FROM mission_events WHERE identity=?1",
+                    [&clients[client].0],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            if count == 2 {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "compiled server did not snapshot both events"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    };
+    send_events(
+        0,
+        event_fixtures
+            .iter()
+            .map(|v| v["xml"].as_str().unwrap().to_owned())
+            .collect(),
+    );
+    // Claimed UIDs do not let another certificate replace the owner's events.
+    send_events(
+        2,
+        event_fixtures
+            .iter()
+            .map(|v| {
+                v["xml"]
+                    .as_str()
+                    .unwrap()
+                    .replace("callsign=\"rt13-", "callsign=\"spoof-")
+            })
+            .collect(),
+    );
+    *request_body.borrow_mut() = serde_json::json!({"uids":["rt13-keep","rt13-remove"]})
+        .to_string()
+        .into_bytes();
+    assert_eq!(
+        request(
+            0,
+            "PUT",
+            "/Marti/api/missions/RT12/contents?creatorUid=owner"
+        )
+        .0,
+        200
+    );
+    // Retry the same UID update too; it must not create additional changes.
+    assert_eq!(
+        request(
+            0,
+            "PUT",
+            "/Marti/api/missions/RT12/contents?creatorUid=owner"
+        )
+        .0,
+        200
+    );
+    // A failed multi-item request rolls back its earlier valid item.
+    *request_body.borrow_mut() = serde_json::json!({"uids":["must-rollback",""]})
+        .to_string()
+        .into_bytes();
+    assert_eq!(
+        request(
+            0,
+            "PUT",
+            "/Marti/api/missions/RT12/contents?creatorUid=owner"
+        )
+        .0,
+        400
+    );
+    request_body.borrow_mut().clear();
+    for _ in 0..2 {
+        assert_eq!(
+            request(
+                0,
+                "DELETE",
+                "/Marti/api/missions/RT12/contents?creatorUid=owner&uid=rt13-remove"
+            )
+            .0,
+            200
+        );
+    }
+    assert_eq!(
+        request(
+            0,
+            "DELETE",
+            &format!("/Marti/api/missions/RT12/contents?creatorUid=owner&hash={hash}")
+        )
+        .0,
+        200
+    );
+    *request_body.borrow_mut() = add;
+    assert_eq!(
+        request(
+            0,
+            "PUT",
+            "/Marti/api/missions/RT12/contents?creatorUid=owner"
+        )
+        .0,
+        200
+    );
+    request_body.borrow_mut().clear();
     // Kill/wait the actual compiled process and reopen its persisted database.
     server.0.kill().unwrap();
     server.0.wait().unwrap();
@@ -318,6 +569,168 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
         repeated.1["data"]["createTime"],
         joined["data"]["createTime"]
     );
+    let resumed = request(
+        1,
+        "GET",
+        &format!("/Marti/api/missions/RT12/changes?after={cursor}"),
+    );
+    assert_eq!(resumed.0, 200);
+    let changes = resumed.1["data"].as_array().unwrap();
+    assert_eq!(changes.len(), 6);
+    assert_eq!(
+        changes
+            .iter()
+            .map(|c| c["type"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        [
+            "ADD_CONTENT",
+            "ADD_CONTENT",
+            "ADD_CONTENT",
+            "REMOVE_CONTENT",
+            "REMOVE_CONTENT",
+            "ADD_CONTENT"
+        ]
+    );
+    let last = resumed.1["cursor"].as_i64().unwrap();
+    assert_eq!(
+        request(
+            1,
+            "GET",
+            &format!("/Marti/api/missions/RT12/changes?after={last}")
+        )
+        .1["data"],
+        serde_json::json!([])
+    );
+    assert_eq!(
+        request(
+            1,
+            "GET",
+            &format!("/Marti/api/missions/RT12/changes?after={}", last + 1)
+        )
+        .0,
+        400
+    );
+    // Applying missed deltas reconstructs the reference final UID and digest sets.
+    let mut hashes = std::collections::BTreeSet::new();
+    let mut uids = std::collections::BTreeSet::new();
+    for change in changes {
+        let (set, key) = if change.get("contentResource").is_some() {
+            (
+                &mut hashes,
+                change["contentResource"]["hash"].as_str().unwrap(),
+            )
+        } else {
+            (&mut uids, change["missionGuid"].as_str().unwrap())
+        };
+        if change["type"] == "ADD_CONTENT" {
+            set.insert(key.to_owned());
+        } else {
+            set.remove(key);
+        }
+    }
+    let captured: serde_json::Value = include_str!("../docs/evidence/rt-13-reference-capture.txt")
+        .lines()
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .find(|v| v["case"] == "reconnect-state")
+        .unwrap();
+    let expected = &captured["body"]["data"][0];
+    assert_eq!(
+        hashes,
+        expected["contents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v["data"]["hash"].as_str().unwrap().to_owned())
+            .collect()
+    );
+    assert_eq!(
+        uids,
+        expected["uids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v["data"].as_str().unwrap().to_owned())
+            .collect()
+    );
+    let snapshot = request(1, "GET", "/Marti/api/missions/RT12").1;
+    assert_eq!(snapshot["data"][0]["contents"].as_array().unwrap().len(), 1);
+    assert_eq!(snapshot["data"][0]["uids"].as_array().unwrap().len(), 1);
+    assert_eq!(snapshot["data"][0]["uids"][0]["data"], "rt13-keep");
+    for field in ["hash", "name", "size", "mimeType", "keywords", "expiration"] {
+        assert_eq!(
+            snapshot["data"][0]["contents"][0]["data"][field],
+            expected["contents"][0]["data"][field],
+            "resource field {field}"
+        );
+    }
+    assert_eq!(
+        snapshot["data"][0]["uids"][0]["details"],
+        expected["uids"][0]["details"]
+    );
+    assert_eq!(request(1, "GET", "/Marti/api/missions/RT12/cot").0, 200);
+    let xml = String::from_utf8(response_body.borrow().clone()).unwrap();
+    let expected_xml = event_fixtures
+        .iter()
+        .find(|v| v["uid"] == "rt13-keep")
+        .unwrap()["xml"]
+        .as_str()
+        .unwrap();
+    assert_eq!(xml, format!("<events>{expected_xml}</events>"));
+    assert_eq!(
+        request(1, "GET", &format!("/Marti/sync/content?hash={hash}")).0,
+        200
+    );
+    assert_eq!(device::identity(&response_body.borrow()), hash);
+    assert_eq!(
+        request(
+            1,
+            "DELETE",
+            "/Marti/api/missions/RT12/subscription?uid=owner"
+        )
+        .0,
+        403
+    );
+    assert_eq!(
+        request(1, "DELETE", "/Marti/api/missions/RT12/subscription").0,
+        200
+    );
+    server.0.kill().unwrap();
+    server.0.wait().unwrap();
+    let (after_unsubscribe, new_address) = start(path);
+    server = after_unsubscribe;
+    address.set(new_address);
+    assert_eq!(request(1, "GET", "/Marti/api/missions/RT12/changes").0, 401);
+    authorization.borrow_mut().clear();
+    assert_eq!(request(1, "GET", "/Marti/api/missions/RT12/changes").0, 404);
+    assert_eq!(request(1, "GET", "/Marti/api/missions/RT12/cot").0, 404);
+    assert_eq!(
+        request(1, "GET", &format!("/Marti/sync/content?hash={hash}")).0,
+        404
+    );
+    assert_eq!(
+        request(1, "HEAD", &format!("/Marti/sync/content?hash={hash}")).0,
+        404
+    );
+    assert_eq!(
+        request(1, "GET", &format!("/Marti/api/sync/search?hash={hash}")).1["data"],
+        serde_json::json!([])
+    );
+    assert_eq!(
+        request(1, "GET", "/Marti/api/missions/RT12").1["data"][0]["contents"],
+        serde_json::json!([])
+    );
+    let rejoined = request(1, "PUT", "/Marti/api/missions/RT12/subscription?uid=reader");
+    assert_eq!(rejoined.0, 201);
+    assert_ne!(rejoined.1["data"]["token"], token);
+    assert_eq!(
+        rejoined.1["data"]["mission"]["contents"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    // Retired tokens never become valid again after a new subscription.
+    *authorization.borrow_mut() = format!("Authorization: Bearer {token}\r\n");
     // An otherwise authorized owner cannot replay the other certificate's token.
     assert_eq!(request(0, "GET", &format!("{root}/guid/{guid}")).0, 401);
     authorization.borrow_mut().clear();
@@ -350,13 +763,34 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
     db.execute("DELETE FROM memberships WHERE device=?1", [&clients[1].0])
         .unwrap();
     assert_eq!(request(1, "GET", &format!("{root}/guid/{guid}")).0, 404);
+    assert_eq!(request(1, "GET", "/Marti/api/missions/RT12/changes").0, 404);
+    assert_eq!(
+        request(1, "GET", &format!("/Marti/sync/content?hash={hash}")).0,
+        404
+    );
     *authorization.borrow_mut() = format!("Authorization: Bearer {token}\r\n");
     assert_eq!(
         request(1, "PUT", "/Marti/api/missions/RT12/subscription").0,
         404
     );
     authorization.borrow_mut().clear();
+    // A missing synchronization table must never turn a protected package back
+    // into an ordinary channel-only download.
+    db.execute_batch("ALTER TABLE mission_items RENAME TO broken_mission_items;")
+        .unwrap();
+    assert_eq!(
+        request(0, "GET", &format!("/Marti/sync/content?hash={hash}")).0,
+        503
+    );
+    db.execute_batch("ALTER TABLE broken_mission_items RENAME TO mission_items;")
+        .unwrap();
     devices.disable(&clients[0].0).unwrap();
+    assert_eq!(request(0, "GET", "/Marti/api/missions/RT12/cot").0, 403);
     assert_eq!(request(0, "GET", root).0, 403);
+    assert_eq!(request(0, "GET", "/Marti/api/missions/RT12/changes").0, 403);
+    assert_eq!(
+        request(0, "GET", &format!("/Marti/sync/content?hash={hash}")).0,
+        403
+    );
     drop(server);
 }

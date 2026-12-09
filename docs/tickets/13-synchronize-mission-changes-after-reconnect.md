@@ -8,7 +8,12 @@ Publish mission changes and associated package references. Resume a subscriber f
 
 ## Acceptance
 
-- [ ] Disconnect a subscriber, add and remove content, then reconnect. Its final state and content digests match the reference scenario.
-- [ ] Retry the same update without duplicating content. Removing a subscription or access prevents further protected reads.
+- [x] Disconnect a subscriber, add and remove content, then reconnect. Its final state and content digests match the reference scenario.
+- [x] Retry the same update without duplicating content. Removing a subscription or access prevents further protected reads.
+
+[Reference capture and compiled-server reconnect/restart evidence](../evidence/rt-13-mission-sync.md)
+qualify the scripted polling HTTPS workflow with real synthetic marker frames and
+package bytes. Native-client and live CoT notification qualification remain
+outside this evidence; the coordinator owns the shared backlog update.
 
 Record results against [the roadmap’s evidence rules](../roadmap.md#closing-a-ticket) and link them from the [backlog](../backlog.md).

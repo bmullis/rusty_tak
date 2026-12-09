@@ -191,7 +191,8 @@ fn run() -> Result<(), String> {
             rusty_tak::mission::Missions::open(
                 policy.clone().ok_or("missions require --device-store")?,
             )
-            .map_err(|e| e.to_string())?,
+            .map_err(|e| e.to_string())?
+            .with_packages(packages.as_ref().map(|(store, _, _)| store.clone())),
         ),
         _ => return Err("--missions accepts enabled and requires --https-bind".into()),
     };
@@ -322,6 +323,7 @@ fn run() -> Result<(), String> {
         "Listening on {}",
         listener.local_addr().map_err(|e| e.to_string())?
     );
+    let mission_events = missions.clone();
     if let Some((listener, config, enrollment)) = https {
         let devices = policy.clone().expect("HTTPS requires device policy");
         println!(
@@ -391,7 +393,14 @@ fn run() -> Result<(), String> {
         stop,
         rusty_tak::monitor::Monitor::default(),
         federation,
-        |_, event| println!("Accepted CoT event ({} bytes)", event.len()),
+        move |leaf, event| {
+            if let Some(missions) = &mission_events
+                && missions.observe(leaf, event).is_err()
+            {
+                eprintln!("Mission event snapshot failed");
+            }
+            println!("Accepted CoT event ({} bytes)", event.len());
+        },
     )
     .map_err(|e| e.to_string())?;
     Ok(())

@@ -64,6 +64,22 @@ needed for the update; stable continuous Android service remains an open gap.
 The report records the first unsuccessful sends and the likely idle/frame
 deadline interaction without claiming a confirmed root cause or a fix.
 
+### Scripted mission reconnect on 2026-12-09 (RT-13)
+
+[RT-13 evidence](evidence/rt-13-mission-sync.md) compares pinned OTS 1.7.0 with
+the compiled Rust server using generated identities, two synthetic marker frames
+and a digest-addressed package. After disconnected add/remove/re-add operations
+and process restart, the Rust subscriber reconstructs the reference's final UID
+membership, marker details and package digest. Rust also retrieves the original
+remaining event XML and enforces unsubscribe/channel/device revocation.
+
+The exercised workflow is HTTPS polling, not native-client or live CoT push
+qualification. OTS ignored the requested history start time, omitted the package
+re-add transition, exposed history after unsubscribe, and returned an empty
+`/cot` document for this attachment flow. Rust intentionally repairs those cases
+and adds an exclusive durable `after` cursor. Upload-route, resource-UID and
+token differences remain explicit in the report.
+
 ### Rusty TAK idle Android service on 2026-12-09 (RT-06a)
 
 [RT-06a evidence](evidence/rt-06a-idle-atak.md) confirms the idle/frame deadline
