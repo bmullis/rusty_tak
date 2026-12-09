@@ -48,11 +48,13 @@ fn run() -> Result<(), String> {
         "Listening on {}",
         listener.local_addr().map_err(|e| e.to_string())?
     );
+    let channel = rusty_tak::relay::Channel::default();
     for socket in listener.incoming() {
         let socket = socket.map_err(|e| format!("accept connection: {e}"))?;
         let config = config.clone();
+        let channel = channel.clone();
         std::thread::spawn(move || {
-            if let Err(e) = rusty_tak::listener::receive(socket, config, |_, event| {
+            if let Err(e) = channel.receive(socket, config, |_, event| {
                 println!("Accepted CoT event ({} bytes)", event.len());
             }) {
                 eprintln!("Session closed: {e}");

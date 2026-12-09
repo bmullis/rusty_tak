@@ -82,6 +82,17 @@ pub fn receive(
     config: Arc<ServerConfig>,
     mut on_event: impl FnMut(&[u8], Vec<u8>),
 ) -> io::Result<()> {
+    let (stream, identity) = authenticate(socket, config)?;
+    for event in CotReader::new(stream) {
+        on_event(&identity, event?);
+    }
+    Ok(())
+}
+
+pub(crate) fn authenticate(
+    socket: TcpStream,
+    config: Arc<ServerConfig>,
+) -> io::Result<(StreamOwned<ServerConnection, TcpStream>, Vec<u8>)> {
     socket.set_read_timeout(Some(Duration::from_secs(10)))?;
     socket.set_write_timeout(Some(Duration::from_secs(10)))?;
     let connection = ServerConnection::new(config).map_err(|e| invalid(e.to_string()))?;
@@ -94,9 +105,6 @@ pub fn receive(
         .peer_certificates()
         .and_then(|chain| chain.first())
         .ok_or_else(|| invalid("TLS session has no authenticated client certificate"))?
-        .clone();
-    for event in CotReader::new(stream) {
-        on_event(identity.as_ref(), event?);
-    }
-    Ok(())
+        .to_vec();
+    Ok((stream, identity))
 }

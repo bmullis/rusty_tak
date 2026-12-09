@@ -302,3 +302,164 @@ fn executable_keeps_accepting_after_a_rejected_client() {
     }
     assert!(server.0.try_wait().unwrap().is_none());
 }
+
+#[test]
+fn executable_relays_original_frames_in_order_and_reconnects_without_replay() {
+    use std::io::BufRead;
+    use std::process::Stdio;
+    struct Running(std::process::Child);
+    impl Drop for Running {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let fixture = Fixture::new();
+    let mut server = Running(
+        Command::new(env!("CARGO_BIN_EXE_rusty-tak"))
+            .args([
+                "--bind",
+                "127.0.0.1:22089",
+                "--cert",
+                "server.pem",
+                "--key",
+                "key.pem",
+                "--client-ca",
+                "ca.pem",
+            ])
+            .current_dir(fixture.dir.path())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let output = server.0.stdout.take().unwrap();
+    let (send, logs) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        for line in std::io::BufReader::new(output).lines() {
+            if send.send(line.unwrap()).is_err() {
+                break;
+            }
+        }
+    });
+    assert_eq!(
+        logs.recv_timeout(Duration::from_secs(5)).unwrap(),
+        "Listening on 127.0.0.1:22089"
+    );
+    let first = leaf(&fixture.issuer, false, false);
+    let second = leaf(&fixture.issuer, false, false);
+    let connect = |identity| {
+        let socket = TcpStream::connect("127.0.0.1:22089").unwrap();
+        socket
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        socket
+            .set_write_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        StreamOwned::new(
+            ClientConnection::new(
+                fixture.client(Some(identity)),
+                ServerName::try_from("localhost").unwrap(),
+            )
+            .unwrap(),
+            socket,
+        )
+    };
+    let accepted = |size| {
+        assert_eq!(
+            logs.recv_timeout(Duration::from_secs(5)).unwrap(),
+            format!("Accepted CoT event ({size} bytes)")
+        );
+    };
+    let receive = |stream: &mut StreamOwned<ClientConnection, TcpStream>, expected: &[u8]| {
+        let mut actual = vec![0; expected.len()];
+        stream.read_exact(&mut actual).unwrap();
+        assert_eq!(actual, expected);
+    };
+    let no_event = |stream: &mut StreamOwned<ClientConnection, TcpStream>| {
+        stream
+            .sock
+            .set_read_timeout(Some(Duration::from_millis(150)))
+            .unwrap();
+        let error = stream
+            .read(&mut [0; 1])
+            .expect_err("unexpected echo, duplicate, or replay");
+        assert!(matches!(
+            error.kind(),
+            std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+        ));
+        stream
+            .sock
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+    };
+    // An accepted readiness event is a server-side membership barrier, avoiding
+    // races between completing the client handshake and joining the channel.
+    let ready = b"<event uid='ready'/>";
+    let mut recipient = connect(&second);
+    recipient.write_all(ready).unwrap();
+    recipient.flush().unwrap();
+    accepted(ready.len());
+    // Rejected clients cannot publish into a channel with an active recipient.
+    let _ = submit(
+        "127.0.0.1:22089".parse().unwrap(),
+        fixture.client(None),
+        b"<event uid='unauthenticated'/>",
+    );
+    no_event(&mut recipient);
+    let mut sender = connect(&first);
+    let event = br#"<?xml version="1.0"?><event version="2.0" uid="TEST-001" type="a-f-G-U-C" time="2026-12-09T00:00:00Z" start="2026-12-09T00:00:00Z" stale="2026-12-09T01:00:00Z" how="m-g"><point lat="33.4484" lon="-112.0740" hae="0" ce="10" le="10"/><detail><contact callsign="SYNTHETIC"/><unknown value='a &amp; b'><nested><![CDATA[unchanged <bytes>]]></nested></unknown></detail></event>"#;
+    let split = event.len() / 2;
+    sender.write_all(&event[..split]).unwrap();
+    sender.flush().unwrap();
+    // No complete frame may be published until the second half arrives.
+    no_event(&mut recipient);
+    sender.write_all(&event[split..]).unwrap();
+    sender.flush().unwrap();
+    accepted(event.len());
+    receive(&mut recipient, event);
+    no_event(&mut sender);
+    let next = b"<event uid='TEST-001'><detail><unknown order='second'/></detail></event>";
+    sender
+        .write_all(&[event.as_slice(), next].concat())
+        .unwrap();
+    sender.flush().unwrap();
+    accepted(event.len());
+    accepted(next.len());
+    receive(&mut recipient, event);
+    receive(&mut recipient, next);
+    recipient.sock.shutdown(std::net::Shutdown::Both).unwrap();
+    drop(recipient);
+    // The sender survives a recipient's abrupt disconnect. This event must not
+    // be replayed to the new session, even when it reuses a certificate.
+    sender.write_all(b"<event uid='offline'/>").unwrap();
+    sender.flush().unwrap();
+    accepted(22);
+    let mut recipient = connect(&second);
+    recipient.write_all(ready).unwrap();
+    recipient.flush().unwrap();
+    accepted(ready.len());
+    receive(&mut sender, ready);
+    no_event(&mut recipient);
+    let fresh = b"<event uid='TEST-001'><detail><unknown fresh='once'/></detail></event>";
+    sender.write_all(fresh).unwrap();
+    sender.flush().unwrap();
+    accepted(fresh.len());
+    receive(&mut recipient, fresh);
+    no_event(&mut recipient);
+    // Another session with the sender's certificate is still a recipient;
+    // certificate identity and per-connection echo suppression are distinct.
+    let mut same_identity = connect(&first);
+    same_identity.write_all(ready).unwrap();
+    same_identity.flush().unwrap();
+    accepted(ready.len());
+    receive(&mut sender, ready);
+    receive(&mut recipient, ready);
+    sender.write_all(fresh).unwrap();
+    sender.flush().unwrap();
+    accepted(fresh.len());
+    receive(&mut recipient, fresh);
+    receive(&mut same_identity, fresh);
+    no_event(&mut sender);
+    assert!(server.0.try_wait().unwrap().is_none());
+}

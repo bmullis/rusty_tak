@@ -1,5 +1,6 @@
 //! Framing for XML Cursor on Target streams.
 pub mod listener;
+pub mod relay;
 use quick_xml::{Reader, events::Event};
 use std::io::{self, BufRead, BufReader, ErrorKind, Read};
 
