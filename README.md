@@ -45,6 +45,8 @@ binary recipients. [RT-28a evidence](docs/evidence/rt-28a-encodings.md) records
 the source-derived contract and bounds. Live official-reference comparison
 and actual-client qualification remain open.
 
+The local `directory` operator command can bind an existing certificate identity to verified LDAP authentication and expiring group permissions. See the [configuration, refresh rule and qualification limits](docs/evidence/rt-28b/README.md); reference-server comparison and HTTPS enrollment integration remain open.
+
 The executable uses `server::Limits::default()`:
 
 | Resource | Default policy |

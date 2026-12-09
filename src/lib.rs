@@ -2,6 +2,7 @@
 pub mod audit;
 pub mod channel;
 pub mod device;
+pub mod directory;
 pub mod encoding;
 pub mod enrollment;
 pub mod https;

@@ -175,7 +175,7 @@ impl Store {
             .optional()
             .map_err(error)?;
         if enabled == Some(true) {
-            Ok(())
+            crate::directory::authorize(self, id)
         } else {
             Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,

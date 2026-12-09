@@ -10,6 +10,12 @@ fn error(e: impl std::fmt::Display) -> io::Error {
 impl Store {
     /// A single database snapshot checks both device states and a common channel.
     pub fn can_relay(&self, sender: &str, recipient: &str) -> io::Result<bool> {
+        for id in [sender, recipient] {
+            match crate::directory::authorize(self, id) {
+                Err(e) if e.kind() == io::ErrorKind::PermissionDenied => return Ok(false),
+                other => other?,
+            }
+        }
         self.connect(false)?
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM memberships s

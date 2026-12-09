@@ -1,0 +1,25 @@
+{
+  "workspace": "/var/folders/1b/pcqhkh6d7gq8r7_tg0nqgn9h0000gn/T/rt-28b-4h_k3y2w",
+  "image": "osixia/openldap@sha256:18742e9c449c9c1afe129d3f2f3ee15fb34cc43e5f940a20f3399728f41d7c28",
+  "observations": [
+    "sender authentication granted (user.pass)",
+    "recipient authentication granted (user.pass)",
+    "disabled authentication denied (user.pass)",
+    "outsider authentication denied (user.pass)",
+    "sender authentication denied (wrong.pass)",
+    "sender authentication denied (empty.pass)",
+    "sender authentication granted (user.pass)",
+    "sender authentication denied (user.pass)",
+    "untrusted LDAP certificate denied",
+    "sender authentication granted (user.pass)",
+    "allowed real mTLS delivery sender -> recipient",
+    "outsider real mTLS application access denied",
+    "recipient authentication denied (user.pass)",
+    "group removal + explicit refresh disconnected existing recipient",
+    "sender authentication denied (user.pass)",
+    "directory outage + refresh disconnected existing sender"
+  ],
+  "ldap": "127.0.0.1:32776",
+  "cot": "127.0.0.1:49850",
+  "result": "passed"
+}

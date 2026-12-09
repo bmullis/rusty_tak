@@ -20,6 +20,7 @@ rustls = { version = "0.23.48", default-features = false, features = ["ring", "s
 rustls-pemfile = "2.2.0"
 time = { version = "0.3.55", features = ["formatting", "parsing"] }
 serde_json = "1"
+ldap3 = { version = "0.12.1", default-features = false, features = ["sync", "tls-rustls-ring"] }
 
 [dev-dependencies]
 rcgen = "0.14.12"
