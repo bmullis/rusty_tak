@@ -463,3 +463,256 @@ fn executable_relays_original_frames_in_order_and_reconnects_without_replay() {
     no_event(&mut sender);
     assert!(server.0.try_wait().unwrap().is_none());
 }
+
+struct BoundedServer {
+    address: std::net::SocketAddr,
+    stop: Arc<std::sync::atomic::AtomicBool>,
+    worker: Option<thread::JoinHandle<std::io::Result<()>>>,
+    events: std::sync::mpsc::Receiver<Vec<u8>>,
+}
+
+fn assert_closed(result: std::io::Result<usize>) {
+    match result {
+        Ok(0) => (),
+        Err(error)
+            if !matches!(
+                error.kind(),
+                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+            ) => {}
+        other => panic!("expected closed connection, got {other:?}"),
+    }
+}
+
+impl BoundedServer {
+    fn start(fixture: &Fixture, limits: rusty_tak::server::Limits) -> Self {
+        let (listener, config) = fixture.bind();
+        Self::on_listener(listener, config, limits)
+    }
+
+    fn on_listener(
+        listener: std::net::TcpListener,
+        config: Arc<rustls::ServerConfig>,
+        limits: rusty_tak::server::Limits,
+    ) -> Self {
+        let address = listener.local_addr().unwrap();
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stopping = stop.clone();
+        let (send, events) = std::sync::mpsc::channel();
+        let worker = thread::spawn(move || {
+            rusty_tak::server::serve(listener, config, limits, stopping, move |_, event| {
+                send.send(event.to_vec()).unwrap();
+            })
+        });
+        Self {
+            address,
+            stop,
+            worker: Some(worker),
+            events,
+        }
+    }
+
+    fn connect(&self, fixture: &Fixture) -> StreamOwned<ClientConnection, TcpStream> {
+        let identity = leaf(&fixture.issuer, false, false);
+        let socket = TcpStream::connect(self.address).unwrap();
+        socket
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        socket
+            .set_write_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let mut client = StreamOwned::new(
+            ClientConnection::new(
+                fixture.client(Some(&identity)),
+                ServerName::try_from("localhost").unwrap(),
+            )
+            .unwrap(),
+            socket,
+        );
+        client.write_all(b"<event/>").unwrap();
+        client.flush().unwrap();
+        assert_eq!(
+            self.events.recv_timeout(Duration::from_secs(3)).unwrap(),
+            b"<event/>"
+        );
+        client
+    }
+
+    fn exchange(
+        &self,
+        sender: &mut StreamOwned<ClientConnection, TcpStream>,
+        recipient: &mut StreamOwned<ClientConnection, TcpStream>,
+        event: &[u8],
+    ) {
+        sender.write_all(event).unwrap();
+        sender.flush().unwrap();
+        assert_eq!(
+            self.events.recv_timeout(Duration::from_secs(3)).unwrap(),
+            event
+        );
+        let mut actual = vec![0; event.len()];
+        recipient.read_exact(&mut actual).unwrap();
+        assert_eq!(actual, event);
+    }
+}
+
+impl Drop for BoundedServer {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Release);
+        self.worker.take().unwrap().join().unwrap().unwrap();
+    }
+}
+
+#[test]
+fn bounded_sessions_release_handshake_and_frame_slots_without_interrupting_relay() {
+    let fixture = Fixture::new();
+    let limits = rusty_tak::server::Limits {
+        connections: 3,
+        handshake_timeout: Duration::from_millis(150),
+        frame_timeout: Duration::from_secs(2),
+        frame_bytes: 128,
+        recipient_queue: 2,
+        ..Default::default()
+    };
+    let server = BoundedServer::start(&fixture, limits);
+    let mut recipient = server.connect(&fixture);
+    let mut sender = server.connect(&fixture);
+    let mut ready = [0; 8];
+    recipient.read_exact(&mut ready).unwrap();
+    let mut stalled = TcpStream::connect(server.address).unwrap();
+    thread::sleep(Duration::from_millis(40));
+    let mut excess = TcpStream::connect(server.address).unwrap();
+    excess
+        .set_read_timeout(Some(Duration::from_secs(1)))
+        .unwrap();
+    assert_closed(excess.read(&mut [0]));
+    server.exchange(
+        &mut sender,
+        &mut recipient,
+        b"<event uid='during-handshake'/>",
+    );
+    stalled
+        .set_read_timeout(Some(Duration::from_secs(1)))
+        .unwrap();
+    assert_eq!(stalled.read(&mut [0]).unwrap(), 0);
+    thread::sleep(Duration::from_millis(30));
+    let mut oversized = server.connect(&fixture);
+    sender.read_exact(&mut ready).unwrap();
+    recipient.read_exact(&mut ready).unwrap();
+    oversized
+        .write_all(&[b"<event>".as_slice(), &[b'x'; 128]].concat())
+        .unwrap();
+    oversized.flush().unwrap();
+    assert_closed(oversized.read(&mut [0]));
+    server.exchange(
+        &mut sender,
+        &mut recipient,
+        b"<event uid='after-oversized'/>",
+    );
+    thread::sleep(Duration::from_millis(30));
+    let mut replacement = server.connect(&fixture);
+    sender.read_exact(&mut ready).unwrap();
+    recipient.read_exact(&mut ready).unwrap();
+    server.exchange(
+        &mut replacement,
+        &mut recipient,
+        b"<event uid='reused-slot'/>",
+    );
+}
+
+#[test]
+fn slow_recipient_queue_disconnects_and_shutdown_releases_address() {
+    let began = std::time::Instant::now();
+    let fixture = Fixture::new();
+    let limits = rusty_tak::server::Limits {
+        connections: 3,
+        frame_bytes: 256 * 1024,
+        recipient_queue: 2,
+        frame_timeout: Duration::from_secs(60),
+        write_timeout: Duration::from_secs(60),
+        ..Default::default()
+    };
+    let server = BoundedServer::start(&fixture, limits.clone());
+    let address = server.address;
+    let mut slow = server.connect(&fixture);
+    let mut recipient = server.connect(&fixture);
+    let mut sender = server.connect(&fixture);
+    let mut ready = [0; 8];
+    recipient.read_exact(&mut ready).unwrap();
+    let event = [
+        b"<event><detail>".as_slice(),
+        &vec![b'x'; 250 * 1024],
+        b"</detail></event>",
+    ]
+    .concat();
+    // Read the healthy recipient after every publication. The slow recipient
+    // never reads until after its socket and two-entry queue have saturated.
+    for _ in 0..100 {
+        server.exchange(&mut sender, &mut recipient, &event);
+    }
+    let mut drained = Vec::new();
+    let result = slow.read_to_end(&mut drained);
+    assert!(
+        result.is_ok()
+            || result.as_ref().is_err_and(|e| !matches!(
+                e.kind(),
+                std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+            ))
+    );
+    assert!(drained.len() < event.len() * 100);
+    assert!(
+        began.elapsed() < Duration::from_secs(15),
+        "queue overflow must precede the 60-second read/write deadlines"
+    );
+    thread::sleep(Duration::from_millis(30));
+    let _replacement = server.connect(&fixture);
+    recipient.read_exact(&mut ready).unwrap();
+    server.exchange(&mut sender, &mut recipient, b"<event uid='after-slow'/>");
+    let start = std::time::Instant::now();
+    drop(server);
+    assert!(start.elapsed() < Duration::from_secs(2));
+    let (_, config) = fixture.bind();
+    let listener = std::net::TcpListener::bind(address).unwrap();
+    let restarted = BoundedServer::on_listener(listener, config, limits);
+    let mut recipient = restarted.connect(&fixture);
+    let mut sender = restarted.connect(&fixture);
+    recipient.read_exact(&mut ready).unwrap();
+    restarted.exchange(&mut sender, &mut recipient, b"<event uid='after-restart'/>");
+    // Include a stalled handshake in graceful shutdown.
+    let _handshake = TcpStream::connect(address).unwrap();
+    thread::sleep(Duration::from_millis(30));
+    drop(restarted);
+}
+
+#[test]
+fn incomplete_frame_trickle_cannot_extend_deadline() {
+    let fixture = Fixture::new();
+    let server = BoundedServer::start(
+        &fixture,
+        rusty_tak::server::Limits {
+            connections: 3,
+            frame_timeout: Duration::from_millis(300),
+            frame_bytes: 128,
+            recipient_queue: 2,
+            ..Default::default()
+        },
+    );
+    let mut recipient = server.connect(&fixture);
+    let mut sender = server.connect(&fixture);
+    let mut ready = [0; 8];
+    recipient.read_exact(&mut ready).unwrap();
+    let mut trickle = server.connect(&fixture);
+    recipient.read_exact(&mut ready).unwrap();
+    sender.read_exact(&mut ready).unwrap();
+    trickle.write_all(b"<event>").unwrap();
+    trickle.flush().unwrap();
+    for _ in 0..8 {
+        thread::sleep(Duration::from_millis(50));
+        let _ = trickle.write_all(b"x").and_then(|()| trickle.flush());
+        server.exchange(&mut sender, &mut recipient, b"<event/>");
+        server.exchange(&mut recipient, &mut sender, b"<event/>");
+    }
+    let mut bytes = Vec::new();
+    let result = trickle.read_to_end(&mut bytes);
+    assert_closed(result.map(|_| 0));
+    let _replacement = server.connect(&fixture);
+}

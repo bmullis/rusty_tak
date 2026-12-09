@@ -1,6 +1,6 @@
 # Rusty TAK
 
-Rusty TAK is an early-stage Rust server project for Team Awareness Kit clients. The first milestone is for two authenticated clients to exchange a Cursor on Target (CoT) event in a local test environment. The executable accepts authenticated CoT streams on a loopback TLS listener; relay is a subsequent ticket. Open-source license selection is open.
+Rusty TAK is an early-stage Rust server project for Team Awareness Kit clients. The first milestone is for two authenticated clients to exchange a Cursor on Target (CoT) event in a local test environment. The executable relays authenticated CoT streams on a bounded loopback TLS listener. Open-source license selection is open.
 
 | Start here | Purpose |
 | --- | --- |
@@ -32,7 +32,21 @@ cargo run --locked -- --bind 127.0.0.1:8089 --cert /path/to/server.pem --key /pa
 
 The certificate file contains the server leaf followed by any intermediate certificates. The key must be an unencrypted supported PEM private key matching the leaf. The client trust bundle contains the trusted client CA certificates. Clients must validate the server certificate and present a valid client-authentication certificate from that trust bundle. Missing or invalid client certificates are rejected before event handling. Invalid configuration exits nonzero with context. `--help` prints usage; `--version` prints the package version.
 
-Each session has a separate thread and ten-second socket read/write inactivity timeouts. A framing or TLS error closes that session. Accepted events currently produce only a byte-count message; the library handler receives the authenticated leaf certificate DER and original event bytes. There is no relay, persistence, revocation list or session-count limit yet. See [RT-01 evidence](docs/evidence/rt-01-mtls.md).
+Authenticated sessions relay original events to the other members of one ephemeral channel. A framing or TLS error closes that session. The library handler receives the authenticated leaf certificate DER and original event bytes. There is no persistence or revocation list yet. See [RT-02 evidence](docs/evidence/rt-02-two-client-relay.md).
+
+The executable uses `server::Limits::default()`:
+
+| Resource | Default policy |
+| --- | --- |
+| Concurrent connections | 64 total, including incomplete TLS handshakes; excess sockets close before a session thread is created |
+| TLS handshake | 10 seconds total, including partial reads and writes |
+| Frame | 1 MiB encoded bytes and 10 seconds to complete the next event, including idle time before its first byte; partial input does not renew the deadline |
+| Recipient queue | 16 complete events plus one event being written; a full queue disconnects only that recipient |
+| Socket writes | 10 seconds per blocking write operation |
+
+Each admitted connection uses one session thread and each authenticated connection adds one writer thread. Queued payloads share immutable frame storage; frame and connection bounds also bound queued payload memory (conservatively 64 × 17 MiB, plus parser, TLS, socket and thread overhead). This is a bound on application resources, not an RSS budget or a cap on the operating system's listen backlog.
+
+Library callers can pass nonzero custom `server::Limits` to `server::serve`; there are no command-line overrides yet. Set its shared stop flag to close the listener and all session sockets, then join all workers before returning. The CLI retains process-level termination; signal-driven graceful shutdown is not wired into its argument/authentication startup code. See [RT-03 evidence](docs/evidence/rt-03-session-limits.md) for listener shutdown/restart and adversarial-client checks.
 
 ## CoT stream reader
 
