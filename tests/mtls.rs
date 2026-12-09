@@ -499,7 +499,7 @@ impl BoundedServer {
         let stopping = stop.clone();
         let (send, events) = std::sync::mpsc::channel();
         let worker = thread::spawn(move || {
-            rusty_tak::server::serve(listener, config, limits, stopping, move |_, event| {
+            rusty_tak::server::serve(listener, config, None, limits, stopping, move |_, event| {
                 send.send(event.to_vec()).unwrap();
             })
         });

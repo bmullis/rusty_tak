@@ -59,6 +59,7 @@ impl Limits {
 pub fn serve(
     listener: TcpListener,
     config: Arc<ServerConfig>,
+    policy: Option<crate::device::Store>,
     limits: Limits,
     stop: Arc<AtomicBool>,
     on_event: impl Fn(&[u8], &[u8]) + Send + Sync + 'static,
@@ -96,14 +97,17 @@ pub fn serve(
                 };
                 let channel = channel.clone();
                 let config = config.clone();
+                let policy = policy.clone();
                 let limits = limits.clone();
                 let on_event = on_event.clone();
                 let worker = thread::spawn(move || {
-                    if let Err(error) =
-                        channel.receive_with_limits(socket, config, &limits, |id, event| {
-                            on_event(id, event)
-                        })
-                    {
+                    if let Err(error) = channel.receive_with_limits(
+                        socket,
+                        config,
+                        policy.as_ref(),
+                        &limits,
+                        |id, event| on_event(id, event),
+                    ) {
                         eprintln!("Session closed: {error}");
                     }
                 });

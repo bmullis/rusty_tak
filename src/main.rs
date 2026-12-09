@@ -1,9 +1,13 @@
 use std::{collections::HashMap, env, net::SocketAddr, path::Path, process::ExitCode};
 
-const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem";
+const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] (or: device init|create|disable|list --store PATH)";
 
 fn run() -> Result<(), String> {
     let mut args = env::args().skip(1).peekable();
+    if args.peek().is_some_and(|arg| arg == "device") {
+        args.next();
+        return rusty_tak::device::command(&args.collect::<Vec<_>>()).map_err(|e| e.to_string());
+    }
     if args.peek().is_some_and(|arg| arg == "--version") {
         args.next();
         if args.next().is_some() {
@@ -18,7 +22,8 @@ fn run() -> Result<(), String> {
     }
     let mut options = HashMap::new();
     while let Some(flag) = args.next() {
-        if !["--bind", "--cert", "--key", "--client-ca"].contains(&flag.as_str()) {
+        if !["--bind", "--cert", "--key", "--client-ca", "--device-store"].contains(&flag.as_str())
+        {
             return Err(format!("unknown option {flag}\n{USAGE}"));
         }
         let value = args
@@ -37,6 +42,11 @@ fn run() -> Result<(), String> {
     let address: SocketAddr = options["--bind"]
         .parse()
         .map_err(|e| format!("invalid --bind address: {e}; use a loopback IP:port"))?;
+    let policy = options
+        .get("--device-store")
+        .map(|path| rusty_tak::device::Store::open(Path::new(path)))
+        .transpose()
+        .map_err(|e| e.to_string())?;
     let (listener, config) = rusty_tak::listener::bind(
         address,
         Path::new(&options["--cert"]),
@@ -51,6 +61,7 @@ fn run() -> Result<(), String> {
     rusty_tak::server::serve(
         listener,
         config,
+        policy,
         rusty_tak::server::Limits::default(),
         std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
         |_, event| println!("Accepted CoT event ({} bytes)", event.len()),

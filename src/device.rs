@@ -1,0 +1,202 @@
+//! Durable certificate authorization, independent of CoT routing identity.
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
+use std::{
+    fs::File,
+    io::{self, BufReader},
+    net::{Shutdown, TcpStream},
+    path::{Path, PathBuf},
+    sync::mpsc,
+    thread,
+    time::Duration,
+};
+
+fn error(e: impl std::fmt::Display) -> io::Error {
+    io::Error::other(e.to_string())
+}
+
+/// Stable operator identifier for the exact leaf certificate DER.
+pub fn identity(der: &[u8]) -> String {
+    ring::digest::digest(&ring::digest::SHA256, der)
+        .as_ref()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+fn certificate(path: &Path) -> io::Result<String> {
+    let certs = rustls_pemfile::certs(&mut BufReader::new(File::open(path)?))
+        .collect::<Result<Vec<_>, _>>()?;
+    if certs.len() != 1 {
+        return Err(error("provide exactly one leaf PEM certificate"));
+    }
+    Ok(identity(certs[0].as_ref()))
+}
+
+#[derive(Clone)]
+pub struct Store {
+    path: PathBuf,
+}
+impl Store {
+    /// Explicit initialization only; server startup never creates an empty store.
+    pub fn init(path: &Path) -> io::Result<Self> {
+        let mut db = Connection::open(path).map_err(error)?;
+        db.busy_timeout(Duration::from_secs(5)).map_err(error)?;
+        let tx = db.transaction().map_err(error)?;
+        let version: i64 = tx
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .map_err(error)?;
+        if version == 0 {
+            tx.execute_batch("CREATE TABLE devices (id TEXT PRIMARY KEY, enabled INTEGER NOT NULL CHECK(enabled IN (0,1))); PRAGMA user_version = 1;").map_err(error)?;
+        } else if version != 1 {
+            return Err(error("unsupported device store version"));
+        }
+        tx.commit().map_err(error)?;
+        Self::open(path)
+    }
+    pub fn open(path: &Path) -> io::Result<Self> {
+        let store = Self {
+            path: path.to_path_buf(),
+        };
+        store.connect(false)?;
+        Ok(store)
+    }
+    fn connect(&self, write: bool) -> io::Result<Connection> {
+        let flags = if write {
+            OpenFlags::SQLITE_OPEN_READ_WRITE
+        } else {
+            OpenFlags::SQLITE_OPEN_READ_ONLY
+        };
+        let db = Connection::open_with_flags(&self.path, flags).map_err(error)?;
+        db.busy_timeout(if write {
+            Duration::from_secs(5)
+        } else {
+            Duration::from_millis(100)
+        })
+        .map_err(error)?;
+        let version: i64 = db
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .map_err(error)?;
+        if version != 1 {
+            return Err(error(
+                "unsupported device store version; run device init for a new store",
+            ));
+        }
+        db.prepare("SELECT id, enabled FROM devices")
+            .map_err(error)?;
+        Ok(db)
+    }
+    pub fn create(&self, cert: &Path) -> io::Result<String> {
+        let id = certificate(cert)?;
+        // A repeated create must never silently re-enable a disabled identity.
+        self.connect(true)?
+            .execute(
+                "INSERT INTO devices(id, enabled) VALUES (?1, 1) ON CONFLICT(id) DO NOTHING",
+                [&id],
+            )
+            .map_err(error)?;
+        Ok(id)
+    }
+    pub fn disable(&self, id: &str) -> io::Result<()> {
+        let changed = self
+            .connect(true)?
+            .execute("UPDATE devices SET enabled = 0 WHERE id = ?1", [id])
+            .map_err(error)?;
+        if changed == 0 {
+            return Err(error("unknown device identity"));
+        }
+        Ok(())
+    }
+    pub fn list(&self) -> io::Result<Vec<(String, bool)>> {
+        let db = self.connect(false)?;
+        let mut query = db
+            .prepare("SELECT id, enabled FROM devices ORDER BY id")
+            .map_err(error)?;
+        query
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(error)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(error)
+    }
+    pub fn authorize(&self, id: &str) -> io::Result<()> {
+        let enabled: Option<bool> = self
+            .connect(false)?
+            .query_row(
+                "SELECT enabled FROM devices WHERE id = ?1",
+                params![id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(error)?;
+        if enabled == Some(true) {
+            Ok(())
+        } else {
+            Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "device is absent or disabled",
+            ))
+        }
+    }
+    /// Check admission and watch idle/partial-frame sessions as well as active ones.
+    pub fn watch(&self, der: &[u8], socket: &TcpStream) -> io::Result<Session> {
+        let id = identity(der);
+        self.authorize(&id)?;
+        let socket = socket.try_clone()?;
+        let store = self.clone();
+        let (stop, stopped) = mpsc::channel();
+        let handle = thread::spawn(move || {
+            while matches!(
+                stopped.recv_timeout(Duration::from_millis(100)),
+                Err(mpsc::RecvTimeoutError::Timeout)
+            ) {
+                if store.authorize(&id).is_err() {
+                    let _ = socket.shutdown(Shutdown::Both);
+                    break;
+                }
+            }
+        });
+        Ok(Session {
+            stop,
+            handle: Some(handle),
+        })
+    }
+}
+
+pub struct Session {
+    stop: mpsc::Sender<()>,
+    handle: Option<thread::JoinHandle<()>>,
+}
+impl Drop for Session {
+    fn drop(&mut self) {
+        let _ = self.stop.send(());
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+/// Local administrative command. No network administration surface is exposed.
+pub fn command(args: &[String]) -> io::Result<()> {
+    let usage = "Usage: rusty-tak device init|list --store PATH; device create --store PATH --cert LEAF.pem; device disable --store PATH --id SHA256";
+    if args.len() < 3 || args[1] != "--store" {
+        return Err(error(usage));
+    }
+    let path = Path::new(&args[2]);
+    match (args[0].as_str(), args.len()) {
+        ("init", 3) => {
+            Store::init(path)?;
+        }
+        ("list", 3) => {
+            for (id, enabled) in Store::open(path)?.list()? {
+                println!("{id} {}", if enabled { "enabled" } else { "disabled" });
+            }
+        }
+        ("create", 5) if args[3] == "--cert" => {
+            println!("{}", Store::open(path)?.create(Path::new(&args[4]))?);
+        }
+        ("disable", 5) if args[3] == "--id" => {
+            Store::open(path)?.disable(&args[4])?;
+        }
+        _ => return Err(error(usage)),
+    }
+    Ok(())
+}

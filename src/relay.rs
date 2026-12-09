@@ -1,5 +1,5 @@
 //! One ephemeral local channel, containing authenticated sessions only.
-use crate::{CotReader, listener, server::Limits};
+use crate::{CotReader, device, listener, server::Limits};
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use std::{
     collections::HashMap,
@@ -35,15 +35,17 @@ impl Channel {
         &self,
         socket: TcpStream,
         config: Arc<ServerConfig>,
+        policy: Option<&device::Store>,
         on_event: impl FnMut(&[u8], &[u8]),
     ) -> io::Result<()> {
-        self.receive_with_limits(socket, config, &Limits::default(), on_event)
+        self.receive_with_limits(socket, config, policy, &Limits::default(), on_event)
     }
 
     pub fn receive_with_limits(
         &self,
         socket: TcpStream,
         config: Arc<ServerConfig>,
+        policy: Option<&device::Store>,
         limits: &Limits,
         mut on_event: impl FnMut(&[u8], &[u8]),
     ) -> io::Result<()> {
@@ -51,6 +53,12 @@ impl Channel {
         let (stream, identity) =
             listener::authenticate_with_timeout(socket, config, limits.handshake_timeout)?;
         stream.sock.set_write_timeout(Some(limits.write_timeout))?;
+        // This guard stops and joins the policy watcher on every return path,
+        // after the session reader and writer finish during normal cleanup.
+        let _authorization = policy
+            .map(|store| store.watch(&identity, &stream.sock))
+            .transpose()?;
+        let device_id = policy.map(|_| device::identity(&identity));
         // Let the writer acquire the TLS state while the reader is idle. The
         // adapter below hides these short timeouts from the framing parser.
         stream
@@ -61,9 +69,17 @@ impl Channel {
         let (outgoing, incoming) = mpsc::sync_channel::<Arc<Vec<u8>>>(limits.recipient_queue);
         let tls = Arc::new(Mutex::new(stream));
         let writer_tls = tls.clone();
+        let writer_policy = policy.cloned().zip(device_id.clone());
         let writer = std::thread::spawn(move || {
             while let Ok(event) = incoming.recv() {
                 let mut stream = writer_tls.lock().unwrap();
+                if writer_policy
+                    .as_ref()
+                    .is_some_and(|(store, id)| store.authorize(id).is_err())
+                {
+                    let _ = stream.sock.shutdown(Shutdown::Both);
+                    break;
+                }
                 if stream
                     .write_all(&event)
                     .and_then(|()| stream.flush())
@@ -98,6 +114,9 @@ impl Channel {
                 *deadline.lock().unwrap() = Instant::now() + limits.frame_timeout;
                 let Some(event) = reader.next() else { break };
                 let event = Arc::new(event?);
+                if let Some((store, id)) = policy.zip(device_id.as_ref()) {
+                    store.authorize(id)?;
+                }
                 let mut members = self.0.lock().unwrap();
                 let Some(sender) = members.peers.get(&id) else {
                     break;

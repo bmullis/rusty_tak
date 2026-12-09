@@ -7,6 +7,8 @@ description = "A Rust server for Team Awareness Kit clients"
 
 [dependencies]
 quick-xml = "0.41.0"
+ring = "0.17.14"
+rusqlite = { version = "0.43.0", features = ["bundled"] }
 rustls = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-pemfile = "2.2.0"
 
