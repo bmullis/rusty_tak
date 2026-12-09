@@ -12,6 +12,7 @@ ring = "0.17.14"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 rustls = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-pemfile = "2.2.0"
+serde_json = "1"
 
 [dev-dependencies]
 rcgen = "0.14.12"

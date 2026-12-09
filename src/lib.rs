@@ -4,6 +4,7 @@ pub mod channel;
 pub mod device;
 pub mod listener;
 pub mod monitor;
+pub mod package;
 pub mod profile;
 pub mod relay;
 pub mod server;
