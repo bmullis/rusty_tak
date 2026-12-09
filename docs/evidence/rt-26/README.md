@@ -77,3 +77,7 @@ Verification: probe Python syntax, saved JSON parsing, local Markdown links and 
 - [ ] Measure cycle/reconnect delivery counts and duplicate behavior; then compare the same cases with Rusty TAK.
 
 The coordinator owns the shared [backlog](../../backlog.md) and [parity tracker](../../parity.md). Link this evidence as a blocked reference study, leave federation unverified, and retain RT-26's live acceptance gap. A second reference with functioning peer trust may be needed to bound RT-27's authorization contract.
+
+## Alternate official reference follow-up
+
+The [TAK Product Center Server 5.7-RELEASE-14 attempt](official-5.7/README.md) records a separate pinned source acquisition and build/readiness investigation. Its results do not replace the FTS observations above or close the live acceptance gap.

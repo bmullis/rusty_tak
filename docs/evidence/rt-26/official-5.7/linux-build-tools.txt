@@ -1,0 +1,1744 @@
+Get:1 http://archive.ubuntu.com/ubuntu jammy InRelease [270 kB]
+Get:2 http://security.ubuntu.com/ubuntu jammy-security InRelease [129 kB]
+Get:3 http://archive.ubuntu.com/ubuntu jammy-updates InRelease [128 kB]
+Get:4 http://archive.ubuntu.com/ubuntu jammy-backports InRelease [127 kB]
+Get:5 http://archive.ubuntu.com/ubuntu jammy/multiverse amd64 Packages [266 kB]
+Get:6 http://archive.ubuntu.com/ubuntu jammy/restricted amd64 Packages [164 kB]
+Get:7 http://archive.ubuntu.com/ubuntu jammy/universe amd64 Packages [17.5 MB]
+Get:8 http://archive.ubuntu.com/ubuntu jammy/main amd64 Packages [1,792 kB]
+Get:9 http://archive.ubuntu.com/ubuntu jammy-updates/restricted amd64 Packages [8,613 kB]
+Get:10 http://archive.ubuntu.com/ubuntu jammy-updates/multiverse amd64 Packages [104 kB]
+Get:11 http://archive.ubuntu.com/ubuntu jammy-updates/universe amd64 Packages [1,677 kB]
+Get:12 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 Packages [4,975 kB]
+Get:13 http://archive.ubuntu.com/ubuntu jammy-backports/universe amd64 Packages [35.6 kB]
+Get:14 http://archive.ubuntu.com/ubuntu jammy-backports/main amd64 Packages [82.9 kB]
+Get:15 http://security.ubuntu.com/ubuntu jammy-security/multiverse amd64 Packages [110 kB]
+Get:16 http://security.ubuntu.com/ubuntu jammy-security/universe amd64 Packages [1,378 kB]
+Get:17 http://security.ubuntu.com/ubuntu jammy-security/main amd64 Packages [4,656 kB]
+Get:18 http://security.ubuntu.com/ubuntu jammy-security/restricted amd64 Packages [8,311 kB]
+Fetched 50.3 MB in 12s (4,171 kB/s)
+Reading package lists...
+Reading package lists...
+Building dependency tree...
+Reading state information...
+Suggested packages:
+  ed diffutils-doc
+The following NEW packages will be installed:
+  patch
+0 upgraded, 1 newly installed, 0 to remove and 24 not upgraded.
+Need to get 109 kB of archives.
+After this operation, 234 kB of additional disk space will be used.
+Get:1 http://archive.ubuntu.com/ubuntu jammy/main amd64 patch amd64 2.7.6-7build2 [109 kB]
+debconf: delaying package configuration, since apt-utils is not installed
+Fetched 109 kB in 0s (239 kB/s)
+Selecting previously unselected package patch.
+(Reading database ...
+(Reading database ... 5%
+(Reading database ... 10%
+(Reading database ... 15%
+(Reading database ... 20%
+(Reading database ... 25%
+(Reading database ... 30%
+(Reading database ... 35%
+(Reading database ... 40%
+(Reading database ... 45%
+(Reading database ... 50%
+(Reading database ... 55%
+(Reading database ... 60%
+(Reading database ... 65%
+(Reading database ... 70%
+(Reading database ... 75%
+(Reading database ... 80%
+(Reading database ... 85%
+(Reading database ... 90%
+(Reading database ... 95%
+(Reading database ... 100%
+(Reading database ... 8182 files and directories currently installed.)
+Preparing to unpack .../patch_2.7.6-7build2_amd64.deb ...
+Unpacking patch (2.7.6-7build2) ...
+Setting up patch (2.7.6-7build2) ...
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.10.2/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build
+
+> Configure project :takserver-protobuf
+NOT USING CI
+APPLYING PROTO PATCH
+
+> Task :clean UP-TO-DATE
+> Task :federation-common:clean UP-TO-DATE
+> Task :federation-hub-broker:clean UP-TO-DATE
+> Task :federation-hub-plugin-manager:clean UP-TO-DATE
+> Task :federation-hub-plugins:clean UP-TO-DATE
+> Task :federation-hub-policy:clean UP-TO-DATE
+> Task :federation-hub-ui:clean UP-TO-DATE
+> Task :takserver-cluster:clean UP-TO-DATE
+> Task :takserver-common:clean
+> Task :takserver-core:clean UP-TO-DATE
+> Task :takserver-fig-core:clean
+> Task :takserver-package:clean UP-TO-DATE
+> Task :takserver-plugin-manager:clean UP-TO-DATE
+> Task :takserver-plugins:clean
+> Task :takserver-protobuf:clean
+> Task :takserver-retention:clean UP-TO-DATE
+> Task :takserver-schemamanager:clean UP-TO-DATE
+> Task :takserver-takcl-core:clean UP-TO-DATE
+> Task :takserver-tool-ui:clean UP-TO-DATE
+> Task :takserver-usermanager:clean UP-TO-DATE
+> Task :takserver-core:takserver-war:clean UP-TO-DATE
+> Task :takserver-fig-core:rol:clean
+> Task :takserver-package:API:clean UP-TO-DATE
+> Task :takserver-package:database:clean UP-TO-DATE
+> Task :takserver-package:federation-hub:clean UP-TO-DATE
+> Task :takserver-package:launcher:clean UP-TO-DATE
+> Task :takserver-package:messaging:clean UP-TO-DATE
+> Task :takserver-package:takserver:clean UP-TO-DATE
+> Task :takserver-common:jaxb
+> Task :takserver-protobuf:protobufDummy UP-TO-DATE
+> Task :takserver-protobuf:extractIncludeProto
+> Task :takserver-protobuf:extractProto
+Caught exception: Couldn't poll for events, error = 4
+Error while receiving file changes
+net.rubygrapefruit.platform.NativeException: Couldn't poll for events, error = 4
+        at net.rubygrapefruit.platform.internal.jni.AbstractNativeFileEventFunctions$NativeFileWatcher.executeRunLoop0(Native Method)
+        at net.rubygrapefruit.platform.internal.jni.AbstractNativeFileEventFunctions$NativeFileWatcher.executeRunLoop(AbstractNativeFileEventFunctions.java:42)
+        at net.rubygrapefruit.platform.internal.jni.AbstractFileEventFunctions$AbstractFileWatcher$1.run(AbstractFileEventFunctions.java:154)
+> Task :takserver-protobuf:generateProto
+> Task :takserver-protobuf:compileJava
+> Task :takserver-fig-core:rol:generateGrammarSource
+> Task :takserver-fig-core:rol:compileJava
+
+> Task :takserver-fig-core:compileJava
+/workspace/src/takserver-fig-core/src/main/java/io/netty/handler/ssl/ReferenceCountedOpenSslEngine.java:2361: warning: [removal] X509Certificate in javax.security.cert has been deprecated and marked for removal
+    private static final X509Certificate[] JAVAX_CERTS_NOT_SUPPORTED = new X509Certificate[0];
+                         ^
+/workspace/src/takserver-fig-core/src/main/java/io/netty/handler/ssl/ReferenceCountedOpenSslEngine.java:2361: warning: [removal] X509Certificate in javax.security.cert has been deprecated and marked for removal
+    private static final X509Certificate[] JAVAX_CERTS_NOT_SUPPORTED = new X509Certificate[0];
+                                                                           ^
+/workspace/src/takserver-fig-core/src/main/java/io/netty/handler/ssl/ReferenceCountedOpenSslEngine.java:2654: warning: [removal] getPeerCertificateChain() in SSLSession has been deprecated and marked for removal
+        public X509Certificate[] getPeerCertificateChain() throws SSLPeerUnverifiedException {
+                                 ^
+/workspace/src/takserver-fig-core/src/main/java/io/netty/handler/ssl/ReferenceCountedOpenSslEngine.java:2368: warning: [removal] X509Certificate in javax.security.cert has been deprecated and marked for removal
+        private X509Certificate[] x509PeerCerts;
+                ^
+/workspace/src/takserver-fig-core/src/main/java/io/netty/handler/ssl/ReferenceCountedOpenSslEngine.java:2567: warning: [removal] X509Certificate in javax.security.cert has been deprecated and marked for removal
+                                x509PeerCerts = new X509Certificate[peerCertificateChain.length];
+                                                    ^
+/workspace/src/takserver-fig-core/src/main/java/io/netty/handler/ssl/ReferenceCountedOpenSslEngine.java:2586: warning: [removal] X509Certificate in javax.security.cert has been deprecated and marked for removal
+                                    x509PeerCerts = new X509Certificate[] {
+                                                        ^
+/workspace/src/takserver-fig-core/src/main/java/io/netty/handler/ssl/ReferenceCountedOpenSslEngine.java:2597: warning: [removal] X509Certificate in javax.security.cert has been deprecated and marked for removal
+                                    x509PeerCerts = new X509Certificate[peerCertificateChain.length + 1];
+                                                        ^
+/workspace/src/takserver-fig-core/src/main/java/io/netty/handler/ssl/ReferenceCountedOpenSslEngine.java:2654: warning: [removal] X509Certificate in javax.security.cert has been deprecated and marked for removal
+        public X509Certificate[] getPeerCertificateChain() throws SSLPeerUnverifiedException {
+               ^
+Note: /workspace/src/takserver-fig-core/src/main/java/io/netty/handler/ssl/ReferenceCountedOpenSslEngine.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+8 warnings
+
+> Task :takserver-plugins:compileJava
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+
+> Task :takserver-common:compileJava
+[ant:patch] patch: **** Can't reopen file /workspace/src/takserver-protobuf/build/generated/source/proto/main/java/com/atakmap/Tak/GeoEvent.java : No such file or directory
+
+> Task :takserver-protobuf:applyGrpcPatch
+[ant:patch] 'patch' failed with exit code 2
+
+warning: unknown enum constant GenerationType.IDENTITY
+  reason: class file for jakarta.persistence.GenerationType not found
+> Task :federation-common:compileJava
+/workspace/src/federation-common/src/main/java/tak/server/federation/GuardedStreamHolder.java:217: warning: [unchecked] unchecked cast
+                        return (T) builder.build();
+                                                ^
+  required: T
+  found:    FederatedEvent
+  where T is a type-variable:
+    T extends Object declared in class GuardedStreamHolder
+/workspace/src/federation-common/src/main/java/tak/server/federation/GuardedStreamHolder.java:243: warning: [unchecked] unchecked cast
+                        return (T) builder.build();
+                                                ^
+  required: T
+  found:    FederateGroups
+  where T is a type-variable:
+    T extends Object declared in class GuardedStreamHolder
+/workspace/src/federation-common/src/main/java/tak/server/federation/GuardedStreamHolder.java:269: warning: [unchecked] unchecked cast
+                        return (T) builder.build();
+                                                ^
+  required: T
+  found:    ROL
+  where T is a type-variable:
+    T extends Object declared in class GuardedStreamHolder
+/workspace/src/federation-common/src/main/java/tak/server/federation/GuardedStreamHolder.java:295: warning: [unchecked] unchecked cast
+                        return (T) builder.build();
+                                                ^
+  required: T
+  found:    BinaryBlob
+  where T is a type-variable:
+    T extends Object declared in class GuardedStreamHolder
+/workspace/src/federation-common/src/main/java/tak/server/federation/FedhubGuardedStreamHolder.java:141: warning: [unchecked] unchecked cast
+                return (T) builder.build();
+                                        ^
+  required: T
+  found:    FederatedEvent
+  where T is a type-variable:
+    T extends Object declared in class FedhubGuardedStreamHolder
+/workspace/src/federation-common/src/main/java/tak/server/federation/FedhubGuardedStreamHolder.java:160: warning: [unchecked] unchecked cast
+                return (T) builder.build();
+                                        ^
+  required: T
+  found:    FederateGroups
+  where T is a type-variable:
+    T extends Object declared in class FedhubGuardedStreamHolder
+/workspace/src/federation-common/src/main/java/tak/server/federation/FedhubGuardedStreamHolder.java:196: warning: [unchecked] unchecked cast
+                return (T) builder.build();
+                                        ^
+  required: T
+  found:    ROL
+  where T is a type-variable:
+    T extends Object declared in class FedhubGuardedStreamHolder
+/workspace/src/federation-common/src/main/java/tak/server/federation/FedhubGuardedStreamHolder.java:232: warning: [unchecked] unchecked cast
+                return (T) builder.build();
+                                        ^
+  required: T
+  found:    BinaryBlob
+  where T is a type-variable:
+    T extends Object declared in class FedhubGuardedStreamHolder
+/workspace/src/federation-common/src/main/java/tak/server/federation/hub/Message.java:19: warning: [serial] serializable class Message has no definition of serialVersionUID
+public class Message implements Serializable {
+       ^
+/workspace/src/federation-common/src/main/java/tak/server/federation/hub/broker/events/UpdatePluginsPolicy.java:3: warning: [serial] serializable class UpdatePluginsPolicy has no definition of serialVersionUID
+public class UpdatePluginsPolicy extends BrokerServerEvent {
+       ^
+/workspace/src/federation-common/src/main/java/tak/server/federation/hub/broker/events/ForceDisconnectEvent.java:3: warning: [serial] serializable class ForceDisconnectEvent has no definition of serialVersionUID
+public class ForceDisconnectEvent extends BrokerServerEvent {
+       ^
+/workspace/src/federation-common/src/main/java/tak/server/federation/hub/plugin/FederationHubPluginMetadata.java:10: warning: [serial] serializable class FederationHubPluginMetadata has no definition of serialVersionUID
+public final class FederationHubPluginMetadata implements Serializable {
+             ^
+/workspace/src/federation-common/src/main/java/tak/server/federation/hub/plugin/DistributedFederationHubPluginService.java:5: warning: [serial] serializable class DistributedFederationHubPluginService has no definition of serialVersionUID
+public class DistributedFederationHubPluginService implements FederationHubPluginService,  org.apache.ignite.services.Service {
+       ^
+14 warnings
+
+> Task :federation-common:processResources NO-SOURCE
+> Task :federation-common:classes
+> Task :federation-common:jar
+
+> Task :federation-hub-ui:compileJava
+/workspace/src/federation-hub-ui/src/main/java/tak/server/federation/hub/ui/WebMvcConfig.java:38: warning: [deprecation] setUseTrailingSlashMatch(Boolean) in PathMatchConfigurer has been deprecated
+        configurer.setUseTrailingSlashMatch(true);
+                  ^
+/workspace/src/federation-hub-ui/src/main/java/tak/server/federation/hub/ui/JwtTokenUtil.java:113: warning: [deprecation] getStatusCodeValue() in ResponseEntity has been deprecated
+                    "token endpoint returned " + tokenResponse.getStatusCodeValue());
+                                                              ^
+/workspace/src/federation-hub-ui/src/main/java/tak/server/federation/hub/ui/JwtTokenUtil.java:156: warning: [removal] OkHttp3ClientHttpRequestFactory in org.springframework.http.client has been deprecated and marked for removal
+        return new RestTemplate(new OkHttp3ClientHttpRequestFactory(client));
+                                    ^
+/workspace/src/federation-hub-ui/src/main/java/tak/server/federation/hub/ui/JwtTokenUtil.java:225: warning: [deprecation] getStatusCodeValue() in ResponseEntity has been deprecated
+            throw new IllegalStateException("token endpoint returned " + tokenResponse.getStatusCodeValue());
+                                                                                      ^
+/workspace/src/federation-hub-ui/src/main/java/tak/server/federation/hub/ui/SecurityConfig.java:56: warning: [deprecation] DaoAuthenticationProvider() in DaoAuthenticationProvider has been deprecated
+                 DaoAuthenticationProvider authenticationProvider = new DaoAuthenticationProvider();
+                                                                    ^
+/workspace/src/federation-hub-ui/src/main/java/tak/server/federation/hub/ui/SecurityConfig.java:57: warning: [deprecation] setUserDetailsService(UserDetailsService) in DaoAuthenticationProvider has been deprecated
+                 authenticationProvider.setUserDetailsService(userService);
+                                       ^
+/workspace/src/federation-hub-ui/src/main/java/tak/server/federation/hub/ui/SecurityConfig.java:81: warning: [removal] csrf() in HttpSecurity has been deprecated and marked for removal
+            http.csrf().disable();
+                ^
+/workspace/src/federation-hub-ui/src/main/java/tak/server/federation/hub/ui/SecurityConfig.java:82: warning: [removal] sessionManagement() in HttpSecurity has been deprecated and marked for removal
+            http.sessionManagement().sessionCreationPolicy(SessionCreationPolicy.ALWAYS);
+                ^
+/workspace/src/federation-hub-ui/src/main/java/tak/server/federation/hub/ui/SecurityConfig.java:84: warning: [removal] x509() in HttpSecurity has been deprecated and marked for removal
+            http.x509().authenticationUserDetailsService(new X509AuthenticatedUserDetailsService());
+                ^
+/workspace/src/federation-hub-ui/src/main/java/tak/server/federation/hub/ui/SecurityConfig.java:93: warning: [removal] exceptionHandling() in HttpSecurity has been deprecated and marked for removal
+            http.exceptionHandling().authenticationEntryPoint((req, res, ex) ->
+                ^
+/workspace/src/federation-hub-ui/src/main/java/tak/server/federation/hub/ui/SecurityConfig.java:108: warning: [removal] csrf() in HttpSecurity has been deprecated and marked for removal
+            http.csrf().disable();
+                ^
+/workspace/src/federation-hub-ui/src/main/java/tak/server/federation/hub/ui/SecurityConfig.java:109: warning: [removal] sessionManagement() in HttpSecurity has been deprecated and marked for removal
+            http.sessionManagement().sessionCreationPolicy(SessionCreationPolicy.STATELESS);
+                ^
+/workspace/src/federation-hub-ui/src/main/java/tak/server/federation/hub/ui/JwtTokenFilter.java:176: warning: [serial] serializable class KeycloakToken has no definition of serialVersionUID
+    private static class KeycloakToken extends AbstractAuthenticationToken {
+                   ^
+/workspace/src/federation-hub-ui/src/main/java/tak/server/federation/hub/ui/FederationHubUIOAuthApi.java:78: warning: [deprecation] fromHttpUrl(String) in UriComponentsBuilder has been deprecated
+                    UriComponentsBuilder.fromHttpUrl(jwtUtil.getKeycloakAuthEndpoint())
+                                        ^
+14 warnings
+
+> Task :federation-hub-ui:processResources
+> Task :federation-hub-ui:classes
+> Task :federation-hub-ui:nodeSetup
+> Task :federation-hub-ui:npmSetup SKIPPED
+npm warn using --force Recommended protections disabled.
+
+> Task :federation-hub-ui:webappAngularNpmInstall
+npm warn ERESOLVE overriding peer dependency
+npm warn While resolving: metismenu@3.1.0
+npm warn Found: jquery@3.8.0
+npm warn node_modules/jquery
+npm warn   jquery@"^3.7.1" from the root project
+npm warn
+npm warn Could not resolve dependency:
+npm warn peer jquery@">=4.0.0" from metismenu@3.1.0
+npm warn node_modules/metismenu
+npm warn   metismenu@"^3.0.7" from the root project
+npm warn
+npm warn Conflicting peer dependency: jquery@4.1.0
+npm warn node_modules/jquery
+npm warn   peer jquery@">=4.0.0" from metismenu@3.1.0
+npm warn   node_modules/metismenu
+npm warn     metismenu@"^3.0.7" from the root project
+npm warn deprecated uuid@8.3.2: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
+npm warn deprecated inflight@1.0.6: This module is not supported, and leaks memory. Do not use it. Check out lru-cache if you want a good and tested way to coalesce async requests by a key value, which is much more comprehensive and powerful.
+npm warn deprecated rimraf@3.0.2: Rimraf versions prior to v4 are no longer supported
+npm warn deprecated glob@7.2.3: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+npm warn deprecated tar@6.2.1: Old versions of tar are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+npm warn deprecated glob@10.5.0: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+npm warn deprecated glob@10.5.0: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+
+added 1007 packages, and audited 1008 packages in 5m
+
+194 packages are looking for funding
+  run `npm fund` for details
+
+56 vulnerabilities (2 low, 34 moderate, 17 high, 3 critical)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues possible (including breaking changes), run:
+  npm audit fix --force
+
+Some issues need review, and may require choosing
+a different dependency.
+
+Run `npm audit` for details.
+npm notice
+npm notice New major version of npm available! 10.9.2 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+
+> Task :federation-hub-ui:bundleAngularWebApp
+
+> webapp-angular@0.0.0 build
+> ng build
+
+❯ Building...
+✔ Building...
+Initial chunk files   | Names         |  Raw size | Estimated transfer size
+main-JTY5FW2S.js      | main          |   1.18 MB |               276.96 kB
+styles-EBL3YDFI.css   | styles        | 641.29 kB |                61.34 kB
+scripts-CNZKVZNP.js   | scripts       | 175.78 kB |                51.77 kB
+polyfills-5OWZN676.js | polyfills     |  35.09 kB |                11.52 kB
+
+                      | Initial total |   2.04 MB |               401.60 kB
+
+Prerendered 0 static routes.
+Application bundle generation complete. [11.491 seconds]
+
+▲ [WARNING] TS-998113: AddCAGroupModalComponent is not used within the template of DrawflowComponent [plugin angular-compiler]
+
+    src/app/drawflow/drawflow.component.ts:43:4:
+      43 │     AddCAGroupModalComponent,
+         ╵     ~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] TS-998113: AddOutgoingConnectionModalComponent is not used within the template of DrawflowComponent [plugin angular-compiler]
+
+    src/app/drawflow/drawflow.component.ts:44:4:
+      44 │     AddOutgoingConnectionModalComponent,
+         ╵     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] TS-998113: AddEdgeModalComponent is not used within the template of DrawflowComponent [plugin angular-compiler]
+
+    src/app/drawflow/drawflow.component.ts:45:4:
+      45 │     AddEdgeModalComponent,
+         ╵     ~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] TS-998113: CaGroupComponent is not used within the template of DrawflowComponent [plugin angular-compiler]
+
+    src/app/drawflow/drawflow.component.ts:46:4:
+      46 │     CaGroupComponent,
+         ╵     ~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] TS-998113: TokenGroupComponent is not used within the template of DrawflowComponent [plugin angular-compiler]
+
+    src/app/drawflow/drawflow.component.ts:47:4:
+      47 │     TokenGroupComponent,
+         ╵     ~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] TS-998113: OutgoingConnectionComponent is not used within the template of DrawflowComponent [plugin angular-compiler]
+
+Output location: /workspace/src/federation-hub-ui/src/main/webapp-angular/dist/webapp-angular
+
+    src/app/drawflow/drawflow.component.ts:48:4:
+      48 │     OutgoingConnectionComponent,
+         ╵     ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] TS-998113: NewWorkflowComponent is not used within the template of HomeComponent [plugin angular-compiler]
+
+    src/app/home/home.component.ts:13:12:
+      13 │   imports: [NewWorkflowComponent, NgIf, CommonModule, FormsModule],
+         ╵             ~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] TS-998113: NgIf is not used within the template of HomeComponent [plugin angular-compiler]
+
+    src/app/home/home.component.ts:13:34:
+      13 │   imports: [NewWorkflowComponent, NgIf, CommonModule, FormsModule],
+         ╵                                   ~~~~
+
+
+▲ [WARNING] TS-998113: RouterLinkActive is not used within the template of MainLayoutComponent [plugin angular-compiler]
+
+    src/app/main-layout/main-layout.component.ts:20:4:
+      20 │     RouterLinkActive,
+         ╵     ~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Duplicate member "zoom_refresh" in class body [duplicate-class-member]
+
+    src/assets/drawflow.js:552:2:
+      552 │   zoom_refresh() {
+          ╵   ~~~~~~~~~~~~
+
+  The original member "zoom_refresh" is here:
+
+    src/assets/drawflow.js:543:2:
+      543 │   zoom_refresh() {
+          ╵   ~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:11:29:
+      11 │     @if $prev-num == null or unit($num) == "%" or unit($prev-num) ...
+         ╵                              ^
+
+
+  Global built-in functions are deprecated and will be removed in Dart Sass 3.0.0.
+  Use math.unit instead.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:11:50:
+      11 │ ...$prev-num == null or unit($num) == "%" or unit($prev-num) == "%" {
+         ╵                                              ^
+
+
+  Global built-in functions are deprecated and will be removed in Dart Sass 3.0.0.
+  Use math.unit instead.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:37:10:
+      37 │   @return red($value), green($value), blue($value);
+         ╵           ^
+
+
+  red() is deprecated. Suggestion:
+
+  color.channel($color, "red", $space: rgb)
+
+  More info: https://sass-lang.com/d/color-functions
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:37:23:
+      37 │   @return red($value), green($value), blue($value);
+         ╵                        ^
+
+
+  green() is deprecated. Suggestion:
+
+  color.channel($color, "green", $space: rgb)
+
+  More info: https://sass-lang.com/d/color-functions
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:185:9:
+      185 │     "r": red($color),
+          ╵          ^
+
+
+  red() is deprecated. Suggestion:
+
+  color.channel($color, "red", $space: rgb)
+
+  More info: https://sass-lang.com/d/color-functions
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:186:9:
+      186 │     "g": green($color),
+          ╵          ^
+
+
+  green() is deprecated. Suggestion:
+
+  color.channel($color, "green", $space: rgb)
+
+  More info: https://sass-lang.com/d/color-functions
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:187:9:
+      187 │     "b": blue($color)
+          ╵          ^
+
+
+  blue() is deprecated. Suggestion:
+
+  color.channel($color, "blue", $space: rgb)
+
+  More info: https://sass-lang.com/d/color-functions
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:207:10:
+      207 │   @return mix(white, $color, $weight);
+          ╵           ^
+
+
+  Global built-in functions are deprecated and will be removed in Dart Sass 3.0.0.
+  Use color.mix instead.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:212:10:
+      212 │   @return mix(black, $color, $weight);
+          ╵           ^
+
+
+  Global built-in functions are deprecated and will be removed in Dart Sass 3.0.0.
+  Use color.mix instead.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_variables.scss:342:26:
+      342 │ $light-bg-subtle:         mix($gray-100, $white) !default;
+          ╵                           ^
+
+
+  Global built-in functions are deprecated and will be removed in Dart Sass 3.0.0.
+  Use color.mix instead.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/bootstrap.scss:1:8:
+      1 │ @import "mixins/banner";
+        ╵         ^
+
+
+  Sass @import rules are deprecated and will be removed in Dart Sass 3.0.0.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/bootstrap.scss:7:8:
+      7 │ @import "functions";
+        ╵         ^
+
+
+  Sass @import rules are deprecated and will be removed in Dart Sass 3.0.0.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/bootstrap.scss:8:8:
+      8 │ @import "variables";
+        ╵         ^
+
+
+  Sass @import rules are deprecated and will be removed in Dart Sass 3.0.0.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/bootstrap.scss:9:8:
+      9 │ @import "variables-dark";
+        ╵         ^
+
+
+  Sass @import rules are deprecated and will be removed in Dart Sass 3.0.0.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/bootstrap.scss:10:8:
+      10 │ @import "maps";
+         ╵         ^
+
+
+  Sass @import rules are deprecated and will be removed in Dart Sass 3.0.0.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] 232 repetitive deprecation warnings omitted.
+Run in verbose mode to see all warnings. [plugin angular-sass]
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  null
+
+
+▲ [WARNING] bundle initial exceeded maximum budget. Budget 500.00 kB was not met by 1.54 MB with a total of 2.04 MB.
+
+
+▲ [WARNING] Module 'jquery' used by 'src/app/drawflow/drawflow.component.ts' is not ESM
+
+  CommonJS or AMD dependencies can cause optimization bailouts.
+  For more information see: https://angular.dev/tools/cli/build#configuring-commonjs-dependencies
+
+
+▲ [WARNING] Module 'svg-path-reverse' used by 'src/assets/drawflow.js' is not ESM
+
+  CommonJS or AMD dependencies can cause optimization bailouts.
+  For more information see: https://angular.dev/tools/cli/build#configuring-commonjs-dependencies
+
+
+▲ [WARNING] 8 rules skipped due to selector errors:
+  .form-floating>~label -> Did not expect successive traversals.
+  .btn-group>+.btn -> Did not expect successive traversals.
+  .btn-group>+.btn -> Did not expect successive traversals.
+  .btn-group-vertical>+.btn -> Did not expect successive traversals.
+  .form-floating>~label -> Did not expect successive traversals.
+  .btn-group>+.btn -> Did not expect successive traversals.
+  .btn-group>+.btn -> Did not expect successive traversals.
+  .btn-group-vertical>+.btn -> Did not expect successive traversals.
+
+
+
+> Task :federation-hub-ui:deployToWebapp
+> Task :takserver-common:processResources NO-SOURCE
+> Task :takserver-common:classes
+> Task :takserver-common:jar
+> Task :takserver-fig-core:processResources NO-SOURCE
+> Task :takserver-fig-core:classes
+> Task :takserver-fig-core:jar
+> Task :takserver-plugins:processResources NO-SOURCE
+> Task :takserver-plugins:classes
+> Task :takserver-plugins:jar
+> Task :takserver-protobuf:processResources
+> Task :takserver-protobuf:classes
+> Task :takserver-protobuf:jar
+> Task :takserver-fig-core:rol:processResources NO-SOURCE
+> Task :takserver-fig-core:rol:classes
+> Task :takserver-fig-core:rol:jar
+> Task :federation-hub-ui:bootWar
+
+> Task :takserver-core:takserver-war:openApiGenerate
+Ignoring complex example on request body
+################################################################################
+# Thanks for using OpenAPI Generator.                                          #
+# Please consider donation to help us maintain this project 🙏                 #
+# https://opencollective.com/openapi_generator/donate                          #
+################################################################################
+Successfully generated code to /workspace/src/takserver-core/takserver-war/build/generated/ism/api
+
+> Task :takserver-core:takserver-war:compileJava
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use or override a deprecated API that is marked for removal.
+Note: Recompile with -Xlint:removal for details.
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+/workspace/src/takserver-core/src/main/java/com/bbn/marti/nio/quic/NioNettyQuicServerHandler.java:70: warning: [removal] Integer(int) in Integer has been deprecated and marked for removal
+                connectionInfo.setConnectionId(IgniteHolder.getInstance().getIgniteStringId() + new Integer(nettyContext.channel().parent().hashCode()).toString());
+                                                                                                ^
+
+> Task :takserver-core:compileJava
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+1 warning
+
+> Task :takserver-core:writeVerFile
+> Task :takserver-core:copyVerFile
+> Task :takserver-core:processResources
+> Task :takserver-core:classes
+> Task :takserver-core:nodeSetup
+> Task :takserver-core:npmSetup SKIPPED
+npm warn using --force Recommended protections disabled.
+
+> Task :takserver-core:webappAngularNpmInstall
+npm warn ERESOLVE overriding peer dependency
+npm warn While resolving: metismenu@3.1.0
+npm warn Found: jquery@3.8.0
+npm warn node_modules/jquery
+npm warn   jquery@"^3.7.1" from the root project
+npm warn
+npm warn Could not resolve dependency:
+npm warn peer jquery@">=4.0.0" from metismenu@3.1.0
+npm warn node_modules/metismenu
+npm warn   metismenu@"^3.0.7" from the root project
+npm warn
+npm warn Conflicting peer dependency: jquery@4.1.0
+npm warn node_modules/jquery
+npm warn   peer jquery@">=4.0.0" from metismenu@3.1.0
+npm warn   node_modules/metismenu
+npm warn     metismenu@"^3.0.7" from the root project
+npm warn deprecated inflight@1.0.6: This module is not supported, and leaks memory. Do not use it. Check out lru-cache if you want a good and tested way to coalesce async requests by a key value, which is much more comprehensive and powerful.
+npm warn deprecated rimraf@3.0.2: Rimraf versions prior to v4 are no longer supported
+npm warn deprecated glob@7.2.3: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+npm warn deprecated tar@6.2.1: Old versions of tar are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+npm warn deprecated uuid@8.3.2: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
+npm warn deprecated glob@10.5.0: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+npm warn deprecated glob@10.5.0: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+
+added 1004 packages, and audited 1005 packages in 34s
+
+193 packages are looking for funding
+  run `npm fund` for details
+
+56 vulnerabilities (2 low, 34 moderate, 17 high, 3 critical)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues possible (including breaking changes), run:
+  npm audit fix --force
+
+Some issues need review, and may require choosing
+a different dependency.
+
+Run `npm audit` for details.
+
+> Task :takserver-core:bundleAngularWebApp
+
+> webapp-angular@0.0.0 build
+> ng build --base-href /newUI/ --base-href /Marti/metrics/browser/
+
+Option 'base-href' has been specified multiple times. The value '/Marti/metrics/browser/' will be used.
+❯ Building...
+✔ Building...
+Initial chunk files   | Names         |  Raw size | Estimated transfer size
+main-TQUCES37.js      | main          | 628.26 kB |               154.40 kB
+styles-TU4LJXTX.css   | styles        | 266.77 kB |                30.61 kB
+polyfills-5CFQRCPP.js | polyfills     |  34.59 kB |                11.33 kB
+
+                      | Initial total | 929.61 kB |               196.34 kB
+
+Application bundle generation complete. [19.412 seconds]
+
+▲ [WARNING] TS-998113: RouterLink is not used within the template of AppComponent [plugin angular-compiler]
+
+    src/app/app.component.ts:8:26:
+      8 │   imports: [RouterOutlet, RouterLink, RouterLinkActive, NgbDropdown...
+        ╵                           ~~~~~~~~~~
+
+
+▲ [WARNING] TS-998113: RouterLinkActive is not used within the template of AppComponent [plugin angular-compiler]
+
+    src/app/app.component.ts:8:38:
+      8 │ ...s: [RouterOutlet, RouterLink, RouterLinkActive, NgbDropdownModule],
+        ╵                                  ~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:11:29:
+      11 │     @if $prev-num == null or unit($num) == "%" or unit($prev-num) ...
+         ╵                              ^
+
+
+  Global built-in functions are deprecated and will be removed in Dart Sass 3.0.0.
+  Use math.unit instead.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:11:50:
+      11 │ ...$prev-num == null or unit($num) == "%" or unit($prev-num) == "%" {
+         ╵                                              ^
+
+
+  Global built-in functions are deprecated and will be removed in Dart Sass 3.0.0.
+  Use math.unit instead.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:37:10:
+      37 │   @return red($value), green($value), blue($value);
+         ╵           ^
+
+
+  red() is deprecated. Suggestion:
+
+  color.channel($color, "red", $space: rgb)
+
+  More info: https://sass-lang.com/d/color-functions
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:37:23:
+      37 │   @return red($value), green($value), blue($value);
+         ╵                        ^
+
+
+  green() is deprecated. Suggestion:
+
+  color.channel($color, "green", $space: rgb)
+
+  More info: https://sass-lang.com/d/color-functions
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:185:9:
+      185 │     "r": red($color),
+          ╵          ^
+
+
+  red() is deprecated. Suggestion:
+
+  color.channel($color, "red", $space: rgb)
+
+  More info: https://sass-lang.com/d/color-functions
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:186:9:
+      186 │     "g": green($color),
+          ╵          ^
+
+
+  green() is deprecated. Suggestion:
+
+  color.channel($color, "green", $space: rgb)
+
+  More info: https://sass-lang.com/d/color-functions
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:187:9:
+      187 │     "b": blue($color)
+          ╵          ^
+
+
+  blue() is deprecated. Suggestion:
+
+  color.channel($color, "blue", $space: rgb)
+
+  More info: https://sass-lang.com/d/color-functions
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+Output location: /workspace/src/takserver-core/src/main/webapp-angular/dist/webapp-angular
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:207:10:
+      207 │   @return mix(white, $color, $weight);
+          ╵           ^
+
+
+  Global built-in functions are deprecated and will be removed in Dart Sass 3.0.0.
+  Use color.mix instead.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:212:10:
+      212 │   @return mix(black, $color, $weight);
+          ╵           ^
+
+
+  Global built-in functions are deprecated and will be removed in Dart Sass 3.0.0.
+  Use color.mix instead.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_variables.scss:342:26:
+      342 │ $light-bg-subtle:         mix($gray-100, $white) !default;
+          ╵                           ^
+
+
+  Global built-in functions are deprecated and will be removed in Dart Sass 3.0.0.
+  Use color.mix instead.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/bootstrap.scss:1:8:
+      1 │ @import "mixins/banner";
+        ╵         ^
+
+
+  Sass @import rules are deprecated and will be removed in Dart Sass 3.0.0.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/bootstrap.scss:7:8:
+      7 │ @import "functions";
+        ╵         ^
+
+
+  Sass @import rules are deprecated and will be removed in Dart Sass 3.0.0.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/bootstrap.scss:8:8:
+      8 │ @import "variables";
+        ╵         ^
+
+
+  Sass @import rules are deprecated and will be removed in Dart Sass 3.0.0.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/bootstrap.scss:9:8:
+      9 │ @import "variables-dark";
+        ╵         ^
+
+
+  Sass @import rules are deprecated and will be removed in Dart Sass 3.0.0.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/bootstrap.scss:10:8:
+      10 │ @import "maps";
+         ╵         ^
+
+
+  Sass @import rules are deprecated and will be removed in Dart Sass 3.0.0.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] 232 repetitive deprecation warnings omitted.
+Run in verbose mode to see all warnings. [plugin angular-sass]
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  null
+
+
+▲ [WARNING] bundle initial exceeded maximum budget. Budget 500.00 kB was not met by 429.61 kB with a total of 929.61 kB.
+
+
+▲ [WARNING] 4 rules skipped due to selector errors:
+  .form-floating>~label -> Did not expect successive traversals.
+  .btn-group>+.btn -> Did not expect successive traversals.
+  .btn-group>+.btn -> Did not expect successive traversals.
+  .btn-group-vertical>+.btn -> Did not expect successive traversals.
+
+
+
+> Task :takserver-core:deployMetricsDashboard
+> Task :takserver-core:resolveMainClassName
+> Task :takserver-core:takserver-war:processResources NO-SOURCE
+> Task :takserver-core:takserver-war:classes
+> Task :takserver-core:takserver-war:jar
+> Task :takserver-core:bootJar
+
+> Task :takserver-takcl-core:openApiGenerate
+Configuration (reserved word) cannot be used as model name. Renamed to ModelConfiguration
+File (reserved word) cannot be used as model name. Renamed to ModelFile
+Static (reserved word) cannot be used as model name. Renamed to ModelStatic
+################################################################################
+# Thanks for using OpenAPI Generator.                                          #
+# Please consider donation to help us maintain this project 🙏                 #
+# https://opencollective.com/openapi_generator/donate                          #
+################################################################################
+Successfully generated code to /workspace/src/takserver-takcl-core/build/generated
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+
+> Task :takserver-usermanager:compileJava
+
+> Task :takserver-takcl-core:compileJava
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+
+> Task :takserver-core:compileIntegrationTestJava
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+/workspace/src/takserver-core/src/test/java/tak/server/TakServerTestApplicationConfig.java:87: warning: [removal] MockBean in org.springframework.boot.test.mock.mockito has been deprecated and marked for removal
+        @MockBean
+         ^
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+1 warning
+
+> Task :takserver-core:compileTestJava
+
+> Task :takserver-core:processTestResources
+> Task :takserver-core:testClasses
+
+> Task :takserver-core:test
+WARNING: package java.security.ssl not in java.base
+WARNING: package sun.security.x500 not in java.base
+23:12:53.865 [Test worker] DEBUG o.s.t.c.s.DefaultTestContextBootstrapper - Using ContextCustomizerFactory implementations for test class [ClusterMessageConverterTests]: [OnFailureConditionReportContextCustomizerFactory, OverrideAutoConfigurationContextCustomizerFactory, ObservabilityContextCustomizerFactory, TypeExcludeFiltersContextCustomizerFactory, PropertyMappingContextCustomizerFactory, WebDriverContextCustomizerFactory, ImportsContextCustomizerFactory, ExcludeFilterContextCustomizerFactory, HttpGraphQlTesterContextCustomizerFactory, DuplicateJsonObjectContextCustomizerFactory, MockitoContextCustomizerFactory, TestRestTemplateContextCustomizerFactory, WebTestClientContextCustomizerFactory, DisableReactorResourceFactoryGlobalResourcesContextCustomizerFactory, BeanOverrideContextCustomizerFactory, MockServerContainerContextCustomizerFactory, DynamicPropertiesContextCustomizerFactory]
+
+
+ClusterMessageConverterTests STANDARD_OUT
+    23:12:53.865 [Test worker] DEBUG o.s.t.c.s.DefaultTestContextBootstrapper - Using ContextCustomizerFactory implementations for test class [ClusterMessageConverterTests]: [OnFailureConditionReportContextCustomizerFactory, OverrideAutoConfigurationContextCustomizerFactory, ObservabilityContextCustomizerFactory, TypeExcludeFiltersContextCustomizerFactory, PropertyMappingContextCustomizerFactory, WebDriverContextCustomizerFactory, ImportsContextCustomizerFactory, ExcludeFilterContextCustomizerFactory, HttpGraphQlTesterContextCustomizerFactory, DuplicateJsonObjectContextCustomizerFactory, MockitoContextCustomizerFactory, TestRestTemplateContextCustomizerFactory, WebTestClientContextCustomizerFactory, DisableReactorResourceFactoryGlobalResourcesContextCustomizerFactory, BeanOverrideContextCustomizerFactory, MockServerContainerContextCustomizerFactory, DynamicPropertiesContextCustomizerFactory]
+23:12:53.935 [Test worker] DEBUG o.s.t.c.s.DefaultTestContextBootstrapper - Using ContextCustomizers for test class [ClusterMessageConverterTests]: [OnFailureConditionReportContextCustomizer, DisableObservabilityContextCustomizer, PropertyMappingContextCustomizer, WebDriverContextCustomizer, ExcludeFilterContextCustomizer, DuplicateJsonObjectContextCustomizer, MockitoContextCustomizer, DisableReactorResourceFactoryGlobalResourcesContextCustomizerCustomizer, DynamicPropertiesContextCustomizer]
+
+    23:12:53.935 [Test worker] DEBUG o.s.t.c.s.DefaultTestContextBootstrapper - Using ContextCustomizers for test class [ClusterMessageConverterTests]: [OnFailureConditionReportContextCustomizer, DisableObservabilityContextCustomizer, PropertyMappingContextCustomizer, WebDriverContextCustomizer, ExcludeFilterContextCustomizer, DuplicateJsonObjectContextCustomizer, MockitoContextCustomizer, DisableReactorResourceFactoryGlobalResourcesContextCustomizerCustomizer, DynamicPropertiesContextCustomizer]
+23:12:53.996 [Test worker] DEBUG o.s.t.c.u.TestContextSpringFactoriesUtils - Skipping candidate TestExecutionListener [org.springframework.test.context.observation.MicrometerObservationRegistryTestExecutionListener] due to a missing dependency. Specify custom TestExecutionListener classes or make the default TestExecutionListener classes and their required dependencies available. Offending class: io.micrometer.context.ThreadLocalAccessor. MicrometerObservationRegistryTestExecutionListener requires io.micrometer:micrometer-observation:1.10.8 or higher and io.micrometer:context-propagation:1.0.3 or higher.
+
+    23:12:53.996 [Test worker] DEBUG o.s.t.c.u.TestContextSpringFactoriesUtils - Skipping candidate TestExecutionListener [org.springframework.test.context.observation.MicrometerObservationRegistryTestExecutionListener] due to a missing dependency. Specify custom TestExecutionListener classes or make the default TestExecutionListener classes and their required dependencies available. Offending class: io.micrometer.context.ThreadLocalAccessor. MicrometerObservationRegistryTestExecutionListener requires io.micrometer:micrometer-observation:1.10.8 or higher and io.micrometer:context-propagation:1.0.3 or higher.
+23:12:54.019 [Test worker] DEBUG o.s.t.c.s.DefaultTestContextBootstrapper - Using TestExecutionListeners for test class [ClusterMessageConverterTests]: [ServletTestExecutionListener, DirtiesContextBeforeModesTestExecutionListener, ApplicationEventsTestExecutionListener, MockitoTestExecutionListener, BeanOverrideTestExecutionListener, DependencyInjectionTestExecutionListener, DirtiesContextTestExecutionListener, CommonCachesTestExecutionListener, TransactionalTestExecutionListener, SqlScriptsTestExecutionListener, EventPublishingTestExecutionListener, RestDocsTestExecutionListener, MockRestServiceServerResetTestExecutionListener, MockMvcPrintOnlyOnFailureTestExecutionListener, WebDriverTestExecutionListener, MockWebServiceServerTestExecutionListener, ResetMocksTestExecutionListener, MockitoResetTestExecutionListener]
+
+    23:12:54.019 [Test worker] DEBUG o.s.t.c.s.DefaultTestContextBootstrapper - Using TestExecutionListeners for test class [ClusterMessageConverterTests]: [ServletTestExecutionListener, DirtiesContextBeforeModesTestExecutionListener, ApplicationEventsTestExecutionListener, MockitoTestExecutionListener, BeanOverrideTestExecutionListener, DependencyInjectionTestExecutionListener, DirtiesContextTestExecutionListener, CommonCachesTestExecutionListener, TransactionalTestExecutionListener, SqlScriptsTestExecutionListener, EventPublishingTestExecutionListener, RestDocsTestExecutionListener, MockRestServiceServerResetTestExecutionListener, MockMvcPrintOnlyOnFailureTestExecutionListener, WebDriverTestExecutionListener, MockWebServiceServerTestExecutionListener, ResetMocksTestExecutionListener, MockitoResetTestExecutionListener]
+23:12:54.033 [Test worker] DEBUG o.s.t.annotation.ProfileValueUtils - Retrieved @ProfileValueSourceConfiguration [null] for test class [tak.server.ClusterMessageConverterTests]
+
+    23:12:54.033 [Test worker] DEBUG o.s.t.annotation.ProfileValueUtils - Retrieved @ProfileValueSourceConfiguration [null] for test class [tak.server.ClusterMessageConverterTests]
+23:12:54.038 [Test worker] DEBUG o.s.t.annotation.ProfileValueUtils - Retrieved ProfileValueSource type [class org.springframework.test.annotation.SystemProfileValueSource] for class [tak.server.ClusterMessageConverterTests]
+
+    23:12:54.038 [Test worker] DEBUG o.s.t.annotation.ProfileValueUtils - Retrieved ProfileValueSource type [class org.springframework.test.annotation.SystemProfileValueSource] for class [tak.server.ClusterMessageConverterTests]
+23:12:54.041 [Test worker] DEBUG o.s.t.annotation.ProfileValueUtils - Retrieved @ProfileValueSourceConfiguration [null] for test class [tak.server.ClusterMessageConverterTests]
+
+    23:12:54.041 [Test worker] DEBUG o.s.t.annotation.ProfileValueUtils - Retrieved @ProfileValueSourceConfiguration [null] for test class [tak.server.ClusterMessageConverterTests]
+23:12:54.041 [Test worker] DEBUG o.s.t.annotation.ProfileValueUtils - Retrieved ProfileValueSource type [class org.springframework.test.annotation.SystemProfileValueSource] for class [tak.server.ClusterMessageConverterTests]
+
+    23:12:54.041 [Test worker] DEBUG o.s.t.annotation.ProfileValueUtils - Retrieved ProfileValueSource type [class org.springframework.test.annotation.SystemProfileValueSource] for class [tak.server.ClusterMessageConverterTests]
+23:12:54.045 [Test worker] DEBUG o.s.t.c.s.DirtiesContextBeforeModesTestExecutionListener - Before test class: class [ClusterMessageConverterTests], class annotated with @DirtiesContext [false] with mode [null]
+
+    23:12:54.045 [Test worker] DEBUG o.s.t.c.s.DirtiesContextBeforeModesTestExecutionListener - Before test class: class [ClusterMessageConverterTests], class annotated with @DirtiesContext [false] with mode [null]
+23:12:54.055 [Test worker] DEBUG o.s.t.annotation.ProfileValueUtils - Retrieved @ProfileValueSourceConfiguration [null] for test class [tak.server.ClusterMessageConverterTests]
+
+    23:12:54.055 [Test worker] DEBUG o.s.t.annotation.ProfileValueUtils - Retrieved @ProfileValueSourceConfiguration [null] for test class [tak.server.ClusterMessageConverterTests]
+23:12:54.055 [Test worker] DEBUG o.s.t.annotation.ProfileValueUtils - Retrieved ProfileValueSource type [class org.springframework.test.annotation.SystemProfileValueSource] for class [tak.server.ClusterMessageConverterTests]
+
+    23:12:54.055 [Test worker] DEBUG o.s.t.annotation.ProfileValueUtils - Retrieved ProfileValueSource type [class org.springframework.test.annotation.SystemProfileValueSource] for class [tak.server.ClusterMessageConverterTests]
+23:12:54.064 [Test worker] DEBUG o.s.t.c.s.DependencyInjectionTestExecutionListener - Performing dependency injection for test class tak.server.ClusterMessageConverterTests
+
+    23:12:54.064 [Test worker] DEBUG o.s.t.c.s.DependencyInjectionTestExecutionListener - Performing dependency injection for test class tak.server.ClusterMessageConverterTests
+23:12:54.066 [Test worker] DEBUG o.s.t.c.s.AbstractGenericContextLoader - Loading ApplicationContext for test class tak.server.ClusterMessageConverterTests
+
+    23:12:54.066 [Test worker] DEBUG o.s.t.c.s.AbstractGenericContextLoader - Loading ApplicationContext for test class tak.server.ClusterMessageConverterTests
+23:12:54.126 [Test worker] DEBUG o.s.core.env.StandardEnvironment - Activating profiles []
+
+    23:12:54.126 [Test worker] DEBUG o.s.core.env.StandardEnvironment - Activating profiles []
+23:12:54.129 [Test worker] DEBUG o.s.t.c.s.AnnotationConfigContextLoader - Registering component classes: [tak.server.TakServerTestApplicationConfig]
+
+    23:12:54.129 [Test worker] DEBUG o.s.t.c.s.AnnotationConfigContextLoader - Registering component classes: [tak.server.TakServerTestApplicationConfig]
+23:12:54.236 [Test worker] DEBUG o.s.c.s.GenericApplicationContext - Refreshing org.springframework.context.support.GenericApplicationContext@72c927f1
+
+    23:12:54.236 [Test worker] DEBUG o.s.c.s.GenericApplicationContext - Refreshing org.springframework.context.support.GenericApplicationContext@72c927f1
+23:12:54.265 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'org.springframework.context.annotation.internalConfigurationAnnotationProcessor'
+
+    23:12:54.265 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'org.springframework.context.annotation.internalConfigurationAnnotationProcessor'
+23:12:54.655 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'org.springframework.boot.test.mock.mockito.MockitoPostProcessor'
+
+    23:12:54.655 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'org.springframework.boot.test.mock.mockito.MockitoPostProcessor'
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+
+
+> Task :takserver-core:test
+23:12:56.545 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'org.springframework.context.event.internalEventListenerProcessor'
+
+    23:12:56.545 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'org.springframework.context.event.internalEventListenerProcessor'
+23:12:56.550 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'org.springframework.context.event.internalEventListenerFactory'
+
+    23:12:56.550 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'org.springframework.context.event.internalEventListenerFactory'
+23:12:56.557 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'org.springframework.context.annotation.internalAutowiredAnnotationProcessor'
+
+    23:12:56.557 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'org.springframework.context.annotation.internalAutowiredAnnotationProcessor'
+23:12:56.559 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'org.springframework.context.annotation.internalCommonAnnotationProcessor'
+
+    23:12:56.559 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'org.springframework.context.annotation.internalCommonAnnotationProcessor'
+23:12:56.567 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'org.springframework.context.annotation.internalPersistenceAnnotationProcessor'
+
+    23:12:56.567 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'org.springframework.context.annotation.internalPersistenceAnnotationProcessor'
+23:12:56.568 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'org.springframework.boot.test.mock.mockito.MockitoPostProcessor$SpyPostProcessor'
+
+    23:12:56.568 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'org.springframework.boot.test.mock.mockito.MockitoPostProcessor$SpyPostProcessor'
+23:12:56.591 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'org.springframework.test.context.support.internalDynamicPropertyRegistrarBeanInitializer'
+
+    23:12:56.591 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'org.springframework.test.context.support.internalDynamicPropertyRegistrarBeanInitializer'
+23:12:56.624 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'takServerTestApplicationConfig'
+
+    23:12:56.624 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'takServerTestApplicationConfig'
+23:12:56.639 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'jaxbMarshaller'
+
+    23:12:56.639 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'jaxbMarshaller'
+23:12:56.667 [Test worker] DEBUG o.s.oxm.jaxb.Jaxb2Marshaller - Creating JAXBContext with classes to be bound [class com.bbn.marti.config.Input]
+
+    23:12:56.667 [Test worker] DEBUG o.s.oxm.jaxb.Jaxb2Marshaller - Creating JAXBContext with classes to be bound [class com.bbn.marti.config.Input]
+23:12:56.905 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'objectMapper'
+
+    23:12:56.905 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'objectMapper'
+23:12:57.066 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'clusterMessageConverter'
+
+    23:12:57.066 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'clusterMessageConverter'
+23:12:57.102 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'serverInfo'
+
+    23:12:57.102 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'serverInfo'
+23:12:57.105 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'getDistributedConfiguration'
+
+    23:12:57.105 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'getDistributedConfiguration'
+23:12:57.117 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'springContextBean'
+
+    23:12:57.117 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'springContextBean'
+23:12:57.120 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'coreSpringContextBean'
+
+    23:12:57.120 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'coreSpringContextBean'
+23:12:57.153 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'converter'
+
+    23:12:57.153 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'converter'
+23:12:57.157 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'ignite'
+
+    23:12:57.157 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'ignite'
+23:12:57.164 [Test worker] DEBUG t.s.ignite.IgniteConfigurationHolder - Config file does not exist
+
+    23:12:57.164 [Test worker] DEBUG t.s.ignite.IgniteConfigurationHolder - Config file does not exist
+Ignite SPI connections per node: 14
+
+    Ignite SPI connections per node: 14
+23:12:57.408 [Test worker] WARN  t.s.TakServerTestApplicationConfig - Redirecting ignite logs to '/workspace/src/takserver-core/build/tmp/test/logs/config-ignite.log'.
+
+    23:12:57.408 [Test worker] WARN  t.s.TakServerTestApplicationConfig - Redirecting ignite logs to '/workspace/src/takserver-core/build/tmp/test/logs/config-ignite.log'.
+[23:12:57]    __________  ________________
+
+    [23:12:57]    __________  ________________
+[23:12:57]   /  _/ ___/ |/ /  _/_  __/ __/
+
+    [23:12:57]   /  _/ ___/ |/ /  _/_  __/ __/
+[23:12:57]  _/ // (7 7    // /  / / / _/
+
+    [23:12:57]  _/ // (7 7    // /  / / / _/
+[23:12:57] /___/\___/_/|_/___/ /_/ /x___/
+
+    [23:12:57] /___/\___/_/|_/___/ /_/ /x___/
+[23:12:57]
+
+    [23:12:57]
+[23:12:57] ver. 2.17.0#20250209-sha1:d53d4540
+
+    [23:12:57] ver. 2.17.0#20250209-sha1:d53d4540
+[23:12:57] 2025 Copyright(C) Apache Software Foundation
+
+    [23:12:57] 2025 Copyright(C) Apache Software Foundation
+[23:12:57]
+
+    [23:12:57]
+[23:12:57] Ignite documentation: https://ignite.apache.org
+
+    [23:12:57] Ignite documentation: https://ignite.apache.org
+[23:12:57]
+
+    [23:12:57]
+[23:12:57] Quiet mode.
+
+    [23:12:57] Quiet mode.
+[23:12:57]   ^-- Logging by 'Slf4jLogger [impl=Logger[o.a.i.i.IgniteKernal], quiet=true]'
+
+    [23:12:57]   ^-- Logging by 'Slf4jLogger [impl=Logger[o.a.i.i.IgniteKernal], quiet=true]'
+[23:12:57]   ^-- To see **FULL** console log here add -DIGNITE_QUIET=false or "-v" to ignite.{sh|bat}
+
+    [23:12:57]   ^-- To see **FULL** console log here add -DIGNITE_QUIET=false or "-v" to ignite.{sh|bat}
+[23:12:57]
+
+    [23:12:57]
+[23:12:57] OS: Linux 7.0.14-orbstack-00380-ga7e0a2dc9535 amd64
+
+    [23:12:57] OS: Linux 7.0.14-orbstack-00380-ga7e0a2dc9535 amd64
+[23:12:57] VM information: OpenJDK Runtime Environment 17.0.21.1+2 Eclipse Adoptium OpenJDK 64-Bit Server VM 17.0.21.1+2
+
+    [23:12:57] VM information: OpenJDK Runtime Environment 17.0.21.1+2 Eclipse Adoptium OpenJDK 64-Bit Server VM 17.0.21.1+2
+[23:12:57] Please set system property '-Djava.net.preferIPv4Stack=true' to avoid possible problems in mixed environments.
+
+    [23:12:57] Please set system property '-Djava.net.preferIPv4Stack=true' to avoid possible problems in mixed environments.
+[23:12:57] Configured plugins:
+
+    [23:12:57] Configured plugins:
+[23:12:57]   ^-- None
+
+    [23:12:57]   ^-- None
+[23:12:57]
+
+    [23:12:57]
+[23:12:57] Configured failure handler: [hnd=NoOpFailureHandler [super=AbstractFailureHandler [ignoredFailureTypes=UnmodifiableSet [SYSTEM_WORKER_BLOCKED, SYSTEM_CRITICAL_OPERATION_TIMEOUT]]]]
+
+    [23:12:57] Configured failure handler: [hnd=NoOpFailureHandler [super=AbstractFailureHandler [ignoredFailureTypes=UnmodifiableSet [SYSTEM_WORKER_BLOCKED, SYSTEM_CRITICAL_OPERATION_TIMEOUT]]]]
+[23:12:57] Initial heap size is 252MB (should be no less than 512MB, use -Xms512m -Xmx512m).
+
+    [23:12:57] Initial heap size is 252MB (should be no less than 512MB, use -Xms512m -Xmx512m).
+[23:12:58] Message queue limit is set to 0 which may lead to potential OOMEs when running cache operations in FULL_ASYNC or PRIMARY_SYNC modes due to message queues growth on sender and receiver sides.
+
+    [23:12:58] Message queue limit is set to 0 which may lead to potential OOMEs when running cache operations in FULL_ASYNC or PRIMARY_SYNC modes due to message queues growth on sender and receiver sides.
+[23:12:59] Data Regions Started: 3
+
+    [23:12:59] Data Regions Started: 3
+[23:12:59]
+
+    [23:12:59]
+[23:12:59]     ^--   sysMemPlc region [type=internal, persistence=false, lazyAlloc=false,
+
+    [23:12:59]     ^--   sysMemPlc region [type=internal, persistence=false, lazyAlloc=false,
+[23:12:59]       ...  initCfg=40MB, maxCfg=100MB, usedRam=0MB, freeRam=100%, allocRam=40MB]
+
+    [23:12:59]       ...  initCfg=40MB, maxCfg=100MB, usedRam=0MB, freeRam=100%, allocRam=40MB]
+[23:12:59]     ^--   takserver-cache-region region [type=default, persistence=false, lazyAlloc=true,
+
+    [23:12:59]     ^--   takserver-cache-region region [type=default, persistence=false, lazyAlloc=true,
+[23:12:59]       ...  initCfg=500MB, maxCfg=500MB, usedRam=0MB, freeRam=100%, allocRam=0MB]
+
+    [23:12:59]       ...  initCfg=500MB, maxCfg=500MB, usedRam=0MB, freeRam=100%, allocRam=0MB]
+[23:12:59]     ^--   volatileDsMemPlc region [type=user, persistence=false, lazyAlloc=true,
+
+    [23:12:59]     ^--   volatileDsMemPlc region [type=user, persistence=false, lazyAlloc=true,
+[23:12:59]       ...  initCfg=40MB, maxCfg=100MB, usedRam=0MB, freeRam=100%, allocRam=0MB]
+
+    [23:12:59]       ...  initCfg=40MB, maxCfg=100MB, usedRam=0MB, freeRam=100%, allocRam=0MB]
+[23:12:59] Security status [authentication=off, sandbox=off, tls/ssl=off]
+
+    [23:12:59] Security status [authentication=off, sandbox=off, tls/ssl=off]
+[23:12:59] Performance suggestions for grid  (fix if possible)
+
+    [23:12:59] Performance suggestions for grid  (fix if possible)
+[23:12:59] To disable, set -DIGNITE_PERFORMANCE_SUGGESTIONS_DISABLED=true
+
+    [23:12:59] To disable, set -DIGNITE_PERFORMANCE_SUGGESTIONS_DISABLED=true
+[23:12:59]   ^-- Set max direct memory size if getting 'OOME: Direct buffer memory' (add '-XX:MaxDirectMemorySize=<size>[g|G|m|M|k|K]' to JVM options)
+
+    [23:12:59]   ^-- Set max direct memory size if getting 'OOME: Direct buffer memory' (add '-XX:MaxDirectMemorySize=<size>[g|G|m|M|k|K]' to JVM options)
+[23:12:59]   ^-- Speed up flushing of dirty pages by OS (alter vm.dirty_writeback_centisecs and vm.dirty_expire_centisecs parameters by setting to 500)
+
+    [23:12:59]   ^-- Speed up flushing of dirty pages by OS (alter vm.dirty_writeback_centisecs and vm.dirty_expire_centisecs parameters by setting to 500)
+[23:12:59]   ^-- Reduce pages swapping ratio (set vm.swappiness=10 or less)
+
+    [23:12:59]   ^-- Reduce pages swapping ratio (set vm.swappiness=10 or less)
+[23:12:59]   ^-- Disable assertions (remove '-ea' from JVM options)
+
+    [23:12:59]   ^-- Disable assertions (remove '-ea' from JVM options)
+[23:12:59] Refer to this page for more performance suggestions: https://ignite.apache.org/docs/latest/perf-and-troubleshooting/memory-tuning
+
+    [23:12:59] Refer to this page for more performance suggestions: https://ignite.apache.org/docs/latest/perf-and-troubleshooting/memory-tuning
+[23:12:59]
+
+    [23:12:59]
+[23:12:59]
+
+    [23:12:59]
+[23:12:59] Ignite node started OK (id=f6cd469e)
+
+    [23:12:59] Ignite node started OK (id=f6cd469e)
+[23:12:59] Topology snapshot [ver=1, locNode=f6cd469e, servers=1, clients=0, state=ACTIVE, CPUs=14, offheap=0.49GB, heap=0.5GB]
+
+    [23:12:59] Topology snapshot [ver=1, locNode=f6cd469e, servers=1, clients=0, state=ACTIVE, CPUs=14, offheap=0.49GB, heap=0.5GB]
+[23:12:59]   ^-- Baseline [id=0, size=1, online=1, offline=0]
+
+    [23:12:59]   ^-- Baseline [id=0, size=1, online=1, offline=0]
+23:12:59.970 [services-deployment-worker-#76] ERROR c.b.m.r.config.LocalConfiguration - Config file does not exist.
+
+    23:12:59.970 [services-deployment-worker-#76] ERROR c.b.m.r.config.LocalConfiguration - Config file does not exist.
+23:12:59.976 [services-deployment-worker-#76] INFO  c.b.m.r.config.LocalConfiguration - base url for V2 federated mission packages: https://192.168.215.2:8443/Marti
+
+    23:12:59.976 [services-deployment-worker-#76] INFO  c.b.m.r.config.LocalConfiguration - base url for V2 federated mission packages: https://192.168.215.2:8443/Marti
+23:12:59.977 [services-deployment-worker-#76] INFO  c.b.m.r.config.LocalConfiguration - saving upgraded QoS configuration
+
+    23:12:59.977 [services-deployment-worker-#76] INFO  c.b.m.r.config.LocalConfiguration - saving upgraded QoS configuration
+23:13:00.119 [services-deployment-worker-#76] INFO  c.b.m.r.config.LocalConfiguration - upgrade detected
+
+    23:13:00.119 [services-deployment-worker-#76] INFO  c.b.m.r.config.LocalConfiguration - upgrade detected
+23:13:00.119 [services-deployment-worker-#76] INFO  c.b.m.r.config.LocalConfiguration - upgrading configuration
+
+    23:13:00.119 [services-deployment-worker-#76] INFO  c.b.m.r.config.LocalConfiguration - upgrading configuration
+23:13:00.138 [services-deployment-worker-#76] INFO  c.b.m.r.config.LocalConfiguration - saving upgraded configuration
+
+    23:13:00.138 [services-deployment-worker-#76] INFO  c.b.m.r.config.LocalConfiguration - saving upgraded configuration
+messaging process Xmx (bytes) 536870912
+
+    messaging process Xmx (bytes) 536870912
+cache computed offheap max size 524288000 bytes
+
+    cache computed offheap max size 524288000 bytes
+cache computed offheap initial size 524288000 bytes
+
+    cache computed offheap initial size 524288000 bytes
+ignite thread pool size: -1
+
+    ignite thread pool size: -1
+Ignite SPI connections per node: 14
+
+    Ignite SPI connections per node: 14
+23:13:00.768 [services-deployment-worker-#76] DEBUG c.b.m.r.c.DistributedConfiguration - init method DistributedConfiguration
+
+    23:13:00.768 [services-deployment-worker-#76] DEBUG c.b.m.r.c.DistributedConfiguration - init method DistributedConfiguration
+23:13:00.771 [service-#84] DEBUG c.b.m.r.c.DistributedConfiguration - execute method DistributedConfiguration
+
+    23:13:00.771 [service-#84] DEBUG c.b.m.r.c.DistributedConfiguration - execute method DistributedConfiguration
+Ignite SPI connections per node: 14
+
+    Ignite SPI connections per node: 14
+23:13:00.806 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'subscriptionStore'
+
+    23:13:00.806 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'subscriptionStore'
+23:13:00.839 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'propertiesService'
+
+    23:13:00.839 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'propertiesService'
+23:13:00.843 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'propertiesApi'
+
+    23:13:00.843 [Test worker] DEBUG o.s.b.f.s.DefaultListableBeanFactory - Creating shared instance of singleton bean 'propertiesApi'
+23:13:00.887 [Test worker] DEBUG o.s.c.e.EventListenerMethodProcessor - 1 @EventListener methods processed on bean 'subscriptionStore': {private void com.bbn.marti.service.SubscriptionStore.init()=@org.springframework.context.event.EventListener(classes={org.springframework.context.event.ContextRefreshedEvent.class}, condition="", defaultExecution=true, id="", value={org.springframework.context.event.ContextRefreshedEvent.class})}
+
+    23:13:00.887 [Test worker] DEBUG o.s.c.e.EventListenerMethodProcessor - 1 @EventListener methods processed on bean 'subscriptionStore': {private void com.bbn.marti.service.SubscriptionStore.init()=@org.springframework.context.event.EventListener(classes={org.springframework.context.event.ContextRefreshedEvent.class}, condition="", defaultExecution=true, id="", value={org.springframework.context.event.ContextRefreshedEvent.class})}
+23:13:00.907 [Test worker] DEBUG c.b.marti.service.SubscriptionStore - init SubscriptionStore. ignite instance IgniteKernal [info=org.apache.ignite.internal.plugin.IgniteLogInfoProviderImpl@6785786d, longJVMPauseDetector=LongJVMPauseDetector [workerRef=Thread[jvm-pause-detector-worker,5,main], longPausesCnt=0, longPausesTotalDuration=0, lastWakeUpTime=2268266, longPausesTimestamps=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], longPausesDurations=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]], cfg=IgniteConfiguration [igniteInstanceName=null, pubPoolSize=14, svcPoolSize=14, callbackPoolSize=14, stripedPoolSize=14, sysPoolSize=14, mgmtPoolSize=4, dataStreamerPoolSize=14, utilityCachePoolSize=14, utilityCacheKeepAliveTime=60000, p2pPoolSize=2, qryPoolSize=14, buildIdxPoolSize=3, igniteHome=null, igniteWorkDir=/workspace/src/takserver-core/ignite/work/config-tmp-work, mbeanSrv=com.sun.jmx.mbeanserver.JmxMBeanServer@4863c8ac, nodeId=f6cd469e-70ad-412b-ae91-782bee13e7e4, marsh=BinaryMarshaller [], marshLocJobs=false, p2pEnabled=false, netTimeout=5000, netCompressionLevel=1, sndRetryDelay=1000, sndRetryCnt=3, metricsHistSize=10000, metricsUpdateFreq=2000, metricsExpTime=9223372036854775807, discoSpi=TcpDiscoverySpi [addrRslvr=null, addressFilter=null, sockTimeout=5000, ackTimeout=5000, marsh=JdkMarshaller [clsFilter=org.apache.ignite.marshaller.IgniteMarshallerClassFilter@fbbedd80], reconCnt=10, reconDelay=2000, maxAckTimeout=600000, soLinger=0, forceSrvMode=false, clientReconnectDisabled=false, internalLsnr=null, skipAddrsRandomization=false], segPlc=USE_FAILURE_HANDLER, segResolveAttempts=2, waitForSegOnStart=true, allResolversPassReq=true, segChkFreq=10000, commSpi=TcpCommunicationSpi [connectGate=org.apache.ignite.spi.communication.tcp.internal.ConnectGateway@11d2714a, ctxInitLatch=java.util.concurrent.CountDownLatch@ca546a1[Count = 0], stopping=false, clientPool=org.apache.ignite.spi.communication.tcp.internal.ConnectionClientPool@498503cb, nioSrvWrapper=org.apache.ignite.spi.communication.tcp.internal.GridNioServerWrapper@380e3122, stateProvider=org.apache.ignite.spi.communication.tcp.internal.ClusterStateProvider@576323ff], evtSpi=org.apache.ignite.spi.eventstorage.NoopEventStorageSpi@2c8a445b, colSpi=NoopCollisionSpi [], deploySpi=LocalDeploymentSpi [], indexingSpi=org.apache.ignite.spi.indexing.noop.NoopIndexingSpi@18026052, addrRslvr=null, encryptionSpi=org.apache.ignite.spi.encryption.noop.NoopEncryptionSpi@489f62a3, tracingSpi=org.apache.ignite.spi.tracing.NoopTracingSpi@6e068ac9, clientMode=false, rebalanceThreadPoolSize=3, rebalanceTimeout=10000, rebalanceBatchesPrefetchCnt=3, rebalanceThrottle=0, rebalanceBatchSize=524288, txCfg=TransactionConfiguration [txSerEnabled=false, dfltIsolation=REPEATABLE_READ, dfltConcurrency=PESSIMISTIC, dfltTxTimeout=0, txTimeoutOnPartitionMapExchange=0, pessimisticTxLogSize=0, pessimisticTxLogLinger=10000, tmLookupClsName=null, txManagerFactory=null, useJtaSync=false, txAwareQueriesEnabled=false], cacheSanityCheckEnabled=true, discoStartupDelay=60000, deployMode=SHARED, p2pMissedCacheSize=100, locHost=127.0.0.1, timeSrvPortBase=31100, timeSrvPortRange=100, failureDetectionTimeout=10000, sysWorkerBlockedTimeout=null, clientFailureDetectionTimeout=30000, metricsLogFreq=60000, connectorCfg=ConnectorConfiguration [jettyPath=null, host=null, port=11211, noDelay=true, directBuf=false, sndBufSize=32768, rcvBufSize=32768, idleQryCurTimeout=600000, idleQryCurCheckFreq=60000, sndQueueLimit=0, selectorCnt=4, idleTimeout=7000, sslEnabled=false, sslClientAuth=false, sslFactory=null, portRange=100, threadPoolSize=14, msgInterceptor=null], odbcCfg=null, warmupClos=null, atomicCfg=AtomicConfiguration [seqReserveSize=1000, cacheMode=PARTITIONED, backups=1, aff=null, grpName=null], classLdr=null, sslCtxFactory=null, platformCfg=null, binaryCfg=null, memCfg=null, pstCfg=null, dsCfg=DataStorageConfiguration [pageSize=4096, concLvl=0, sysDataRegConf=org.apache.ignite.configuration.SystemDataRegionConfiguration@40faff12, dfltDataRegConf=DataRegionConfiguration [name=takserver-cache-region, maxSize=524288000, initSize=524288000, swapPath=null, pageEvictionMode=RANDOM_2_LRU, pageReplacementMode=CLOCK, evictionThreshold=0.9, emptyPagesPoolSize=100, metricsEnabled=false, metricsSubIntervalCount=5, metricsRateTimeInterval=60000, persistenceEnabled=false, checkpointPageBufSize=0, lazyMemoryAllocation=true, warmUpCfg=null, memoryAllocator=null, cdcEnabled=false], dataRegions=null, storagePath=null, checkpointFreq=180000, lockWaitTime=10000, checkpointThreads=4, checkpointWriteOrder=SEQUENTIAL, walHistSize=20, maxWalArchiveSize=1073741824, walSegments=10, walSegmentSize=67108864, walPath=db/wal, walArchivePath=db/wal/archive, cdcWalPath=db/wal/cdc, cdcWalDirMaxSize=0, metricsEnabled=false, walMode=LOG_ONLY, walTlbSize=131072, walBuffSize=0, walFlushFreq=2000, walFsyncDelay=1000, walRecordIterBuffSize=67108864, alwaysWriteFullPages=false, fileIOFactory=org.apache.ignite.internal.processors.cache.persistence.file.AsyncFileIOFactory@16ac4d3d, metricsSubIntervalCnt=5, metricsRateTimeInterval=60000, walAutoArchiveAfterInactivity=-1, walForceArchiveTimeout=-1, writeThrottlingEnabled=false, walCompactionEnabled=false, walCompactionLevel=1, checkpointReadLockTimeout=null, walPageCompression=DISABLED, walPageCompressionLevel=null, dfltWarmUpCfg=null, encCfg=org.apache.ignite.configuration.EncryptionConfiguration@719c1faf, defragmentationThreadPoolSize=4, minWalArchiveSize=-1, memoryAllocator=null], snapshotPath=snapshots, snapshotThreadPoolSize=4, activeOnStart=true, activeOnStartPropSetFlag=false, autoActivation=true, autoActivationPropSetFlag=false, clusterStateOnStart=null, sqlConnCfg=null, cliConnCfg=ClientConnectorConfiguration [host=null, port=10800, portRange=100, sockSndBufSize=0, sockRcvBufSize=0, tcpNoDelay=true, maxOpenCursorsPerConn=128, threadPoolSize=28, selectorCnt=7, idleTimeout=0, handshakeTimeout=10000, jdbcEnabled=true, odbcEnabled=true, thinCliEnabled=true, sslEnabled=false, useIgniteSslCtxFactory=true, sslClientAuth=false, sslCtxFactory=null, thinCliCfg=ThinClientConfiguration [maxActiveTxPerConn=100, maxActiveComputeTasksPerConn=0, sendServerExcStackTraceToClient=false], sesOutboundMsgQueueLimit=0], authEnabled=false, failureHnd=NoOpFailureHandler [super=AbstractFailureHandler [ignoredFailureTypes=UnmodifiableSet [SYSTEM_WORKER_BLOCKED, SYSTEM_CRITICAL_OPERATION_TIMEOUT]]], commFailureRslvr=null, sqlCfg=SqlConfiguration [longQryWarnTimeout=3000, dfltQryTimeout=0, sqlQryHistSize=1000, validationEnabled=false], asyncContinuationExecutor=null], igniteInstanceName=null, startTime=1796857979892, rsrcCtx=null, reconnectState=ReconnectState [firstReconnectFut=GridFutureAdapter [ignoreInterrupts=false, state=INIT, res=null, hash=930610244], curReconnectFut=null, reconnectDone=null]]
+
+    23:13:00.907 [Test worker] DEBUG c.b.marti.service.SubscriptionStore - init SubscriptionStore. ignite instance IgniteKernal [info=org.apache.ignite.internal.plugin.IgniteLogInfoProviderImpl@6785786d, longJVMPauseDetector=LongJVMPauseDetector [workerRef=Thread[jvm-pause-detector-worker,5,main], longPausesCnt=0, longPausesTotalDuration=0, lastWakeUpTime=2268266, longPausesTimestamps=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], longPausesDurations=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]], cfg=IgniteConfiguration [igniteInstanceName=null, pubPoolSize=14, svcPoolSize=14, callbackPoolSize=14, stripedPoolSize=14, sysPoolSize=14, mgmtPoolSize=4, dataStreamerPoolSize=14, utilityCachePoolSize=14, utilityCacheKeepAliveTime=60000, p2pPoolSize=2, qryPoolSize=14, buildIdxPoolSize=3, igniteHome=null, igniteWorkDir=/workspace/src/takserver-core/ignite/work/config-tmp-work, mbeanSrv=com.sun.jmx.mbeanserver.JmxMBeanServer@4863c8ac, nodeId=f6cd469e-70ad-412b-ae91-782bee13e7e4, marsh=BinaryMarshaller [], marshLocJobs=false, p2pEnabled=false, netTimeout=5000, netCompressionLevel=1, sndRetryDelay=1000, sndRetryCnt=3, metricsHistSize=10000, metricsUpdateFreq=2000, metricsExpTime=9223372036854775807, discoSpi=TcpDiscoverySpi [addrRslvr=null, addressFilter=null, sockTimeout=5000, ackTimeout=5000, marsh=JdkMarshaller [clsFilter=org.apache.ignite.marshaller.IgniteMarshallerClassFilter@fbbedd80], reconCnt=10, reconDelay=2000, maxAckTimeout=600000, soLinger=0, forceSrvMode=false, clientReconnectDisabled=false, internalLsnr=null, skipAddrsRandomization=false], segPlc=USE_FAILURE_HANDLER, segResolveAttempts=2, waitForSegOnStart=true, allResolversPassReq=true, segChkFreq=10000, commSpi=TcpCommunicationSpi [connectGate=org.apache.ignite.spi.communication.tcp.internal.ConnectGateway@11d2714a, ctxInitLatch=java.util.concurrent.CountDownLatch@ca546a1[Count = 0], stopping=false, clientPool=org.apache.ignite.spi.communication.tcp.internal.ConnectionClientPool@498503cb, nioSrvWrapper=org.apache.ignite.spi.communication.tcp.internal.GridNioServerWrapper@380e3122, stateProvider=org.apache.ignite.spi.communication.tcp.internal.ClusterStateProvider@576323ff], evtSpi=org.apache.ignite.spi.eventstorage.NoopEventStorageSpi@2c8a445b, colSpi=NoopCollisionSpi [], deploySpi=LocalDeploymentSpi [], indexingSpi=org.apache.ignite.spi.indexing.noop.NoopIndexingSpi@18026052, addrRslvr=null, encryptionSpi=org.apache.ignite.spi.encryption.noop.NoopEncryptionSpi@489f62a3, tracingSpi=org.apache.ignite.spi.tracing.NoopTracingSpi@6e068ac9, clientMode=false, rebalanceThreadPoolSize=3, rebalanceTimeout=10000, rebalanceBatchesPrefetchCnt=3, rebalanceThrottle=0, rebalanceBatchSize=524288, txCfg=TransactionConfiguration [txSerEnabled=false, dfltIsolation=REPEATABLE_READ, dfltConcurrency=PESSIMISTIC, dfltTxTimeout=0, txTimeoutOnPartitionMapExchange=0, pessimisticTxLogSize=0, pessimisticTxLogLinger=10000, tmLookupClsName=null, txManagerFactory=null, useJtaSync=false, txAwareQueriesEnabled=false], cacheSanityCheckEnabled=true, discoStartupDelay=60000, deployMode=SHARED, p2pMissedCacheSize=100, locHost=127.0.0.1, timeSrvPortBase=31100, timeSrvPortRange=100, failureDetectionTimeout=10000, sysWorkerBlockedTimeout=null, clientFailureDetectionTimeout=30000, metricsLogFreq=60000, connectorCfg=ConnectorConfiguration [jettyPath=null, host=null, port=11211, noDelay=true, directBuf=false, sndBufSize=32768, rcvBufSize=32768, idleQryCurTimeout=600000, idleQryCurCheckFreq=60000, sndQueueLimit=0, selectorCnt=4, idleTimeout=7000, sslEnabled=false, sslClientAuth=false, sslFactory=null, portRange=100, threadPoolSize=14, msgInterceptor=null], odbcCfg=null, warmupClos=null, atomicCfg=AtomicConfiguration [seqReserveSize=1000, cacheMode=PARTITIONED, backups=1, aff=null, grpName=null], classLdr=null, sslCtxFactory=null, platformCfg=null, binaryCfg=null, memCfg=null, pstCfg=null, dsCfg=DataStorageConfiguration [pageSize=4096, concLvl=0, sysDataRegConf=org.apache.ignite.configuration.SystemDataRegionConfiguration@40faff12, dfltDataRegConf=DataRegionConfiguration [name=takserver-cache-region, maxSize=524288000, initSize=524288000, swapPath=null, pageEvictionMode=RANDOM_2_LRU, pageReplacementMode=CLOCK, evictionThreshold=0.9, emptyPagesPoolSize=100, metricsEnabled=false, metricsSubIntervalCount=5, metricsRateTimeInterval=60000, persistenceEnabled=false, checkpointPageBufSize=0, lazyMemoryAllocation=true, warmUpCfg=null, memoryAllocator=null, cdcEnabled=false], dataRegions=null, storagePath=null, checkpointFreq=180000, lockWaitTime=10000, checkpointThreads=4, checkpointWriteOrder=SEQUENTIAL, walHistSize=20, maxWalArchiveSize=1073741824, walSegments=10, walSegmentSize=67108864, walPath=db/wal, walArchivePath=db/wal/archive, cdcWalPath=db/wal/cdc, cdcWalDirMaxSize=0, metricsEnabled=false, walMode=LOG_ONLY, walTlbSize=131072, walBuffSize=0, walFlushFreq=2000, walFsyncDelay=1000, walRecordIterBuffSize=67108864, alwaysWriteFullPages=false, fileIOFactory=org.apache.ignite.internal.processors.cache.persistence.file.AsyncFileIOFactory@16ac4d3d, metricsSubIntervalCnt=5, metricsRateTimeInterval=60000, walAutoArchiveAfterInactivity=-1, walForceArchiveTimeout=-1, writeThrottlingEnabled=false, walCompactionEnabled=false, walCompactionLevel=1, checkpointReadLockTimeout=null, walPageCompression=DISABLED, walPageCompressionLevel=null, dfltWarmUpCfg=null, encCfg=org.apache.ignite.configuration.EncryptionConfiguration@719c1faf, defragmentationThreadPoolSize=4, minWalArchiveSize=-1, memoryAllocator=null], snapshotPath=snapshots, snapshotThreadPoolSize=4, activeOnStart=true, activeOnStartPropSetFlag=false, autoActivation=true, autoActivationPropSetFlag=false, clusterStateOnStart=null, sqlConnCfg=null, cliConnCfg=ClientConnectorConfiguration [host=null, port=10800, portRange=100, sockSndBufSize=0, sockRcvBufSize=0, tcpNoDelay=true, maxOpenCursorsPerConn=128, threadPoolSize=28, selectorCnt=7, idleTimeout=0, handshakeTimeout=10000, jdbcEnabled=true, odbcEnabled=true, thinCliEnabled=true, sslEnabled=false, useIgniteSslCtxFactory=true, sslClientAuth=false, sslCtxFactory=null, thinCliCfg=ThinClientConfiguration [maxActiveTxPerConn=100, maxActiveComputeTasksPerConn=0, sendServerExcStackTraceToClient=false], sesOutboundMsgQueueLimit=0], authEnabled=false, failureHnd=NoOpFailureHandler [super=AbstractFailureHandler [ignoredFailureTypes=UnmodifiableSet [SYSTEM_WORKER_BLOCKED, SYSTEM_CRITICAL_OPERATION_TIMEOUT]]], commFailureRslvr=null, sqlCfg=SqlConfiguration [longQryWarnTimeout=3000, dfltQryTimeout=0, sqlQryHistSize=1000, validationEnabled=false], asyncContinuationExecutor=null], igniteInstanceName=null, startTime=1796857979892, rsrcCtx=null, reconnectState=ReconnectState [firstReconnectFut=GridFutureAdapter [ignoreInterrupts=false, state=INIT, res=null, hash=930610244], curReconnectFut=null, reconnectDone=null]]
+23:13:00.914 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 0, missCount = 1, failureCount = 0]
+
+    23:13:00.914 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 0, missCount = 1, failureCount = 0]
+23:13:00.922 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 1, missCount = 1, failureCount = 0]
+
+    23:13:00.922 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 1, missCount = 1, failureCount = 0]
+23:13:00.928 [Test worker] DEBUG o.s.t.c.s.DirtiesContextBeforeModesTestExecutionListener - Before test method: class [ClusterMessageConverterTests], method [serializeMessageTest], class annotated with @DirtiesContext [false] with mode [null], method annotated with @DirtiesContext [false] with mode [null]
+
+
+ClusterMessageConverterTests > serializeMessageTest STANDARD_OUT
+    23:13:00.928 [Test worker] DEBUG o.s.t.c.s.DirtiesContextBeforeModesTestExecutionListener - Before test method: class [ClusterMessageConverterTests], method [serializeMessageTest], class annotated with @DirtiesContext [false] with mode [null], method annotated with @DirtiesContext [false] with mode [null]
+23:13:00.932 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 2, missCount = 1, failureCount = 0]
+
+    23:13:00.932 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 2, missCount = 1, failureCount = 0]
+23:13:00.932 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 3, missCount = 1, failureCount = 0]
+
+    23:13:00.932 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 3, missCount = 1, failureCount = 0]
+23:13:00.934 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 4, missCount = 1, failureCount = 0]
+
+    23:13:00.934 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 4, missCount = 1, failureCount = 0]
+23:13:00.936 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 5, missCount = 1, failureCount = 0]
+
+    23:13:00.936 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 5, missCount = 1, failureCount = 0]
+23:13:01.067 [Test worker] DEBUG t.s.ClusterMessageConverterTests - clusterMessage:
+
+    23:13:01.067 [Test worker] DEBUG t.s.ClusterMessageConverterTests - clusterMessage:
+��
+
+    ��
+b-t-f*JGeoChat.ANDROID-358982072593830.Green.2b4fb2c4-300d-41e6-9df3-f21b597b87e30����+8����+@�����+J  h-g-i-g-oa<NUL><NUL><NUL>��cAi<NUL><NUL><NUL>��cAq<NUL><NUL><NUL>��cAz�
+
+    b-t-f*JGeoChat.ANDROID-358982072593830.Green.2b4fb2c4-300d-41e6-9df3-f21b597b87e30����+8����+@�����+J      h-g-i-g-oa<NUL><NUL><NUL>��cAi<NUL><NUL><NUL>��cAq<NUL><NUL><NUL>��cAz�
+�<__chat id="Green" chatroom="Green"><chatgrp uid0="ANDROID-358982072593830" id="Green"/></__chat><link relation="p-p" type="a-f-G-U-C" uid="ANDROID-358982072593830"/><remarks time="2017-06-19T17:13:53.047Z" source="BAO.F.ATAK.ANDROID-358982072593830">hey there</remarks><_flow-tags_ marti1="2017-06-19T17:13:53Z"/><marti><dest mission="jimmy"/></marti>"
+
+    �<__chat id="Green" chatroom="Green"><chatgrp uid0="ANDROID-358982072593830" id="Green"/></__chat><link relation="p-p" type="a-f-G-U-C" uid="ANDROID-358982072593830"/><remarks time="2017-06-19T17:13:53.047Z" source="BAO.F.ATAK.ANDROID-358982072593830">hey there</remarks><_flow-tags_ marti1="2017-06-19T17:13:53Z"/><marti><dest mission="jimmy"/></marti>"
+
+
+
+?????? ����4 d7f8b7abeb474127abf1b63aea05d319"__ANON__@
+
+    ?????? ����4 d7f8b7abeb474127abf1b63aea05d319"__ANON__@
+23:13:01.073 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 6, missCount = 1, failureCount = 0]
+
+    23:13:01.073 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 6, missCount = 1, failureCount = 0]
+23:13:01.076 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 7, missCount = 1, failureCount = 0]
+
+    23:13:01.076 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 7, missCount = 1, failureCount = 0]
+23:13:01.077 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 8, missCount = 1, failureCount = 0]
+
+    23:13:01.077 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 8, missCount = 1, failureCount = 0]
+23:13:01.078 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 9, missCount = 1, failureCount = 0]
+
+    23:13:01.078 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 9, missCount = 1, failureCount = 0]
+23:13:01.079 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 10, missCount = 1, failureCount = 0]
+
+    23:13:01.079 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 10, missCount = 1, failureCount = 0]
+23:13:01.081 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 11, missCount = 1, failureCount = 0]
+
+    23:13:01.081 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 11, missCount = 1, failureCount = 0]
+23:13:01.083 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 12, missCount = 1, failureCount = 0]
+
+    23:13:01.083 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 12, missCount = 1, failureCount = 0]
+23:13:01.086 [Test worker] DEBUG o.s.t.c.s.DirtiesContextTestExecutionListener - After test method: class [ClusterMessageConverterTests], method [serializeMessageTest], class annotated with @DirtiesContext [false] with mode [null], method annotated with @DirtiesContext [false] with mode [null]
+
+    23:13:01.086 [Test worker] DEBUG o.s.t.c.s.DirtiesContextTestExecutionListener - After test method: class [ClusterMessageConverterTests], method [serializeMessageTest], class annotated with @DirtiesContext [false] with mode [null], method annotated with @DirtiesContext [false] with mode [null]
+23:13:01.087 [Test worker] DEBUG o.s.t.annotation.ProfileValueUtils - Retrieved @ProfileValueSourceConfiguration [null] for test class [tak.server.ClusterMessageConverterTests]
+
+
+ClusterMessageConverterTests STANDARD_OUT
+    23:13:01.087 [Test worker] DEBUG o.s.t.annotation.ProfileValueUtils - Retrieved @ProfileValueSourceConfiguration [null] for test class [tak.server.ClusterMessageConverterTests]
+23:13:01.088 [Test worker] DEBUG o.s.t.annotation.ProfileValueUtils - Retrieved ProfileValueSource type [class org.springframework.test.annotation.SystemProfileValueSource] for class [tak.server.ClusterMessageConverterTests]
+
+    23:13:01.088 [Test worker] DEBUG o.s.t.annotation.ProfileValueUtils - Retrieved ProfileValueSource type [class org.springframework.test.annotation.SystemProfileValueSource] for class [tak.server.ClusterMessageConverterTests]
+23:13:01.089 [Test worker] DEBUG o.s.t.c.s.DependencyInjectionTestExecutionListener - Performing dependency injection for test class tak.server.ClusterMessageConverterTests
+
+    23:13:01.089 [Test worker] DEBUG o.s.t.c.s.DependencyInjectionTestExecutionListener - Performing dependency injection for test class tak.server.ClusterMessageConverterTests
+23:13:01.089 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 13, missCount = 1, failureCount = 0]
+
+    23:13:01.089 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 13, missCount = 1, failureCount = 0]
+23:13:01.089 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 14, missCount = 1, failureCount = 0]
+
+    23:13:01.089 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 14, missCount = 1, failureCount = 0]
+23:13:01.091 [Test worker] DEBUG o.s.t.c.s.DirtiesContextBeforeModesTestExecutionListener - Before test method: class [ClusterMessageConverterTests], method [deserializeMessageTest], class annotated with @DirtiesContext [false] with mode [null], method annotated with @DirtiesContext [false] with mode [null]
+
+
+ClusterMessageConverterTests > deserializeMessageTest STANDARD_OUT
+    23:13:01.091 [Test worker] DEBUG o.s.t.c.s.DirtiesContextBeforeModesTestExecutionListener - Before test method: class [ClusterMessageConverterTests], method [deserializeMessageTest], class annotated with @DirtiesContext [false] with mode [null], method annotated with @DirtiesContext [false] with mode [null]
+23:13:01.092 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 15, missCount = 1, failureCount = 0]
+
+    23:13:01.092 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 15, missCount = 1, failureCount = 0]
+23:13:01.092 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 16, missCount = 1, failureCount = 0]
+
+    23:13:01.092 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 16, missCount = 1, failureCount = 0]
+23:13:01.092 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 17, missCount = 1, failureCount = 0]
+
+    23:13:01.092 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 17, missCount = 1, failureCount = 0]
+23:13:01.093 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 18, missCount = 1, failureCount = 0]
+
+    23:13:01.093 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 18, missCount = 1, failureCount = 0]
+23:13:01.153 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 19, missCount = 1, failureCount = 0]
+
+    23:13:01.153 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 19, missCount = 1, failureCount = 0]
+23:13:01.154 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 20, missCount = 1, failureCount = 0]
+
+    23:13:01.154 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 20, missCount = 1, failureCount = 0]
+23:13:01.155 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 21, missCount = 1, failureCount = 0]
+
+    23:13:01.155 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 21, missCount = 1, failureCount = 0]
+23:13:01.156 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 22, missCount = 1, failureCount = 0]
+
+    23:13:01.156 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 22, missCount = 1, failureCount = 0]
+23:13:01.156 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 23, missCount = 1, failureCount = 0]
+
+    23:13:01.156 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 23, missCount = 1, failureCount = 0]
+23:13:01.156 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 24, missCount = 1, failureCount = 0]
+
+    23:13:01.156 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 24, missCount = 1, failureCount = 0]
+23:13:01.156 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 25, missCount = 1, failureCount = 0]
+
+    23:13:01.156 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 25, missCount = 1, failureCount = 0]
+23:13:01.157 [Test worker] DEBUG o.s.t.c.s.DirtiesContextTestExecutionListener - After test method: class [ClusterMessageConverterTests], method [deserializeMessageTest], class annotated with @DirtiesContext [false] with mode [null], method annotated with @DirtiesContext [false] with mode [null]
+
+    23:13:01.157 [Test worker] DEBUG o.s.t.c.s.DirtiesContextTestExecutionListener - After test method: class [ClusterMessageConverterTests], method [deserializeMessageTest], class annotated with @DirtiesContext [false] with mode [null], method annotated with @DirtiesContext [false] with mode [null]
+23:13:01.159 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 26, missCount = 1, failureCount = 0]
+
+
+ClusterMessageConverterTests STANDARD_OUT
+    23:13:01.159 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 26, missCount = 1, failureCount = 0]
+23:13:01.159 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 27, missCount = 1, failureCount = 0]
+
+    23:13:01.159 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 27, missCount = 1, failureCount = 0]
+23:13:01.159 [Test worker] DEBUG o.s.t.c.s.DirtiesContextTestExecutionListener - After test class: class [ClusterMessageConverterTests], class annotated with @DirtiesContext [false] with mode [null]
+
+    23:13:01.159 [Test worker] DEBUG o.s.t.c.s.DirtiesContextTestExecutionListener - After test class: class [ClusterMessageConverterTests], class annotated with @DirtiesContext [false] with mode [null]
+23:13:01.164 [Test worker] DEBUG o.s.t.c.s.DefaultTestContextBootstrapper - Using ContextCustomizerFactory implementations for test class [DistributedMessageTests]: [OnFailureConditionReportContextCustomizerFactory, OverrideAutoConfigurationContextCustomizerFactory, ObservabilityContextCustomizerFactory, TypeExcludeFiltersContextCustomizerFactory, PropertyMappingContextCustomizerFactory, WebDriverContextCustomizerFactory, ImportsContextCustomizerFactory, ExcludeFilterContextCustomizerFactory, HttpGraphQlTesterContextCustomizerFactory, DuplicateJsonObjectContextCustomizerFactory, MockitoContextCustomizerFactory, TestRestTemplateContextCustomizerFactory, WebTestClientContextCustomizerFactory, DisableReactorResourceFactoryGlobalResourcesContextCustomizerFactory, BeanOverrideContextCustomizerFactory, MockServerContainerContextCustomizerFactory, DynamicPropertiesContextCustomizerFactory]
+
+
+DistributedMessageTests STANDARD_OUT
+    23:13:01.164 [Test worker] DEBUG o.s.t.c.s.DefaultTestContextBootstrapper - Using ContextCustomizerFactory implementations for test class [DistributedMessageTests]: [OnFailureConditionReportContextCustomizerFactory, OverrideAutoConfigurationContextCustomizerFactory, ObservabilityContextCustomizerFactory, TypeExcludeFiltersContextCustomizerFactory, PropertyMappingContextCustomizerFactory, WebDriverContextCustomizerFactory, ImportsContextCustomizerFactory, ExcludeFilterContextCustomizerFactory, HttpGraphQlTesterContextCustomizerFactory, DuplicateJsonObjectContextCustomizerFactory, MockitoContextCustomizerFactory, TestRestTemplateContextCustomizerFactory, WebTestClientContextCustomizerFactory, DisableReactorResourceFactoryGlobalResourcesContextCustomizerFactory, BeanOverrideContextCustomizerFactory, MockServerContainerContextCustomizerFactory, DynamicPropertiesContextCustomizerFactory]
+23:13:01.166 [Test worker] DEBUG o.s.t.c.s.DefaultTestContextBootstrapper - Using ContextCustomizers for test class [DistributedMessageTests]: [OnFailureConditionReportContextCustomizer, DisableObservabilityContextCustomizer, PropertyMappingContextCustomizer, WebDriverContextCustomizer, ExcludeFilterContextCustomizer, DuplicateJsonObjectContextCustomizer, MockitoContextCustomizer, DisableReactorResourceFactoryGlobalResourcesContextCustomizerCustomizer, DynamicPropertiesContextCustomizer]
+
+    23:13:01.166 [Test worker] DEBUG o.s.t.c.s.DefaultTestContextBootstrapper - Using ContextCustomizers for test class [DistributedMessageTests]: [OnFailureConditionReportContextCustomizer, DisableObservabilityContextCustomizer, PropertyMappingContextCustomizer, WebDriverContextCustomizer, ExcludeFilterContextCustomizer, DuplicateJsonObjectContextCustomizer, MockitoContextCustomizer, DisableReactorResourceFactoryGlobalResourcesContextCustomizerCustomizer, DynamicPropertiesContextCustomizer]
+23:13:01.168 [Test worker] DEBUG o.s.t.c.u.TestContextSpringFactoriesUtils - Skipping candidate TestExecutionListener [org.springframework.test.context.observation.MicrometerObservationRegistryTestExecutionListener] due to a missing dependency. Specify custom TestExecutionListener classes or make the default TestExecutionListener classes and their required dependencies available. Offending class: io.micrometer.context.ThreadLocalAccessor. MicrometerObservationRegistryTestExecutionListener requires io.micrometer:micrometer-observation:1.10.8 or higher and io.micrometer:context-propagation:1.0.3 or higher.
+
+    23:13:01.168 [Test worker] DEBUG o.s.t.c.u.TestContextSpringFactoriesUtils - Skipping candidate TestExecutionListener [org.springframework.test.context.observation.MicrometerObservationRegistryTestExecutionListener] due to a missing dependency. Specify custom TestExecutionListener classes or make the default TestExecutionListener classes and their required dependencies available. Offending class: io.micrometer.context.ThreadLocalAccessor. MicrometerObservationRegistryTestExecutionListener requires io.micrometer:micrometer-observation:1.10.8 or higher and io.micrometer:context-propagation:1.0.3 or higher.
+23:13:01.170 [Test worker] DEBUG o.s.t.c.s.DefaultTestContextBootstrapper - Using TestExecutionListeners for test class [DistributedMessageTests]: [ServletTestExecutionListener, DirtiesContextBeforeModesTestExecutionListener, ApplicationEventsTestExecutionListener, MockitoTestExecutionListener, BeanOverrideTestExecutionListener, DependencyInjectionTestExecutionListener, DirtiesContextTestExecutionListener, CommonCachesTestExecutionListener, TransactionalTestExecutionListener, SqlScriptsTestExecutionListener, EventPublishingTestExecutionListener, RestDocsTestExecutionListener, MockRestServiceServerResetTestExecutionListener, MockMvcPrintOnlyOnFailureTestExecutionListener, WebDriverTestExecutionListener, MockWebServiceServerTestExecutionListener, ResetMocksTestExecutionListener, MockitoResetTestExecutionListener]
+
+    23:13:01.170 [Test worker] DEBUG o.s.t.c.s.DefaultTestContextBootstrapper - Using TestExecutionListeners for test class [DistributedMessageTests]: [ServletTestExecutionListener, DirtiesContextBeforeModesTestExecutionListener, ApplicationEventsTestExecutionListener, MockitoTestExecutionListener, BeanOverrideTestExecutionListener, DependencyInjectionTestExecutionListener, DirtiesContextTestExecutionListener, CommonCachesTestExecutionListener, TransactionalTestExecutionListener, SqlScriptsTestExecutionListener, EventPublishingTestExecutionListener, RestDocsTestExecutionListener, MockRestServiceServerResetTestExecutionListener, MockMvcPrintOnlyOnFailureTestExecutionListener, WebDriverTestExecutionListener, MockWebServiceServerTestExecutionListener, ResetMocksTestExecutionListener, MockitoResetTestExecutionListener]
+23:13:01.170 [Test worker] DEBUG o.s.t.annotation.ProfileValueUtils - Retrieved @ProfileValueSourceConfiguration [null] for test class [tak.server.DistributedMessageTests]
+
+    23:13:01.170 [Test worker] DEBUG o.s.t.annotation.ProfileValueUtils - Retrieved @ProfileValueSourceConfiguration [null] for test class [tak.server.DistributedMessageTests]
+23:13:01.171 [Test worker] DEBUG o.s.t.annotation.ProfileValueUtils - Retrieved ProfileValueSource type [class org.springframework.test.annotation.SystemProfileValueSource] for class [tak.server.DistributedMessageTests]
+
+    23:13:01.171 [Test worker] DEBUG o.s.t.annotation.ProfileValueUtils - Retrieved ProfileValueSource type [class org.springframework.test.annotation.SystemProfileValueSource] for class [tak.server.DistributedMessageTests]
+23:13:01.171 [Test worker] DEBUG o.s.t.annotation.ProfileValueUtils - Retrieved @ProfileValueSourceConfiguration [null] for test class [tak.server.DistributedMessageTests]
+
+    23:13:01.171 [Test worker] DEBUG o.s.t.annotation.ProfileValueUtils - Retrieved @ProfileValueSourceConfiguration [null] for test class [tak.server.DistributedMessageTests]
+23:13:01.171 [Test worker] DEBUG o.s.t.annotation.ProfileValueUtils - Retrieved ProfileValueSource type [class org.springframework.test.annotation.SystemProfileValueSource] for class [tak.server.DistributedMessageTests]
+
+    23:13:01.171 [Test worker] DEBUG o.s.t.annotation.ProfileValueUtils - Retrieved ProfileValueSource type [class org.springframework.test.annotation.SystemProfileValueSource] for class [tak.server.DistributedMessageTests]
+23:13:01.171 [Test worker] DEBUG o.s.t.c.s.DirtiesContextBeforeModesTestExecutionListener - Before test class: class [DistributedMessageTests], class annotated with @DirtiesContext [false] with mode [null]
+
+    23:13:01.171 [Test worker] DEBUG o.s.t.c.s.DirtiesContextBeforeModesTestExecutionListener - Before test class: class [DistributedMessageTests], class annotated with @DirtiesContext [false] with mode [null]
+23:13:01.172 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 28, missCount = 1, failureCount = 0]
+
+    23:13:01.172 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 28, missCount = 1, failureCount = 0]
+23:13:01.173 [Test worker] DEBUG o.s.t.annotation.ProfileValueUtils - Retrieved @ProfileValueSourceConfiguration [null] for test class [tak.server.DistributedMessageTests]
+
+    23:13:01.173 [Test worker] DEBUG o.s.t.annotation.ProfileValueUtils - Retrieved @ProfileValueSourceConfiguration [null] for test class [tak.server.DistributedMessageTests]
+23:13:01.173 [Test worker] DEBUG o.s.t.annotation.ProfileValueUtils - Retrieved ProfileValueSource type [class org.springframework.test.annotation.SystemProfileValueSource] for class [tak.server.DistributedMessageTests]
+
+    23:13:01.173 [Test worker] DEBUG o.s.t.annotation.ProfileValueUtils - Retrieved ProfileValueSource type [class org.springframework.test.annotation.SystemProfileValueSource] for class [tak.server.DistributedMessageTests]
+23:13:01.174 [Test worker] DEBUG o.s.t.c.s.DependencyInjectionTestExecutionListener - Performing dependency injection for test class tak.server.DistributedMessageTests
+
+    23:13:01.174 [Test worker] DEBUG o.s.t.c.s.DependencyInjectionTestExecutionListener - Performing dependency injection for test class tak.server.DistributedMessageTests
+23:13:01.174 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 29, missCount = 1, failureCount = 0]
+
+    23:13:01.174 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 29, missCount = 1, failureCount = 0]
+23:13:01.175 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 30, missCount = 1, failureCount = 0]
+
+    23:13:01.175 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 30, missCount = 1, failureCount = 0]
+23:13:01.177 [Test worker] DEBUG o.s.t.c.s.DirtiesContextBeforeModesTestExecutionListener - Before test method: class [DistributedMessageTests], method [serializeCotEventContainer], class annotated with @DirtiesContext [false] with mode [null], method annotated with @DirtiesContext [false] with mode [null]
+
+
+DistributedMessageTests > serializeCotEventContainer STANDARD_OUT
+    23:13:01.177 [Test worker] DEBUG o.s.t.c.s.DirtiesContextBeforeModesTestExecutionListener - Before test method: class [DistributedMessageTests], method [serializeCotEventContainer], class annotated with @DirtiesContext [false] with mode [null], method annotated with @DirtiesContext [false] with mode [null]
+23:13:01.178 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 31, missCount = 1, failureCount = 0]
+
+    23:13:01.178 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 31, missCount = 1, failureCount = 0]
+23:13:01.178 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 32, missCount = 1, failureCount = 0]
+
+    23:13:01.178 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 32, missCount = 1, failureCount = 0]
+23:13:01.179 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 33, missCount = 1, failureCount = 0]
+
+    23:13:01.179 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 33, missCount = 1, failureCount = 0]
+23:13:01.180 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 34, missCount = 1, failureCount = 0]
+
+    23:13:01.180 [Test worker] DEBUG o.springframework.test.context.cache - Spring test ApplicationContext cache statistics: [DefaultContextCache@37d8562f size = 1, maxSize = 32, parentContextCount = 0, hitCount = 34, missCount = 1, failureCount = 0]

@@ -1,0 +1,131 @@
+openjdk version "17.0.21.1" 2026-11-17
+OpenJDK Runtime Environment Temurin-17.0.21.1+2 (build 17.0.21.1+2)
+OpenJDK 64-Bit Server VM Temurin-17.0.21.1+2 (build 17.0.21.1+2, mixed mode, sharing)
+Downloading https://services.gradle.org/distributions/gradle-8.10.2-bin.zip
+.............10%.............20%.............30%.............40%.............50%.............60%.............70%.............80%.............90%.............100%
+
+Welcome to Gradle 8.10.2!
+
+Here are the highlights of this release:
+ - Support for Java 23
+ - Faster configuration cache
+ - Better configuration cache reports
+
+For more details see https://docs.gradle.org/8.10.2/release-notes.html
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.10.2/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build
+
+> Configure project :takserver-protobuf
+NOT USING CI
+APPLYING PROTO PATCH
+
+> Task :clean UP-TO-DATE
+> Task :federation-common:clean UP-TO-DATE
+> Task :federation-hub-broker:clean UP-TO-DATE
+> Task :federation-hub-plugin-manager:clean UP-TO-DATE
+> Task :federation-hub-plugins:clean UP-TO-DATE
+> Task :federation-hub-policy:clean UP-TO-DATE
+> Task :federation-hub-ui:clean UP-TO-DATE
+> Task :takserver-cluster:clean UP-TO-DATE
+> Task :takserver-common:clean
+> Task :takserver-core:clean UP-TO-DATE
+> Task :takserver-fig-core:clean UP-TO-DATE
+> Task :takserver-package:clean UP-TO-DATE
+> Task :takserver-plugin-manager:clean UP-TO-DATE
+> Task :takserver-plugins:clean UP-TO-DATE
+> Task :takserver-protobuf:clean
+> Task :takserver-retention:clean UP-TO-DATE
+> Task :takserver-schemamanager:clean UP-TO-DATE
+> Task :takserver-takcl-core:clean UP-TO-DATE
+> Task :takserver-tool-ui:clean UP-TO-DATE
+> Task :takserver-usermanager:clean UP-TO-DATE
+> Task :takserver-core:takserver-war:clean UP-TO-DATE
+> Task :takserver-fig-core:rol:clean UP-TO-DATE
+> Task :takserver-package:API:clean UP-TO-DATE
+> Task :takserver-package:database:clean UP-TO-DATE
+> Task :takserver-package:federation-hub:clean UP-TO-DATE
+> Task :takserver-package:launcher:clean UP-TO-DATE
+> Task :takserver-package:messaging:clean UP-TO-DATE
+> Task :takserver-package:takserver:clean UP-TO-DATE
+> Task :takserver-common:jaxb
+> Task :takserver-protobuf:protobufDummy UP-TO-DATE
+> Task :takserver-protobuf:extractIncludeProto
+> Task :takserver-protobuf:extractProto
+Caught exception: Couldn't poll for events, error = 4
+Error while receiving file changes
+net.rubygrapefruit.platform.NativeException: Couldn't poll for events, error = 4
+        at net.rubygrapefruit.platform.internal.jni.AbstractNativeFileEventFunctions$NativeFileWatcher.executeRunLoop0(Native Method)
+        at net.rubygrapefruit.platform.internal.jni.AbstractNativeFileEventFunctions$NativeFileWatcher.executeRunLoop(AbstractNativeFileEventFunctions.java:42)
+        at net.rubygrapefruit.platform.internal.jni.AbstractFileEventFunctions$AbstractFileWatcher$1.run(AbstractFileEventFunctions.java:154)
+> Task :takserver-protobuf:generateProto
+> Task :takserver-protobuf:compileJava
+> Task :takserver-fig-core:rol:generateGrammarSource
+> Task :takserver-fig-core:rol:compileJava
+/workspace/src/takserver-fig-core/src/main/java/io/netty/handler/ssl/ReferenceCountedOpenSslEngine.java:2361: warning: [removal] X509Certificate in javax.security.cert has been deprecated and marked for removal
+    private static final X509Certificate[] JAVAX_CERTS_NOT_SUPPORTED = new X509Certificate[0];
+> Task :takserver-fig-core:compileJava
+
+                         ^
+/workspace/src/takserver-fig-core/src/main/java/io/netty/handler/ssl/ReferenceCountedOpenSslEngine.java:2361: warning: [removal] X509Certificate in javax.security.cert has been deprecated and marked for removal
+    private static final X509Certificate[] JAVAX_CERTS_NOT_SUPPORTED = new X509Certificate[0];
+                                                                           ^
+/workspace/src/takserver-fig-core/src/main/java/io/netty/handler/ssl/ReferenceCountedOpenSslEngine.java:2654: warning: [removal] getPeerCertificateChain() in SSLSession has been deprecated and marked for removal
+        public X509Certificate[] getPeerCertificateChain() throws SSLPeerUnverifiedException {
+                                 ^
+/workspace/src/takserver-fig-core/src/main/java/io/netty/handler/ssl/ReferenceCountedOpenSslEngine.java:2368: warning: [removal] X509Certificate in javax.security.cert has been deprecated and marked for removal
+        private X509Certificate[] x509PeerCerts;
+                ^
+/workspace/src/takserver-fig-core/src/main/java/io/netty/handler/ssl/ReferenceCountedOpenSslEngine.java:2567: warning: [removal] X509Certificate in javax.security.cert has been deprecated and marked for removal
+                                x509PeerCerts = new X509Certificate[peerCertificateChain.length];
+                                                    ^
+/workspace/src/takserver-fig-core/src/main/java/io/netty/handler/ssl/ReferenceCountedOpenSslEngine.java:2586: warning: [removal] X509Certificate in javax.security.cert has been deprecated and marked for removal
+                                    x509PeerCerts = new X509Certificate[] {
+                                                        ^
+/workspace/src/takserver-fig-core/src/main/java/io/netty/handler/ssl/ReferenceCountedOpenSslEngine.java:2597: warning: [removal] X509Certificate in javax.security.cert has been deprecated and marked for removal
+                                    x509PeerCerts = new X509Certificate[peerCertificateChain.length + 1];
+                                                        ^
+/workspace/src/takserver-fig-core/src/main/java/io/netty/handler/ssl/ReferenceCountedOpenSslEngine.java:2654: warning: [removal] X509Certificate in javax.security.cert has been deprecated and marked for removal
+        public X509Certificate[] getPeerCertificateChain() throws SSLPeerUnverifiedException {
+               ^
+Note: /workspace/src/takserver-fig-core/src/main/java/io/netty/handler/ssl/ReferenceCountedOpenSslEngine.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+8 warnings
+
+> Task :takserver-plugins:compileJava
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+> Task :takserver-common:compileJava
+
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+
+> Task :takserver-protobuf:applyGrpcPatch FAILED
+
+FAILURE: Build failed with an exception.
+
+* Where:
+Build file '/workspace/src/takserver-protobuf/build.gradle' line: 109
+
+* What went wrong:
+Execution failed for task ':takserver-protobuf:applyGrpcPatch'.
+> java.io.IOException: Cannot run program "patch" (in directory "/workspace/src/takserver-protobuf"): error=2, No such file or directory
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.10.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 2m 33s
+39 actionable tasks: 13 executed, 26 up-to-date

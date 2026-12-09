@@ -1,0 +1,21 @@
+17-jdk-jammy: Pulling from library/eclipse-temurin
+10bf86cf9a4c: Pulling fs layer
+ba082564e660: Pulling fs layer
+95cc6750fe1c: Pulling fs layer
+e0f2535a9941: Pulling fs layer
+11947ee4c8b4: Pulling fs layer
+10bf86cf9a4c: Download complete
+11947ee4c8b4: Download complete
+95cc6750fe1c: Download complete
+651c8288c7a5: Download complete
+a7068954ed4c: Download complete
+ba082564e660: Download complete
+ba082564e660: Pull complete
+95cc6750fe1c: Pull complete
+e0f2535a9941: Download complete
+11947ee4c8b4: Pull complete
+e0f2535a9941: Pull complete
+10bf86cf9a4c: Pull complete
+Digest: sha256:8fa8154a51eb54bcc7d2579576ed1003beeb81e1efd6b9b2e2bee92d3e42ece3
+Status: Downloaded newer image for eclipse-temurin:17-jdk-jammy
+docker.io/library/eclipse-temurin:17-jdk-jammy
