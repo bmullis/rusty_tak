@@ -27,7 +27,7 @@ See the [roadmap](roadmap.md) for execution order, external prerequisites and co
 - [ ] [RT-05 · Compare the scripted exchange](tickets/05-compare-the-scripted-exchange.md)
 - [ ] [RT-06 · Verify the ATAK map on Rusty TAK](tickets/06-verify-the-atak-map-on-rusty-tak.md)
 - [ ] [RT-07 · Reproduce authenticated HTTPS reference requests](tickets/07-reproduce-authenticated-https-reference-requests.md)
-- [ ] [RT-08 · Persist operator-managed device access](tickets/08-persist-operator-managed-device-access.md)
+- [x] [RT-08 · Persist operator-managed device access](tickets/08-persist-operator-managed-device-access.md) · [Verification evidence](evidence/rt-08-device-access.md)
 - [ ] [RT-09 · Enroll and renew a client certificate](tickets/09-enroll-and-renew-a-client-certificate.md)
 - [ ] [RT-10 · Enforce directional channel membership](tickets/10-enforce-directional-channel-membership.md)
 - [ ] [RT-11 · Upload and retrieve a data package](tickets/11-upload-and-retrieve-a-data-package.md)

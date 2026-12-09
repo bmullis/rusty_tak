@@ -32,7 +32,7 @@ cargo run --locked -- --bind 127.0.0.1:8089 --cert /path/to/server.pem --key /pa
 
 The certificate file contains the server leaf followed by any intermediate certificates. The key must be an unencrypted supported PEM private key matching the leaf. The client trust bundle contains the trusted client CA certificates. Clients must validate the server certificate and present a valid client-authentication certificate from that trust bundle. Missing or invalid client certificates are rejected before event handling. Invalid configuration exits nonzero with context. `--help` prints usage; `--version` prints the package version.
 
-Each session has a separate thread and ten-second socket read/write inactivity timeouts. A framing or TLS error closes that session. Accepted events currently produce only a byte-count message; the library handler receives the authenticated leaf certificate DER and original event bytes. There is no relay, persistence, revocation list or session-count limit yet. See [RT-01 evidence](docs/evidence/rt-01-mtls.md).
+Each session has a separate thread and ten-second socket read/write inactivity timeouts. A framing or TLS error closes that session. Accepted events currently produce only a byte-count message; the library handler receives the authenticated leaf certificate DER and original event bytes. There is no relay, certificate revocation list or session-count limit yet. Optional persistent device authorization is described in the [operator guide](docs/device-access.md). See [RT-01 evidence](docs/evidence/rt-01-mtls.md).
 
 ## CoT stream reader
 
