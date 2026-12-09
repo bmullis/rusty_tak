@@ -2,6 +2,8 @@
 
 Observed 2026-12-09. **Public source obtained; readiness not established within the 15-minute budget. All live acceptance cases remain untested.** This follow-up preserves the [earlier FTS study](../README.md). The coordinator owns backlog and parity changes. No Rusty TAK parity is claimed.
 
+The subsequent [build continuation and live two-peer observations](../official-5.7-continuation/README.md) completed an explicitly adapted build and exercised readiness, authenticated delivery, group denial, duplicate-link prevention and reconnect. The historical time-boxed results below remain unchanged.
+
 ## Reference identity and supported configuration
 
 The public [TAK Product Center Server release 5.7-RELEASE-14](https://github.com/TAK-Product-Center/Server/releases/tag/5.7-RELEASE-14) resolves to commit `5187abd46d827d37cfc5708805eced197a837e49`. The [saved release response](release.json) has an empty `assets` array: GitHub provides source archives, but no prebuilt server package for this release. Source was cloned anonymously to `/tmp/rt26-official-57`; no TAK account or third-party server was used.

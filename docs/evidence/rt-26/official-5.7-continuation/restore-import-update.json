@@ -1,0 +1,12 @@
+{
+  "node": "b",
+  "method": "POST",
+  "path": "federategroups",
+  "status": 200,
+  "body": {
+    "version": "3",
+    "type": "java.lang.String",
+    "data": "RT26",
+    "nodeId": "8cc6d50e29474522b8b256eb30fae17b"
+  }
+}

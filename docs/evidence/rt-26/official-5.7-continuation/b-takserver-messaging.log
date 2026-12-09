@@ -1,0 +1,124 @@
+2026-12-09-23:27:42.622 [main] INFO tak.server.ServerConfiguration - Starting ServerConfiguration v5.7-RELEASE-14 using Java 17.0.21.1 with PID 1 (/opt/tak/takserver.war started by root in /opt/tak)
+2026-12-09-23:27:42.657 [main] INFO tak.server.ServerConfiguration - The following 3 profiles are active: "plugins", "messaging", "duplicatelogs"
+2026-12-09-23:27:49.162 [main] WARN o.s.c.s.PostProcessorRegistrationDelegate$BeanPostProcessorChecker - Bean 'serverConfiguration' of type [tak.server.ServerConfiguration$$SpringCGLIB$$0] is not eligible for getting processed by all BeanPostProcessors (for example: not eligible for auto-proxying). The currently created BeanPostProcessor [persistenceAnnotationBeanPostProcessor] is declared through a non-static factory method on that class; consider declaring it as static instead.
+2026-12-09-23:27:52.199 [main] INFO tak.server.util.DataSourceUtils - 2 CPU cores detected. Postgres server maximum allowed connections value is 100. The computed connection pool size is: 49
+2026-12-09-23:27:55.106 [main] WARN org.hibernate.orm.deprecation - HHH90000025: PostgreSQLDialect does not need to be specified explicitly using 'hibernate.dialect' (remove the property setting and it will be selected by default)
+2026-12-09-23:28:07.212 [services-deployment-worker-#56] WARN com.bbn.marti.service.SSLConfig - TLS enabled, but no certificate revocation lists, and OSCP is not enabled in Core Config!
+2026-12-09-23:28:08.167 [main] INFO tak.server.cache.CoTCacheHelper - CoT cache disabled
+2026-12-09-23:28:18.199 [main] INFO c.b.m.sync.JDBCEnterpriseSyncService - file cache explicity disabled.
+2026-12-09-23:28:18.208 [main] INFO c.b.marti.service.SubmissionService - input class type: Input
+2026-12-09-23:28:18.208 [main] INFO c.b.marti.service.SubmissionService - Configuring network input com.bbn.marti.config.Input stdssl:
+2026-12-09-23:28:18.326 [main] WARN com.bbn.marti.service.SSLConfig - TLS enabled, but no certificate revocation lists, and OSCP is not enabled in Core Config!
+2026-12-09-23:28:18.667 [main] INFO c.b.marti.nio.netty.NioNettyBuilder - netty worker pool size 4
+2026-12-09-23:28:18.749 [Thread-5] WARN i.netty.util.internal.MacAddressUtil - Failed to find a usable hardware address from the network interfaces; using random bytes: 41:cf:37:af:19:2b:85:54
+2026-12-09-23:28:18.931 [Thread-5] INFO c.b.marti.nio.netty.NioNettyBuilder - Successfully Started Netty Server for TlsServerInitializer on Port 18089 with watermark WriteBufferWaterMark(low: 4096, high: 8192)
+2026-12-09-23:28:19.284 [main] INFO t.server.federation.FederationServer - Federation disabled in config. Not starting V2 federation server.
+2026-12-09-23:28:19.326 [main] INFO com.bbn.marti.nio.server.NioServer - max memory (bytes): 805306368
+2026-12-09-23:28:19.326 [main] INFO com.bbn.marti.nio.server.NioServer - Server started
+2026-12-09-23:28:19.402 [main] INFO t.server.cache.DatafeedCacheHelper - Done initializing PluginDatafeedCacheHelper with buffer cache value: 300 seconds
+2026-12-09-23:28:19.422 [main] INFO com.bbn.marti.util.VersionBean - TAK Server version 5.7-RELEASE-14-HEAD
+2026-12-09-23:28:19.423 [main] INFO c.b.m.sync.EnterpriseSyncCacheHelper - file cache explicity disabled.
+2026-12-09-23:28:19.423 [main] INFO c.b.m.sync.EnterpriseSyncCacheHelper - Initialzed EnterpriseSyncCacheHelper with file cache TTL 120 seconds. Implementation: caffeine
+2026-12-09-23:28:19.424 [main] INFO tak.server.ServerConfiguration - Started ServerConfiguration in 39.119 seconds (process running for 55.348)
+2026-12-09-23:28:19.492 [main] INFO tak.server.ServerConfiguration - Started TAK Server messaging Microservice.
+2026-12-09-23:28:35.532 [epollEventLoopGroup-4-2] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:2 source=127.0.0.1
+2026-12-09-23:28:35.532 [epollEventLoopGroup-4-1] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:1 source=127.0.0.1
+2026-12-09-23:28:36.144 [epollEventLoopGroup-4-2] ERROR c.b.m.n.n.h.NioNettyHandlerBase - NioNettyServerHandler error. Cause: recvAddress(..) failed with error(-104): Connection reset by peer. Additional info: Remote address: 127.0.0.1; Remote port: 44452; Local port: 18089; Peer certificate Subject DN: CN=rt26-sender, OU=RT26, O=TAK, L=Synthetic, ST=Arizona, C=US;
+2026-12-09-23:28:36.188 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:2
+2026-12-09-23:28:36.211 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:1
+2026-12-09-23:29:39.636 [main] INFO tak.server.ServerConfiguration - Starting ServerConfiguration v5.7-RELEASE-14 using Java 17.0.21.1 with PID 1 (/opt/tak/takserver.war started by root in /opt/tak)
+2026-12-09-23:29:39.645 [main] INFO tak.server.ServerConfiguration - The following 3 profiles are active: "plugins", "messaging", "duplicatelogs"
+2026-12-09-23:29:46.620 [main] WARN o.s.c.s.PostProcessorRegistrationDelegate$BeanPostProcessorChecker - Bean 'serverConfiguration' of type [tak.server.ServerConfiguration$$SpringCGLIB$$0] is not eligible for getting processed by all BeanPostProcessors (for example: not eligible for auto-proxying). The currently created BeanPostProcessor [persistenceAnnotationBeanPostProcessor] is declared through a non-static factory method on that class; consider declaring it as static instead.
+2026-12-09-23:29:49.234 [main] INFO tak.server.util.DataSourceUtils - 2 CPU cores detected. Postgres server maximum allowed connections value is 100. The computed connection pool size is: 49
+2026-12-09-23:29:50.290 [main] WARN org.hibernate.orm.deprecation - HHH90000025: PostgreSQLDialect does not need to be specified explicitly using 'hibernate.dialect' (remove the property setting and it will be selected by default)
+2026-12-09-23:30:02.426 [services-deployment-worker-#56] WARN com.bbn.marti.service.SSLConfig - TLS enabled, but no certificate revocation lists, and OSCP is not enabled in Core Config!
+2026-12-09-23:30:03.663 [main] INFO tak.server.cache.CoTCacheHelper - CoT cache disabled
+2026-12-09-23:30:18.880 [main] INFO c.b.m.sync.JDBCEnterpriseSyncService - file cache explicity disabled.
+2026-12-09-23:30:18.890 [main] INFO c.b.marti.service.SubmissionService - input class type: Input
+2026-12-09-23:30:18.891 [main] INFO c.b.marti.service.SubmissionService - Configuring network input com.bbn.marti.config.Input stdssl:
+2026-12-09-23:30:19.031 [main] WARN com.bbn.marti.service.SSLConfig - TLS enabled, but no certificate revocation lists, and OSCP is not enabled in Core Config!
+2026-12-09-23:30:19.425 [main] INFO c.b.marti.nio.netty.NioNettyBuilder - netty worker pool size 4
+2026-12-09-23:30:19.528 [Thread-5] WARN i.netty.util.internal.MacAddressUtil - Failed to find a usable hardware address from the network interfaces; using random bytes: f1:6d:5e:06:00:44:99:9e
+2026-12-09-23:30:19.656 [Thread-5] INFO c.b.marti.nio.netty.NioNettyBuilder - Successfully Started Netty Server for TlsServerInitializer on Port 18089 with watermark WriteBufferWaterMark(low: 4096, high: 8192)
+2026-12-09-23:30:19.925 [main] INFO t.s.f.DistributedFederationManager - not starting disabled v1 federation server.
+2026-12-09-23:30:20.785 [main] INFO com.bbn.marti.nio.server.NioServer - max memory (bytes): 805306368
+2026-12-09-23:30:20.787 [main] INFO com.bbn.marti.nio.server.NioServer - Server started
+2026-12-09-23:30:20.802 [pool-42-thread-1] INFO t.server.federation.FederationServer - Federation server (v2/https) started, listening on port 19001
+2026-12-09-23:30:20.852 [main] INFO t.server.cache.DatafeedCacheHelper - Done initializing PluginDatafeedCacheHelper with buffer cache value: 300 seconds
+2026-12-09-23:30:20.874 [main] INFO com.bbn.marti.util.VersionBean - TAK Server version 5.7-RELEASE-14-HEAD
+2026-12-09-23:30:20.874 [main] INFO c.b.m.sync.EnterpriseSyncCacheHelper - file cache explicity disabled.
+2026-12-09-23:30:20.874 [main] INFO c.b.m.sync.EnterpriseSyncCacheHelper - Initialzed EnterpriseSyncCacheHelper with file cache TTL 120 seconds. Implementation: caffeine
+2026-12-09-23:30:20.875 [main] INFO tak.server.ServerConfiguration - Started ServerConfiguration in 43.467 seconds (process running for 59.455)
+2026-12-09-23:30:20.898 [main] INFO tak.server.ServerConfiguration - Started TAK Server messaging Microservice.
+2026-12-09-23:30:24.405 [takserver-grpc-0] INFO t.server.federation.FederationServer - created v2 federate subscription 27:F6:CC:03:5B:0E:BE:C5:FE:EC:44:61:BC:1D:76:1F:E0:B0:F7:F6:D6:D3:65:29:7D:C5:92:A4:9D:E0:2F:DF
+2026-12-09-23:30:29.043 [takserver-scheduled-1] INFO t.s.f.MissionDisruptionManager - first federate connection for rt26-a:rt26-a-ca - syncing all missions subject to recency configuration
+2026-12-09-23:30:29.225 [takserver-scheduled-1] INFO t.s.f.MissionDisruptionManager - last fed event for 27:F6:CC:03:5B:0E:BE:C5:FE:EC:44:61:BC:1D:76:1F:E0:B0:F7:F6:D6:D3:65:29:7D:C5:92:A4:9D:E0:2F:DF NONE Thu Jan 01 00:00:00 UTC 1970
+2026-12-09-23:30:29.225 [takserver-scheduled-1] INFO t.s.f.MissionDisruptionManager - time since last connection: 1796859029043 ms
+2026-12-09-23:30:29.227 [takserver-scheduled-1] INFO t.server.federation.FederationServer - 0 mission changes federated
+2026-12-09-23:30:48.007 [epollEventLoopGroup-4-1] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:1 source=127.0.0.1
+2026-12-09-23:30:50.268 [Service:Submission] ERROR c.b.marti.service.SubmissionService - Duplicate message - already processed by this takserver
+2026-12-09-23:31:05.152 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:1
+2026-12-09-23:31:31.924 [main] INFO tak.server.ServerConfiguration - Starting ServerConfiguration v5.7-RELEASE-14 using Java 17.0.21.1 with PID 1 (/opt/tak/takserver.war started by root in /opt/tak)
+2026-12-09-23:31:31.935 [main] INFO tak.server.ServerConfiguration - The following 3 profiles are active: "plugins", "messaging", "duplicatelogs"
+2026-12-09-23:31:39.031 [main] WARN o.s.c.s.PostProcessorRegistrationDelegate$BeanPostProcessorChecker - Bean 'serverConfiguration' of type [tak.server.ServerConfiguration$$SpringCGLIB$$0] is not eligible for getting processed by all BeanPostProcessors (for example: not eligible for auto-proxying). The currently created BeanPostProcessor [persistenceAnnotationBeanPostProcessor] is declared through a non-static factory method on that class; consider declaring it as static instead.
+2026-12-09-23:31:41.443 [main] INFO tak.server.util.DataSourceUtils - 2 CPU cores detected. Postgres server maximum allowed connections value is 100. The computed connection pool size is: 49
+2026-12-09-23:31:42.679 [main] WARN org.hibernate.orm.deprecation - HHH90000025: PostgreSQLDialect does not need to be specified explicitly using 'hibernate.dialect' (remove the property setting and it will be selected by default)
+2026-12-09-23:31:55.084 [services-deployment-worker-#56] WARN com.bbn.marti.service.SSLConfig - TLS enabled, but no certificate revocation lists, and OSCP is not enabled in Core Config!
+2026-12-09-23:31:56.057 [main] INFO tak.server.cache.CoTCacheHelper - CoT cache disabled
+2026-12-09-23:32:06.012 [main] INFO c.b.m.sync.JDBCEnterpriseSyncService - file cache explicity disabled.
+2026-12-09-23:32:06.023 [main] INFO c.b.marti.service.SubmissionService - input class type: Input
+2026-12-09-23:32:06.024 [main] INFO c.b.marti.service.SubmissionService - Configuring network input com.bbn.marti.config.Input stdssl:
+2026-12-09-23:32:06.157 [main] WARN com.bbn.marti.service.SSLConfig - TLS enabled, but no certificate revocation lists, and OSCP is not enabled in Core Config!
+2026-12-09-23:32:06.490 [main] INFO c.b.marti.nio.netty.NioNettyBuilder - netty worker pool size 4
+2026-12-09-23:32:06.595 [Thread-5] WARN i.netty.util.internal.MacAddressUtil - Failed to find a usable hardware address from the network interfaces; using random bytes: e3:6c:1f:35:54:00:52:85
+2026-12-09-23:32:06.694 [Thread-5] INFO c.b.marti.nio.netty.NioNettyBuilder - Successfully Started Netty Server for TlsServerInitializer on Port 18089 with watermark WriteBufferWaterMark(low: 4096, high: 8192)
+2026-12-09-23:32:06.928 [main] INFO t.s.f.DistributedFederationManager - not starting disabled v1 federation server.
+2026-12-09-23:32:07.821 [main] INFO com.bbn.marti.nio.server.NioServer - max memory (bytes): 805306368
+2026-12-09-23:32:07.826 [main] INFO com.bbn.marti.nio.server.NioServer - Server started
+2026-12-09-23:32:07.840 [pool-42-thread-1] INFO t.server.federation.FederationServer - Federation server (v2/https) started, listening on port 19001
+2026-12-09-23:32:07.906 [main] INFO t.server.cache.DatafeedCacheHelper - Done initializing PluginDatafeedCacheHelper with buffer cache value: 300 seconds
+2026-12-09-23:32:07.927 [main] INFO com.bbn.marti.util.VersionBean - TAK Server version 5.7-RELEASE-14-HEAD
+2026-12-09-23:32:07.927 [main] INFO c.b.m.sync.EnterpriseSyncCacheHelper - file cache explicity disabled.
+2026-12-09-23:32:07.927 [main] INFO c.b.m.sync.EnterpriseSyncCacheHelper - Initialzed EnterpriseSyncCacheHelper with file cache TTL 120 seconds. Implementation: caffeine
+2026-12-09-23:32:07.928 [main] INFO tak.server.ServerConfiguration - Started ServerConfiguration in 38.575 seconds (process running for 52.096)
+2026-12-09-23:32:07.960 [main] INFO tak.server.ServerConfiguration - Started TAK Server messaging Microservice.
+2026-12-09-23:32:12.292 [takserver-grpc-0] INFO t.server.federation.FederationServer - created v2 federate subscription 27:F6:CC:03:5B:0E:BE:C5:FE:EC:44:61:BC:1D:76:1F:E0:B0:F7:F6:D6:D3:65:29:7D:C5:92:A4:9D:E0:2F:DF
+2026-12-09-23:32:17.783 [takserver-scheduled-3] INFO t.s.f.MissionDisruptionManager - last fed event for 27:F6:CC:03:5B:0E:BE:C5:FE:EC:44:61:BC:1D:76:1F:E0:B0:F7:F6:D6:D3:65:29:7D:C5:92:A4:9D:E0:2F:DF connect Wed Dec 09 23:30:29 UTC 2026
+2026-12-09-23:32:17.784 [takserver-scheduled-3] INFO t.s.f.MissionDisruptionManager - time since last connection: 108466 ms
+2026-12-09-23:32:17.785 [takserver-scheduled-3] INFO t.server.federation.FederationServer - 0 mission changes federated
+2026-12-09-23:32:21.210 [epollEventLoopGroup-4-1] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:1 source=127.0.0.1
+2026-12-09-23:32:38.331 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:1
+2026-12-09-23:32:52.242 [epollEventLoopGroup-4-2] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:2 source=127.0.0.1
+2026-12-09-23:33:09.326 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:2
+2026-12-09-23:33:20.179 [epollEventLoopGroup-4-3] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:3 source=127.0.0.1
+2026-12-09-23:33:37.357 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:3
+2026-12-09-23:33:46.958 [epollEventLoopGroup-4-4] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:4 source=127.0.0.1
+2026-12-09-23:34:14.205 [svc-#95] INFO tak.server.federation.TakFigClient - client name: RT26BtoA
+2026-12-09-23:34:14.255 [svc-#95] WARN com.bbn.marti.service.SSLConfig - TLS enabled, but no certificate revocation lists, and OSCP is not enabled in Core Config!
+2026-12-09-23:34:14.636 [takserver-grpc-eventgroup-0] INFO t.s.f.DistributedFederationManager - disabling FIG outgoing RT26BtoA
+2026-12-09-23:34:19.142 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:4
+2026-12-09-23:34:22.194 [epollEventLoopGroup-4-1] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:5 source=127.0.0.1
+2026-12-09-23:34:54.346 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:5
+2026-12-09-23:35:03.830 [epollEventLoopGroup-4-2] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:6 source=127.0.0.1
+2026-12-09-23:35:11.060 [takserver-grpc-0] INFO t.server.federation.FederationServer - federate disconnected or connectivity lost
+2026-12-09-23:35:11.091 [takserver-grpc-0] ERROR t.server.federation.FederationServer - error in clientFederateGroupsStream
+io.grpc.StatusRuntimeException: CANCELLED: client cancelled
+        at io.grpc.Status.asRuntimeException(Status.java:524)
+        at io.grpc.stub.ServerCalls$StreamingServerCallHandler$StreamingServerCallListener.onCancel(ServerCalls.java:291)
+        at io.grpc.PartialForwardingServerCallListener.onCancel(PartialForwardingServerCallListener.java:40)
+        at io.grpc.ForwardingServerCallListener.onCancel(ForwardingServerCallListener.java:23)
+        at io.grpc.ForwardingServerCallListener$SimpleForwardingServerCallListener.onCancel(ForwardingServerCallListener.java:40)
+        at io.grpc.Contexts$ContextualizedServerCallListener.onCancel(Contexts.java:96)
+        at io.grpc.internal.ServerCallImpl$ServerStreamListenerImpl.closedInternal(ServerCallImpl.java:387)
+        at io.grpc.internal.ServerCallImpl$ServerStreamListenerImpl.closed(ServerCallImpl.java:376)
+        at io.grpc.internal.ServerImpl$JumpToApplicationThreadServerStreamListener$1Closed.runInContext(ServerImpl.java:910)
+        at io.grpc.internal.ContextRunnable.run(ContextRunnable.java:37)
+        at io.grpc.internal.SerializingExecutor.run(SerializingExecutor.java:133)
+        at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+        at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+        at java.base/java.lang.Thread.run(Thread.java:840)
+2026-12-09-23:35:16.567 [takserver-grpc-0] INFO t.server.federation.FederationServer - created v2 federate subscription 27:F6:CC:03:5B:0E:BE:C5:FE:EC:44:61:BC:1D:76:1F:E0:B0:F7:F6:D6:D3:65:29:7D:C5:92:A4:9D:E0:2F:DF
+2026-12-09-23:35:22.728 [takserver-scheduled-3] INFO t.s.f.MissionDisruptionManager - last fed event for 27:F6:CC:03:5B:0E:BE:C5:FE:EC:44:61:BC:1D:76:1F:E0:B0:F7:F6:D6:D3:65:29:7D:C5:92:A4:9D:E0:2F:DF connect Wed Dec 09 23:32:17 UTC 2026
+2026-12-09-23:35:22.728 [takserver-scheduled-3] INFO t.s.f.MissionDisruptionManager - time since last connection: 185040 ms
+2026-12-09-23:35:22.728 [takserver-scheduled-3] INFO t.server.federation.FederationServer - 0 mission changes federated
+2026-12-09-23:35:31.993 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:6

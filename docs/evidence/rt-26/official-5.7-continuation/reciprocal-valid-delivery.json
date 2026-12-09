@@ -1,0 +1,19 @@
+{
+  "fixture": "<event version=\"2.0\" uid=\"rt26-cycle-002\" type=\"a-f-G-U-C\" time=\"2026-12-09T23:34:22Z\" start=\"2026-12-09T23:34:22Z\" stale=\"2026-12-09T23:39:22Z\" how=\"m-g\"><point lat=\"35\" lon=\"-110\" hae=\"100\" ce=\"10\" le=\"10\"/><detail><contact callsign=\"RT26-TEST\"/></detail></event>",
+  "window_seconds": 30,
+  "direction": "A to B",
+  "count": 1,
+  "events": [
+    {
+      "xml": "<event version=\"2.0\" uid=\"rt26-cycle-002\" type=\"a-f-G-U-C\" how=\"m-g\" time=\"2026-12-09T23:34:24Z\" start=\"2026-12-09T23:34:22Z\" stale=\"2026-12-09T23:39:22Z\"><point lat=\"35.0\" lon=\"-110.0\" hae=\"100.0\" ce=\"10.0\" le=\"10.0\"/><detail><contact callsign=\"RT26-TEST\"/><_flow-tags_ TAK-Server-8837f203a59d4aca9011a0a69c4a5242=\"2026-12-09T23:34:24Z\" TAK-Server-8cc6d50e29474522b8b256eb30fae17b=\"2026-12-09T23:34:24Z\"/><track speed=\"0.0\" course=\"0.0\"/><status battery=\"0\"/></detail></event>",
+      "point": {
+        "lat": "35.0",
+        "lon": "-110.0",
+        "hae": "100.0",
+        "ce": "10.0",
+        "le": "10.0"
+      }
+    }
+  ],
+  "transport_error": null
+}

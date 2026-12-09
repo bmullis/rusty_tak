@@ -1,0 +1,1 @@
+patch: **** can't find '/tmp/rt26-official-57/src/takserver-protobuf/build/generated/source/proto/main/java/com/atakmap/Tak/GeoEvent.java'

@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Configuration xmlns="http://bbn.com/marti/xml/config">
+    <network multicastTTL="5" serverId="8cc6d50e29474522b8b256eb30fae17b" version="5.7-RELEASE-14-HEAD">
+        <input _name="stdssl" protocol="tls" port="18089" coreVersion="2"/>
+        <connector port="18443" _name="https"/>
+        <connector port="18444" useFederationTruststore="true" _name="fed_https"/>
+        <connector port="18446" clientAuth="false" _name="cert_https"/>
+        <announce/>
+    </network>
+    <auth>
+        <File location="UserAuthenticationFile.xml"/>
+    </auth>
+    <submission ignoreStaleMessages="false" validateXml="false"/>
+    <subscription reloadPersistent="false"/>
+    <repository enable="true" numDbConnections="200" primaryKeyBatchSize="500" insertionBatchSize="500">
+        <connection url="jdbc:postgresql://127.0.0.1:5432/cot_b" username="martiuser" password="REDACTED"/>
+    </repository>
+    <repeater enable="true" periodMillis="3000" staleDelayMillis="15000">
+        <repeatableType initiate-test="/event/detail/emergency[@type='911 Alert']" cancel-test="/event/detail/emergency[@cancel='true']" _name="911"/>
+        <repeatableType initiate-test="/event/detail/emergency[@type='Ring The Bell']" cancel-test="/event/detail/emergency[@cancel='true']" _name="RingTheBell"/>
+        <repeatableType initiate-test="/event/detail/emergency[@type='Geo-fence Breached']" cancel-test="/event/detail/emergency[@cancel='true']" _name="GeoFenceBreach"/>
+        <repeatableType initiate-test="/event/detail/emergency[@type='Troops In Contact']" cancel-test="/event/detail/emergency[@cancel='true']" _name="TroopsInContact"/>
+    </repeater>
+    <filter>
+        <thumbnail/>
+        <urladd host="http://127.0.0.1:8080"/>
+        <flowtag enable="true" text=""/>
+        <streamingbroker enable="true"/>
+        <scrubber enable="false" action="overwrite"/>
+        <qos>
+            <deliveryRateLimiter enabled="true">
+                <rateLimitRule clientThresholdCount="500" reportingRateLimitSeconds="200"/>
+                <rateLimitRule clientThresholdCount="1000" reportingRateLimitSeconds="300"/>
+                <rateLimitRule clientThresholdCount="2000" reportingRateLimitSeconds="400"/>
+                <rateLimitRule clientThresholdCount="5000" reportingRateLimitSeconds="800"/>
+                <rateLimitRule clientThresholdCount="10000" reportingRateLimitSeconds="1200"/>
+            </deliveryRateLimiter>
+            <readRateLimiter enabled="false">
+                <rateLimitRule clientThresholdCount="500" reportingRateLimitSeconds="200"/>
+                <rateLimitRule clientThresholdCount="1000" reportingRateLimitSeconds="300"/>
+                <rateLimitRule clientThresholdCount="2000" reportingRateLimitSeconds="400"/>
+                <rateLimitRule clientThresholdCount="5000" reportingRateLimitSeconds="800"/>
+                <rateLimitRule clientThresholdCount="10000" reportingRateLimitSeconds="1200"/>
+            </readRateLimiter>
+            <dosRateLimiter enabled="false" intervalSeconds="60">
+                <dosLimitRule clientThresholdCount="1" messageLimitPerInterval="60"/>
+            </dosRateLimiter>
+        </qos>
+    </filter>
+    <buffer>
+        <queue>
+            <priority/>
+        </queue>
+        <latestSA enable="true"/>
+    </buffer>
+    <dissemination smartRetry="false"/>
+    <security>
+        <tls keystore="JKS" keystoreFile="certs/files/rt26-b.jks" keystorePass="REDACTED" truststore="JKS" truststoreFile="certs/files/truststore-root.jks" truststorePass="REDACTED" context="TLSv1.2" keymanager="SunX509"/>
+    </security>
+    <federation missionFederationDisruptionToleranceRecencySeconds="43200" enableFederation="true">
+        <federation-server port="19000" v1enabled="false" v2port="19001" v2enabled="true" webBaseUrl="https://localhost:8443/Marti">
+            <tls keystore="JKS" keystoreFile="certs/files/rt26-b.jks" keystorePass="REDACTED" truststore="JKS" truststoreFile="certs/files/fed-truststore.jks" truststorePass="REDACTED" context="TLSv1.2" keymanager="SunX509"/>
+            <v1Tls tlsVersion="TLSv1.2"/>
+            <v1Tls tlsVersion="TLSv1.3"/>
+            <federation-token-authentication enabled="false" tls="true" port="19002"/>
+        </federation-server>
+        <federation-outgoing displayName="RT26BtoA" address="rt26-a" port="9001" enabled="false" protocolVersion="2" reconnectInterval="5" maxRetries="1" unlimitedRetries="false"/>
+        <federate id="27:F6:CC:03:5B:0E:BE:C5:FE:EC:44:61:BC:1D:76:1F:E0:B0:F7:F6:D6:D3:65:29:7D:C5:92:A4:9D:E0:2F:DF" name="rt26-a:rt26-a-ca" maxHops="-1">
+            <inboundGroup>RT26</inboundGroup>
+        </federate>
+        <fileFilter>
+            <fileExtension>pref</fileExtension>
+        </fileFilter>
+        <federateCA fingerprint="25:42:2C:05:DD:6E:EE:33:02:C2:3E:51:E7:C4:71:41:81:BC:5D:B9:8A:13:59:E8:FC:35:5C:82:69:83:4A:04">
+            <inboundGroup>RT26</inboundGroup>
+        </federateCA>
+    </federation>
+    <plugins/>
+    <cluster/>
+    <vbm enabled="false"/>
+</Configuration>

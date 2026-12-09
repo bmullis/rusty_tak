@@ -1,0 +1,12 @@
+2026-12-09-23:27:29.393 [main] INFO tak.server.ServerConfiguration - Starting ServerConfiguration v5.7-RELEASE-14 using Java 17.0.21.1 with PID 1 (/opt/tak/takserver.war started by root in /opt/tak)
+2026-12-09-23:27:29.398 [main] INFO tak.server.ServerConfiguration - The following 2 profiles are active: "config", "duplicatelogs"
+2026-12-09-23:27:42.296 [main] INFO tak.server.ServerConfiguration - Started ServerConfiguration in 15.376 seconds (process running for 18.354)
+2026-12-09-23:27:42.308 [main] INFO tak.server.ServerConfiguration - Started TAK Server config Microservice.
+2026-12-09-23:29:27.262 [main] INFO tak.server.ServerConfiguration - Starting ServerConfiguration v5.7-RELEASE-14 using Java 17.0.21.1 with PID 1 (/opt/tak/takserver.war started by root in /opt/tak)
+2026-12-09-23:29:27.268 [main] INFO tak.server.ServerConfiguration - The following 2 profiles are active: "config", "duplicatelogs"
+2026-12-09-23:29:39.454 [main] INFO tak.server.ServerConfiguration - Started ServerConfiguration in 14.785 seconds (process running for 18.09)
+2026-12-09-23:29:39.468 [main] INFO tak.server.ServerConfiguration - Started TAK Server config Microservice.
+2026-12-09-23:31:20.780 [main] INFO tak.server.ServerConfiguration - Starting ServerConfiguration v5.7-RELEASE-14 using Java 17.0.21.1 with PID 1 (/opt/tak/takserver.war started by root in /opt/tak)
+2026-12-09-23:31:20.784 [main] INFO tak.server.ServerConfiguration - The following 2 profiles are active: "config", "duplicatelogs"
+2026-12-09-23:31:31.323 [main] INFO tak.server.ServerConfiguration - Started ServerConfiguration in 12.911 seconds (process running for 15.526)
+2026-12-09-23:31:31.332 [main] INFO tak.server.ServerConfiguration - Started TAK Server config Microservice.

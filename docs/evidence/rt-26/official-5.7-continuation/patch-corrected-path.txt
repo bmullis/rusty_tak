@@ -1,0 +1,2 @@
+patching file '/tmp/rt26-official-57/src/takserver-protobuf/build/generated/sources/proto/main/java/com/atakmap/Tak/GeoEvent.java'
+2 out of 2 hunks failed while patching '/tmp/rt26-official-57/src/takserver-protobuf/build/generated/sources/proto/main/java/com/atakmap/Tak/GeoEvent.java'

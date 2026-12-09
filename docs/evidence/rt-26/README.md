@@ -81,3 +81,5 @@ The coordinator owns the shared [backlog](../../backlog.md) and [parity tracker]
 ## Alternate official reference follow-up
 
 The [TAK Product Center Server 5.7-RELEASE-14 attempt](official-5.7/README.md) records a separate pinned source acquisition and build/readiness investigation. Its results do not replace the FTS observations above or close the live acceptance gap.
+
+A later [official-server continuation](official-5.7-continuation/README.md) completed an adapted build and recorded authenticated two-peer delivery, group denial, duplicate-link prevention and bounded reconnect observations. Its scope and remaining gaps are recorded separately; the FTS failures above are preserved.

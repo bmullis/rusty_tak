@@ -1,0 +1,8 @@
+{
+  "fixture": "<event version=\"2.0\" uid=\"rt26-authorized-001\" type=\"a-f-G-U-C\" time=\"2026-12-09T23:30:47Z\" start=\"2026-12-09T23:30:47Z\" stale=\"2026-12-09T23:35:47Z\" how=\"m-g\"><point lat=\"35\" lon=\"-110\" hae=\"100\" ce=\"10\" le=\"10\"/><detail><contact callsign=\"RT26-TEST\"/></detail></event>",
+  "window_seconds": 15,
+  "direction": "A to B",
+  "count": 0,
+  "events": [],
+  "transport_error": null
+}

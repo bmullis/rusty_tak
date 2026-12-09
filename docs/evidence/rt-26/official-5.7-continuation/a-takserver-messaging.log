@@ -1,0 +1,124 @@
+2026-12-09-23:25:02.495 [main] INFO tak.server.ServerConfiguration - Starting ServerConfiguration v5.7-RELEASE-14 using Java 17.0.21.1 with PID 1 (/opt/tak/takserver.war started by root in /opt/tak)
+2026-12-09-23:25:02.499 [main] INFO tak.server.ServerConfiguration - The following 3 profiles are active: "plugins", "messaging", "duplicatelogs"
+2026-12-09-23:25:09.090 [main] WARN o.s.c.s.PostProcessorRegistrationDelegate$BeanPostProcessorChecker - Bean 'serverConfiguration' of type [tak.server.ServerConfiguration$$SpringCGLIB$$0] is not eligible for getting processed by all BeanPostProcessors (for example: not eligible for auto-proxying). The currently created BeanPostProcessor [persistenceAnnotationBeanPostProcessor] is declared through a non-static factory method on that class; consider declaring it as static instead.
+2026-12-09-23:25:11.707 [main] INFO tak.server.util.DataSourceUtils - 2 CPU cores detected. Postgres server maximum allowed connections value is 100. The computed connection pool size is: 49
+2026-12-09-23:25:12.829 [main] WARN org.hibernate.orm.deprecation - HHH90000025: PostgreSQLDialect does not need to be specified explicitly using 'hibernate.dialect' (remove the property setting and it will be selected by default)
+2026-12-09-23:25:24.764 [services-deployment-worker-#57] WARN com.bbn.marti.service.SSLConfig - TLS enabled, but no certificate revocation lists, and OSCP is not enabled in Core Config!
+2026-12-09-23:25:25.898 [main] INFO tak.server.cache.CoTCacheHelper - CoT cache disabled
+2026-12-09-23:25:36.488 [main] INFO c.b.m.sync.JDBCEnterpriseSyncService - file cache explicity disabled.
+2026-12-09-23:25:36.522 [main] INFO c.b.marti.service.SubmissionService - input class type: Input
+2026-12-09-23:25:36.525 [main] INFO c.b.marti.service.SubmissionService - Configuring network input com.bbn.marti.config.Input stdssl:
+2026-12-09-23:25:36.682 [main] WARN com.bbn.marti.service.SSLConfig - TLS enabled, but no certificate revocation lists, and OSCP is not enabled in Core Config!
+2026-12-09-23:25:37.052 [main] INFO c.b.marti.nio.netty.NioNettyBuilder - netty worker pool size 4
+2026-12-09-23:25:37.164 [Thread-5] WARN i.netty.util.internal.MacAddressUtil - Failed to find a usable hardware address from the network interfaces; using random bytes: 49:eb:7d:11:ab:ad:2c:27
+2026-12-09-23:25:37.385 [Thread-5] INFO c.b.marti.nio.netty.NioNettyBuilder - Successfully Started Netty Server for TlsServerInitializer on Port 8089 with watermark WriteBufferWaterMark(low: 4096, high: 8192)
+2026-12-09-23:25:38.272 [main] INFO t.server.federation.FederationServer - Federation disabled in config. Not starting V2 federation server.
+2026-12-09-23:25:38.317 [main] INFO com.bbn.marti.nio.server.NioServer - max memory (bytes): 1073741824
+2026-12-09-23:25:38.317 [main] INFO com.bbn.marti.nio.server.NioServer - Server started
+2026-12-09-23:25:38.381 [main] INFO t.server.cache.DatafeedCacheHelper - Done initializing PluginDatafeedCacheHelper with buffer cache value: 300 seconds
+2026-12-09-23:25:38.399 [main] INFO com.bbn.marti.util.VersionBean - TAK Server version 5.7-RELEASE-14-HEAD
+2026-12-09-23:25:38.399 [main] INFO c.b.m.sync.EnterpriseSyncCacheHelper - file cache explicity disabled.
+2026-12-09-23:25:38.399 [main] INFO c.b.m.sync.EnterpriseSyncCacheHelper - Initialzed EnterpriseSyncCacheHelper with file cache TTL 120 seconds. Implementation: caffeine
+2026-12-09-23:25:38.400 [main] INFO tak.server.ServerConfiguration - Started ServerConfiguration in 38.041 seconds (process running for 54.636)
+2026-12-09-23:25:38.430 [main] INFO tak.server.ServerConfiguration - Started TAK Server messaging Microservice.
+2026-12-09-23:26:00.921 [epollEventLoopGroup-4-2] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:2 source=127.0.0.1
+2026-12-09-23:26:00.926 [epollEventLoopGroup-4-1] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:1 source=127.0.0.1
+2026-12-09-23:26:01.407 [epollEventLoopGroup-4-2] ERROR c.b.m.n.n.h.NioNettyHandlerBase - NioNettyServerHandler error. Cause: recvAddress(..) failed with error(-104): Connection reset by peer. Additional info: Remote address: 127.0.0.1; Remote port: 43304; Local port: 8089; Peer certificate Subject DN: CN=rt26-sender, OU=RT26, O=TAK, L=Synthetic, ST=Arizona, C=US;
+2026-12-09-23:26:01.441 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:2
+2026-12-09-23:26:01.460 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:1
+2026-12-09-23:29:39.332 [main] INFO tak.server.ServerConfiguration - Starting ServerConfiguration v5.7-RELEASE-14 using Java 17.0.21.1 with PID 1 (/opt/tak/takserver.war started by root in /opt/tak)
+2026-12-09-23:29:39.337 [main] INFO tak.server.ServerConfiguration - The following 3 profiles are active: "plugins", "messaging", "duplicatelogs"
+2026-12-09-23:29:46.309 [main] WARN o.s.c.s.PostProcessorRegistrationDelegate$BeanPostProcessorChecker - Bean 'serverConfiguration' of type [tak.server.ServerConfiguration$$SpringCGLIB$$0] is not eligible for getting processed by all BeanPostProcessors (for example: not eligible for auto-proxying). The currently created BeanPostProcessor [persistenceAnnotationBeanPostProcessor] is declared through a non-static factory method on that class; consider declaring it as static instead.
+2026-12-09-23:29:48.811 [main] INFO tak.server.util.DataSourceUtils - 2 CPU cores detected. Postgres server maximum allowed connections value is 100. The computed connection pool size is: 49
+2026-12-09-23:29:49.934 [main] WARN org.hibernate.orm.deprecation - HHH90000025: PostgreSQLDialect does not need to be specified explicitly using 'hibernate.dialect' (remove the property setting and it will be selected by default)
+2026-12-09-23:30:02.449 [services-deployment-worker-#56] WARN com.bbn.marti.service.SSLConfig - TLS enabled, but no certificate revocation lists, and OSCP is not enabled in Core Config!
+2026-12-09-23:30:03.491 [main] INFO tak.server.cache.CoTCacheHelper - CoT cache disabled
+2026-12-09-23:30:18.735 [main] INFO c.b.m.sync.JDBCEnterpriseSyncService - file cache explicity disabled.
+2026-12-09-23:30:18.752 [main] INFO c.b.marti.service.SubmissionService - input class type: Input
+2026-12-09-23:30:18.753 [main] INFO c.b.marti.service.SubmissionService - Configuring network input com.bbn.marti.config.Input stdssl:
+2026-12-09-23:30:18.873 [main] WARN com.bbn.marti.service.SSLConfig - TLS enabled, but no certificate revocation lists, and OSCP is not enabled in Core Config!
+2026-12-09-23:30:19.225 [main] INFO c.b.marti.nio.netty.NioNettyBuilder - netty worker pool size 4
+2026-12-09-23:30:19.326 [Thread-5] WARN i.netty.util.internal.MacAddressUtil - Failed to find a usable hardware address from the network interfaces; using random bytes: 52:e2:54:79:88:0a:ed:36
+2026-12-09-23:30:19.476 [Thread-5] INFO c.b.marti.nio.netty.NioNettyBuilder - Successfully Started Netty Server for TlsServerInitializer on Port 8089 with watermark WriteBufferWaterMark(low: 4096, high: 8192)
+2026-12-09-23:30:19.768 [main] INFO t.s.f.DistributedFederationManager - not starting disabled v1 federation server.
+2026-12-09-23:30:20.421 [main] INFO tak.server.federation.TakFigClient - client name: rt26-a-to-b
+2026-12-09-23:30:20.480 [main] WARN com.bbn.marti.service.SSLConfig - TLS enabled, but no certificate revocation lists, and OSCP is not enabled in Core Config!
+2026-12-09-23:30:21.191 [main] INFO com.bbn.marti.nio.server.NioServer - max memory (bytes): 1073741824
+2026-12-09-23:30:21.191 [main] INFO com.bbn.marti.nio.server.NioServer - Server started
+2026-12-09-23:30:21.203 [pool-43-thread-1] INFO t.server.federation.FederationServer - Federation server (v2/https) started, listening on port 9001
+2026-12-09-23:30:21.257 [main] INFO t.server.cache.DatafeedCacheHelper - Done initializing PluginDatafeedCacheHelper with buffer cache value: 300 seconds
+2026-12-09-23:30:21.261 [main] INFO com.bbn.marti.util.VersionBean - TAK Server version 5.7-RELEASE-14-HEAD
+2026-12-09-23:30:21.261 [main] INFO c.b.m.sync.EnterpriseSyncCacheHelper - file cache explicity disabled.
+2026-12-09-23:30:21.262 [main] INFO c.b.m.sync.EnterpriseSyncCacheHelper - Initialzed EnterpriseSyncCacheHelper with file cache TTL 120 seconds. Implementation: caffeine
+2026-12-09-23:30:21.263 [main] INFO tak.server.ServerConfiguration - Started ServerConfiguration in 44.226 seconds (process running for 59.995)
+2026-12-09-23:30:21.292 [main] INFO tak.server.ServerConfiguration - Started TAK Server messaging Microservice.
+2026-12-09-23:30:22.142 [takserver-grpc-eventgroup-2] INFO tak.server.federation.TakFigClient - created v2 federate subscription rt26-a-to-b
+2026-12-09-23:30:26.006 [takserver-grpc-0] INFO t.s.f.MissionDisruptionManager - first federate connection for rt26-b:rt26-b-ca - syncing all missions subject to recency configuration
+2026-12-09-23:30:26.245 [takserver-grpc-0] INFO t.s.f.MissionDisruptionManager - last fed event for EE:B9:DF:7D:05:C1:C8:07:2B:D0:5E:E1:20:02:04:99:DA:EA:84:D1:33:5E:AE:0B:B6:B5:22:5D:BD:86:4F:AC NONE Thu Jan 01 00:00:00 UTC 1970
+2026-12-09-23:30:26.246 [takserver-grpc-0] INFO t.s.f.MissionDisruptionManager - time since last connection: 1796859026006 ms
+2026-12-09-23:30:26.247 [takserver-grpc-0] INFO tak.server.federation.TakFigClient - 0 federating 0 mission changes.
+2026-12-09-23:30:48.124 [epollEventLoopGroup-4-1] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:1 source=127.0.0.1
+2026-12-09-23:31:05.087 [epollEventLoopGroup-4-1] ERROR c.b.m.n.n.h.NioNettyHandlerBase - NioNettyServerHandler error. Cause: recvAddress(..) failed with error(-104): Connection reset by peer. Additional info: Remote address: 127.0.0.1; Remote port: 48912; Local port: 8089; Peer certificate Subject DN: CN=rt26-sender, OU=RT26, O=TAK, L=Synthetic, ST=Arizona, C=US;
+2026-12-09-23:31:05.143 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:1
+2026-12-09-23:31:20.596 [takserver-scheduled-1] WARN t.s.f.DistributedFederationManager - trying to reconnect outgoing rt26-a-to-b for the 1th time.
+2026-12-09-23:31:20.603 [takserver-scheduled-1] INFO tak.server.federation.TakFigClient - client name: rt26-a-to-b
+2026-12-09-23:31:20.662 [takserver-scheduled-1] WARN com.bbn.marti.service.SSLConfig - TLS enabled, but no certificate revocation lists, and OSCP is not enabled in Core Config!
+2026-12-09-23:31:25.694 [takserver-scheduled-2] WARN t.s.f.DistributedFederationManager - trying to reconnect outgoing rt26-a-to-b for the 2th time.
+2026-12-09-23:31:25.697 [takserver-scheduled-2] INFO tak.server.federation.TakFigClient - client name: rt26-a-to-b
+2026-12-09-23:31:25.743 [takserver-scheduled-2] WARN com.bbn.marti.service.SSLConfig - TLS enabled, but no certificate revocation lists, and OSCP is not enabled in Core Config!
+2026-12-09-23:31:30.753 [takserver-scheduled-2] WARN t.s.f.DistributedFederationManager - trying to reconnect outgoing rt26-a-to-b for the 3th time.
+2026-12-09-23:31:30.754 [takserver-scheduled-2] INFO tak.server.federation.TakFigClient - client name: rt26-a-to-b
+2026-12-09-23:31:30.822 [takserver-scheduled-2] WARN com.bbn.marti.service.SSLConfig - TLS enabled, but no certificate revocation lists, and OSCP is not enabled in Core Config!
+2026-12-09-23:31:35.830 [takserver-scheduled-0] WARN t.s.f.DistributedFederationManager - trying to reconnect outgoing rt26-a-to-b for the 4th time.
+2026-12-09-23:31:35.831 [takserver-scheduled-0] INFO tak.server.federation.TakFigClient - client name: rt26-a-to-b
+2026-12-09-23:31:35.888 [takserver-scheduled-0] WARN com.bbn.marti.service.SSLConfig - TLS enabled, but no certificate revocation lists, and OSCP is not enabled in Core Config!
+2026-12-09-23:31:40.899 [takserver-scheduled-3] WARN t.s.f.DistributedFederationManager - trying to reconnect outgoing rt26-a-to-b for the 5th time.
+2026-12-09-23:31:40.900 [takserver-scheduled-3] INFO tak.server.federation.TakFigClient - client name: rt26-a-to-b
+2026-12-09-23:31:40.946 [takserver-scheduled-3] WARN com.bbn.marti.service.SSLConfig - TLS enabled, but no certificate revocation lists, and OSCP is not enabled in Core Config!
+2026-12-09-23:31:45.959 [takserver-scheduled-1] WARN t.s.f.DistributedFederationManager - trying to reconnect outgoing rt26-a-to-b for the 6th time.
+2026-12-09-23:31:45.960 [takserver-scheduled-1] INFO tak.server.federation.TakFigClient - client name: rt26-a-to-b
+2026-12-09-23:31:46.013 [takserver-scheduled-1] WARN com.bbn.marti.service.SSLConfig - TLS enabled, but no certificate revocation lists, and OSCP is not enabled in Core Config!
+2026-12-09-23:31:51.024 [takserver-scheduled-0] WARN t.s.f.DistributedFederationManager - trying to reconnect outgoing rt26-a-to-b for the 7th time.
+2026-12-09-23:31:51.026 [takserver-scheduled-0] INFO tak.server.federation.TakFigClient - client name: rt26-a-to-b
+2026-12-09-23:31:51.092 [takserver-scheduled-0] WARN com.bbn.marti.service.SSLConfig - TLS enabled, but no certificate revocation lists, and OSCP is not enabled in Core Config!
+2026-12-09-23:31:56.103 [takserver-scheduled-0] WARN t.s.f.DistributedFederationManager - trying to reconnect outgoing rt26-a-to-b for the 8th time.
+2026-12-09-23:31:56.117 [takserver-scheduled-0] INFO tak.server.federation.TakFigClient - client name: rt26-a-to-b
+2026-12-09-23:31:56.172 [takserver-scheduled-0] WARN com.bbn.marti.service.SSLConfig - TLS enabled, but no certificate revocation lists, and OSCP is not enabled in Core Config!
+2026-12-09-23:32:01.218 [takserver-scheduled-2] WARN t.s.f.DistributedFederationManager - trying to reconnect outgoing rt26-a-to-b for the 9th time.
+2026-12-09-23:32:01.220 [takserver-scheduled-2] INFO tak.server.federation.TakFigClient - client name: rt26-a-to-b
+2026-12-09-23:32:01.271 [takserver-scheduled-2] WARN com.bbn.marti.service.SSLConfig - TLS enabled, but no certificate revocation lists, and OSCP is not enabled in Core Config!
+2026-12-09-23:32:06.281 [takserver-scheduled-1] WARN t.s.f.DistributedFederationManager - trying to reconnect outgoing rt26-a-to-b for the 10th time.
+2026-12-09-23:32:06.283 [takserver-scheduled-1] INFO tak.server.federation.TakFigClient - client name: rt26-a-to-b
+2026-12-09-23:32:06.327 [takserver-scheduled-1] WARN com.bbn.marti.service.SSLConfig - TLS enabled, but no certificate revocation lists, and OSCP is not enabled in Core Config!
+2026-12-09-23:32:11.348 [takserver-scheduled-3] WARN t.s.f.DistributedFederationManager - trying to reconnect outgoing rt26-a-to-b for the 11th time.
+2026-12-09-23:32:11.350 [takserver-scheduled-3] INFO tak.server.federation.TakFigClient - client name: rt26-a-to-b
+2026-12-09-23:32:11.394 [takserver-scheduled-3] WARN com.bbn.marti.service.SSLConfig - TLS enabled, but no certificate revocation lists, and OSCP is not enabled in Core Config!
+2026-12-09-23:32:11.762 [takserver-grpc-eventgroup-1] INFO tak.server.federation.TakFigClient - created v2 federate subscription rt26-a-to-b
+2026-12-09-23:32:14.493 [takserver-grpc-0] INFO t.s.f.MissionDisruptionManager - last fed event for EE:B9:DF:7D:05:C1:C8:07:2B:D0:5E:E1:20:02:04:99:DA:EA:84:D1:33:5E:AE:0B:B6:B5:22:5D:BD:86:4F:AC connect Wed Dec 09 23:30:26 UTC 2026
+2026-12-09-23:32:14.493 [takserver-grpc-0] INFO t.s.f.MissionDisruptionManager - time since last connection: 108429 ms
+2026-12-09-23:32:14.495 [takserver-grpc-0] INFO tak.server.federation.TakFigClient - 0 federating 0 mission changes.
+2026-12-09-23:32:21.124 [epollEventLoopGroup-4-2] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:2 source=127.0.0.1
+2026-12-09-23:32:38.264 [epollEventLoopGroup-4-2] ERROR c.b.m.n.n.h.NioNettyHandlerBase - NioNettyServerHandler error. Cause: recvAddress(..) failed with error(-104): Connection reset by peer. Additional info: Remote address: 127.0.0.1; Remote port: 57796; Local port: 8089; Peer certificate Subject DN: CN=rt26-sender, OU=RT26, O=TAK, L=Synthetic, ST=Arizona, C=US;
+2026-12-09-23:32:38.305 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:2
+2026-12-09-23:32:52.242 [epollEventLoopGroup-4-3] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:3 source=127.0.0.1
+2026-12-09-23:33:09.285 [epollEventLoopGroup-4-3] ERROR c.b.m.n.n.h.NioNettyHandlerBase - NioNettyServerHandler error. Cause: recvAddress(..) failed with error(-104): Connection reset by peer. Additional info: Remote address: 127.0.0.1; Remote port: 46178; Local port: 8089; Peer certificate Subject DN: CN=rt26-sender, OU=RT26, O=TAK, L=Synthetic, ST=Arizona, C=US;
+2026-12-09-23:33:09.323 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:3
+2026-12-09-23:33:20.182 [epollEventLoopGroup-4-4] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:4 source=127.0.0.1
+2026-12-09-23:33:37.286 [epollEventLoopGroup-4-4] ERROR c.b.m.n.n.h.NioNettyHandlerBase - NioNettyServerHandler error. Cause: recvAddress(..) failed with error(-104): Connection reset by peer. Additional info: Remote address: 127.0.0.1; Remote port: 60544; Local port: 8089; Peer certificate Subject DN: CN=rt26-sender, OU=RT26, O=TAK, L=Synthetic, ST=Arizona, C=US;
+2026-12-09-23:33:37.301 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:4
+2026-12-09-23:33:46.998 [epollEventLoopGroup-4-1] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:5 source=127.0.0.1
+2026-12-09-23:34:19.100 [epollEventLoopGroup-4-1] ERROR c.b.m.n.n.h.NioNettyHandlerBase - NioNettyServerHandler error. Cause: recvAddress(..) failed with error(-104): Connection reset by peer. Additional info: Remote address: 127.0.0.1; Remote port: 56202; Local port: 8089; Peer certificate Subject DN: CN=rt26-sender, OU=RT26, O=TAK, L=Synthetic, ST=Arizona, C=US;
+2026-12-09-23:34:19.126 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:5
+2026-12-09-23:34:22.194 [epollEventLoopGroup-4-2] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:6 source=127.0.0.1
+2026-12-09-23:34:54.330 [epollEventLoopGroup-4-2] ERROR c.b.m.n.n.h.NioNettyHandlerBase - NioNettyServerHandler error. Cause: recvAddress(..) failed with error(-104): Connection reset by peer. Additional info: Remote address: 127.0.0.1; Remote port: 40422; Local port: 8089; Peer certificate Subject DN: CN=rt26-sender, OU=RT26, O=TAK, L=Synthetic, ST=Arizona, C=US;
+2026-12-09-23:34:54.350 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:6
+2026-12-09-23:35:03.828 [epollEventLoopGroup-4-3] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:7 source=127.0.0.1
+2026-12-09-23:35:11.045 [svc-#96] INFO t.s.f.DistributedFederationManager - disabling FIG outgoing rt26-a-to-b
+2026-12-09-23:35:16.406 [svc-#98] INFO tak.server.federation.TakFigClient - client name: rt26-a-to-b
+2026-12-09-23:35:16.458 [svc-#98] WARN com.bbn.marti.service.SSLConfig - TLS enabled, but no certificate revocation lists, and OSCP is not enabled in Core Config!
+2026-12-09-23:35:16.491 [takserver-grpc-eventgroup-2] INFO tak.server.federation.TakFigClient - created v2 federate subscription rt26-a-to-b
+2026-12-09-23:35:19.597 [takserver-grpc-0] INFO t.s.f.MissionDisruptionManager - last fed event for EE:B9:DF:7D:05:C1:C8:07:2B:D0:5E:E1:20:02:04:99:DA:EA:84:D1:33:5E:AE:0B:B6:B5:22:5D:BD:86:4F:AC connect Wed Dec 09 23:32:14 UTC 2026
+2026-12-09-23:35:19.597 [takserver-grpc-0] INFO t.s.f.MissionDisruptionManager - time since last connection: 185050 ms
+2026-12-09-23:35:19.597 [takserver-grpc-0] INFO tak.server.federation.TakFigClient - 0 federating 0 mission changes.
+2026-12-09-23:35:31.957 [epollEventLoopGroup-4-3] ERROR c.b.m.n.n.h.NioNettyHandlerBase - NioNettyServerHandler error. Cause: recvAddress(..) failed with error(-104): Connection reset by peer. Additional info: Remote address: 127.0.0.1; Remote port: 39516; Local port: 8089; Peer certificate Subject DN: CN=rt26-sender, OU=RT26, O=TAK, L=Synthetic, ST=Arizona, C=US;
+2026-12-09-23:35:31.996 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:7

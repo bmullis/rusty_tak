@@ -1,0 +1,55 @@
+15-3.3: Pulling from postgis/postgis
+3c21d830a42f: Pulling fs layer
+25d55513df53: Pulling fs layer
+4f4fb700ef54: Pulling fs layer
+547fae9beaca: Pulling fs layer
+a26a02baf446: Pulling fs layer
+0b4681647db9: Pulling fs layer
+3f6395273557: Pulling fs layer
+f23143843495: Pulling fs layer
+f8aea60fd961: Pulling fs layer
+ffe9a34510c5: Pulling fs layer
+1d5252f66ea9: Pulling fs layer
+024ad9bec3dc: Pulling fs layer
+5fd873abf5f6: Pulling fs layer
+d6c53d590081: Pulling fs layer
+66791212fee3: Pulling fs layer
+dc1d320348fe: Pulling fs layer
+287863565429: Pulling fs layer
+4f4fb700ef54: Already exists
+3c21d830a42f: Download complete
+f8aea60fd961: Download complete
+ffe9a34510c5: Download complete
+dc1d320348fe: Download complete
+3f6395273557: Download complete
+a26a02baf446: Download complete
+024ad9bec3dc: Download complete
+f23143843495: Download complete
+287863565429: Download complete
+25d55513df53: Download complete
+5fd873abf5f6: Download complete
+d6c53d590081: Download complete
+66791212fee3: Download complete
+0b4681647db9: Download complete
+547fae9beaca: Download complete
+1d5252f66ea9: Download complete
+1d5252f66ea9: Pull complete
+024ad9bec3dc: Pull complete
+5fd873abf5f6: Pull complete
+ffe9a34510c5: Pull complete
+66791212fee3: Pull complete
+d6c53d590081: Pull complete
+dc1d320348fe: Pull complete
+287863565429: Pull complete
+a26a02baf446: Pull complete
+f23143843495: Pull complete
+0b4681647db9: Pull complete
+f8aea60fd961: Pull complete
+25d55513df53: Pull complete
+4f4fb700ef54: Pull complete
+3f6395273557: Pull complete
+547fae9beaca: Pull complete
+3c21d830a42f: Pull complete
+Digest: sha256:a2fc46b52819d25add4ed93d3da83e106e17ea3ace6883cce3791631c9820bb2
+Status: Downloaded newer image for postgis/postgis:15-3.3
+docker.io/postgis/postgis:15-3.3

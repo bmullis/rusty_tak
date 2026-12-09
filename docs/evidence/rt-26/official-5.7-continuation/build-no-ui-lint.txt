@@ -1,0 +1,1149 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.10.2/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build
+
+> Configure project :takserver-protobuf
+NOT USING CI
+APPLYING PROTO PATCH
+
+> Task :takserver-common:jaxb UP-TO-DATE
+> Task :takserver-protobuf:protobufDummy UP-TO-DATE
+> Task :takserver-protobuf:extractIncludeProto UP-TO-DATE
+> Task :takserver-protobuf:extractProto UP-TO-DATE
+> Task :takserver-protobuf:generateProto UP-TO-DATE
+> Task :takserver-protobuf:compileJava UP-TO-DATE
+> Task :takserver-fig-core:rol:generateGrammarSource UP-TO-DATE
+> Task :takserver-fig-core:rol:compileJava UP-TO-DATE
+> Task :takserver-fig-core:compileJava UP-TO-DATE
+> Task :takserver-plugins:compileJava UP-TO-DATE
+> Task :takserver-common:compileJava UP-TO-DATE
+Caught exception: Couldn't poll for events, error = 4
+Error while receiving file changes
+net.rubygrapefruit.platform.NativeException: Couldn't poll for events, error = 4
+        at net.rubygrapefruit.platform.internal.jni.AbstractNativeFileEventFunctions$NativeFileWatcher.executeRunLoop0(Native Method)
+        at net.rubygrapefruit.platform.internal.jni.AbstractNativeFileEventFunctions$NativeFileWatcher.executeRunLoop(AbstractNativeFileEventFunctions.java:42)
+        at net.rubygrapefruit.platform.internal.jni.AbstractFileEventFunctions$AbstractFileWatcher$1.run(AbstractFileEventFunctions.java:154)
+[ant:patch] patch: **** Can't reopen file /workspace/src/takserver-protobuf/build/generated/source/proto/main/java/com/atakmap/Tak/GeoEvent.java : No such file or directory
+
+> Task :takserver-protobuf:applyGrpcPatch
+[ant:patch] 'patch' failed with exit code 2
+
+> Task :federation-common:compileJava UP-TO-DATE
+> Task :federation-common:processResources NO-SOURCE
+> Task :federation-common:classes UP-TO-DATE
+> Task :federation-common:jar UP-TO-DATE
+> Task :federation-hub-ui:compileJava UP-TO-DATE
+> Task :federation-hub-ui:processResources UP-TO-DATE
+> Task :federation-hub-ui:classes UP-TO-DATE
+> Task :federation-hub-ui:nodeSetup UP-TO-DATE
+> Task :federation-hub-ui:npmSetup SKIPPED
+
+> Task :federation-hub-ui:webappAngularNpmInstall
+npm warn using --force Recommended protections disabled.
+npm warn ERESOLVE overriding peer dependency
+npm warn While resolving: metismenu@3.1.0
+npm warn Found: jquery@3.8.0
+npm warn node_modules/jquery
+npm warn   jquery@"^3.7.1" from the root project
+npm warn
+npm warn Could not resolve dependency:
+npm warn peer jquery@">=4.0.0" from metismenu@3.1.0
+npm warn node_modules/metismenu
+npm warn   metismenu@"^3.0.7" from the root project
+npm warn
+npm warn Conflicting peer dependency: jquery@4.1.0
+npm warn node_modules/jquery
+npm warn   peer jquery@">=4.0.0" from metismenu@3.1.0
+npm warn   node_modules/metismenu
+npm warn     metismenu@"^3.0.7" from the root project
+
+up to date, audited 1011 packages in 4s
+
+195 packages are looking for funding
+  run `npm fund` for details
+
+56 vulnerabilities (2 low, 34 moderate, 17 high, 3 critical)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues possible (including breaking changes), run:
+  npm audit fix --force
+
+Some issues need review, and may require choosing
+a different dependency.
+
+Run `npm audit` for details.
+
+> Task :federation-hub-ui:bundleAngularWebApp
+
+> webapp-angular@0.0.0 build
+> ng build
+
+❯ Building...
+✔ Building...
+Initial chunk files   | Names         |  Raw size | Estimated transfer size
+main-JTY5FW2S.js      | main          |   1.18 MB |               276.96 kB
+styles-EBL3YDFI.css   | styles        | 641.29 kB |                61.34 kB
+scripts-CNZKVZNP.js   | scripts       | 175.78 kB |                51.77 kB
+polyfills-5OWZN676.js | polyfills     |  35.09 kB |                11.52 kB
+
+                      | Initial total |   2.04 MB |               401.60 kB
+
+Prerendered 0 static routes.
+Application bundle generation complete. [7.568 seconds]
+
+▲ [WARNING] TS-998113: AddCAGroupModalComponent is not used within the template of DrawflowComponent [plugin angular-compiler]
+
+    src/app/drawflow/drawflow.component.ts:43:4:
+      43 │     AddCAGroupModalComponent,
+         ╵     ~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] TS-998113: AddOutgoingConnectionModalComponent is not used within the template of DrawflowComponent [plugin angular-compiler]
+
+    src/app/drawflow/drawflow.component.ts:44:4:
+      44 │     AddOutgoingConnectionModalComponent,
+         ╵     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] TS-998113: AddEdgeModalComponent is not used within the template of DrawflowComponent [plugin angular-compiler]
+
+    src/app/drawflow/drawflow.component.ts:45:4:
+      45 │     AddEdgeModalComponent,
+         ╵     ~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] TS-998113: CaGroupComponent is not used within the template of DrawflowComponent [plugin angular-compiler]
+
+    src/app/drawflow/drawflow.component.ts:46:4:
+      46 │     CaGroupComponent,
+         ╵     ~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] TS-998113: TokenGroupComponent is not used within the template of DrawflowComponent [plugin angular-compiler]
+
+    src/app/drawflow/drawflow.component.ts:47:4:
+      47 │     TokenGroupComponent,
+         ╵     ~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] TS-998113: OutgoingConnectionComponent is not used within the template of DrawflowComponent [plugin angular-compiler]
+
+    src/app/drawflow/drawflow.component.ts:48:4:
+      48 │     OutgoingConnectionComponent,
+         ╵     ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] TS-998113: NewWorkflowComponent is not used within the template of HomeComponent [plugin angular-compiler]
+
+    src/app/home/home.component.ts:13:12:
+      13 │   imports: [NewWorkflowComponent, NgIf, CommonModule, FormsModule],
+         ╵             ~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] TS-998113: NgIf is not used within the template of HomeComponent [plugin angular-compiler]
+
+    src/app/home/home.component.ts:13:34:
+      13 │   imports: [NewWorkflowComponent, NgIf, CommonModule, FormsModule],
+         ╵                                   ~~~~
+
+
+▲ [WARNING] TS-998113: RouterLinkActive is not used within the template of MainLayoutComponent [plugin angular-compiler]
+
+    src/app/main-layout/main-layout.component.ts:20:4:
+      20 │     RouterLinkActive,
+         ╵     ~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Duplicate member "zoom_refresh" in class body [duplicate-class-member]
+
+    src/assets/drawflow.js:552:2:
+      552 │   zoom_refresh() {
+          ╵   ~~~~~~~~~~~~
+
+  The original member "zoom_refresh" is here:
+
+    src/assets/drawflow.js:543:2:
+      543 │   zoom_refresh() {
+          ╵   ~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:11:29:
+      11 │     @if $prev-num == null or unit($num) == "%" or unit($prev-num) ...
+         ╵                              ^
+
+
+  Global built-in functions are deprecated and will be removed in Dart Sass 3.0.0.
+  Use math.unit instead.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:11:50:
+      11 │ ...$prev-num == null or unit($num) == "%" or unit($prev-num) == "%" {
+         ╵                                              ^
+
+
+  Global built-in functions are deprecated and will be removed in Dart Sass 3.0.0.
+  Use math.unit instead.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:37:10:
+      37 │   @return red($value), green($value), blue($value);
+         ╵           ^
+
+
+  red() is deprecated. Suggestion:
+
+  color.channel($color, "red", $space: rgb)
+
+  More info: https://sass-lang.com/d/color-functions
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:37:23:
+      37 │   @return red($value), green($value), blue($value);
+         ╵                        ^
+
+
+  green() is deprecated. Suggestion:
+
+  color.channel($color, "green", $space: rgb)
+
+  More info: https://sass-lang.com/d/color-functions
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:185:9:
+      185 │     "r": red($color),
+          ╵          ^
+
+
+  red() is deprecated. Suggestion:
+
+  color.channel($color, "red", $space: rgb)
+
+  More info: https://sass-lang.com/d/color-functions
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:186:9:
+      186 │     "g": green($color),
+          ╵          ^
+
+
+  green() is deprecated. Suggestion:
+
+  color.channel($color, "green", $space: rgb)
+
+  More info: https://sass-lang.com/d/color-functions
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:187:9:
+      187 │     "b": blue($color)
+          ╵          ^
+Output location: /workspace/src/federation-hub-ui/src/main/webapp-angular/dist/webapp-angular
+
+
+  blue() is deprecated. Suggestion:
+
+  color.channel($color, "blue", $space: rgb)
+
+
+  More info: https://sass-lang.com/d/color-functions
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:207:10:
+      207 │   @return mix(white, $color, $weight);
+          ╵           ^
+
+
+  Global built-in functions are deprecated and will be removed in Dart Sass 3.0.0.
+  Use color.mix instead.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:212:10:
+      212 │   @return mix(black, $color, $weight);
+          ╵           ^
+
+
+  Global built-in functions are deprecated and will be removed in Dart Sass 3.0.0.
+  Use color.mix instead.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_variables.scss:342:26:
+      342 │ $light-bg-subtle:         mix($gray-100, $white) !default;
+          ╵                           ^
+
+
+  Global built-in functions are deprecated and will be removed in Dart Sass 3.0.0.
+  Use color.mix instead.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/bootstrap.scss:1:8:
+      1 │ @import "mixins/banner";
+        ╵         ^
+
+
+  Sass @import rules are deprecated and will be removed in Dart Sass 3.0.0.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/bootstrap.scss:7:8:
+      7 │ @import "functions";
+        ╵         ^
+
+
+  Sass @import rules are deprecated and will be removed in Dart Sass 3.0.0.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/bootstrap.scss:8:8:
+      8 │ @import "variables";
+        ╵         ^
+
+
+  Sass @import rules are deprecated and will be removed in Dart Sass 3.0.0.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/bootstrap.scss:9:8:
+      9 │ @import "variables-dark";
+        ╵         ^
+
+
+  Sass @import rules are deprecated and will be removed in Dart Sass 3.0.0.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/bootstrap.scss:10:8:
+      10 │ @import "maps";
+         ╵         ^
+
+
+  Sass @import rules are deprecated and will be removed in Dart Sass 3.0.0.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] 232 repetitive deprecation warnings omitted.
+Run in verbose mode to see all warnings. [plugin angular-sass]
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  null
+
+
+▲ [WARNING] bundle initial exceeded maximum budget. Budget 500.00 kB was not met by 1.54 MB with a total of 2.04 MB.
+
+
+▲ [WARNING] Module 'jquery' used by 'src/app/drawflow/drawflow.component.ts' is not ESM
+
+  CommonJS or AMD dependencies can cause optimization bailouts.
+  For more information see: https://angular.dev/tools/cli/build#configuring-commonjs-dependencies
+
+
+▲ [WARNING] Module 'svg-path-reverse' used by 'src/assets/drawflow.js' is not ESM
+
+  CommonJS or AMD dependencies can cause optimization bailouts.
+  For more information see: https://angular.dev/tools/cli/build#configuring-commonjs-dependencies
+
+
+▲ [WARNING] 8 rules skipped due to selector errors:
+  .form-floating>~label -> Did not expect successive traversals.
+  .btn-group>+.btn -> Did not expect successive traversals.
+  .btn-group>+.btn -> Did not expect successive traversals.
+  .btn-group-vertical>+.btn -> Did not expect successive traversals.
+  .form-floating>~label -> Did not expect successive traversals.
+  .btn-group>+.btn -> Did not expect successive traversals.
+  .btn-group>+.btn -> Did not expect successive traversals.
+  .btn-group-vertical>+.btn -> Did not expect successive traversals.
+
+
+
+> Task :federation-hub-ui:deployToWebapp
+> Task :takserver-common:processResources NO-SOURCE
+> Task :takserver-common:classes UP-TO-DATE
+> Task :takserver-common:jar UP-TO-DATE
+> Task :takserver-fig-core:processResources NO-SOURCE
+> Task :takserver-fig-core:classes UP-TO-DATE
+> Task :takserver-fig-core:jar UP-TO-DATE
+> Task :takserver-plugins:processResources NO-SOURCE
+> Task :takserver-plugins:classes UP-TO-DATE
+> Task :takserver-plugins:jar UP-TO-DATE
+> Task :takserver-protobuf:processResources UP-TO-DATE
+> Task :takserver-protobuf:classes UP-TO-DATE
+> Task :takserver-protobuf:jar UP-TO-DATE
+> Task :takserver-fig-core:rol:processResources NO-SOURCE
+> Task :takserver-fig-core:rol:classes UP-TO-DATE
+> Task :takserver-fig-core:rol:jar UP-TO-DATE
+> Task :federation-hub-ui:bootWar UP-TO-DATE
+> Task :takserver-core:takserver-war:openApiGenerate UP-TO-DATE
+> Task :takserver-core:takserver-war:compileJava UP-TO-DATE
+> Task :takserver-core:compileJava UP-TO-DATE
+> Task :takserver-core:writeVerFile
+> Task :takserver-core:copyVerFile UP-TO-DATE
+> Task :takserver-core:processResources UP-TO-DATE
+> Task :takserver-core:classes UP-TO-DATE
+> Task :takserver-core:nodeSetup UP-TO-DATE
+> Task :takserver-core:npmSetup SKIPPED
+
+> Task :takserver-core:webappAngularNpmInstall
+npm warn using --force Recommended protections disabled.
+npm warn ERESOLVE overriding peer dependency
+npm warn While resolving: metismenu@3.1.0
+npm warn Found: jquery@3.8.0
+npm warn node_modules/jquery
+npm warn   jquery@"^3.7.1" from the root project
+npm warn
+npm warn Could not resolve dependency:
+npm warn peer jquery@">=4.0.0" from metismenu@3.1.0
+npm warn node_modules/metismenu
+npm warn   metismenu@"^3.0.7" from the root project
+npm warn
+npm warn Conflicting peer dependency: jquery@4.1.0
+npm warn node_modules/jquery
+npm warn   peer jquery@">=4.0.0" from metismenu@3.1.0
+npm warn   node_modules/metismenu
+npm warn     metismenu@"^3.0.7" from the root project
+
+up to date, audited 1008 packages in 4s
+
+194 packages are looking for funding
+  run `npm fund` for details
+
+56 vulnerabilities (2 low, 34 moderate, 17 high, 3 critical)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues possible (including breaking changes), run:
+  npm audit fix --force
+
+Some issues need review, and may require choosing
+a different dependency.
+
+Run `npm audit` for details.
+Option 'base-href' has been specified multiple times. The value '/Marti/metrics/browser/' will be used.
+
+> Task :takserver-core:bundleAngularWebApp
+
+> webapp-angular@0.0.0 build
+> ng build --base-href /newUI/ --base-href /Marti/metrics/browser/
+
+❯ Building...
+✔ Building...
+Initial chunk files   | Names         |  Raw size | Estimated transfer size
+main-TQUCES37.js      | main          | 628.26 kB |               154.40 kB
+styles-TU4LJXTX.css   | styles        | 266.77 kB |                30.61 kB
+polyfills-5CFQRCPP.js | polyfills     |  34.59 kB |                11.33 kB
+
+                      | Initial total | 929.61 kB |               196.34 kB
+
+Application bundle generation complete. [4.364 seconds]
+
+Output location: /workspace/src/takserver-core/src/main/webapp-angular/dist/webapp-angular
+
+▲ [WARNING] TS-998113: RouterLink is not used within the template of AppComponent [plugin angular-compiler]
+
+    src/app/app.component.ts:8:26:
+      8 │   imports: [RouterOutlet, RouterLink, RouterLinkActive, NgbDropdown...
+        ╵                           ~~~~~~~~~~
+
+
+▲ [WARNING] TS-998113: RouterLinkActive is not used within the template of AppComponent [plugin angular-compiler]
+
+    src/app/app.component.ts:8:38:
+      8 │ ...s: [RouterOutlet, RouterLink, RouterLinkActive, NgbDropdownModule],
+        ╵                                  ~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:11:29:
+      11 │     @if $prev-num == null or unit($num) == "%" or unit($prev-num) ...
+         ╵                              ^
+
+
+  Global built-in functions are deprecated and will be removed in Dart Sass 3.0.0.
+  Use math.unit instead.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:11:50:
+      11 │ ...$prev-num == null or unit($num) == "%" or unit($prev-num) == "%" {
+         ╵                                              ^
+
+
+  Global built-in functions are deprecated and will be removed in Dart Sass 3.0.0.
+  Use math.unit instead.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:37:10:
+      37 │   @return red($value), green($value), blue($value);
+         ╵           ^
+
+
+  red() is deprecated. Suggestion:
+
+  color.channel($color, "red", $space: rgb)
+
+  More info: https://sass-lang.com/d/color-functions
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:37:23:
+      37 │   @return red($value), green($value), blue($value);
+         ╵                        ^
+
+
+  green() is deprecated. Suggestion:
+
+  color.channel($color, "green", $space: rgb)
+
+  More info: https://sass-lang.com/d/color-functions
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:185:9:
+      185 │     "r": red($color),
+          ╵          ^
+
+
+  red() is deprecated. Suggestion:
+
+  color.channel($color, "red", $space: rgb)
+
+  More info: https://sass-lang.com/d/color-functions
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:186:9:
+      186 │     "g": green($color),
+          ╵          ^
+
+
+  green() is deprecated. Suggestion:
+
+  color.channel($color, "green", $space: rgb)
+
+  More info: https://sass-lang.com/d/color-functions
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:187:9:
+      187 │     "b": blue($color)
+          ╵          ^
+
+
+  blue() is deprecated. Suggestion:
+
+  color.channel($color, "blue", $space: rgb)
+
+  More info: https://sass-lang.com/d/color-functions
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:207:10:
+      207 │   @return mix(white, $color, $weight);
+          ╵           ^
+
+
+  Global built-in functions are deprecated and will be removed in Dart Sass 3.0.0.
+  Use color.mix instead.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_functions.scss:212:10:
+      212 │   @return mix(black, $color, $weight);
+          ╵           ^
+
+
+  Global built-in functions are deprecated and will be removed in Dart Sass 3.0.0.
+  Use color.mix instead.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/_variables.scss:342:26:
+      342 │ $light-bg-subtle:         mix($gray-100, $white) !default;
+          ╵                           ^
+
+
+  Global built-in functions are deprecated and will be removed in Dart Sass 3.0.0.
+  Use color.mix instead.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/bootstrap.scss:1:8:
+      1 │ @import "mixins/banner";
+        ╵         ^
+
+
+  Sass @import rules are deprecated and will be removed in Dart Sass 3.0.0.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/bootstrap.scss:7:8:
+      7 │ @import "functions";
+        ╵         ^
+
+
+  Sass @import rules are deprecated and will be removed in Dart Sass 3.0.0.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/bootstrap.scss:8:8:
+      8 │ @import "variables";
+        ╵         ^
+
+
+  Sass @import rules are deprecated and will be removed in Dart Sass 3.0.0.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/bootstrap.scss:9:8:
+      9 │ @import "variables-dark";
+        ╵         ^
+
+
+  Sass @import rules are deprecated and will be removed in Dart Sass 3.0.0.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] Deprecation [plugin angular-sass]
+
+    node_modules/bootstrap/scss/bootstrap.scss:10:8:
+      10 │ @import "maps";
+         ╵         ^
+
+
+  Sass @import rules are deprecated and will be removed in Dart Sass 3.0.0.
+
+  More info and automated migrator: https://sass-lang.com/d/import
+
+  The plugin "angular-sass" was triggered by this import
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+▲ [WARNING] 232 repetitive deprecation warnings omitted.
+Run in verbose mode to see all warnings. [plugin angular-sass]
+
+    src/styles.css:4:8:
+      4 │ @import '../node_modules/bootstrap/scss/bootstrap.scss';
+        ╵         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  null
+
+
+▲ [WARNING] bundle initial exceeded maximum budget. Budget 500.00 kB was not met by 429.61 kB with a total of 929.61 kB.
+
+
+▲ [WARNING] 4 rules skipped due to selector errors:
+  .form-floating>~label -> Did not expect successive traversals.
+  .btn-group>+.btn -> Did not expect successive traversals.
+  .btn-group>+.btn -> Did not expect successive traversals.
+  .btn-group-vertical>+.btn -> Did not expect successive traversals.
+
+
+
+> Task :takserver-core:deployMetricsDashboard
+> Task :takserver-core:resolveMainClassName UP-TO-DATE
+> Task :takserver-core:takserver-war:processResources NO-SOURCE
+> Task :takserver-core:takserver-war:classes UP-TO-DATE
+> Task :takserver-core:takserver-war:jar UP-TO-DATE
+> Task :takserver-core:bootJar UP-TO-DATE
+> Task :takserver-takcl-core:openApiGenerate UP-TO-DATE
+> Task :takserver-usermanager:compileJava UP-TO-DATE
+> Task :takserver-takcl-core:compileJava UP-TO-DATE
+> Task :takserver-core:compileIntegrationTestJava UP-TO-DATE
+> Task :takserver-core:compileTestJava UP-TO-DATE
+> Task :takserver-core:processTestResources UP-TO-DATE
+> Task :takserver-core:testClasses UP-TO-DATE
+> Task :takserver-core:test UP-TO-DATE
+> Task :takserver-tool-ui:nodeSetup UP-TO-DATE
+> Task :takserver-tool-ui:npmSetup SKIPPED
+
+> Task :takserver-tool-ui:npmInstall
+npm WARN EBADENGINE Unsupported engine {
+npm WARN EBADENGINE   package: '@jest/diff-sequences@30.5.0',
+npm WARN EBADENGINE   required: { node: '^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0' },
+npm WARN EBADENGINE   current: { node: 'v18.12.1', npm: '8.19.2' }
+npm WARN EBADENGINE }
+npm WARN EBADENGINE Unsupported engine {
+npm WARN EBADENGINE   package: '@jest/expect-utils@30.5.2',
+npm WARN EBADENGINE   required: { node: '^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0' },
+npm WARN EBADENGINE   current: { node: 'v18.12.1', npm: '8.19.2' }
+npm WARN EBADENGINE }
+npm WARN EBADENGINE Unsupported engine {
+npm WARN EBADENGINE   package: '@jest/get-type@30.5.0',
+npm WARN EBADENGINE   required: { node: '^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0' },
+npm WARN EBADENGINE   current: { node: 'v18.12.1', npm: '8.19.2' }
+npm WARN EBADENGINE }
+npm WARN EBADENGINE Unsupported engine {
+npm WARN EBADENGINE   package: '@jest/pattern@30.5.0',
+npm WARN EBADENGINE   required: { node: '^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0' },
+npm WARN EBADENGINE   current: { node: 'v18.12.1', npm: '8.19.2' }
+npm WARN EBADENGINE }
+npm WARN EBADENGINE Unsupported engine {
+npm WARN EBADENGINE   package: '@jest/schemas@30.5.0',
+npm WARN EBADENGINE   required: { node: '^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0' },
+npm WARN EBADENGINE   current: { node: 'v18.12.1', npm: '8.19.2' }
+npm WARN EBADENGINE }
+npm WARN EBADENGINE Unsupported engine {
+npm WARN EBADENGINE   package: '@jest/types@30.5.1',
+npm WARN EBADENGINE   required: { node: '^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0' },
+npm WARN EBADENGINE   current: { node: 'v18.12.1', npm: '8.19.2' }
+npm WARN EBADENGINE }
+npm WARN EBADENGINE Unsupported engine {
+npm WARN EBADENGINE   package: 'pretty-format@30.5.1',
+npm WARN EBADENGINE   required: { node: '^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0' },
+npm WARN EBADENGINE   current: { node: 'v18.12.1', npm: '8.19.2' }
+npm WARN EBADENGINE }
+npm WARN EBADENGINE Unsupported engine {
+npm WARN EBADENGINE   package: 'expect@30.5.2',
+npm WARN EBADENGINE   required: { node: '^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0' },
+npm WARN EBADENGINE   current: { node: 'v18.12.1', npm: '8.19.2' }
+npm WARN EBADENGINE }
+npm WARN EBADENGINE Unsupported engine {
+npm WARN EBADENGINE   package: 'jest-diff@30.5.2',
+npm WARN EBADENGINE   required: { node: '^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0' },
+npm WARN EBADENGINE   current: { node: 'v18.12.1', npm: '8.19.2' }
+npm WARN EBADENGINE }
+npm WARN EBADENGINE Unsupported engine {
+npm WARN EBADENGINE   package: 'pretty-format@30.5.1',
+npm WARN EBADENGINE   required: { node: '^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0' },
+npm WARN EBADENGINE   current: { node: 'v18.12.1', npm: '8.19.2' }
+npm WARN EBADENGINE }
+npm WARN EBADENGINE Unsupported engine {
+npm WARN EBADENGINE   package: 'jest-matcher-utils@30.5.2',
+npm WARN EBADENGINE   required: { node: '^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0' },
+npm WARN EBADENGINE   current: { node: 'v18.12.1', npm: '8.19.2' }
+npm WARN EBADENGINE }
+npm WARN EBADENGINE Unsupported engine {
+npm WARN EBADENGINE   package: 'pretty-format@30.5.1',
+npm WARN EBADENGINE   required: { node: '^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0' },
+npm WARN EBADENGINE   current: { node: 'v18.12.1', npm: '8.19.2' }
+npm WARN EBADENGINE }
+npm WARN EBADENGINE Unsupported engine {
+npm WARN EBADENGINE   package: 'jest-message-util@30.5.1',
+npm WARN EBADENGINE   required: { node: '^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0' },
+npm WARN EBADENGINE   current: { node: 'v18.12.1', npm: '8.19.2' }
+npm WARN EBADENGINE }
+npm WARN EBADENGINE Unsupported engine {
+npm WARN EBADENGINE   package: 'pretty-format@30.5.1',
+npm WARN EBADENGINE   required: { node: '^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0' },
+npm WARN EBADENGINE   current: { node: 'v18.12.1', npm: '8.19.2' }
+npm WARN EBADENGINE }
+npm WARN EBADENGINE Unsupported engine {
+npm WARN EBADENGINE   package: 'jest-mock@30.5.2',
+npm WARN EBADENGINE   required: { node: '^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0' },
+npm WARN EBADENGINE   current: { node: 'v18.12.1', npm: '8.19.2' }
+npm WARN EBADENGINE }
+npm WARN EBADENGINE Unsupported engine {
+npm WARN EBADENGINE   package: 'jest-regex-util@30.5.0',
+npm WARN EBADENGINE   required: { node: '^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0' },
+npm WARN EBADENGINE   current: { node: 'v18.12.1', npm: '8.19.2' }
+npm WARN EBADENGINE }
+npm WARN EBADENGINE Unsupported engine {
+npm WARN EBADENGINE   package: 'jest-util@30.5.1',
+npm WARN EBADENGINE   required: { node: '^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0' },
+npm WARN EBADENGINE   current: { node: 'v18.12.1', npm: '8.19.2' }
+npm WARN EBADENGINE }
+
+removed 1 package, changed 1 package, and audited 1554 packages in 5s
+
+290 packages are looking for funding
+  run `npm fund` for details
+
+59 vulnerabilities (4 low, 38 moderate, 16 high, 1 critical)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+
+> Task :takserver-tool-ui:bundle
+
+> takserver-tool-ui@0.1.0 build
+> CI=false react-scripts build && mv build/static/js/main*.js build/static/js/main.min.js && mv build/static/css/main*.css build/static/css/main.min.css  && rm build/static/js/*.txt
+
+Creating an optimized production build...
+Compiled successfully.
+
+File sizes after gzip:
+
+  284.63 kB  build/static/js/main.00b8f6ca.js
+  635 B      build/static/css/main.364ff7a5.css
+
+The project was built assuming it is hosted at /.
+You can control this with the homepage field in your package.json.
+
+The build folder is ready to be deployed.
+You may serve it with a static server:
+
+  npm install -g serve
+  serve -s build
+
+Find out more about deployment here:
+
+  https://cra.link/deployment
+
+
+> Task :takserver-tool-ui:deployToCore
+> Task :takserver-core:bootWar
+/workspace/src/federation-hub-broker/src/main/java/tak/server/federation/hub/broker/FederationHubBrokerService.java:2256: warning: [unchecked] unchecked cast
+                                                List<String> clientGroups = (List<String>) claims.get("clientGroups");
+                                                                                                     ^
+  required: List<String>
+  found:    Object
+
+> Task :federation-hub-broker:compileJava
+/workspace/src/federation-hub-broker/src/main/java/tak/server/federation/hub/broker/FederationHubBrokerService.java:2865: warning: [deprecation] ANTLRInputStream in org.antlr.v4.runtime has been deprecated
+                        RolLexer lexer = new RolLexer(new ANTLRInputStream(clientROL.getProgram()));
+                                                          ^
+/workspace/src/federation-hub-broker/src/main/java/tak/server/federation/hub/broker/FederationHubROLHandler.java:56: warning: [deprecation] ANTLRInputStream in org.antlr.v4.runtime has been deprecated
+                        RolLexer lexer = new RolLexer(new ANTLRInputStream(rol.getProgram()));
+                                                          ^
+/workspace/src/federation-hub-broker/src/main/java/tak/server/federation/hub/broker/FederationHubROLHandler.java:125: warning: [unchecked] unchecked conversion
+                        this.parameters = objectMapper().convertValue(parameters, Map.class);
+                                                                     ^
+  required: Map<String,Object>
+  found:    Map
+/workspace/src/federation-hub-broker/src/main/java/tak/server/federation/hub/broker/FederationHubROLHandler.java:148: warning: [unchecked] unchecked conversion
+                        this.parameters = objectMapper().convertValue(parameters, Map.class);
+                                                                     ^
+  required: Map<String,Object>
+  found:    Map
+/workspace/src/federation-hub-broker/src/main/java/tak/server/federation/hub/broker/FederationHubROLHandler.java:171: warning: [unchecked] unchecked conversion
+                        this.parameters = objectMapper().convertValue(parameters, Map.class);
+                                                                     ^
+  required: Map<String,Object>
+  found:    Map
+6 warnings
+
+> Task :federation-hub-broker:processResources
+> Task :federation-hub-broker:classes
+> Task :federation-hub-broker:resolveMainClassName
+> Task :federation-hub-broker:bootJar
+
+> Task :federation-hub-plugin-manager:compileJava
+/workspace/src/federation-hub-plugin-manager/src/main/java/tak/server/federation/hub/plugin/manager/PluginManagerConfig.java:13: warning: [serial] serializable class PluginManagerConfig has no definition of serialVersionUID
+public class PluginManagerConfig implements Serializable {
+       ^
+/workspace/src/federation-hub-plugin-manager/src/main/java/tak/server/federation/hub/plugin/manager/FederationHubPluginManagerImpl.java:29: warning: [serial] serializable class FederationHubPluginManagerImpl has no definition of serialVersionUID
+public class FederationHubPluginManagerImpl implements FederationHubPluginManager, Service {
+       ^
+2 warnings
+
+> Task :federation-hub-plugin-manager:processResources
+> Task :federation-hub-plugin-manager:classes
+> Task :federation-hub-plugin-manager:resolveMainClassName
+> Task :federation-hub-plugin-manager:bootJar
+> Task :federation-hub-policy:compileJava
+> Task :federation-hub-policy:processResources
+> Task :federation-hub-policy:classes
+> Task :federation-hub-policy:resolveMainClassName
+> Task :federation-hub-policy:bootJar
+> Task :federation-hub-ui:resolveMainClassName
+> Task :federation-hub-ui:bootJar
+
+> Task :takserver-plugin-manager:compileJava
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+
+> Task :takserver-plugin-manager:processResources
+> Task :takserver-plugin-manager:classes
+> Task :takserver-plugin-manager:resolveMainClassName
+> Task :takserver-plugin-manager:bootJar
+
+> Task :takserver-retention:compileJava
+
+> Task :takserver-retention:processResources
+> Task :takserver-retention:classes
+> Task :takserver-retention:resolveMainClassName
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+> Task :takserver-retention:bootJar
+> Task :federation-hub-ui:shadowJar
+> Task :takserver-plugins:shadowJar
+> Task :takserver-schemamanager:compileJava
+> Task :takserver-schemamanager:processResources
+> Task :takserver-schemamanager:classes
+> Task :takserver-schemamanager:shadowJar
+> Task :takserver-takcl-core:processResources NO-SOURCE
+> Task :takserver-takcl-core:classes UP-TO-DATE
+
+> Task :takserver-takcl-core:compileExeJavaNote: Some input files use unchecked or unsafe operations.
+
+Note: Recompile with -Xlint:unchecked for details.
+
+> Task :takserver-takcl-core:processExeResources
+> Task :takserver-takcl-core:exeClasses
+> Task :takserver-usermanager:processResources
+> Task :takserver-usermanager:classes
+> Task :takserver-usermanager:jar SKIPPED
+> Task :takserver-takcl-core:shadowJar
+> Task :takserver-usermanager:shadowJar
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.10.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 3m 15s
+83 actionable tasks: 44 executed, 39 up-to-date

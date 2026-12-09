@@ -1,0 +1,1 @@
+<TAKIgniteConfiguration xmlns="http://bbn.com/marti/xml/config" igniteHost="127.0.0.1" ignitePoolSize="4" igniteNonMulticastDiscoveryPort="48500" igniteCommunicationPort="48100"/>

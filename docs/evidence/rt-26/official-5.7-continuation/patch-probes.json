@@ -1,0 +1,14 @@
+[
+  {
+    "target": "/tmp/rt26-official-57/src/takserver-protobuf/build/generated/source/proto/main/java/com/atakmap/Tak/GeoEvent.java",
+    "exists": false,
+    "exit_code": 2,
+    "output": "patch: **** can't find '/tmp/rt26-official-57/src/takserver-protobuf/build/generated/source/proto/main/java/com/atakmap/Tak/GeoEvent.java'\n"
+  },
+  {
+    "target": "/tmp/rt26-official-57/src/takserver-protobuf/build/generated/sources/proto/main/java/com/atakmap/Tak/GeoEvent.java",
+    "exists": true,
+    "exit_code": 1,
+    "output": "patching file '/tmp/rt26-official-57/src/takserver-protobuf/build/generated/sources/proto/main/java/com/atakmap/Tak/GeoEvent.java'\n2 out of 2 hunks failed while patching '/tmp/rt26-official-57/src/takserver-protobuf/build/generated/sources/proto/main/java/com/atakmap/Tak/GeoEvent.java'\n"
+  }
+]

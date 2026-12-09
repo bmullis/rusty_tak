@@ -1,0 +1,35 @@
+{
+  "node": "b",
+  "method": "GET",
+  "path": "federates",
+  "status": 200,
+  "body": {
+    "version": "3",
+    "type": "com.bbn.marti.config.Federation$Federate",
+    "data": [
+      {
+        "inboundGroupMapping": [],
+        "inboundGroup": [
+          "RT26"
+        ],
+        "outboundGroup": [],
+        "missionFederateDefault": null,
+        "mission": [],
+        "outboundGroupHopLimit": [],
+        "id": "27:F6:CC:03:5B:0E:BE:C5:FE:EC:44:61:BC:1D:76:1F:E0:B0:F7:F6:D6:D3:65:29:7D:C5:92:A4:9D:E0:2F:DF",
+        "name": "rt26-a:rt26-a-ca",
+        "notes": null,
+        "shareAlerts": true,
+        "archive": true,
+        "federatedGroupMapping": false,
+        "automaticGroupMapping": false,
+        "maxHops": -1,
+        "useGroupHopLimiting": false,
+        "fallbackWhenNoGroupMappings": false,
+        "tokenFederate": false,
+        "tokenExpiration": null
+      }
+    ],
+    "nodeId": "8837f203a59d4aca9011a0a69c4a5242"
+  }
+}

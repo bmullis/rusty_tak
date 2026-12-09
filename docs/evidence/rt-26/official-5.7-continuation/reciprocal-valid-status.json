@@ -1,0 +1,42 @@
+{
+  "node": "b",
+  "method": "GET",
+  "path": "outgoingconnections",
+  "status": 200,
+  "body": {
+    "version": "3",
+    "type": "com.bbn.marti.network.OutgoingConnectionSummary",
+    "data": [
+      {
+        "connectionInfoSummary": {
+          "federateId": null,
+          "federateName": null,
+          "remoteAddress": "rt26-a",
+          "remotePort": 9001,
+          "client": true,
+          "readCount": 0,
+          "processedCount": 0,
+          "connectionStatusValue": "DISABLED",
+          "lastError": "duplicate federation connection",
+          "federateConfig": null,
+          "user": null,
+          "groups": null
+        },
+        "address": "rt26-a",
+        "port": 9001,
+        "displayName": "RT26BtoA",
+        "enabled": false,
+        "tls": true,
+        "protocolVersion": 2,
+        "reconnectInterval": 5,
+        "fallback": null,
+        "maxRetries": 1,
+        "unlimitedRetries": false,
+        "connectionToken": "",
+        "useToken": false,
+        "tokenType": ""
+      }
+    ],
+    "nodeId": "8cc6d50e29474522b8b256eb30fae17b"
+  }
+}

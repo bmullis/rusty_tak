@@ -1,0 +1,167 @@
+[
+  {
+    "file": "TEST-tak.server.TakMessageConversionTests.xml",
+    "name": "tak.server.TakMessageConversionTests",
+    "tests": "1",
+    "skipped": "0",
+    "failures": "0",
+    "errors": "0",
+    "timestamp": "2026-12-09T23:17:13",
+    "hostname": "8c3180100f62",
+    "time": "0.022"
+  },
+  {
+    "file": "TEST-tak.server.ClusterMessageConverterTests.xml",
+    "name": "tak.server.ClusterMessageConverterTests",
+    "tests": "2",
+    "skipped": "0",
+    "failures": "0",
+    "errors": "0",
+    "timestamp": "2026-12-09T23:17:04",
+    "hostname": "8c3180100f62",
+    "time": "0.228"
+  },
+  {
+    "file": "TEST-tak.server.KMLServiceTests.xml",
+    "name": "tak.server.KMLServiceTests",
+    "tests": "6",
+    "skipped": "0",
+    "failures": "0",
+    "errors": "0",
+    "timestamp": "2026-12-09T23:17:11",
+    "hostname": "8c3180100f62",
+    "time": "0.12"
+  },
+  {
+    "file": "TEST-tak.server.InjectorTests.xml",
+    "name": "tak.server.InjectorTests",
+    "tests": "4",
+    "skipped": "0",
+    "failures": "0",
+    "errors": "0",
+    "timestamp": "2026-12-09T23:17:06",
+    "hostname": "8c3180100f62",
+    "time": "2.729"
+  },
+  {
+    "file": "TEST-tak.server.XPathPerformanceTest.xml",
+    "name": "tak.server.XPathPerformanceTest",
+    "tests": "3",
+    "skipped": "0",
+    "failures": "0",
+    "errors": "0",
+    "timestamp": "2026-12-09T23:17:13",
+    "hostname": "8c3180100f62",
+    "time": "0.042"
+  },
+  {
+    "file": "TEST-tak.server.MissionAuthorizationTests.xml",
+    "name": "tak.server.MissionAuthorizationTests",
+    "tests": "2",
+    "skipped": "0",
+    "failures": "0",
+    "errors": "0",
+    "timestamp": "2026-12-09T23:17:11",
+    "hostname": "8c3180100f62",
+    "time": "0.861"
+  },
+  {
+    "file": "TEST-tak.server.PropertiesApiTests.xml",
+    "name": "tak.server.PropertiesApiTests",
+    "tests": "13",
+    "skipped": "0",
+    "failures": "0",
+    "errors": "0",
+    "timestamp": "2026-12-09T23:17:12",
+    "hostname": "8c3180100f62",
+    "time": "0.046"
+  },
+  {
+    "file": "TEST-tak.server.RepeaterMessageConversionTest.xml",
+    "name": "tak.server.RepeaterMessageConversionTest",
+    "tests": "2",
+    "skipped": "0",
+    "failures": "0",
+    "errors": "0",
+    "timestamp": "2026-12-09T23:17:12",
+    "hostname": "8c3180100f62",
+    "time": "0.126"
+  },
+  {
+    "file": "TEST-tak.server.IgniteCacheTests.xml",
+    "name": "tak.server.IgniteCacheTests",
+    "tests": "1",
+    "skipped": "0",
+    "failures": "0",
+    "errors": "0",
+    "timestamp": "2026-12-09T23:17:05",
+    "hostname": "8c3180100f62",
+    "time": "1.187"
+  },
+  {
+    "file": "TEST-tak.server.MissionFederationROLTests.xml",
+    "name": "tak.server.MissionFederationROLTests",
+    "tests": "1",
+    "skipped": "0",
+    "failures": "0",
+    "errors": "0",
+    "timestamp": "2026-12-09T23:17:12",
+    "hostname": "8c3180100f62",
+    "time": "0.171"
+  },
+  {
+    "file": "TEST-tak.server.InputControlMessageTests.xml",
+    "name": "tak.server.InputControlMessageTests",
+    "tests": "6",
+    "skipped": "0",
+    "failures": "0",
+    "errors": "0",
+    "timestamp": "2026-12-09T23:17:09",
+    "hostname": "8c3180100f62",
+    "time": "0.276"
+  },
+  {
+    "file": "TEST-tak.server.ProtoAndCotMessageConversionTests.xml",
+    "name": "tak.server.ProtoAndCotMessageConversionTests",
+    "tests": "3",
+    "skipped": "0",
+    "failures": "0",
+    "errors": "0",
+    "timestamp": "2026-12-09T23:17:12",
+    "hostname": "8c3180100f62",
+    "time": "0.052"
+  },
+  {
+    "file": "TEST-tak.server.KMLMissionServletTests.xml",
+    "name": "tak.server.KMLMissionServletTests",
+    "tests": "6",
+    "skipped": "0",
+    "failures": "0",
+    "errors": "0",
+    "timestamp": "2026-12-09T23:17:09",
+    "hostname": "8c3180100f62",
+    "time": "1.99"
+  },
+  {
+    "file": "TEST-tak.server.DistributedMessageTests.xml",
+    "name": "tak.server.DistributedMessageTests",
+    "tests": "1",
+    "skipped": "0",
+    "failures": "0",
+    "errors": "0",
+    "timestamp": "2026-12-09T23:17:04",
+    "hostname": "8c3180100f62",
+    "time": "0.447"
+  },
+  {
+    "file": "TEST-tak.server.MissionCacheTest.xml",
+    "name": "tak.server.MissionCacheTest",
+    "tests": "4",
+    "skipped": "0",
+    "failures": "0",
+    "errors": "0",
+    "timestamp": "2026-12-09T23:17:12",
+    "hostname": "8c3180100f62",
+    "time": "0.02"
+  }
+]

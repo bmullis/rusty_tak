@@ -1,0 +1,38 @@
+2026-12-09-23:25:02.505 [main] INFO tak.server.ServerConfiguration - Starting ServerConfiguration v5.7-RELEASE-14 using Java 17.0.21.1 with PID 1 (/opt/tak/takserver.war started by root in /opt/tak)
+2026-12-09-23:25:02.508 [main] INFO tak.server.ServerConfiguration - The following 3 profiles are active: "plugins", "api", "duplicatelogs"
+2026-12-09-23:25:09.086 [main] WARN o.s.c.s.PostProcessorRegistrationDelegate$BeanPostProcessorChecker - Bean 'serverConfiguration' of type [tak.server.ServerConfiguration$$SpringCGLIB$$0] is not eligible for getting processed by all BeanPostProcessors (for example: not eligible for auto-proxying). The currently created BeanPostProcessor [persistenceAnnotationBeanPostProcessor] is declared through a non-static factory method on that class; consider declaring it as static instead.
+2026-12-09-23:25:10.797 [main] INFO tak.server.ServerConfiguration - Tomcat base directory: /opt/tak
+2026-12-09-23:25:11.831 [main] INFO o.s.b.w.e.tomcat.TomcatWebServer - Tomcat initialized with ports 8443 (https), 8444 (https), 8446 (https)
+2026-12-09-23:25:14.096 [main] INFO tak.server.util.DataSourceUtils - 2 CPU cores detected. Postgres server maximum allowed connections value is 100. The computed connection pool size is: 49
+2026-12-09-23:25:19.307 [main] WARN org.hibernate.orm.deprecation - HHH90000025: PostgreSQLDialect does not need to be specified explicitly using 'hibernate.dialect' (remove the property setting and it will be selected by default)
+2026-12-09-23:25:31.008 [main] INFO tak.server.cache.CoTCacheHelper - CoT cache disabled
+2026-12-09-23:25:42.280 [main] INFO c.b.m.s.service.MissionCacheWarmer - initializing getAllMission cache
+2026-12-09-23:25:42.515 [main] INFO c.b.m.s.service.MissionCacheWarmer - getAllMission cache warmed - took 0 seconds
+2026-12-09-23:25:45.059 [main] INFO com.bbn.marti.sync.UploadServlet - Enterprise Sync upload limit is 400 MB
+2026-12-09-23:25:45.063 [main] INFO com.bbn.marti.sync.UploadServlet - Enterprise Sync upload limit is 400 MB
+2026-12-09-23:25:45.086 [main] INFO o.s.b.w.e.tomcat.TomcatWebServer - Tomcat started on ports 8443 (https), 8444 (https), 8446 (https) with context path '/'
+2026-12-09-23:25:45.129 [main] INFO c.b.m.sync.JDBCEnterpriseSyncService - file cache explicity disabled.
+2026-12-09-23:25:45.298 [main] INFO com.bbn.marti.util.VersionBean - TAK Server version 5.7-RELEASE-14-HEAD
+2026-12-09-23:25:45.299 [main] INFO c.b.m.sync.EnterpriseSyncCacheHelper - file cache explicity disabled.
+2026-12-09-23:25:45.300 [main] INFO c.b.m.sync.EnterpriseSyncCacheHelper - Initialzed EnterpriseSyncCacheHelper with file cache TTL 120 seconds. Implementation: caffeine
+2026-12-09-23:25:45.300 [main] INFO tak.server.ServerConfiguration - Started ServerConfiguration in 44.945 seconds (process running for 61.432)
+2026-12-09-23:25:45.370 [main] INFO tak.server.ServerConfiguration - Started TAK Server api Microservice.
+2026-12-09-23:29:39.270 [main] INFO tak.server.ServerConfiguration - Starting ServerConfiguration v5.7-RELEASE-14 using Java 17.0.21.1 with PID 1 (/opt/tak/takserver.war started by root in /opt/tak)
+2026-12-09-23:29:39.274 [main] INFO tak.server.ServerConfiguration - The following 3 profiles are active: "plugins", "api", "duplicatelogs"
+2026-12-09-23:29:46.079 [main] WARN o.s.c.s.PostProcessorRegistrationDelegate$BeanPostProcessorChecker - Bean 'serverConfiguration' of type [tak.server.ServerConfiguration$$SpringCGLIB$$0] is not eligible for getting processed by all BeanPostProcessors (for example: not eligible for auto-proxying). The currently created BeanPostProcessor [persistenceAnnotationBeanPostProcessor] is declared through a non-static factory method on that class; consider declaring it as static instead.
+2026-12-09-23:29:47.685 [main] INFO tak.server.ServerConfiguration - Tomcat base directory: /opt/tak
+2026-12-09-23:29:48.732 [main] INFO o.s.b.w.e.tomcat.TomcatWebServer - Tomcat initialized with ports 8443 (https), 8444 (https), 8446 (https)
+2026-12-09-23:29:51.333 [main] INFO tak.server.util.DataSourceUtils - 2 CPU cores detected. Postgres server maximum allowed connections value is 100. The computed connection pool size is: 49
+2026-12-09-23:29:56.219 [main] WARN org.hibernate.orm.deprecation - HHH90000025: PostgreSQLDialect does not need to be specified explicitly using 'hibernate.dialect' (remove the property setting and it will be selected by default)
+2026-12-09-23:30:11.793 [main] INFO tak.server.cache.CoTCacheHelper - CoT cache disabled
+2026-12-09-23:30:24.069 [main] INFO c.b.m.s.service.MissionCacheWarmer - initializing getAllMission cache
+2026-12-09-23:30:24.356 [main] INFO c.b.m.s.service.MissionCacheWarmer - getAllMission cache warmed - took 0 seconds
+2026-12-09-23:30:27.425 [main] INFO com.bbn.marti.sync.UploadServlet - Enterprise Sync upload limit is 400 MB
+2026-12-09-23:30:27.428 [main] INFO com.bbn.marti.sync.UploadServlet - Enterprise Sync upload limit is 400 MB
+2026-12-09-23:30:27.450 [main] INFO o.s.b.w.e.tomcat.TomcatWebServer - Tomcat started on ports 8443 (https), 8444 (https), 8446 (https) with context path '/'
+2026-12-09-23:30:27.491 [main] INFO c.b.m.sync.JDBCEnterpriseSyncService - file cache explicity disabled.
+2026-12-09-23:30:27.673 [main] INFO com.bbn.marti.util.VersionBean - TAK Server version 5.7-RELEASE-14-HEAD
+2026-12-09-23:30:27.674 [main] INFO c.b.m.sync.EnterpriseSyncCacheHelper - file cache explicity disabled.
+2026-12-09-23:30:27.675 [main] INFO c.b.m.sync.EnterpriseSyncCacheHelper - Initialzed EnterpriseSyncCacheHelper with file cache TTL 120 seconds. Implementation: caffeine
+2026-12-09-23:30:27.676 [main] INFO tak.server.ServerConfiguration - Started ServerConfiguration in 50.643 seconds (process running for 66.362)
+2026-12-09-23:30:27.695 [main] INFO tak.server.ServerConfiguration - Started TAK Server api Microservice.

@@ -1,0 +1,28 @@
+{
+  "node": "b",
+  "method": "POST",
+  "path": "outgoingconnections",
+  "status": 200,
+  "body": {
+    "version": "3",
+    "type": "com.bbn.marti.config.Federation$FederationOutgoing",
+    "data": {
+      "displayName": "RT26BtoA",
+      "address": "rt26-a",
+      "port": 9001,
+      "enabled": true,
+      "protocolVersion": 2,
+      "reconnectInterval": 5,
+      "filter": null,
+      "maxFrameSize": 268435456,
+      "fallback": null,
+      "maxRetries": 1,
+      "unlimitedRetries": false,
+      "connectionToken": "",
+      "useToken": false,
+      "tokenType": "",
+      "tls": true
+    },
+    "nodeId": "8cc6d50e29474522b8b256eb30fae17b"
+  }
+}

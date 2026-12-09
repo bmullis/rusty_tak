@@ -1,0 +1,12 @@
+{
+  "node": "b",
+  "method": "GET",
+  "path": "outgoingconnections",
+  "status": 200,
+  "body": {
+    "version": "3",
+    "type": "com.bbn.marti.network.OutgoingConnectionSummary",
+    "data": [],
+    "nodeId": "8cc6d50e29474522b8b256eb30fae17b"
+  }
+}

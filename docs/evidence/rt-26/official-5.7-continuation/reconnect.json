@@ -1,0 +1,172 @@
+{
+  "mode": "operator disable/enable, persistent receiver",
+  "fixtures": {
+    "before": "<event version=\"2.0\" uid=\"rt26-reconnect-before\" type=\"a-f-G-U-C\" time=\"2026-12-09T23:35:05Z\" start=\"2026-12-09T23:35:05Z\" stale=\"2026-12-09T23:40:05Z\" how=\"m-g\"><point lat=\"35\" lon=\"-110\" hae=\"100\" ce=\"10\" le=\"10\"/><detail><contact callsign=\"RT26-TEST\"/></detail></event>",
+    "offline": "<event version=\"2.0\" uid=\"rt26-reconnect-offline\" type=\"a-f-G-U-C\" time=\"2026-12-09T23:35:11Z\" start=\"2026-12-09T23:35:11Z\" stale=\"2026-12-09T23:40:11Z\" how=\"m-g\"><point lat=\"35\" lon=\"-110\" hae=\"100\" ce=\"10\" le=\"10\"/><detail><contact callsign=\"RT26-TEST\"/></detail></event>",
+    "after": "<event version=\"2.0\" uid=\"rt26-reconnect-after\" type=\"a-f-G-U-C\" time=\"2026-12-09T23:35:16Z\" start=\"2026-12-09T23:35:16Z\" stale=\"2026-12-09T23:40:16Z\" how=\"m-g\"><point lat=\"35\" lon=\"-110\" hae=\"100\" ce=\"10\" le=\"10\"/><detail><contact callsign=\"RT26-TEST\"/></detail></event>"
+  },
+  "transitions": [
+    {
+      "time": "2026-12-09T23:35:11.186367+00:00",
+      "method": "POST",
+      "query": "?newStatus=false",
+      "status": 200,
+      "body": {
+        "version": "3",
+        "type": "java.lang.Boolean",
+        "data": false,
+        "nodeId": "8837f203a59d4aca9011a0a69c4a5242"
+      }
+    },
+    {
+      "time": "2026-12-09T23:35:11.338532+00:00",
+      "method": "GET",
+      "query": "",
+      "status": 200,
+      "body": {
+        "version": "3",
+        "type": "com.bbn.marti.remote.ConnectionStatus",
+        "data": {
+          "nodeId": "dbace17e-7a9f-4fe2-bbee-3febc5167d9f",
+          "connection": {
+            "connectionId": "aa9905ccff7e49fca1419849c3fce466",
+            "nodeId": "dbace17e-7a9f-4fe2-bbee-3febc5167d9f",
+            "port": 19001,
+            "address": "rt26-b",
+            "tls": true,
+            "input": null,
+            "cert": {
+              "type": "X.509",
+              "sha256": "eeb9df7d05c1c8072bd05ee120020499daea84d1335eae0bb6b5225dbd864fac",
+              "certificate_object_omitted": true
+            },
+            "caCert": null,
+            "client": true,
+            "readCount": 0,
+            "processedCount": 6,
+            "handler": null
+          },
+          "federate": {
+            "inboundGroupMapping": [],
+            "inboundGroup": [],
+            "outboundGroup": [
+              "RT26"
+            ],
+            "missionFederateDefault": null,
+            "mission": [],
+            "outboundGroupHopLimit": [],
+            "id": "EE:B9:DF:7D:05:C1:C8:07:2B:D0:5E:E1:20:02:04:99:DA:EA:84:D1:33:5E:AE:0B:B6:B5:22:5D:BD:86:4F:AC",
+            "name": "rt26-b:rt26-b-ca",
+            "notes": null,
+            "shareAlerts": true,
+            "archive": true,
+            "federatedGroupMapping": false,
+            "automaticGroupMapping": false,
+            "maxHops": -1,
+            "useGroupHopLimiting": false,
+            "fallbackWhenNoGroupMappings": false,
+            "tokenFederate": false,
+            "tokenExpiration": null
+          },
+          "lastError": "Connection is disabled, check Enable Connection",
+          "connectionStatusValue": "DISABLED",
+          "user": null,
+          "groups": null,
+          "federateName": "rt26-b:rt26-b-ca"
+        },
+        "nodeId": "8837f203a59d4aca9011a0a69c4a5242"
+      }
+    },
+    {
+      "time": "2026-12-09T23:35:16.648088+00:00",
+      "method": "POST",
+      "query": "?newStatus=true",
+      "status": 200,
+      "body": {
+        "version": "3",
+        "type": "java.lang.Boolean",
+        "data": true,
+        "nodeId": "8837f203a59d4aca9011a0a69c4a5242"
+      }
+    },
+    {
+      "time": "2026-12-09T23:35:16.799072+00:00",
+      "method": "GET",
+      "query": "",
+      "status": 200,
+      "body": {
+        "version": "3",
+        "type": "com.bbn.marti.remote.ConnectionStatus",
+        "data": {
+          "nodeId": "dbace17e-7a9f-4fe2-bbee-3febc5167d9f",
+          "connection": {
+            "connectionId": "67390a33dfec46daa49dbad05847be78",
+            "nodeId": "dbace17e-7a9f-4fe2-bbee-3febc5167d9f",
+            "port": 19001,
+            "address": "rt26-b",
+            "tls": true,
+            "input": null,
+            "cert": {
+              "type": "X.509",
+              "sha256": "eeb9df7d05c1c8072bd05ee120020499daea84d1335eae0bb6b5225dbd864fac",
+              "certificate_object_omitted": true
+            },
+            "caCert": null,
+            "client": true,
+            "readCount": 0,
+            "processedCount": 0,
+            "handler": null
+          },
+          "federate": {
+            "inboundGroupMapping": [],
+            "inboundGroup": [],
+            "outboundGroup": [
+              "RT26"
+            ],
+            "missionFederateDefault": null,
+            "mission": [],
+            "outboundGroupHopLimit": [],
+            "id": "EE:B9:DF:7D:05:C1:C8:07:2B:D0:5E:E1:20:02:04:99:DA:EA:84:D1:33:5E:AE:0B:B6:B5:22:5D:BD:86:4F:AC",
+            "name": "rt26-b:rt26-b-ca",
+            "notes": null,
+            "shareAlerts": true,
+            "archive": true,
+            "federatedGroupMapping": false,
+            "automaticGroupMapping": false,
+            "maxHops": -1,
+            "useGroupHopLimiting": false,
+            "fallbackWhenNoGroupMappings": false,
+            "tokenFederate": false,
+            "tokenExpiration": null
+          },
+          "lastError": "",
+          "connectionStatusValue": "CONNECTED",
+          "user": null,
+          "groups": null,
+          "federateName": "rt26-b:rt26-b-ca"
+        },
+        "nodeId": "8837f203a59d4aca9011a0a69c4a5242"
+      }
+    }
+  ],
+  "counts": {
+    "before": 1,
+    "offline": 0,
+    "after": 1
+  },
+  "events": [
+    {
+      "uid": "rt26-reconnect-before",
+      "xml": "<event version=\"2.0\" uid=\"rt26-reconnect-before\" type=\"a-f-G-U-C\" how=\"m-g\" time=\"2026-12-09T23:35:05Z\" start=\"2026-12-09T23:35:05Z\" stale=\"2026-12-09T23:40:05Z\"><point lat=\"35.0\" lon=\"-110.0\" hae=\"100.0\" ce=\"10.0\" le=\"10.0\"/><detail><contact callsign=\"RT26-TEST\"/><_flow-tags_ TAK-Server-8837f203a59d4aca9011a0a69c4a5242=\"2026-12-09T23:35:05Z\" TAK-Server-8cc6d50e29474522b8b256eb30fae17b=\"2026-12-09T23:35:05Z\"/><track speed=\"0.0\" course=\"0.0\"/><status battery=\"0\"/></detail></event>"
+    },
+    {
+      "uid": "rt26-reconnect-after",
+      "xml": "<event version=\"2.0\" uid=\"rt26-reconnect-after\" type=\"a-f-G-U-C\" how=\"m-g\" time=\"2026-12-09T23:35:16Z\" start=\"2026-12-09T23:35:16Z\" stale=\"2026-12-09T23:40:16Z\"><point lat=\"35.0\" lon=\"-110.0\" hae=\"100.0\" ce=\"10.0\" le=\"10.0\"/><detail><contact callsign=\"RT26-TEST\"/><_flow-tags_ TAK-Server-8837f203a59d4aca9011a0a69c4a5242=\"2026-12-09T23:35:16Z\" TAK-Server-8cc6d50e29474522b8b256eb30fae17b=\"2026-12-09T23:35:16Z\"/><track speed=\"0.0\" course=\"0.0\"/><status battery=\"0\"/></detail></event>"
+    }
+  ],
+  "windows_seconds": {
+    "before": 5,
+    "offline": 5,
+    "after": 15
+  }
+}

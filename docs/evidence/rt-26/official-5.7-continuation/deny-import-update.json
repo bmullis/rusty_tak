@@ -1,0 +1,12 @@
+{
+  "node": "b",
+  "method": "DELETE",
+  "path": "federategroups/27:F6:CC:03:5B:0E:BE:C5:FE:EC:44:61:BC:1D:76:1F:E0:B0:F7:F6:D6:D3:65:29:7D:C5:92:A4:9D:E0:2F:DF?group=RT26&direction=INBOUND",
+  "status": 200,
+  "body": {
+    "version": "3",
+    "type": "java.lang.String",
+    "data": "RT26",
+    "nodeId": "8cc6d50e29474522b8b256eb30fae17b"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "fixture": "<event version=\"2.0\" uid=\"rt26-readiness-001\" type=\"a-f-G-U-C\" time=\"2026-12-09T23:28:33Z\" start=\"2026-12-09T23:28:33Z\" stale=\"2026-12-09T23:33:33Z\" how=\"m-g\"><point lat=\"35\" lon=\"-110\" hae=\"100\" ce=\"10\" le=\"10\"/><detail><contact callsign=\"RT26-READY\"/></detail></event>",
+  "target": "127.0.0.1:18089",
+  "peer_hostname": "rt26-b",
+  "federation": "not tested",
+  "tls": "TLSv1.3",
+  "received": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<event version=\"2.0\" uid=\"c105bc9a-7e1e-49f0-9221-a93efec21af2\" type=\"t-x-takp-v\" time=\"2026-12-09T23:28:36Z\" start=\"2026-12-09T23:28:36Z\" stale=\"2026-12-09T23:29:36Z\" how=\"m-g\"><point lat=\"0.0\" lon=\"0.0\" hae=\"0.0\" ce=\"999999\" le=\"999999\"/><detail><TakControl><TakProtocolSupport version=\"1\"/><TakServerVersionInfo serverVersion=\"5.7-RELEASE-14-HEAD\" apiVersion=\"3\"/></TakControl></detail></event><?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<event version=\"2.0\" uid=\"rt26-readiness-001\" type=\"a-f-G-U-C\" time=\"2026-12-09T23:28:36Z\" start=\"2026-12-09T23:28:33Z\" stale=\"2026-12-09T23:33:33Z\" how=\"m-g\"><point lat=\"35\" lon=\"-110\" hae=\"100\" ce=\"10\" le=\"10\"/><detail><contact callsign=\"RT26-READY\"/><_flow-tags_ TAK-Server-8837f203a59d4aca9011a0a69c4a5242=\"2026-12-09T23:28:36Z\"/></detail></event>",
+  "passed": true
+}
