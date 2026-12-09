@@ -8,7 +8,7 @@ Document and exercise a consistent backup and restore of identity, membership, p
 
 ## Acceptance
 
-- [ ] Restore a populated instance into a clean local directory and compare package digests, subscriptions, profiles and disabled-device behavior.
-- [ ] Interrupt a restore and verify the previous working dataset remains recoverable. Document operator handling of keys separately.
+- [x] Restore a populated instance into a clean local directory and compare package digests, subscriptions, profiles and disabled-device behavior. [Evidence](../evidence/rt-17-state-restore.md).
+- [x] Interrupt a restore and verify the previous working dataset remains recoverable. Document operator handling of keys separately. [Procedure](../state-recovery.md) · [Evidence](../evidence/rt-17-state-restore.md).
 
 Record results against [the roadmap’s evidence rules](../roadmap.md#closing-a-ticket) and link them from the [backlog](../backlog.md).

@@ -9,6 +9,7 @@ Rusty TAK is an early-stage Rust server project for Team Awareness Kit clients. 
 | [Server parity](docs/parity.md) | Compare observable behavior and track client test results |
 | [Certificate enrollment](docs/enrollment.md) | Provision scoped credentials, issue and renew client certificates |
 | [Missions](docs/missions.md) | Create channel-scoped missions and persist certificate-bound subscriptions |
+| [State recovery](docs/state-recovery.md) | Back up all local stores and restore without overwriting the previous dataset |
 | [Government requirements](docs/government.md) | Scope the deployment and map applicable requirements to evidence |
 | [Contributor instructions](AGENTS.md) | Find the repository skills and update the local records |
 
@@ -22,7 +23,7 @@ cargo test --locked
 cargo run --locked -- --version
 ```
 
-Verified with rustc and Cargo 1.94.1 on Apple silicon macOS. The root Cargo package builds the `rusty-tak` executable from `src/main.rs`. Its startup test in `tests/startup.rs` runs the compiled binary. The separate Python tools in `tools/reference/` exercise the reference server.
+Verified with rustc and Cargo 1.94.1 on Apple silicon macOS. Python 3.11+ is required for the backup/restore mission integration check. The root Cargo package builds the `rusty-tak` executable from `src/main.rs`. Its startup test in `tests/startup.rs` runs the compiled binary. The separate Python tools in `tools/reference/` exercise the reference server.
 
 ## Authenticated listener
 

@@ -44,6 +44,8 @@ fn start(path: &std::path::Path) -> (Server, SocketAddr) {
             "ca.key",
             "--missions",
             "enabled",
+            "--profile-store",
+            "profiles",
             "--package-store",
             "packages",
             "--package-origin",
@@ -162,6 +164,7 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
     );
     admin(path, &["mission", "init", "--store", "devices"]);
     rusty_tak::package::Store::init(&path.join("packages")).unwrap();
+    let profiles = rusty_tak::profile::Store::init(&path.join("profiles")).unwrap();
     let mut clients = vec![];
     for (index, uid) in ["owner", "reader", "outsider"].iter().enumerate() {
         let key = KeyPair::generate().unwrap();
@@ -225,6 +228,10 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
             .unwrap();
         }
     }
+    let profile_archive = include_bytes!("fixtures/profile-alpha.zip");
+    profiles
+        .assign(&devices, &clients[1].0, "restore-fixture", profile_archive)
+        .unwrap();
     let mut roots = RootCertStore::empty();
     roots.add(ca.der().clone()).unwrap();
     clients.push((
@@ -555,12 +562,135 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
         200
     );
     request_body.borrow_mut().clear();
-    // Kill/wait the actual compiled process and reopen its persisted database.
+    // RT-17: capture client-visible state before quiescing every writer.
+    let saved_mission = request(1, "GET", "/Marti/api/missions/RT12").1;
+    let saved_changes = request(1, "GET", "/Marti/api/missions/RT12/changes").1;
+    assert_eq!(request(1, "GET", "/api/connection").0, 200);
+    assert_eq!(&*response_body.borrow(), profile_archive);
+    assert_eq!(
+        request(1, "GET", &format!("/Marti/sync/content?hash={hash}")).0,
+        200
+    );
+    assert_eq!(device::identity(&response_body.borrow()), hash);
+    // An otherwise authorized certificate proves disabled policy survives restore.
+    devices.disable(&clients[0].0).unwrap();
+    assert_eq!(request(0, "GET", root).0, 403);
+    assert_eq!(request(0, "GET", "/api/connection").0, 403);
+    assert_eq!(
+        request(0, "GET", &format!("/Marti/sync/content?hash={hash}")).0,
+        403
+    );
     server.0.kill().unwrap();
     server.0.wait().unwrap();
+    drop(legacy);
+    let backup = path.join("backup");
+    let restored = path.join("restored");
+    let tool = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/state_backup.py");
+    let output = Command::new("python3")
+        .arg(&tool)
+        .current_dir(path)
+        .args([
+            "backup",
+            "--writers-stopped",
+            "--devices",
+            "devices",
+            "--packages",
+            "packages",
+            "--profiles",
+            "profiles",
+        ])
+        .arg(&backup)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let originals: Vec<_> = ["devices", "packages", "profiles"]
+        .into_iter()
+        .map(|name| (name, fs::read(path.join(name)).unwrap()))
+        .collect();
+    let partial = path.join("interrupted");
+    let mut interrupted = Command::new("python3")
+        .arg(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/test_state_backup.py"))
+        .arg("--interrupt")
+        .arg(&backup)
+        .arg(&partial)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut progress = String::new();
+    BufReader::new(interrupted.stdout.take().unwrap())
+        .read_line(&mut progress)
+        .unwrap();
+    assert_eq!(progress.trim(), "first store copied");
+    interrupted.kill().unwrap();
+    interrupted.wait().unwrap();
+    assert!(!partial.join("COMPLETE").exists());
+    for (name, bytes) in originals {
+        assert_eq!(fs::read(path.join(name)).unwrap(), bytes);
+    }
+    let output = Command::new("python3")
+        .arg(&tool)
+        .arg("restore")
+        .arg(&backup)
+        .arg(&restored)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    // Compare every persisted table, including enrollment scopes, membership,
+    // mission identities/tokens/events/history, and both archive BLOB stores.
+    let compared = Command::new("python3").arg("-c")
+        .arg("import sqlite3,sys,pathlib; a,b=map(pathlib.Path,sys.argv[1:]);\nfor n in ('devices','packages','profiles'):\n with sqlite3.connect(a/n) as x, sqlite3.connect(b/n) as y:\n  assert list(x.iterdump()) == list(y.iterdump()), n")
+        .arg(path).arg(&restored).output().unwrap();
+    assert!(
+        compared.status.success(),
+        "{}",
+        String::from_utf8_lossy(&compared.stderr)
+    );
+    // Key material is provisioned separately, never included in state snapshots.
+    for name in ["ca.pem", "ca.key", "server.pem", "server.key"] {
+        fs::copy(path.join(name), restored.join(name)).unwrap();
+    }
+    // The previous working dataset is still independently bootable.
+    let (previous, previous_address) = start(path);
+    address.set(previous_address);
+    assert_eq!(
+        request(1, "GET", "/Marti/api/missions/RT12").1,
+        saved_mission
+    );
+    assert_eq!(request(0, "GET", root).0, 403);
+    drop(previous);
+    let path = restored.as_path();
+    let devices = device::Store::open(&path.join("devices")).unwrap();
     let (restarted, new_address) = start(path);
     server = restarted;
     address.set(new_address);
+    assert_eq!(
+        request(1, "GET", "/Marti/api/missions/RT12").1,
+        saved_mission
+    );
+    assert_eq!(
+        request(1, "GET", "/Marti/api/missions/RT12/changes").1,
+        saved_changes
+    );
+    assert_eq!(request(1, "GET", "/api/connection").0, 200);
+    assert_eq!(&*response_body.borrow(), profile_archive);
+    assert_eq!(request(0, "GET", root).0, 403);
+    assert_eq!(request(0, "GET", "/api/connection").0, 403);
+    assert_eq!(
+        request(0, "GET", &format!("/Marti/sync/content?hash={hash}")).0,
+        403
+    );
+    // Re-enable only in the restored fixture to continue the RT-13 regression.
+    let db = rusqlite::Connection::open(path.join("devices")).unwrap();
+    db.execute("UPDATE devices SET enabled=1 WHERE id=?1", [&clients[0].0])
+        .unwrap();
     *authorization.borrow_mut() = format!("Authorization: Bearer {token}\r\n");
     let repeated = request(1, "PUT", "/Marti/api/missions/RT12/subscription");
     assert_eq!(repeated.0, 201);
