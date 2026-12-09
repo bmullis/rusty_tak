@@ -33,7 +33,7 @@ See the [roadmap](roadmap.md) for execution order, external prerequisites and co
 - [x] [RT-10 · Enforce directional channel membership](tickets/10-enforce-directional-channel-membership.md) · [Verification evidence](evidence/rt-10-channel-membership.md)
 - [x] [RT-11 · Upload and retrieve a data package](tickets/11-upload-and-retrieve-a-data-package.md) · [Verification evidence](evidence/rt-11-data-packages.md)
 - [x] [RT-12 · Create missions and manage subscriptions](tickets/12-create-missions-and-manage-subscriptions.md) · [Compiled-server evidence](evidence/rt-12-production.md)
-- [ ] [RT-13 · Synchronize mission changes after reconnect](tickets/13-synchronize-mission-changes-after-reconnect.md)
+- [x] [RT-13 · Synchronize mission changes after reconnect](tickets/13-synchronize-mission-changes-after-reconnect.md) · [Verification evidence](evidence/rt-13-mission-sync.md)
 - [x] [RT-14 · Deliver assigned device profiles](tickets/14-deliver-assigned-device-profiles.md) · [Verification evidence](evidence/rt-14-device-profiles.md)
 - [x] [RT-15 · Record operator and session audit events](tickets/15-record-operator-and-session-audit-events.md) · [Verification evidence](evidence/rt-15-audit-events.md)
 - [x] [RT-16 · Expose readiness and resource counts](tickets/16-expose-readiness-and-resource-counts.md) · [Verification evidence](evidence/rt-16-readiness.md)
@@ -47,9 +47,10 @@ See the [roadmap](roadmap.md) for execution order, external prerequisites and co
 - [x] [RT-24 · Assemble engineering evidence](tickets/24-assemble-engineering-evidence.md) · [Engineering evidence index](evidence/rt-24-engineering-index.md)
 - [ ] [RT-25 · Map the sponsor baseline and ticket gaps](tickets/25-map-the-sponsor-baseline-and-ticket-gaps.md)
 - [x] [RT-26 · Bound federation against a reference](tickets/26-bound-federation-against-a-reference.md) · [Two-peer reference evidence](evidence/rt-26/official-5.7-continuation/README.md)
-- [ ] [RT-27 · Relay between authorized federation peers](tickets/27-relay-between-authorized-federation-peers.md)
+- [x] [RT-27 · Relay between authorized federation peers](tickets/27-relay-between-authorized-federation-peers.md) · [Verification evidence](evidence/rt-27/README.md)
+- [ ] [RT-27a · Verify official federation wire compatibility](tickets/27a-verify-official-federation-wire-compatibility.md)
 - [x] [RT-28 · Inventory remaining server capabilities](tickets/28-inventory-remaining-server-capabilities.md) · [Capability inventory](rt-28-capability-inventory.md)
-- [ ] [RT-28a · Negotiate TAK XML and protobuf encodings](tickets/28a-negotiate-tak-encodings.md) · [Integrated synthetic evidence](evidence/rt-28a-merge.md). Live reference, native-client and negotiation expiry checks remain open.
+- [ ] [RT-28a · Negotiate TAK XML and protobuf encodings](tickets/28a-negotiate-tak-encodings.md) · [Live encoding comparison](evidence/rt-28a-live/README.md). Native client and lifecycle parity remain open.
 - [ ] [RT-28b · Qualify directory authentication and group mapping](tickets/28b-qualify-directory-authentication.md) · [Fresh admission and live OTS evidence](evidence/rt-28b/fresh-admission-and-ots.md). Equivalent reference group delivery and directory-backed enrollment remain open.
 - [x] [RT-28c · Administer local users in a browser](tickets/28c-administer-local-users-in-a-browser.md) · [Verification evidence](evidence/rt-28c-browser-admin.md)
 - [ ] [RT-28d · Qualify ATAK plugin distribution](tickets/28d-qualify-atak-plugin-distribution.md)
