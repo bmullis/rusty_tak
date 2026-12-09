@@ -51,6 +51,7 @@ impl Store {
             return Err(error("unsupported device store version"));
         }
         tx.commit().map_err(error)?;
+        crate::audit::record("device_store", "initialized", None, None);
         Self::open(path)
     }
     pub fn open(path: &Path) -> io::Result<Self> {
@@ -88,15 +89,29 @@ impl Store {
     pub fn create(&self, cert: &Path) -> io::Result<String> {
         let id = certificate(cert)?;
         // A repeated create must never silently re-enable a disabled identity.
-        self.connect(true)?
+        let changed = self
+            .connect(true)?
             .execute(
                 "INSERT INTO devices(id, enabled) VALUES (?1, 1) ON CONFLICT(id) DO NOTHING",
                 [&id],
             )
             .map_err(error)?;
+        crate::audit::record(
+            "device_create",
+            if changed == 0 { "unchanged" } else { "enabled" },
+            Some(&id),
+            None,
+        );
         Ok(id)
     }
     pub fn disable(&self, id: &str) -> io::Result<()> {
+        if id.len() != 64
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        {
+            return Err(error("invalid device identity"));
+        }
         let changed = self
             .connect(true)?
             .execute("UPDATE devices SET enabled = 0 WHERE id = ?1", [id])
@@ -104,6 +119,7 @@ impl Store {
         if changed == 0 {
             return Err(error("unknown device identity"));
         }
+        crate::audit::record("device_disable", "disabled", Some(id), None);
         Ok(())
     }
     pub fn list(&self) -> io::Result<Vec<(String, bool)>> {
@@ -149,6 +165,7 @@ impl Store {
                 Err(mpsc::RecvTimeoutError::Timeout)
             ) {
                 if store.authorize(&id).is_err() {
+                    crate::audit::record("access", "revoked_or_store_unavailable", Some(&id), None);
                     let _ = socket.shutdown(Shutdown::Both);
                     break;
                 }

@@ -1,4 +1,5 @@
 //! Framing for XML Cursor on Target streams.
+pub mod audit;
 pub mod device;
 pub mod listener;
 pub mod relay;

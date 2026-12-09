@@ -98,7 +98,7 @@ impl Server {
             ])
             .current_dir(fixture.dir.path())
             .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
+            .stderr(fs::File::create(fixture.dir.path().join("audit.log")).unwrap())
             .spawn()
             .unwrap();
         let stdout = child.stdout.take().unwrap();
@@ -292,4 +292,113 @@ fn store_failure_closes_idle_access_and_startup_never_creates_a_store() {
     server.accepted();
     fs::remove_file(path).unwrap();
     closed(&mut stream);
+}
+
+#[test]
+fn audit_correlates_commands_sessions_and_rejections_without_payloads() {
+    let fixture = Fixture::new();
+    let first = leaf(&fixture.issuer, false, false);
+    let expired = leaf(&fixture.issuer, false, true);
+    fs::write(fixture.dir.path().join("first.pem"), first.0.pem()).unwrap();
+    let init = admin(&fixture, "init", &[]);
+    assert!(init.status.success());
+    let create = admin(&fixture, "create", &["--cert", "first.pem"]);
+    assert!(create.status.success());
+    let id = String::from_utf8(create.stdout).unwrap().trim().to_owned();
+    let server = Server::start(&fixture);
+    let mut stream = server.connect(&fixture, &first);
+    let secret = "synthetic-token-do-not-log";
+    let event = format!(
+        "<event uid=\"{secret}\"><point lat=\"34.123456789\" lon=\"-111.987654321\"/><detail><token>{secret}</token></detail></event>"
+    );
+    stream.write_all(event.as_bytes()).unwrap();
+    assert!(
+        server
+            .output
+            .recv_timeout(Duration::from_secs(3))
+            .unwrap()
+            .starts_with("Accepted CoT event")
+    );
+    let mut rejected = server.connect(&fixture, &expired);
+    let _ = rejected.write_all(event.as_bytes());
+    closed(&mut rejected);
+    let disable = admin(&fixture, "disable", &["--id", &id]);
+    assert!(disable.status.success());
+    closed(&mut stream);
+    let mut disabled = server.connect(&fixture, &first);
+    let _ = disabled.write_all(event.as_bytes());
+    closed(&mut disabled);
+    // Wait for the session's audit guard after observing socket shutdown.
+    let deadline = std::time::Instant::now() + Duration::from_secs(3);
+    let logs = loop {
+        let logs = fs::read_to_string(fixture.dir.path().join("audit.log")).unwrap();
+        if logs.contains("event=session outcome=closed")
+            && logs.contains("event=authorization outcome=rejected")
+        {
+            break logs;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "missing session close audit"
+        );
+        thread::sleep(Duration::from_millis(10));
+    };
+    let all = format!(
+        "{logs}{}{}{}",
+        String::from_utf8(init.stderr).unwrap(),
+        String::from_utf8(create.stderr).unwrap(),
+        String::from_utf8(disable.stderr).unwrap()
+    );
+    for event in [
+        "configuration outcome=applied",
+        "device_store outcome=initialized",
+        "device_create outcome=enabled",
+        "device_disable outcome=disabled",
+        "authentication outcome=rejected",
+        "authorization outcome=rejected",
+        "access outcome=revoked_or_store_unavailable",
+    ] {
+        assert!(all.contains(event), "missing {event}");
+    }
+    let authenticated = logs
+        .lines()
+        .find(|line| line.contains("event=authentication outcome=success"))
+        .unwrap();
+    assert!(authenticated.contains(&format!("identity={id}")));
+    let session = authenticated.split("session=").nth(1).unwrap();
+    let rejection = logs
+        .lines()
+        .find(|line| line.contains("event=authentication outcome=rejected"))
+        .unwrap();
+    assert!(rejection.contains("identity=unknown"));
+    assert_ne!(rejection.split("session=").nth(1).unwrap(), session);
+    for outcome in ["opened", "closed"] {
+        assert!(logs.lines().any(
+            |line| line.contains(&format!("event=session outcome={outcome}"))
+                && line.ends_with(session)
+                && line.contains(&id)
+        ));
+    }
+    for line in all.lines().filter(|line| line.starts_with("audit_v1")) {
+        let time = line
+            .split_whitespace()
+            .nth(1)
+            .unwrap()
+            .strip_prefix("timestamp_ms=")
+            .unwrap()
+            .parse::<u128>()
+            .unwrap();
+        assert!(time > 0);
+    }
+    for forbidden in [
+        secret,
+        "34.123456789",
+        "-111.987654321",
+        "<event",
+        "PRIVATE KEY",
+        "CERTIFICATE",
+    ] {
+        assert!(!all.contains(forbidden), "sensitive fixture content leaked");
+    }
+    assert!(!all.contains(&first.1.serialize_pem()));
 }

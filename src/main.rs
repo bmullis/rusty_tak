@@ -54,6 +54,18 @@ fn run() -> Result<(), String> {
         Path::new(&options["--client-ca"]),
     )
     .map_err(|e| e.to_string())?;
+    let mut configuration = std::fs::read(&options["--cert"]).map_err(|e| e.to_string())?;
+    configuration.extend(std::fs::read(&options["--client-ca"]).map_err(|e| e.to_string())?);
+    configuration.extend(address.to_string().as_bytes());
+    if let Some(path) = options.get("--device-store") {
+        configuration.extend(path.as_bytes());
+    }
+    configuration.extend(if policy.is_some() {
+        b"managed".as_slice()
+    } else {
+        b"ca_only".as_slice()
+    });
+    rusty_tak::audit::configuration(&configuration);
     println!(
         "Listening on {}",
         listener.local_addr().map_err(|e| e.to_string())?
@@ -65,10 +77,13 @@ fn run() -> Result<(), String> {
         let policy = policy.clone();
         let channel = channel.clone();
         std::thread::spawn(move || {
-            if let Err(e) = channel.receive(socket, config, policy.as_ref(), |_, event| {
-                println!("Accepted CoT event ({} bytes)", event.len());
-            }) {
-                eprintln!("Session closed: {e}");
+            if channel
+                .receive(socket, config, policy.as_ref(), |_, event| {
+                    println!("Accepted CoT event ({} bytes)", event.len());
+                })
+                .is_err()
+            {
+                eprintln!("Session closed: protocol, transport or authorization failure");
             }
         });
     }

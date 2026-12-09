@@ -38,10 +38,26 @@ impl Channel {
         policy: Option<&device::Store>,
         mut on_event: impl FnMut(&[u8], &[u8]),
     ) -> io::Result<()> {
-        let (stream, identity) = listener::authenticate(socket, config)?;
+        let mut audit = crate::audit::Session::new();
+        let (stream, identity) = listener::authenticate(socket, config).inspect_err(|_| {
+            audit.record("authentication", "rejected");
+        })?;
+        audit.authenticated(&identity);
         let _authorization = policy
             .map(|store| store.watch(&identity, &stream.sock))
-            .transpose()?;
+            .transpose()
+            .inspect_err(|_| {
+                audit.record("authorization", "rejected");
+            })?;
+        audit.record(
+            "authorization",
+            if policy.is_some() {
+                "allowed"
+            } else {
+                "ca_only"
+            },
+        );
+        audit.open();
         let device_id = policy.map(|_| device::identity(&identity));
         // Let the writer acquire the TLS state while the reader is idle. The
         // adapter below hides these short timeouts from the framing parser.
