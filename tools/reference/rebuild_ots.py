@@ -27,7 +27,7 @@ def wait_for(check, description):
     raise RuntimeError(f"Timed out waiting for {description}")
 
 
-def run_round(root, project, port, https_port=None):
+def run_round(root, project, port, https_port=None, *, exercise=None):
     data = root / "data"
     data.mkdir(mode=0o700)
     config = {
@@ -150,6 +150,8 @@ def run_round(root, project, port, https_port=None):
             wait_for(parser_ready, "one cot_parser consumer after restart")
             verify_https(data, https_port)
             print("PASS HTTPS replay after clean stack/network restart", flush=True)
+        if exercise is not None:
+            exercise(data, port)
         return fingerprints
     finally:
         compose("down", "--volumes", "--remove-orphans")

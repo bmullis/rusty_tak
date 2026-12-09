@@ -16,6 +16,21 @@ The [sanitized manifest](https_requests.json) defines replay requests. See
 for authentication setup, restart semantics, workflow owners and limitations.
 The original RT-04 command below retains its default behavior.
 
+## Scripted comparison (RT-05)
+
+From the checkout root with Python 3.11+, Cargo and Docker/Compose:
+
+```sh
+sh tools/reference/compare_exchange.sh --output /tmp/rt-05-exchange.json
+```
+
+This installs pinned PyTAK in a disposable venv and compares identical events
+against a fresh OTS instance and the local Rust binary, including reconnect.
+Default loopback ports 25089 and 25090 must be free (including any recent socket
+teardown); override with `--ots-port` and `--rust-port` if needed. QA 18089 is
+rejected. Credentials and services are removed; the JSON evidence survives.
+See [observed results and explicit parity gaps](../../docs/evidence/rt-05-scripted-exchange.md).
+
 ## Disposable OTS rebuild (RT-04)
 
 From a clean checkout with Python 3.11+ and a running Docker engine with Compose:

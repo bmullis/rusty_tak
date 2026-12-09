@@ -1,0 +1,141 @@
+{
+  "started_utc": "2026-12-09T23:06:12.680345+00:00",
+  "git_head": "48b077cd6b84421480492a54ba70bfb84a421890",
+  "rust_binary_sha256": "b3d133233412522434848729c8d3868d754b8a89c04ae75127810da840d57ea8",
+  "ots_image": "ghcr.io/brian7704/opentakserver@sha256:03f0e19c9fc114ecce86407ec7e902f04464d2bb906c622d754e08be39b1c341",
+  "rabbitmq_image": "rabbitmq@sha256:d74949457982b2e9d353f8c983f6b490b3b19b83c75209761c338df4c886fc52",
+  "python": "3.14.7",
+  "pytak": "7.6.1",
+  "ports": {
+    "ots": 25089,
+    "rust": 25090
+  },
+  "source_sha256": {
+    "compare_exchange.py": "11caad6480eaddbc423a30e7ee28c59b07c4e58bbeec766a67644971238b9a56",
+    "rebuild_ots.py": "af596421ebe0f94605e540afbfdf4e21c0b71b86a3a01e75d756a5590aaf630f",
+    "provision_ots.py": "6fb618cc9ae6d90b21a5ee07925b5e1e1747a86e73d656a205beae55bbadccf1",
+    "send_test_001.py": "2c1c8b51ef94319c8575a5fb0baf63cbf11bd0f8bd4804f51295aa98397d8482"
+  },
+  "fixtures": [
+    "<event version=\"2.0\" uid=\"rustytak-test-001\" type=\"a-f-G-U-C\" how=\"m-g\" time=\"2026-12-09T23:06:35.191Z\" start=\"2026-12-09T23:06:35.191Z\" stale=\"2026-12-09T23:11:35.191Z\"><point lat=\"35.0000\" lon=\"-110.0000\" hae=\"0\" ce=\"9999999\" le=\"9999999\" /><detail><contact callsign=\"TEST-001\" /><remarks>RT05 sequence 1</remarks></detail></event>\n",
+    "<event version=\"2.0\" uid=\"rustytak-test-001\" type=\"a-f-G-U-C\" how=\"m-g\" time=\"2026-12-09T23:06:35.192Z\" start=\"2026-12-09T23:06:35.192Z\" stale=\"2026-12-09T23:11:35.192Z\"><point lat=\"35.0000\" lon=\"-110.0000\" hae=\"0\" ce=\"9999999\" le=\"9999999\" /><detail><contact callsign=\"TEST-001\" /><remarks>RT05 sequence 2</remarks></detail></event>\n",
+    "<event version=\"2.0\" uid=\"rustytak-test-001\" type=\"a-f-G-U-C\" how=\"m-g\" time=\"2026-12-09T23:06:35.192Z\" start=\"2026-12-09T23:06:35.192Z\" stale=\"2026-12-09T23:11:35.192Z\"><point lat=\"35.0000\" lon=\"-110.0000\" hae=\"0\" ce=\"9999999\" le=\"9999999\" /><detail><contact callsign=\"TEST-001\" /><remarks>RT05 sequence 3</remarks></detail></event>\n",
+    "<event version=\"2.0\" uid=\"rustytak-test-001\" type=\"a-f-G-U-C\" how=\"m-g\" time=\"2026-12-09T23:06:35.192Z\" start=\"2026-12-09T23:06:35.192Z\" stale=\"2026-12-09T23:11:35.192Z\"><point lat=\"35.0000\" lon=\"-110.0000\" hae=\"0\" ce=\"9999999\" le=\"9999999\" /><detail><contact callsign=\"TEST-001\" /><remarks>RT05 sequence 4</remarks></detail></event>\n"
+  ],
+  "ots": {
+    "tls": "TLSv1.3",
+    "recipient_tls": "TLSv1.3",
+    "unannounced_probe": "<event version=\"2.0\" uid=\"rt05-recipient-ready\" type=\"a-f-G-U-C\" how=\"m-g\" time=\"2026-12-09T23:06:35.191Z\" start=\"2026-12-09T23:06:35.191Z\" stale=\"2026-12-09T23:11:35.191Z\"><point lat=\"35.0000\" lon=\"-110.0000\" hae=\"0\" ce=\"9999999\" le=\"9999999\" /><detail><contact callsign=\"TEST-001\" /><remarks>RT05 sequence 1</remarks></detail></event>",
+    "unannounced_sender_received": [],
+    "unannounced_recipient_received": [],
+    "sender_announcement": "<event version=\"2.0\" uid=\"rt05-sender\" type=\"a-f-G-U-C\" how=\"m-g\" time=\"2026-12-09T23:06:35.191Z\" start=\"2026-12-09T23:06:35.191Z\" stale=\"2026-12-09T23:11:35.191Z\"><point lat=\"35.0000\" lon=\"-110.0000\" hae=\"0\" ce=\"9999999\" le=\"9999999\" /><detail><contact callsign=\"RT05-SENDER\" /><remarks>RT05 sequence 1</remarks><takv device=\"script\" platform=\"PyTAK\" os=\"Python\" version=\"7.6.1\" /></detail></event>",
+    "recipient_announcement": "<event version=\"2.0\" uid=\"rt05-recipient-ready\" type=\"a-f-G-U-C\" how=\"m-g\" time=\"2026-12-09T23:06:35.191Z\" start=\"2026-12-09T23:06:35.191Z\" stale=\"2026-12-09T23:11:35.191Z\"><point lat=\"35.0000\" lon=\"-110.0000\" hae=\"0\" ce=\"9999999\" le=\"9999999\" /><detail><contact callsign=\"RT05-READY\" /><remarks>RT05 sequence 1</remarks><takv device=\"script\" platform=\"RT05\" os=\"Python\" version=\"1\" /></detail></event>",
+    "before_send": [
+      "<event how=\"m-g\" stale=\"2026-12-09T23:11:35.191Z\" start=\"2026-12-09T23:06:35.191Z\" time=\"2026-12-09T23:06:35.191Z\" type=\"a-f-G-U-C\" uid=\"rt05-sender\" version=\"2.0\"><point ce=\"9999999\" hae=\"0\" lat=\"35.0000\" le=\"9999999\" lon=\"-110.0000\"/><detail><contact callsign=\"RT05-SENDER\"/><remarks>RT05 sequence 1</remarks><takv device=\"script\" os=\"Python\" platform=\"PyTAK\" version=\"7.6.1\"/></detail></event>"
+    ],
+    "ordered": [
+      "<event how=\"m-g\" stale=\"2026-12-09T23:11:35.191Z\" start=\"2026-12-09T23:06:35.191Z\" time=\"2026-12-09T23:06:35.191Z\" type=\"a-f-G-U-C\" uid=\"rustytak-test-001\" version=\"2.0\"><point ce=\"9999999\" hae=\"0\" lat=\"35.0000\" le=\"9999999\" lon=\"-110.0000\"/><detail><contact callsign=\"TEST-001\"/><remarks>RT05 sequence 1</remarks></detail></event>",
+      "<event how=\"m-g\" stale=\"2026-12-09T23:11:35.192Z\" start=\"2026-12-09T23:06:35.192Z\" time=\"2026-12-09T23:06:35.192Z\" type=\"a-f-G-U-C\" uid=\"rustytak-test-001\" version=\"2.0\"><point ce=\"9999999\" hae=\"0\" lat=\"35.0000\" le=\"9999999\" lon=\"-110.0000\"/><detail><contact callsign=\"TEST-001\"/><remarks>RT05 sequence 2</remarks></detail></event>"
+    ],
+    "sender_after_send": [],
+    "reconnect_before_ready": [],
+    "reconnect_after_ready": [],
+    "fresh_after_reconnect": [
+      "<event how=\"m-g\" stale=\"2026-12-09T23:11:35.192Z\" start=\"2026-12-09T23:06:35.192Z\" time=\"2026-12-09T23:06:35.192Z\" type=\"a-f-G-U-C\" uid=\"rustytak-test-001\" version=\"2.0\"><point ce=\"9999999\" hae=\"0\" lat=\"35.0000\" le=\"9999999\" lon=\"-110.0000\"/><detail><contact callsign=\"TEST-001\"/><remarks>RT05 sequence 4</remarks></detail></event>"
+    ]
+  },
+  "ots_summary": {
+    "ordered_values_match": true,
+    "fresh_values_match": true,
+    "replayed_marker_events": [],
+    "ordered": [
+      {
+        "uid": "rustytak-test-001",
+        "point": {
+          "ce": "9999999",
+          "hae": "0",
+          "lat": "35.0000",
+          "le": "9999999",
+          "lon": "-110.0000"
+        },
+        "callsign": "TEST-001",
+        "remarks": "RT05 sequence 1"
+      },
+      {
+        "uid": "rustytak-test-001",
+        "point": {
+          "ce": "9999999",
+          "hae": "0",
+          "lat": "35.0000",
+          "le": "9999999",
+          "lon": "-110.0000"
+        },
+        "callsign": "TEST-001",
+        "remarks": "RT05 sequence 2"
+      }
+    ],
+    "ordered_bytes_match": false
+  },
+  "rust": {
+    "tls": "TLSv1.3",
+    "recipient_tls": "TLSv1.3",
+    "unannounced_probe": "<event version=\"2.0\" uid=\"rt05-recipient-ready\" type=\"a-f-G-U-C\" how=\"m-g\" time=\"2026-12-09T23:06:35.191Z\" start=\"2026-12-09T23:06:35.191Z\" stale=\"2026-12-09T23:11:35.191Z\"><point lat=\"35.0000\" lon=\"-110.0000\" hae=\"0\" ce=\"9999999\" le=\"9999999\" /><detail><contact callsign=\"TEST-001\" /><remarks>RT05 sequence 1</remarks></detail></event>",
+    "unannounced_sender_received": [
+      "<event version=\"2.0\" uid=\"rt05-recipient-ready\" type=\"a-f-G-U-C\" how=\"m-g\" time=\"2026-12-09T23:06:35.191Z\" start=\"2026-12-09T23:06:35.191Z\" stale=\"2026-12-09T23:11:35.191Z\"><point lat=\"35.0000\" lon=\"-110.0000\" hae=\"0\" ce=\"9999999\" le=\"9999999\" /><detail><contact callsign=\"TEST-001\" /><remarks>RT05 sequence 1</remarks></detail></event>"
+    ],
+    "unannounced_recipient_received": [
+      "<event version=\"2.0\" uid=\"rustytak-test-001\" type=\"a-f-G-U-C\" how=\"m-g\" time=\"2026-12-09T23:06:35.191Z\" start=\"2026-12-09T23:06:35.191Z\" stale=\"2026-12-09T23:11:35.191Z\"><point lat=\"35.0000\" lon=\"-110.0000\" hae=\"0\" ce=\"9999999\" le=\"9999999\" /><detail><contact callsign=\"TEST-001\" /><remarks>RT05 sequence 1</remarks></detail></event>"
+    ],
+    "sender_announcement": "<event version=\"2.0\" uid=\"rt05-sender\" type=\"a-f-G-U-C\" how=\"m-g\" time=\"2026-12-09T23:06:35.191Z\" start=\"2026-12-09T23:06:35.191Z\" stale=\"2026-12-09T23:11:35.191Z\"><point lat=\"35.0000\" lon=\"-110.0000\" hae=\"0\" ce=\"9999999\" le=\"9999999\" /><detail><contact callsign=\"RT05-SENDER\" /><remarks>RT05 sequence 1</remarks><takv device=\"script\" platform=\"PyTAK\" os=\"Python\" version=\"7.6.1\" /></detail></event>",
+    "recipient_announcement": "<event version=\"2.0\" uid=\"rt05-recipient-ready\" type=\"a-f-G-U-C\" how=\"m-g\" time=\"2026-12-09T23:06:35.191Z\" start=\"2026-12-09T23:06:35.191Z\" stale=\"2026-12-09T23:11:35.191Z\"><point lat=\"35.0000\" lon=\"-110.0000\" hae=\"0\" ce=\"9999999\" le=\"9999999\" /><detail><contact callsign=\"RT05-READY\" /><remarks>RT05 sequence 1</remarks><takv device=\"script\" platform=\"RT05\" os=\"Python\" version=\"1\" /></detail></event>",
+    "before_send": [
+      "<event version=\"2.0\" uid=\"rt05-sender\" type=\"a-f-G-U-C\" how=\"m-g\" time=\"2026-12-09T23:06:35.191Z\" start=\"2026-12-09T23:06:35.191Z\" stale=\"2026-12-09T23:11:35.191Z\"><point lat=\"35.0000\" lon=\"-110.0000\" hae=\"0\" ce=\"9999999\" le=\"9999999\" /><detail><contact callsign=\"RT05-SENDER\" /><remarks>RT05 sequence 1</remarks><takv device=\"script\" platform=\"PyTAK\" os=\"Python\" version=\"7.6.1\" /></detail></event>"
+    ],
+    "ordered": [
+      "<event version=\"2.0\" uid=\"rustytak-test-001\" type=\"a-f-G-U-C\" how=\"m-g\" time=\"2026-12-09T23:06:35.191Z\" start=\"2026-12-09T23:06:35.191Z\" stale=\"2026-12-09T23:11:35.191Z\"><point lat=\"35.0000\" lon=\"-110.0000\" hae=\"0\" ce=\"9999999\" le=\"9999999\" /><detail><contact callsign=\"TEST-001\" /><remarks>RT05 sequence 1</remarks></detail></event>",
+      "<event version=\"2.0\" uid=\"rustytak-test-001\" type=\"a-f-G-U-C\" how=\"m-g\" time=\"2026-12-09T23:06:35.192Z\" start=\"2026-12-09T23:06:35.192Z\" stale=\"2026-12-09T23:11:35.192Z\"><point lat=\"35.0000\" lon=\"-110.0000\" hae=\"0\" ce=\"9999999\" le=\"9999999\" /><detail><contact callsign=\"TEST-001\" /><remarks>RT05 sequence 2</remarks></detail></event>"
+    ],
+    "sender_after_send": [],
+    "reconnect_before_ready": [],
+    "reconnect_after_ready": [],
+    "fresh_after_reconnect": [
+      "<event version=\"2.0\" uid=\"rustytak-test-001\" type=\"a-f-G-U-C\" how=\"m-g\" time=\"2026-12-09T23:06:35.192Z\" start=\"2026-12-09T23:06:35.192Z\" stale=\"2026-12-09T23:11:35.192Z\"><point lat=\"35.0000\" lon=\"-110.0000\" hae=\"0\" ce=\"9999999\" le=\"9999999\" /><detail><contact callsign=\"TEST-001\" /><remarks>RT05 sequence 4</remarks></detail></event>"
+    ]
+  },
+  "rust_summary": {
+    "ordered_values_match": true,
+    "fresh_values_match": true,
+    "replayed_marker_events": [],
+    "ordered": [
+      {
+        "uid": "rustytak-test-001",
+        "point": {
+          "lat": "35.0000",
+          "lon": "-110.0000",
+          "hae": "0",
+          "ce": "9999999",
+          "le": "9999999"
+        },
+        "callsign": "TEST-001",
+        "remarks": "RT05 sequence 1"
+      },
+      {
+        "uid": "rustytak-test-001",
+        "point": {
+          "lat": "35.0000",
+          "lon": "-110.0000",
+          "hae": "0",
+          "ce": "9999999",
+          "le": "9999999"
+        },
+        "callsign": "TEST-001",
+        "remarks": "RT05 sequence 2"
+      }
+    ],
+    "ordered_bytes_match": true
+  },
+  "certificate_sha256": {
+    "ca": "552736d3147a40d0cedcd7c2502d9a286d0c0bd4ab67843f4ede862c35ab213a",
+    "sender": "7e53f2bc86f89c0fd36431afc808aebdcd7dd5cd063b33792ad3f92742785b97"
+  }
+}

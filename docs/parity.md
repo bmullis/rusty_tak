@@ -1,6 +1,6 @@
 # Server parity
 
-A parity claim covers a capability, reference server version, client build and deployment configuration. The initial inventory below records upstream documentation reviewed on 2026-12-09. Every Rusty TAK row is unimplemented.
+A parity claim covers a capability, reference server version, client build and deployment configuration. The initial inventory below records upstream documentation reviewed on 2026-12-09. Version-specific observations follow the inventory; they do not qualify every workflow in a capability.
 
 | Capability | Upstream evidence | First client-visible check |
 | --- | --- | --- |
@@ -24,7 +24,7 @@ For the first comparison, record the reference release or commit, client name an
 | Synthetic sender | [PyTAK 7.6.1](https://pypi.org/project/pytak/7.6.1/) | A scripted client can send the same CoT event to each server. |
 | Android recipient | [ATAK-CIV 5.5.1.8](https://github.com/TAK-Product-Center/atak-civ/releases/tag/5.5.1.8) | Upstream tag points to commit `7d583c8834f7f432da8dfc4a1e7c61d7df65e846`. Record the installed APK build and digest at test time. |
 
-Use separate test client certificates on the local TLS listener. Give the sender and recipient access to the same channel. Send a synthetic point with UID `rustytak-test-001`, callsign `TEST-001`, latitude `35.0000`, longitude `-110.0000`, and a fresh timestamp and expiry. Expect ATAK to display the marker at those coordinates and preserve the UID in its event data. Repeat against Rusty TAK with the same fixture. See the reference observations below. The Rusty TAK run is pending.
+Use separate test client certificates on the local TLS listener. Give the sender and recipient access to the same channel. Send a synthetic point with UID `rustytak-test-001`, callsign `TEST-001`, latitude `35.0000`, longitude `-110.0000`, and a fresh timestamp and expiry. Expect ATAK to display the marker at those coordinates and preserve the UID in its event data. Repeat against Rusty TAK with the same fixture. See the reference observations below. The Rusty TAK ATAK run is pending; the scripted comparison is recorded separately below.
 
 ### Reference observations on 2026-12-09
 
@@ -32,4 +32,18 @@ Use separate test client certificates on the local TLS listener. Give the sender
 - Configured the QA app with precise and background location and all-files access. Imported the Android identity through Tools → Import → Local SD. ADB reverse connects device port 18089 to host port 18089 over USB. ATAK logged a valid client certificate for localhost.
 - At 22:31:40 UTC, the PyTAK sender wrote a fresh event to the reference listener. OpenTAKServer recorded callsign `TEST-001`, UID `rustytak-test-001`, latitude 35.0 and longitude −110.0. This send preceded ATAK's connection.
 - After the Pixel connected, PyTAK sent the marker again at 22:37:02 UTC. OTS recorded UID `rustytak-test-001` at (35.0, −110.0). On the Pixel, ATAK's Overlay Manager found `TEST-001` at MGRS `12S WD 91253 73499`. Selecting the result centered the map on the labeled marker. The screenshot is cropped to the marker and search result. [ATAK map evidence](evidence/test-001-atak.png)
-- This run verifies marker delivery and display for the pinned reference combination. The UID was verified in the server record. The recipient UI exposed the callsign and coordinate. Rusty TAK comparison remains pending.
+- This run verifies marker delivery and display for the pinned reference combination. The UID was verified in the server record. The recipient UI exposed the callsign and coordinate. Rusty TAK ATAK comparison remains pending.
+
+### Scripted comparison on 2026-12-09 (RT-05)
+
+[Evidence, repeatable command and raw frames](evidence/rt-05-scripted-exchange.md)
+compare OTS 1.7.0 and Rusty TAK baseline
+`48b077cd6b84421480492a54ba70bfb84a421890` using PyTAK 7.6.1 and a Python 3.14.7
+recipient, fresh distinct certificates and equivalent two-client broadcast access.
+Both delivered TEST-001 at (35.0000, −110.0000) in sequence order after EUD
+announcements, then delivered a fresh event after recipient reconnect, with no
+offline-event replay observed in the bounded window. OTS did not deliver before
+the EUD announcements and rewrote XML attribute ordering; Rusty TAK delivered
+before announcements and preserved event frames. These remain explicit parity
+differences. This verifies only the scripted TLS exchange, not ATAK map display
+on Rusty TAK or group isolation.
