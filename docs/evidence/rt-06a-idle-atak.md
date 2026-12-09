@@ -150,3 +150,7 @@ Integration overlap with RT-28a is `src/lib.rs` (frame-start callback) and
 when integrating XML/protobuf negotiation. Heartbeat type detection reads the
 root XML attribute, not event UID or substring matches in detail data. Routing
 identity still derives from the authenticated session.
+
+## Integrated verification
+
+The combined relay sends the session-local reply through the bounded writer and rechecks device authorization before writing. Data events retain their directional channel checks. A regression verifies heartbeat delivery after channel membership removal. All 30 locked tests, formatting and Clippy passed with the profile HTTPS route mounted. The device observation above used the worker build.

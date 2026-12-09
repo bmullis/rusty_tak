@@ -14,7 +14,7 @@ type Tls = Arc<Mutex<StreamOwned<ServerConnection, TcpStream>>>;
 struct Peer {
     // Retain the authenticated identity independently of untrusted event UIDs.
     identity: Vec<u8>,
-    outgoing: mpsc::SyncSender<(String, crate::monitor::Delivery)>,
+    outgoing: mpsc::SyncSender<(Option<String>, crate::monitor::Delivery)>,
     socket: TcpStream,
 }
 
@@ -88,8 +88,9 @@ impl Channel {
             .set_read_timeout(Some(Duration::from_millis(25)))?;
         let socket = stream.sock.try_clone()?;
         let cleanup_socket = socket.try_clone()?;
-        let (outgoing, incoming) =
-            mpsc::sync_channel::<(String, crate::monitor::Delivery)>(limits.recipient_queue);
+        let (outgoing, incoming) = mpsc::sync_channel::<(Option<String>, crate::monitor::Delivery)>(
+            limits.recipient_queue,
+        );
         let tls = Arc::new(Mutex::new(stream));
         let writer_tls = tls.clone();
         let writer_policy = policy.cloned().zip(device_id.clone());
@@ -103,7 +104,7 @@ impl Channel {
                     let _ = stream.sock.shutdown(Shutdown::Both);
                     break;
                 }
-                if let Some((store, recipient)) = &writer_policy {
+                if let (Some((store, recipient)), Some(sender)) = (&writer_policy, sender) {
                     match store.can_relay(&sender, recipient) {
                         Ok(true) => (),
                         Ok(false) => continue,
@@ -166,7 +167,7 @@ impl Channel {
                     // same bounded, policy-checked writer as channel traffic.
                     sender
                         .outgoing
-                        .try_send(self.1.delivery(event))
+                        .try_send((None, self.1.delivery(event)))
                         .map_err(|_| io::Error::other("heartbeat recipient queue unavailable"))?;
                     continue;
                 }
@@ -187,7 +188,7 @@ impl Channel {
                     if recipient == id
                         || peer
                             .outgoing
-                            .try_send((sender_id.clone(), self.1.delivery(event.clone())))
+                            .try_send((Some(sender_id.clone()), self.1.delivery(event.clone())))
                             .is_ok()
                     {
                         true

@@ -326,6 +326,24 @@ fn directional_channels_persist_and_live_changes_cover_duplicate_sessions() {
             set(0, "alpha", "none");
             set(1, "alpha", "none");
             verify(&mut streams, true);
+            // Session control remains available after channel membership removal.
+            let heartbeat = b"<event type=\"t-x-c-t\" uid=\"heartbeat\"/>";
+            streams[0].write_all(heartbeat).unwrap();
+            streams[0]
+                .sock
+                .set_read_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            let mut reply = vec![0; heartbeat.len()];
+            streams[0].read_exact(&mut reply).unwrap();
+            assert_eq!(&reply, heartbeat);
+            assert!(
+                server
+                    .output
+                    .recv_timeout(Duration::from_secs(3))
+                    .unwrap()
+                    .contains("Accepted CoT event")
+            );
+
             // A fresh duplicate does not recover removed access.
             let mut duplicate = server.connect(&fixture, &identities[0]);
             duplicate.write_all(event).unwrap();
