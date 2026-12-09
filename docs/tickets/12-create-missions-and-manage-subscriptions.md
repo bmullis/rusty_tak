@@ -8,6 +8,9 @@ Expose mission creation, discovery and subscriptions through the captured client
 
 ## Acceptance
 
+Partial implementation and reference results: [RT-12 evidence](../evidence/rt-12-missions.md).
+Production integration and full client-contract acceptance remain open.
+
 - [ ] An authorized client creates a mission and another joins and reads its metadata after restart.
 - [ ] An unauthorized client cannot discover, join or read it by ID. Repeating a subscription creates one membership.
 

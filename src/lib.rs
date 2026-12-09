@@ -5,6 +5,7 @@ pub mod device;
 pub mod enrollment;
 pub mod https;
 pub mod listener;
+pub mod mission;
 pub mod monitor;
 pub mod profile;
 pub mod relay;
