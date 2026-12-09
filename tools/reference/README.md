@@ -1,5 +1,13 @@
 # Reference tools
 
+## Device-profile observation (RT-14)
+
+Run `python3 tools/reference/profile_reference.py` for the scoped pinned OTS
+profile workflow on loopback HTTPS 31443 and CoT 31489. It exercises synthetic
+profile creation, another identity and missing-certificate requests, replacement,
+removal and stack restart. Only sanitized synthetic preferences and ZIP entry
+names are printed. See [RT-14 results and limitations](../../docs/evidence/rt-14-device-profiles.md).
+
 ## Authenticated loopback HTTPS replay (RT-07)
 
 Run `python3 tools/reference/https_reference.py` to build a fresh pinned OTS

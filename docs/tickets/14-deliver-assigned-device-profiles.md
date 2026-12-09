@@ -12,3 +12,8 @@ Serve an operator-assigned profile to the authenticated device through the obser
 - [ ] Replace and remove the assignment. Record the observable result for a fresh client request each time.
 
 Record results against [the roadmap’s evidence rules](../roadmap.md#closing-a-ticket) and link them from the [backlog](../backlog.md).
+
+Partial delivery: [reference capture, durable assignment module and local TLS
+test evidence](../evidence/rt-14-device-profiles.md). Both acceptance criteria
+remain open until the handler is mounted and replayed through RT-09's production
+HTTPS service. The coordinator owns integration and the backlog update.
