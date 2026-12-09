@@ -1,6 +1,6 @@
 use std::{collections::HashMap, env, net::SocketAddr, path::Path, process::ExitCode};
 
-const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem] (or: device init|create|disable|list --store PATH; channel create|set|list --store PATH; profile ...; enrollment grant|disable --store PATH --name NAME ...)";
+const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH]] (or: device init|create|disable|list --store PATH; channel create|set|list --store PATH; profile ...; enrollment grant|disable --store PATH --name NAME ...)";
 
 fn run() -> Result<(), String> {
     let mut args = env::args().skip(1).peekable();
@@ -43,6 +43,7 @@ fn run() -> Result<(), String> {
             "--device-store",
             "--https-bind",
             "--enrollment-ca-key",
+            "--profile-store",
         ]
         .contains(&flag.as_str())
         {
@@ -93,6 +94,15 @@ fn run() -> Result<(), String> {
         }
         _ => return Err("--https-bind and --enrollment-ca-key must be supplied together".into()),
     };
+    let profiles = options
+        .get("--profile-store")
+        .map(|path| {
+            if https.is_none() {
+                return Err("--profile-store requires --https-bind".to_string());
+            }
+            rusty_tak::profile::Store::open(Path::new(path)).map_err(|e| e.to_string())
+        })
+        .transpose()?;
     let (listener, config) = rusty_tak::listener::bind(
         address,
         Path::new(&options["--cert"]),
@@ -110,6 +120,10 @@ fn run() -> Result<(), String> {
     if let Some(path) = options.get("--device-store") {
         configuration.extend(path.as_bytes());
     }
+    if let Some(path) = options.get("--profile-store") {
+        configuration.extend(b"profiles:");
+        configuration.extend(path.as_bytes());
+    }
     configuration.extend(if policy.is_some() {
         b"managed".as_slice()
     } else {
@@ -121,13 +135,43 @@ fn run() -> Result<(), String> {
         listener.local_addr().map_err(|e| e.to_string())?
     );
     if let Some((listener, config, enrollment)) = https {
+        let devices = policy.clone().expect("HTTPS requires device policy");
         println!(
             "HTTPS listening on {}",
             listener.local_addr().map_err(|e| e.to_string())?
         );
         std::thread::spawn(move || {
-            if rusty_tak::https::serve(listener, config, move |request| enrollment.handle(request))
-                .is_err()
+            if rusty_tak::https::serve(listener, config, move |request| {
+                let path = request.target.split('?').next().unwrap_or(&request.target);
+                if matches!(
+                    path,
+                    "/Marti/api/device/profile/connection" | "/api/connection"
+                ) {
+                    return match &profiles {
+                        Some(profiles) => {
+                            let response = profiles.handle(
+                                &devices,
+                                request.verified_client_leaf.as_deref(),
+                                &request.method,
+                                &request.target,
+                            );
+                            rusty_tak::https::Response {
+                                status: response.status,
+                                content_type: response.content_type.unwrap_or("text/plain"),
+                                body: response.body,
+                                headers: response
+                                    .sha256
+                                    .into_iter()
+                                    .map(|digest| ("ETag", format!("\"{digest}\"")))
+                                    .collect(),
+                            }
+                        }
+                        None => rusty_tak::https::Response::empty(404),
+                    };
+                }
+                enrollment.handle(request)
+            })
+            .is_err()
             {
                 eprintln!("HTTPS listener stopped");
             }

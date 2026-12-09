@@ -56,6 +56,12 @@ impl Fixture {
                 .success()
         );
         assert!(result.grant().status.success());
+        assert!(
+            result
+                .admin(&["profile", "init", "--store", "profiles"])
+                .status
+                .success()
+        );
         result
     }
     fn admin(&self, args: &[&str]) -> std::process::Output {
@@ -168,6 +174,8 @@ impl Server {
                 "127.0.0.1:0",
                 "--enrollment-ca-key",
                 "ca.key",
+                "--profile-store",
+                "profiles",
             ])
             .current_dir(fixture.dir.path())
             .stdout(Stdio::piped())

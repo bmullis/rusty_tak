@@ -91,7 +91,7 @@ Mount content routes by method/path and delegate enrollment to
 `Enrollment::handle`. `Request::verified_client_leaf` comes from rustls, never
 an HTTP header. `Request::authorized_device(&Store)` requires that leaf and
 checks current device policy, returning the fingerprint. Content handlers must
-call it and apply resource authorization; enrollment Basic credentials confer
+check the verified leaf and current device policy and apply resource authorization; enrollment Basic credentials confer
 no content access. Responses support binary bodies and extra headers.
 
 This is loopback HTTP/1.1: one request per connection, 16 concurrent requests,
@@ -108,3 +108,25 @@ scope-wide revocation, so rollback loses that guarantee. Do not drop
 Existing version-1 databases must first use the normal `device init` migration;
 enrollment never migrates them implicitly. Audit events record fixed outcomes
 and certificate/scope hashes, never enrollment secrets or CSR contents.
+
+## Assigned device profiles
+
+Initialize and populate the separate profile store with the local `profile`
+commands, then add `--profile-store /private/operator/profiles.sqlite` to the
+HTTPS command above. A missing or invalid store fails startup; omitting the flag
+leaves the profile routes unmounted (404).
+
+`GET /Marti/api/device/profile/connection?syncSecago=0` and
+`GET /api/connection` return the authenticated enabled leaf's assigned archive,
+with its SHA-256 as a quoted ETag and Cache-Control: no-store. Missing client
+certificates return 401, unknown/disabled devices 403, enabled devices with no
+assignment 204, and unavailable stores 503. Enrollment credentials and forwarded
+certificate headers do not grant profile access. Names/query values never select
+another device's assignment. Each request reads current device and assignment
+state, so replacement, removal and disable apply without restarting.
+
+Archives are opaque operator-supplied bytes, bounded to 4 MiB; the server does
+not validate ZIP contents. Retrieval returns the full archive regardless of
+syncSecago. Assignments survive restart but remain tied to the exact certificate
+fingerprint; renewal requires explicit assignment to the new leaf.
+See [RT-14 evidence and operator commands](evidence/rt-14-device-profiles.md).

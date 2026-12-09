@@ -184,10 +184,13 @@ pub fn serve(
                 };
                 let reason = match response.status {
                     200 => "OK",
+                    204 => "No Content",
                     401 => "Unauthorized",
                     403 => "Forbidden",
                     404 => "Not Found",
                     400 => "Bad Request",
+                    405 => "Method Not Allowed",
+                    503 => "Service Unavailable",
                     _ => "Internal Server Error",
                 };
                 let result = (|| -> io::Result<()> {
