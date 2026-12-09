@@ -52,3 +52,7 @@ cargo clippy --locked --all-targets -- -D warnings
 ```
 
 Toolchain: rustc 1.94.1 (`e408947bf`, 2026-03-25), Cargo 1.94.1 (`29ea6fb6a`, 2026-03-24), LibreSSL 3.3.6. Locked test suite (36 tests), formatting and Clippy passed. The new Rust integration test covers server handler authorization regardless of supplied device credentials, atomic duplicate rejection, disabled-device protection, local-only updates and durable registry reads. Both listeners were restarted on the final binary before the recorded final direct-API/reconnect run; the results include its SHA-256. Initial browser screenshots precede the nonvisual pattern and audit-classification fixes. This run proves scripted delivery, not a TAK client map display or directory-management compatibility. Shared backlog integration belongs to the coordinator.
+
+## Integrated verification
+
+All 52 locked Cargo tests, formatting and Clippy passed on the combined local main tree. The admin command uses a separate HTTPS listener and the same durable device and channel store.

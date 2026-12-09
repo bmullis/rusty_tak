@@ -51,6 +51,6 @@ See the [roadmap](roadmap.md) for execution order, external prerequisites and co
 - [x] [RT-28 · Inventory remaining server capabilities](tickets/28-inventory-remaining-server-capabilities.md) · [Capability inventory](rt-28-capability-inventory.md)
 - [ ] [RT-28a · Negotiate TAK XML and protobuf encodings](tickets/28a-negotiate-tak-encodings.md) · [Integrated synthetic evidence](evidence/rt-28a-merge.md). Live reference, native-client and negotiation expiry checks remain open.
 - [ ] [RT-28b · Qualify directory authentication and group mapping](tickets/28b-qualify-directory-authentication.md) · [Local LDAPS evidence](evidence/rt-28b/README.md). Live reference and fresh-session qualification remain open.
-- [ ] [RT-28c · Administer local users in a browser](tickets/28c-administer-local-users-in-a-browser.md)
+- [x] [RT-28c · Administer local users in a browser](tickets/28c-administer-local-users-in-a-browser.md) · [Verification evidence](evidence/rt-28c-browser-admin.md)
 - [ ] [RT-28d · Qualify ATAK plugin distribution](tickets/28d-qualify-atak-plugin-distribution.md)
 - [ ] [RT-29 · Publish a local capability and release report](tickets/29-publish-a-local-capability-and-release-report.md)
