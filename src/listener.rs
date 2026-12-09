@@ -5,11 +5,11 @@ use rustls::{
 };
 use std::{
     fs::File,
-    io::{self, BufReader},
+    io::{self, BufReader, Read, Write},
     net::{SocketAddr, TcpListener, TcpStream},
     path::Path,
     sync::Arc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 fn invalid(message: impl Into<String>) -> io::Error {
@@ -93,12 +93,22 @@ pub(crate) fn authenticate(
     socket: TcpStream,
     config: Arc<ServerConfig>,
 ) -> io::Result<(StreamOwned<ServerConnection, TcpStream>, Vec<u8>)> {
-    socket.set_read_timeout(Some(Duration::from_secs(10)))?;
-    socket.set_write_timeout(Some(Duration::from_secs(10)))?;
+    authenticate_with_timeout(socket, config, Duration::from_secs(10))
+}
+
+pub(crate) fn authenticate_with_timeout(
+    socket: TcpStream,
+    config: Arc<ServerConfig>,
+    timeout: Duration,
+) -> io::Result<(StreamOwned<ServerConnection, TcpStream>, Vec<u8>)> {
+    let deadline = Instant::now() + timeout;
     let connection = ServerConnection::new(config).map_err(|e| invalid(e.to_string()))?;
     let mut stream = StreamOwned::new(connection, socket);
     while stream.conn.is_handshaking() {
-        stream.conn.complete_io(&mut stream.sock)?;
+        stream.conn.complete_io(&mut HandshakeIo {
+            socket: &mut stream.sock,
+            deadline,
+        })?;
     }
     let identity = stream
         .conn
@@ -106,5 +116,40 @@ pub(crate) fn authenticate(
         .and_then(|chain| chain.first())
         .ok_or_else(|| invalid("TLS session has no authenticated client certificate"))?
         .to_vec();
+    stream
+        .sock
+        .set_read_timeout(Some(Duration::from_secs(10)))?;
+    stream
+        .sock
+        .set_write_timeout(Some(Duration::from_secs(10)))?;
     Ok((stream, identity))
+}
+
+// complete_io can perform multiple reads; each one gets only the time remaining.
+struct HandshakeIo<'a> {
+    socket: &'a mut TcpStream,
+    deadline: Instant,
+}
+impl HandshakeIo<'_> {
+    fn remaining(&self) -> io::Result<Duration> {
+        self.deadline
+            .checked_duration_since(Instant::now())
+            .filter(|d| !d.is_zero())
+            .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, "TLS handshake deadline"))
+    }
+}
+impl Read for HandshakeIo<'_> {
+    fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+        self.socket.set_read_timeout(Some(self.remaining()?))?;
+        self.socket.read(bytes)
+    }
+}
+impl Write for HandshakeIo<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.socket.set_write_timeout(Some(self.remaining()?))?;
+        self.socket.write(bytes)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        self.socket.flush()
+    }
 }

@@ -402,3 +402,75 @@ fn audit_correlates_commands_sessions_and_rejections_without_payloads() {
     }
     assert!(!all.contains(&first.1.serialize_pem()));
 }
+
+#[test]
+fn bounded_listener_joins_policy_sessions_on_shutdown() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let fixture = Fixture::new();
+    let identity = leaf(&fixture.issuer, false, false);
+    let cert = fixture.dir.path().join("client.pem");
+    fs::write(&cert, identity.0.pem()).unwrap();
+    let store = rusty_tak::device::Store::init(&fixture.dir.path().join("devices.sqlite")).unwrap();
+    store.create(&cert).unwrap();
+    let (listener, config) = rusty_tak::listener::bind(
+        "127.0.0.1:0".parse().unwrap(),
+        &fixture.dir.path().join("server.pem"),
+        &fixture.dir.path().join("key.pem"),
+        &fixture.dir.path().join("ca.pem"),
+    )
+    .unwrap();
+    let address = listener.local_addr().unwrap();
+    let stop = Arc::new(AtomicBool::new(false));
+    let stopping = stop.clone();
+    let (send, received) = std::sync::mpsc::channel();
+    let worker = thread::spawn(move || {
+        rusty_tak::server::serve(
+            listener,
+            config,
+            Some(store),
+            rusty_tak::server::Limits {
+                connections: 2,
+                recipient_queue: 1,
+                frame_bytes: 128,
+                ..Default::default()
+            },
+            stopping,
+            move |_, event| {
+                send.send(event.to_vec()).unwrap();
+            },
+        )
+    });
+    let socket = TcpStream::connect(address).unwrap();
+    socket
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    socket
+        .set_write_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    let mut client = StreamOwned::new(
+        ClientConnection::new(
+            fixture.client(Some(&identity)),
+            ServerName::try_from("localhost").unwrap(),
+        )
+        .unwrap(),
+        socket,
+    );
+    client.write_all(b"<event/>").unwrap();
+    client.flush().unwrap();
+    assert_eq!(
+        received.recv_timeout(Duration::from_secs(3)).unwrap(),
+        b"<event/>"
+    );
+    // Leave a watched session blocked inside an incomplete frame and a second
+    // session blocked in TLS authentication when requesting shutdown.
+    client.write_all(b"<event").unwrap();
+    client.flush().unwrap();
+    let _handshake = TcpStream::connect(address).unwrap();
+    thread::sleep(Duration::from_millis(30));
+    let began = std::time::Instant::now();
+    stop.store(true, Ordering::Release);
+    worker.join().unwrap().unwrap();
+    assert!(began.elapsed() < Duration::from_secs(2));
+    closed(&mut client);
+    let _rebound = std::net::TcpListener::bind(address).unwrap();
+}

@@ -70,23 +70,15 @@ fn run() -> Result<(), String> {
         "Listening on {}",
         listener.local_addr().map_err(|e| e.to_string())?
     );
-    let channel = rusty_tak::relay::Channel::default();
-    for socket in listener.incoming() {
-        let socket = socket.map_err(|e| format!("accept connection: {e}"))?;
-        let config = config.clone();
-        let policy = policy.clone();
-        let channel = channel.clone();
-        std::thread::spawn(move || {
-            if channel
-                .receive(socket, config, policy.as_ref(), |_, event| {
-                    println!("Accepted CoT event ({} bytes)", event.len());
-                })
-                .is_err()
-            {
-                eprintln!("Session closed: protocol, transport or authorization failure");
-            }
-        });
-    }
+    rusty_tak::server::serve(
+        listener,
+        config,
+        policy,
+        rusty_tak::server::Limits::default(),
+        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        |_, event| println!("Accepted CoT event ({} bytes)", event.len()),
+    )
+    .map_err(|e| e.to_string())?;
     Ok(())
 }
 

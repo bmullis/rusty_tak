@@ -3,6 +3,7 @@ pub mod audit;
 pub mod device;
 pub mod listener;
 pub mod relay;
+pub mod server;
 use quick_xml::{Reader, events::Event};
 use std::io::{self, BufRead, BufReader, ErrorKind, Read};
 
@@ -17,11 +18,17 @@ pub const MAX_EVENT_BYTES: usize = 1024 * 1024;
 pub struct CotReader<R> {
     input: BufReader<R>,
     finished: bool,
+    max_bytes: usize,
 }
 
 impl<R: Read> CotReader<R> {
     pub fn new(input: R) -> Self {
+        Self::with_limit(input, MAX_EVENT_BYTES)
+    }
+
+    pub fn with_limit(input: R, max_bytes: usize) -> Self {
         Self {
+            max_bytes,
             input: BufReader::new(input),
             finished: false,
         }
@@ -53,6 +60,7 @@ impl<R: Read> CotReader<R> {
         let mut capture = FrameInput {
             input: &mut self.input,
             frame: Vec::new(),
+            max_bytes: self.max_bytes,
         };
         let mut reader = Reader::from_reader(&mut capture);
         let mut token = Vec::new();
@@ -127,15 +135,16 @@ impl<R: Read> Iterator for CotReader<R> {
 struct FrameInput<'a, R> {
     input: &'a mut BufReader<R>,
     frame: Vec<u8>,
+    max_bytes: usize,
 }
 
 impl<R: Read> BufRead for FrameInput<'_, R> {
     fn fill_buf(&mut self) -> io::Result<&[u8]> {
-        let remaining = MAX_EVENT_BYTES - self.frame.len();
+        let remaining = self.max_bytes - self.frame.len();
         if remaining == 0 {
             return Err(io::Error::new(
                 ErrorKind::InvalidData,
-                "CoT event exceeds 1 MiB limit",
+                "CoT event exceeds configured byte limit",
             ));
         }
         let buf = self.input.fill_buf()?;

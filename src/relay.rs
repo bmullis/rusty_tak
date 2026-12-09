@@ -1,5 +1,5 @@
 //! One ephemeral local channel, containing authenticated sessions only.
-use crate::{CotReader, device, listener};
+use crate::{CotReader, device, listener, server::Limits};
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use std::{
     collections::HashMap,
@@ -36,13 +36,26 @@ impl Channel {
         socket: TcpStream,
         config: Arc<ServerConfig>,
         policy: Option<&device::Store>,
+        on_event: impl FnMut(&[u8], &[u8]),
+    ) -> io::Result<()> {
+        self.receive_with_limits(socket, config, policy, &Limits::default(), on_event)
+    }
+
+    pub fn receive_with_limits(
+        &self,
+        socket: TcpStream,
+        config: Arc<ServerConfig>,
+        policy: Option<&device::Store>,
+        limits: &Limits,
         mut on_event: impl FnMut(&[u8], &[u8]),
     ) -> io::Result<()> {
+        limits.validate()?;
         let mut audit = crate::audit::Session::new();
-        let (stream, identity) = listener::authenticate(socket, config).inspect_err(|_| {
-            audit.record("authentication", "rejected");
-        })?;
+        let (stream, identity) =
+            listener::authenticate_with_timeout(socket, config, limits.handshake_timeout)
+                .inspect_err(|_| audit.record("authentication", "rejected"))?;
         audit.authenticated(&identity);
+        stream.sock.set_write_timeout(Some(limits.write_timeout))?;
         let _authorization = policy
             .map(|store| store.watch(&identity, &stream.sock))
             .transpose()
@@ -65,7 +78,8 @@ impl Channel {
             .sock
             .set_read_timeout(Some(Duration::from_millis(25)))?;
         let socket = stream.sock.try_clone()?;
-        let (outgoing, incoming) = mpsc::sync_channel::<Arc<Vec<u8>>>(16);
+        let cleanup_socket = socket.try_clone()?;
+        let (outgoing, incoming) = mpsc::sync_channel::<Arc<Vec<u8>>>(limits.recipient_queue);
         let tls = Arc::new(Mutex::new(stream));
         let writer_tls = tls.clone();
         let writer_policy = policy.cloned().zip(device_id.clone());
@@ -103,8 +117,15 @@ impl Channel {
             );
             id
         };
+        let deadline = Arc::new(Mutex::new(Instant::now() + limits.frame_timeout));
         let result = (|| {
-            for event in CotReader::new(SessionReader(tls.clone())) {
+            let mut reader = CotReader::with_limit(
+                SessionReader(tls.clone(), deadline.clone()),
+                limits.frame_bytes,
+            );
+            loop {
+                *deadline.lock().unwrap() = Instant::now() + limits.frame_timeout;
+                let Some(event) = reader.next() else { break };
                 let event = Arc::new(event?);
                 if let Some((store, id)) = policy.zip(device_id.as_ref()) {
                     store.authorize(id)?;
@@ -128,18 +149,24 @@ impl Channel {
             Ok(())
         })();
         self.0.lock().unwrap().peers.remove(&id);
-        let _ = tls.lock().unwrap().sock.shutdown(Shutdown::Both);
+        let _ = cleanup_socket.shutdown(Shutdown::Both);
         let _ = writer.join();
         result
     }
 }
 
-struct SessionReader(Tls);
+struct SessionReader(Tls, Arc<Mutex<Instant>>);
 
 impl Read for SessionReader {
     fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = *self.1.lock().unwrap();
         loop {
+            if Instant::now() >= deadline {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "CoT frame deadline",
+                ));
+            }
             let result = self.0.lock().unwrap().read(output);
             match result {
                 Err(ref error)
