@@ -107,6 +107,21 @@ pub fn command(args: &[String]) -> io::Result<()> {
                 )
                 .map_err(error)?;
             }
+            // Renewed certificates represent the same enrollment scope. Keep
+            // explicit operator policy consistent across all of its leaves.
+            let enrollment: bool = tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='enrollment_scopes')",
+                    [],
+                    |r| r.get(0),
+                )
+                .map_err(error)?;
+            if enrollment {
+                tx.execute("DELETE FROM memberships WHERE channel=?1 AND device<>?2 AND device IN (SELECT id FROM enrolled_certificates WHERE scope IN (SELECT scope FROM enrolled_certificates WHERE id=?2))", params![name, id]).map_err(error)?;
+                if send || receive {
+                    tx.execute("INSERT INTO memberships(channel,device,send,receive) SELECT ?1,id,?3,?4 FROM enrolled_certificates WHERE id<>?2 AND scope IN (SELECT scope FROM enrolled_certificates WHERE id=?2)", params![name, id, send, receive]).map_err(error)?;
+                }
+            }
             tx.commit().map_err(error)?;
             crate::audit::record(
                 "channel_membership",

@@ -2,6 +2,11 @@
 
 With `--device-store`, each event can reach another session only when its authenticated certificate has send permission on a named channel and the recipient's certificate has receive permission on the same channel. Both devices must still be enabled. Events retain their original bytes; the CoT UID and detail elements never select or expand permissions. Membership in multiple common channels still produces one delivery per recipient session.
 
+For [enrolled certificates](enrollment.md), an explicit channel change on any
+leaf applies atomically to every leaf in its enrollment scope. Renewal preserves
+those grants; first enrollment grants no channel access. Removing a grant also
+removes it from older leaves so renewal cannot recover stale permissions.
+
 Initialize or migrate the existing device store with the listener stopped, then provision explicit grants:
 
 ```sh

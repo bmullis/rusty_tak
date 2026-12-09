@@ -1,5 +1,9 @@
 # Local device authorization
 
+For [enrolled identities](enrollment.md), disabling any original or renewed
+fingerprint also disables its enrollment scope and every associated leaf.
+This prevents renewal from bypassing an operator's disable decision.
+
 RT-08 adds a local SQLite store keyed by the SHA-256 digest of the verified leaf certificate DER. A CoT UID remains event data: two certificates using the same UID are separate devices. The database contains certificate fingerprints and enabled flags, not private keys. Protect its parent directory with operator-only filesystem permissions and keep it outside the checkout.
 
 Build with `cargo build --locked`. Operator commands use the same executable:

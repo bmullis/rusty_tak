@@ -1,9 +1,14 @@
 use std::{collections::HashMap, env, net::SocketAddr, path::Path, process::ExitCode};
 
-const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] (or: device init|create|disable|list --store PATH; channel create|set|list --store PATH)";
+const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem] (or: device init|create|disable|list --store PATH; channel create|set|list --store PATH; profile ...; enrollment grant|disable --store PATH --name NAME ...)";
 
 fn run() -> Result<(), String> {
     let mut args = env::args().skip(1).peekable();
+    if args.peek().is_some_and(|arg| arg == "enrollment") {
+        args.next();
+        return rusty_tak::enrollment::command(&args.collect::<Vec<_>>())
+            .map_err(|e| e.to_string());
+    }
     if args.peek().is_some_and(|arg| arg == "profile") {
         args.next();
         return rusty_tak::profile::command(&args.collect::<Vec<_>>()).map_err(|e| e.to_string());
@@ -30,7 +35,16 @@ fn run() -> Result<(), String> {
     }
     let mut options = HashMap::new();
     while let Some(flag) = args.next() {
-        if !["--bind", "--cert", "--key", "--client-ca", "--device-store"].contains(&flag.as_str())
+        if ![
+            "--bind",
+            "--cert",
+            "--key",
+            "--client-ca",
+            "--device-store",
+            "--https-bind",
+            "--enrollment-ca-key",
+        ]
+        .contains(&flag.as_str())
         {
             return Err(format!("unknown option {flag}\n{USAGE}"));
         }
@@ -55,6 +69,30 @@ fn run() -> Result<(), String> {
         .map(|path| rusty_tak::device::Store::open(Path::new(path)))
         .transpose()
         .map_err(|e| e.to_string())?;
+    let https = match (
+        options.get("--https-bind"),
+        options.get("--enrollment-ca-key"),
+    ) {
+        (None, None) => None,
+        (Some(address), Some(key)) => {
+            let store = policy.clone().ok_or("enrollment requires --device-store")?;
+            let enrollment = rusty_tak::enrollment::Enrollment::new(
+                store,
+                Path::new(&options["--client-ca"]),
+                Path::new(key),
+            )
+            .map_err(|e| e.to_string())?;
+            let (listener, config) = rusty_tak::https::bind(
+                address.parse().map_err(|_| "invalid --https-bind")?,
+                Path::new(&options["--cert"]),
+                Path::new(&options["--key"]),
+                Path::new(&options["--client-ca"]),
+            )
+            .map_err(|e| e.to_string())?;
+            Some((listener, config, enrollment))
+        }
+        _ => return Err("--https-bind and --enrollment-ca-key must be supplied together".into()),
+    };
     let (listener, config) = rusty_tak::listener::bind(
         address,
         Path::new(&options["--cert"]),
@@ -65,6 +103,10 @@ fn run() -> Result<(), String> {
     let mut configuration = std::fs::read(&options["--cert"]).map_err(|e| e.to_string())?;
     configuration.extend(std::fs::read(&options["--client-ca"]).map_err(|e| e.to_string())?);
     configuration.extend(address.to_string().as_bytes());
+    if let Some(address) = options.get("--https-bind") {
+        configuration.extend(b"enrollment_https:");
+        configuration.extend(address.as_bytes());
+    }
     if let Some(path) = options.get("--device-store") {
         configuration.extend(path.as_bytes());
     }
@@ -78,6 +120,19 @@ fn run() -> Result<(), String> {
         "Listening on {}",
         listener.local_addr().map_err(|e| e.to_string())?
     );
+    if let Some((listener, config, enrollment)) = https {
+        println!(
+            "HTTPS listening on {}",
+            listener.local_addr().map_err(|e| e.to_string())?
+        );
+        std::thread::spawn(move || {
+            if rusty_tak::https::serve(listener, config, move |request| enrollment.handle(request))
+                .is_err()
+            {
+                eprintln!("HTTPS listener stopped");
+            }
+        });
+    }
     let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let stopping = stop.clone();
     ctrlc::set_handler(move || stopping.store(true, std::sync::atomic::Ordering::Release))
