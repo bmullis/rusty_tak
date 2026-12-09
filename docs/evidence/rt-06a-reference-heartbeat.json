@@ -1,0 +1,6 @@
+{
+  "port": 18089,
+  "tls": "TLSv1.3",
+  "sent": "<event version=\"2.0\" uid=\"rustytak-rt06a-ping\" type=\"t-x-c-t\" how=\"m-g\" time=\"2026-12-09T23:18:28.706Z\" start=\"2026-12-09T23:18:28.706Z\" stale=\"2026-12-09T23:18:58.706Z\"><point lat=\"0\" lon=\"0\" hae=\"0\" ce=\"9999999\" le=\"9999999\" /><detail /></event>",
+  "received": "<event how=\"m-g\" stale=\"2026-12-09T23:18:58.706Z\" start=\"2026-12-09T23:18:28.706Z\" time=\"2026-12-09T23:18:28.706Z\" type=\"t-x-c-t\" uid=\"rustytak-rt06a-ping\" version=\"2.0\"><point ce=\"9999999\" hae=\"0\" lat=\"0\" le=\"9999999\" lon=\"0\"/><detail/></event>"
+}

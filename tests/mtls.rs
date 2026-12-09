@@ -109,6 +109,14 @@ fn read_xml_frame(client: &mut EncodingClient) -> Vec<u8> {
 
 fn encoding_client(server: &BoundedServer, fixture: &Fixture) -> EncodingClient {
     let identity = leaf(&fixture.issuer, false, false);
+    encoding_client_identity(server, fixture, &identity)
+}
+
+fn encoding_client_identity(
+    server: &BoundedServer,
+    fixture: &Fixture,
+    identity: &(Certificate, KeyPair),
+) -> EncodingClient {
     let socket = TcpStream::connect(server.address).unwrap();
     socket
         .set_read_timeout(Some(Duration::from_secs(3)))
@@ -118,7 +126,7 @@ fn encoding_client(server: &BoundedServer, fixture: &Fixture) -> EncodingClient 
         .unwrap();
     let mut client = StreamOwned::new(
         ClientConnection::new(
-            fixture.client(Some(&identity)),
+            fixture.client(Some(identity)),
             ServerName::try_from("localhost").unwrap(),
         )
         .unwrap(),
@@ -139,6 +147,135 @@ fn encoding_client(server: &BoundedServer, fixture: &Fixture) -> EncodingClient 
 
 fn encoding_request(version: &str) -> Vec<u8> {
     format!("<event type=\"t-x-takp-q\"><detail><TakControl><TakRequest version=\"{version}\"/></TakControl></detail></event>").into_bytes()
+}
+
+fn encoding_silent(client: &mut EncodingClient) {
+    client
+        .sock
+        .set_read_timeout(Some(Duration::from_millis(100)))
+        .unwrap();
+    let error = client
+        .read(&mut [0; 1])
+        .expect_err("unexpected cross-session delivery");
+    assert!(matches!(
+        error.kind(),
+        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+    ));
+    client
+        .sock
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+}
+
+#[test]
+fn tak_v1_merge_directional_policy_and_session_heartbeats() {
+    let fixture = Fixture::named("rt28a-merge-policy-");
+    let path = fixture.dir.path().join("devices.db");
+    let store = rusty_tak::device::Store::init(&path).unwrap();
+    let identities = [
+        leaf(&fixture.issuer, false, false),
+        leaf(&fixture.issuer, false, false),
+    ];
+    let ids: Vec<_> = identities
+        .iter()
+        .enumerate()
+        .map(|(i, identity)| {
+            let cert = fixture.dir.path().join(format!("client-{i}.pem"));
+            fs::write(&cert, identity.0.pem()).unwrap();
+            store.create(&cert).unwrap()
+        })
+        .collect();
+    let channel = |extra: &[&str]| {
+        let mut args = vec![
+            extra[0].to_owned(),
+            "--store".into(),
+            path.to_str().unwrap().into(),
+            "--name".into(),
+            "encoding".into(),
+        ];
+        args.extend(extra[1..].iter().map(|v| (*v).to_owned()));
+        rusty_tak::channel::command(&args).unwrap();
+    };
+    channel(&["create"]);
+    channel(&["set", "--id", &ids[0], "--mode", "send"]);
+    channel(&["set", "--id", &ids[1], "--mode", "receive"]);
+    let (listener, config) = fixture.bind();
+    let server = BoundedServer::with_policy(
+        listener,
+        config,
+        rusty_tak::server::Limits {
+            tak_v1: true,
+            ..Default::default()
+        },
+        Some(store),
+    );
+    let mut xml = encoding_client_identity(&server, &fixture, &identities[0]);
+    let mut binary = encoding_client_identity(&server, &fixture, &identities[1]);
+    negotiate(&mut binary, "1", true);
+    encoding_send(&server, &mut xml, ENCODING_XML);
+    let mut bytes = vec![0; ENCODING_PB.len()];
+    binary.read_exact(&mut bytes).unwrap();
+    assert_eq!(bytes, ENCODING_PB);
+    // A receive-only binary sender cannot publish to the send-only XML peer.
+    encoding_send(&server, &mut binary, ENCODING_PB);
+    encoding_silent(&mut xml);
+    channel(&["set", "--id", &ids[0], "--mode", "receive"]);
+    channel(&["set", "--id", &ids[1], "--mode", "send"]);
+    let normalized = encoding_send(&server, &mut binary, ENCODING_PB);
+    assert_eq!(read_xml_frame(&mut xml), normalized);
+    encoding_send(&server, &mut xml, ENCODING_XML);
+    encoding_silent(&mut binary);
+    // With all memberships removed, neither direction carries data, but both
+    // authenticated sessions still receive their own heartbeat in their mode.
+    for id in &ids {
+        channel(&["set", "--id", id, "--mode", "none"]);
+    }
+    encoding_send(&server, &mut binary, ENCODING_PB);
+    encoding_silent(&mut xml);
+    encoding_send(&server, &mut xml, ENCODING_XML);
+    encoding_silent(&mut binary);
+    let heartbeat = String::from_utf8(ENCODING_XML.to_vec())
+        .unwrap()
+        .replace("a-f-G-U-C", "t-x-c-t");
+    let heartbeat_pb = rusty_tak::encoding::to_protobuf(heartbeat.as_bytes(), 4096).unwrap();
+    encoding_send(&server, &mut xml, heartbeat.as_bytes());
+    assert_eq!(read_xml_frame(&mut xml), heartbeat.trim().as_bytes());
+    encoding_silent(&mut binary);
+    encoding_send(&server, &mut binary, &heartbeat_pb);
+    let mut echo = vec![0; heartbeat_pb.len()];
+    binary.read_exact(&mut echo).unwrap();
+    assert_eq!(echo, heartbeat_pb);
+    encoding_silent(&mut xml);
+}
+
+#[test]
+fn tak_v1_merge_idle_and_control_only_frames_do_not_consume_completion_budget() {
+    let fixture = Fixture::named("rt28a-merge-timing-");
+    let server = BoundedServer::start(
+        &fixture,
+        rusty_tak::server::Limits {
+            tak_v1: true,
+            frame_timeout: Duration::from_millis(250),
+            ..Default::default()
+        },
+    );
+    let (mut sender, mut receiver) = encoding_pair(&server, &fixture);
+    let mut binary = encoding_client(&server, &fixture);
+    negotiate(&mut binary, "1", true);
+    binary.write_all(&[0xbf, 2, 0x0a, 0]).unwrap(); // complete control-only message
+    thread::sleep(Duration::from_millis(600));
+    assert_eq!(server.monitor.snapshot().sessions, 3);
+    encoding_send(&server, &mut sender, ENCODING_XML);
+    assert_eq!(read_xml_frame(&mut receiver), ENCODING_XML.trim_ascii());
+    let mut bytes = vec![0; ENCODING_PB.len()];
+    binary.read_exact(&mut bytes).unwrap();
+    assert_eq!(bytes, ENCODING_PB);
+    // Frame timing begins at magic, including an incomplete length prefix.
+    binary.write_all(&[0xbf, 0x80]).unwrap();
+    assert_closed(binary.read(&mut [0; 1]));
+    wait_snapshot(&server.monitor, |s| s.sessions == 2);
+    encoding_send(&server, &mut sender, ENCODING_XML);
+    assert_eq!(read_xml_frame(&mut receiver), ENCODING_XML.trim_ascii());
 }
 
 fn negotiate(client: &mut EncodingClient, version: &str, supported: bool) {
@@ -1007,6 +1144,15 @@ impl BoundedServer {
         config: Arc<rustls::ServerConfig>,
         limits: rusty_tak::server::Limits,
     ) -> Self {
+        Self::with_policy(listener, config, limits, None)
+    }
+
+    fn with_policy(
+        listener: std::net::TcpListener,
+        config: Arc<rustls::ServerConfig>,
+        limits: rusty_tak::server::Limits,
+        policy: Option<rusty_tak::device::Store>,
+    ) -> Self {
         let address = listener.local_addr().unwrap();
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let stopping = stop.clone();
@@ -1017,7 +1163,7 @@ impl BoundedServer {
             rusty_tak::server::serve_with_monitor(
                 listener,
                 config,
-                None,
+                policy,
                 limits,
                 stopping,
                 monitoring,
@@ -1217,6 +1363,116 @@ fn slow_recipient_queue_disconnects_and_shutdown_releases_address() {
     let _handshake = TcpStream::connect(address).unwrap();
     thread::sleep(Duration::from_millis(30));
     drop(restarted);
+}
+
+#[test]
+fn idle_authenticated_recipient_survives_frame_timeout_and_receives_fresh_event() {
+    let fixture = Fixture::new();
+    let server = BoundedServer::start(
+        &fixture,
+        rusty_tak::server::Limits {
+            frame_timeout: Duration::from_millis(300),
+            ..Default::default()
+        },
+    );
+    let mut recipient = server.connect(&fixture);
+    thread::sleep(Duration::from_millis(700));
+    recipient.write_all(b" \n\t").unwrap();
+    recipient.flush().unwrap();
+    thread::sleep(Duration::from_millis(700));
+    let mut sender = server.connect(&fixture);
+    let mut ready = [0; 8];
+    recipient
+        .read_exact(&mut ready)
+        .expect("idle recipient disconnected");
+    server.exchange(
+        &mut sender,
+        &mut recipient,
+        b"<event uid='fresh-after-idle'/>",
+    );
+    assert_eq!(server.monitor.snapshot().closed, 0);
+}
+
+#[test]
+fn authenticated_heartbeat_reply_is_session_local_and_preserves_relay() {
+    let fixture = Fixture::new();
+    let server = BoundedServer::start(
+        &fixture,
+        rusty_tak::server::Limits {
+            frame_timeout: Duration::from_millis(300),
+            ..Default::default()
+        },
+    );
+    let mut client = server.connect(&fixture);
+    let mut observer = server.connect(&fixture);
+    client.read_exact(&mut [0; 8]).unwrap();
+    thread::sleep(Duration::from_millis(700));
+    let ping = br#"<?xml version="1.0"?><event uid="rt06a-ping" type="t-x-c-t"><point lat="0" lon="0"/><detail/></event>"#;
+    client.write_all(&ping[..30]).unwrap();
+    client.flush().unwrap();
+    thread::sleep(Duration::from_millis(50));
+    client.write_all(&ping[30..]).unwrap();
+    client.flush().unwrap();
+    assert_eq!(
+        server.events.recv_timeout(Duration::from_secs(3)).unwrap(),
+        ping
+    );
+    let mut reply = vec![0; ping.len()];
+    client
+        .read_exact(&mut reply)
+        .expect("missing session heartbeat reply");
+    assert_eq!(reply, ping);
+    observer
+        .sock
+        .set_read_timeout(Some(Duration::from_millis(100)))
+        .unwrap();
+    let error = observer
+        .read(&mut [0])
+        .expect_err("heartbeat leaked to another session");
+    assert!(matches!(
+        error.kind(),
+        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+    ));
+    observer
+        .sock
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    server.exchange(
+        &mut client,
+        &mut observer,
+        b"<event type='a-f-G-U-C'><detail><event type='t-x-c-t'/></detail></event>",
+    );
+    assert_eq!(server.monitor.snapshot().closed, 0);
+}
+
+#[test]
+fn buffered_partial_frame_expires_after_idle_and_releases_slot() {
+    let fixture = Fixture::new();
+    let server = BoundedServer::start(
+        &fixture,
+        rusty_tak::server::Limits {
+            connections: 1,
+            frame_timeout: Duration::from_millis(300),
+            ..Default::default()
+        },
+    );
+    for prefix in [b"<".as_slice(), b"<?xml version='1.0'?>", b"<!--prefix-->"] {
+        let mut client = server.connect(&fixture);
+        thread::sleep(Duration::from_millis(700));
+        // One application write supplies a complete frame plus the next prefix.
+        // The parser can read ahead; the next frame must still get a deadline.
+        client
+            .write_all(&[b"<event/>".as_slice(), prefix].concat())
+            .unwrap();
+        client.flush().unwrap();
+        assert_eq!(
+            server.events.recv_timeout(Duration::from_secs(3)).unwrap(),
+            b"<event/>"
+        );
+        assert_closed(client.read(&mut [0]));
+        wait_snapshot(&server.monitor, |s| s.connections == 0 && s.sessions == 0);
+    }
+    let _replacement = server.connect(&fixture);
 }
 
 #[test]

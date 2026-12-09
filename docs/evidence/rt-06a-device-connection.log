@@ -1,0 +1,9 @@
+12-09 16:20:28.658 26021 26200 D CommsMapComponentCommo: No data received from ssl:localhost:18089 in 15 seconds; sending ping
+12-09 16:20:57.636 26021 26200 D CommsMapComponentCommo: No data received from ssl:localhost:18089 in 15 seconds; sending ping
+12-09 16:21:12.739 26021 26200 D CommsMapComponentCommo: No data received from ssl:localhost:18089 in 15 seconds; sending ping
+12-09 16:21:27.836 26021 26200 D CommsMapComponentCommo: No data received from ssl:localhost:18089 in 15 seconds; sending ping
+12-09 16:21:42.925 26021 26200 D CommsMapComponentCommo: No data received from ssl:localhost:18089 in 15 seconds; sending ping
+12-09 16:22:11.979 26021 26200 D CommsMapComponentCommo: No data received from ssl:localhost:18089 in 15 seconds; sending ping
+12-09 16:22:33.867 26021 26199 I CommsMapComponentCommo: Stream connection to ssl:localhost:18089 is up!
+12-09 16:22:48.892 26021 26200 D CommsMapComponentCommo: No data received from ssl:localhost:18089 in 15 seconds; sending ping
+12-09 16:23:03.952 26021 26200 D CommsMapComponentCommo: No data received from ssl:localhost:18089 in 15 seconds; sending ping

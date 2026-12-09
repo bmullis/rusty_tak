@@ -1,0 +1,49 @@
+audit_v1 timestamp_ms=1796858402027 event=configuration outcome=applied actor=local_cli identity=<redacted> session=none
+Listening on 127.0.0.1:26089
+monitor_v1 ready=true connection_limit=64 connections=0 sessions=0 accepted=0 closed=0 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+audit_v1 timestamp_ms=1796858406765 event=connection outcome=accepted actor=peer identity=<redacted> session=e80b-1a25d1b676d-0
+audit_v1 timestamp_ms=1796858406768 event=authentication outcome=success actor=peer identity=<redacted> session=e80b-1a25d1b676d-0
+audit_v1 timestamp_ms=1796858406768 event=authorization outcome=ca_only actor=peer identity=<redacted> session=e80b-1a25d1b676d-0
+audit_v1 timestamp_ms=1796858406768 event=session outcome=opened actor=peer identity=<redacted> session=e80b-1a25d1b676d-0
+Accepted CoT event (247 bytes)
+audit_v1 timestamp_ms=1796858406797 event=session outcome=closed actor=peer identity=<redacted> session=e80b-1a25d1b676d-0
+Session closed: protocol, transport or authorization failure
+monitor_v1 ready=true connection_limit=64 connections=0 sessions=0 accepted=1 closed=1 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=1 delivered=1 dropped=0 pending=0
+audit_v1 timestamp_ms=1796858412165 event=connection outcome=accepted actor=peer identity=<redacted> session=e80b-1a25d1b7c85-1
+audit_v1 timestamp_ms=1796858412181 event=authentication outcome=success actor=peer identity=<redacted> session=e80b-1a25d1b7c85-1
+audit_v1 timestamp_ms=1796858412181 event=authorization outcome=ca_only actor=peer identity=<redacted> session=e80b-1a25d1b7c85-1
+audit_v1 timestamp_ms=1796858412181 event=session outcome=opened actor=peer identity=<redacted> session=e80b-1a25d1b7c85-1
+monitor_v1 ready=true connection_limit=64 connections=1 sessions=1 accepted=2 closed=1 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=1 delivered=1 dropped=0 pending=0
+Accepted CoT event (723 bytes)
+Accepted CoT event (722 bytes)
+Accepted CoT event (323 bytes)
+monitor_v1 ready=true connection_limit=64 connections=1 sessions=1 accepted=2 closed=1 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=2 delivered=2 dropped=0 pending=0
+audit_v1 timestamp_ms=1796858441106 event=connection outcome=accepted actor=peer identity=<redacted> session=e80b-1a25d1bed92-2
+audit_v1 timestamp_ms=1796858441109 event=authentication outcome=success actor=peer identity=<redacted> session=e80b-1a25d1bed92-2
+audit_v1 timestamp_ms=1796858441110 event=authorization outcome=ca_only actor=peer identity=<redacted> session=e80b-1a25d1bed92-2
+audit_v1 timestamp_ms=1796858441110 event=session outcome=opened actor=peer identity=<redacted> session=e80b-1a25d1bed92-2
+Accepted CoT event (341 bytes)
+audit_v1 timestamp_ms=1796858441110 event=session outcome=closed actor=peer identity=<redacted> session=e80b-1a25d1bed92-2
+monitor_v1 ready=true connection_limit=64 connections=1 sessions=1 accepted=3 closed=2 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=3 delivered=3 dropped=0 pending=0
+Accepted CoT event (323 bytes)
+monitor_v1 ready=true connection_limit=64 connections=1 sessions=1 accepted=3 closed=2 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=4 delivered=3 dropped=0 pending=1
+monitor_v1 ready=true connection_limit=64 connections=1 sessions=1 accepted=3 closed=2 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=4 delivered=4 dropped=0 pending=0
+Accepted CoT event (323 bytes)
+monitor_v1 ready=true connection_limit=64 connections=1 sessions=1 accepted=3 closed=2 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=5 delivered=5 dropped=0 pending=0
+Accepted CoT event (323 bytes)
+monitor_v1 ready=true connection_limit=64 connections=1 sessions=1 accepted=3 closed=2 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=6 delivered=6 dropped=0 pending=0
+Accepted CoT event (323 bytes)
+monitor_v1 ready=true connection_limit=64 connections=1 sessions=1 accepted=3 closed=2 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=7 delivered=7 dropped=0 pending=0
+audit_v1 timestamp_ms=1796858515454 event=connection outcome=accepted actor=peer identity=<redacted> session=e80b-1a25d1d0ffe-3
+audit_v1 timestamp_ms=1796858515458 event=authentication outcome=success actor=peer identity=<redacted> session=e80b-1a25d1d0ffe-3
+audit_v1 timestamp_ms=1796858515458 event=authorization outcome=ca_only actor=peer identity=<redacted> session=e80b-1a25d1d0ffe-3
+audit_v1 timestamp_ms=1796858515458 event=session outcome=opened actor=peer identity=<redacted> session=e80b-1a25d1d0ffe-3
+Accepted CoT event (341 bytes)
+audit_v1 timestamp_ms=1796858515459 event=session outcome=closed actor=peer identity=<redacted> session=e80b-1a25d1d0ffe-3
+monitor_v1 ready=true connection_limit=64 connections=1 sessions=1 accepted=4 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=8 delivered=8 dropped=0 pending=0
+Accepted CoT event (323 bytes)
+monitor_v1 ready=true connection_limit=64 connections=1 sessions=1 accepted=4 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=9 delivered=9 dropped=0 pending=0
+monitor_v1 ready=false connection_limit=64 connections=1 sessions=1 accepted=4 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=9 delivered=9 dropped=0 pending=0
+audit_v1 timestamp_ms=1796858537109 event=session outcome=closed actor=peer identity=<redacted> session=e80b-1a25d1b7c85-1
+Session closed: protocol, transport or authorization failure
+monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=4 closed=4 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=9 delivered=9 dropped=0 pending=0

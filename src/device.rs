@@ -47,8 +47,19 @@ impl Store {
             .map_err(error)?;
         if version == 0 {
             tx.execute_batch("CREATE TABLE devices (id TEXT PRIMARY KEY, enabled INTEGER NOT NULL CHECK(enabled IN (0,1))); PRAGMA user_version = 1;").map_err(error)?;
-        } else if version != 1 {
+        } else if version != 1 && version != 2 {
             return Err(error("unsupported device store version"));
+        }
+        if version < 2 {
+            tx.execute_batch(
+                "CREATE TABLE channels (name TEXT PRIMARY KEY);
+                CREATE TABLE memberships (channel TEXT NOT NULL REFERENCES channels(name),
+                    device TEXT NOT NULL REFERENCES devices(id),
+                    send INTEGER NOT NULL CHECK(send IN (0,1)),
+                    receive INTEGER NOT NULL CHECK(receive IN (0,1)),
+                    PRIMARY KEY(channel, device)); PRAGMA user_version = 2;",
+            )
+            .map_err(error)?;
         }
         tx.commit().map_err(error)?;
         crate::audit::record("device_store", "initialized", None, None);
@@ -61,7 +72,7 @@ impl Store {
         store.connect(false)?;
         Ok(store)
     }
-    fn connect(&self, write: bool) -> io::Result<Connection> {
+    pub(crate) fn connect(&self, write: bool) -> io::Result<Connection> {
         let flags = if write {
             OpenFlags::SQLITE_OPEN_READ_WRITE
         } else {
@@ -77,11 +88,16 @@ impl Store {
         let version: i64 = db
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(error)?;
-        if version != 1 {
+        if version != 2 {
             return Err(error(
-                "unsupported device store version; run device init for a new store",
+                "unsupported device store version; run device init to initialize or migrate the store",
             ));
         }
+        db.execute_batch("PRAGMA foreign_keys = ON;")
+            .map_err(error)?;
+        db.prepare("SELECT channel, device, send, receive FROM memberships")
+            .map_err(error)?;
+        db.prepare("SELECT name FROM channels").map_err(error)?;
         db.prepare("SELECT id, enabled FROM devices")
             .map_err(error)?;
         Ok(db)
@@ -112,13 +128,28 @@ impl Store {
         {
             return Err(error("invalid device identity"));
         }
-        let changed = self
-            .connect(true)?
+        let mut db = self.connect(true)?;
+        let tx = db
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(error)?;
+        let changed = tx
             .execute("UPDATE devices SET enabled = 0 WHERE id = ?1", [id])
             .map_err(error)?;
         if changed == 0 {
             return Err(error("unknown device identity"));
         }
+        let enrollment: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='enrollment_scopes')",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(error)?;
+        if enrollment {
+            tx.execute("UPDATE enrollment_scopes SET enabled=0 WHERE name IN (SELECT scope FROM enrolled_certificates WHERE id=?1)", [id]).map_err(error)?;
+            tx.execute("UPDATE devices SET enabled=0 WHERE id IN (SELECT id FROM enrolled_certificates WHERE scope IN (SELECT scope FROM enrolled_certificates WHERE id=?1))", [id]).map_err(error)?;
+        }
+        tx.commit().map_err(error)?;
         crate::audit::record("device_disable", "disabled", Some(id), None);
         Ok(())
     }

@@ -1,4 +1,4 @@
-//! One ephemeral local channel, containing authenticated sessions only.
+//! Bounded relay sessions with durable directional channel authorization.
 use crate::{device, encoding, listener, server::Limits};
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use std::{
@@ -18,7 +18,7 @@ type Tls = Arc<Mutex<StreamOwned<ServerConnection, TcpStream>>>;
 struct Peer {
     // Retain the authenticated identity independently of untrusted event UIDs.
     identity: Vec<u8>,
-    outgoing: mpsc::SyncSender<crate::monitor::Delivery>,
+    outgoing: mpsc::SyncSender<(Option<String>, crate::monitor::Delivery)>,
     socket: TcpStream,
 }
 
@@ -101,8 +101,9 @@ impl Channel {
             .set_read_timeout(Some(Duration::from_millis(25)))?;
         let socket = stream.sock.try_clone()?;
         let cleanup_socket = socket.try_clone()?;
-        let (outgoing, incoming) =
-            mpsc::sync_channel::<crate::monitor::Delivery>(limits.recipient_queue);
+        let (outgoing, incoming) = mpsc::sync_channel::<(Option<String>, crate::monitor::Delivery)>(
+            limits.recipient_queue,
+        );
         let tls = Arc::new(Mutex::new(stream));
         let writer_tls = tls.clone();
         let writer_policy = policy.cloned().zip(device_id.clone());
@@ -110,7 +111,7 @@ impl Channel {
         let writer_protobuf = protobuf.clone();
         let frame_limit = limits.frame_bytes;
         let writer = std::thread::spawn(move || {
-            while let Ok(mut delivery) = incoming.recv() {
+            while let Ok((sender, mut delivery)) = incoming.recv() {
                 let mut stream = writer_tls.lock().unwrap();
                 if writer_policy
                     .as_ref()
@@ -118,6 +119,16 @@ impl Channel {
                 {
                     let _ = stream.sock.shutdown(Shutdown::Both);
                     break;
+                }
+                if let (Some((store, recipient)), Some(sender)) = (&writer_policy, sender) {
+                    match store.can_relay(&sender, recipient) {
+                        Ok(true) => (),
+                        Ok(false) => continue,
+                        Err(_) => {
+                            let _ = stream.sock.shutdown(Shutdown::Both);
+                            break;
+                        }
+                    }
                 }
                 // Mode is checked under the same TLS lock as the XML response,
                 // so a queued event cannot overtake the encoding transition.
@@ -158,15 +169,19 @@ impl Channel {
             );
             id
         };
-        let deadline = Arc::new(Mutex::new(Instant::now() + limits.frame_timeout));
+        let deadline = Arc::new(Mutex::new(None));
         let result = (|| {
             let mut reader = encoding::Reader::new(
                 SessionReader(tls.clone(), deadline.clone()),
                 limits.frame_bytes,
             );
             loop {
-                *deadline.lock().unwrap() = Instant::now() + limits.frame_timeout;
-                let Some(event) = reader.next_event()? else {
+                *deadline.lock().unwrap() = None;
+                let Some(event) = reader.next_event_with_timing(|started| {
+                    *deadline.lock().unwrap() =
+                        started.then(|| Instant::now() + limits.frame_timeout);
+                })?
+                else {
                     break;
                 };
                 if let Some((store, id)) = policy.zip(device_id.as_ref()) {
@@ -189,18 +204,39 @@ impl Channel {
                     continue;
                 }
                 let event = Arc::new(event);
+                let heartbeat = is_heartbeat(&event)?;
                 let mut members = self.0.lock().unwrap();
                 let Some(sender) = members.peers.get(&id) else {
                     break;
                 };
                 on_event(&sender.identity, &event);
+                if heartbeat {
+                    // OTS 1.7.0 echoes t-x-c-t to this session only. Use the
+                    // same bounded, policy-checked writer as channel traffic.
+                    sender
+                        .outgoing
+                        .try_send((None, self.1.delivery(event)))
+                        .map_err(|_| io::Error::other("heartbeat recipient queue unavailable"))?;
+                    continue;
+                }
                 // Never block a sender on another peer's network writes. A
                 // full or closed queue removes only that recipient.
+                let sender_id = device::identity(&sender.identity);
                 members.peers.retain(|&recipient, peer| {
+                    if let Some(store) = policy {
+                        match store.can_relay(&sender_id, &device::identity(&peer.identity)) {
+                            Ok(true) => (),
+                            Ok(false) => return true,
+                            Err(_) => {
+                                let _ = peer.socket.shutdown(Shutdown::Both);
+                                return false;
+                            }
+                        }
+                    }
                     if recipient == id
                         || peer
                             .outgoing
-                            .try_send(self.1.delivery(event.clone()))
+                            .try_send((Some(sender_id.clone()), self.1.delivery(event.clone())))
                             .is_ok()
                     {
                         true
@@ -219,13 +255,37 @@ impl Channel {
     }
 }
 
-struct SessionReader(Tls, Arc<Mutex<Instant>>);
+fn is_heartbeat(frame: &[u8]) -> io::Result<bool> {
+    use quick_xml::{Reader, events::Event};
+    let mut reader = Reader::from_reader(frame);
+    loop {
+        match reader.read_event().map_err(io::Error::other)? {
+            Event::Start(root) | Event::Empty(root) => {
+                let mut heartbeat = false;
+                for attribute in root.attributes() {
+                    let attribute = attribute.map_err(io::Error::other)?;
+                    if attribute.key.as_ref() == b"type" {
+                        heartbeat = attribute
+                            .decoded_and_normalized_value(Default::default(), reader.decoder())
+                            .map_err(io::Error::other)?
+                            == "t-x-c-t";
+                    }
+                }
+                return Ok(heartbeat);
+            }
+            Event::Eof => return Ok(false),
+            _ => (),
+        }
+    }
+}
+
+struct SessionReader(Tls, Arc<Mutex<Option<Instant>>>);
 
 impl Read for SessionReader {
     fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
         let deadline = *self.1.lock().unwrap();
         loop {
-            if Instant::now() >= deadline {
+            if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
                 return Err(io::Error::new(
                     io::ErrorKind::TimedOut,
                     "CoT frame deadline",
@@ -237,7 +297,7 @@ impl Read for SessionReader {
                     if matches!(
                         error.kind(),
                         io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
-                    ) && Instant::now() < deadline =>
+                    ) =>
                 {
                     // Release the mutex between reads so pending writes proceed.
                     std::thread::sleep(Duration::from_millis(1));

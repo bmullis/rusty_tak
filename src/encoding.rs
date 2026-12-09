@@ -36,13 +36,29 @@ impl<R: Read> Reader<R> {
     }
 
     pub fn next_event(&mut self) -> io::Result<Option<Vec<u8>>> {
+        self.next_event_with_timing(|_| {})
+    }
+
+    /// Report frame start/completion even for buffered frames and control-only
+    /// protobuf messages. Idle transport time must not consume a frame budget.
+    pub(crate) fn next_event_with_timing(
+        &mut self,
+        mut on_frame: impl FnMut(bool),
+    ) -> io::Result<Option<Vec<u8>>> {
         match self.input.as_mut().unwrap() {
-            Input::Xml(xml) => xml.next().transpose(),
+            Input::Xml(xml) => {
+                let result = xml.next_with_frame_start(|| on_frame(true)).transpose();
+                if result.is_ok() {
+                    on_frame(false);
+                }
+                result
+            }
             Input::Proto(input) => loop {
-                let Some(payload) = read_payload(input, self.limit)? else {
+                let Some(payload) = read_payload(input, self.limit, || on_frame(true))? else {
                     return Ok(None);
                 };
                 let message = TakMessage::decode(payload.as_slice()).map_err(invalid)?;
+                on_frame(false);
                 if let Some(event) = message.cot_event {
                     return to_xml(event, self.limit).map(Some);
                 }
@@ -52,11 +68,16 @@ impl<R: Read> Reader<R> {
     }
 }
 
-fn read_payload(input: &mut impl Read, limit: usize) -> io::Result<Option<Vec<u8>>> {
+fn read_payload(
+    input: &mut impl Read,
+    limit: usize,
+    on_start: impl FnOnce(),
+) -> io::Result<Option<Vec<u8>>> {
     let mut byte = [0];
     if input.read(&mut byte)? == 0 {
         return Ok(None);
     }
+    on_start();
     if byte[0] != 0xbf {
         return Err(invalid("expected TAK stream magic 0xbf"));
     }

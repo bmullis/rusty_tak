@@ -1,8 +1,9 @@
 # RT-14 profile workflow — 2026-12-09
 
-Implemented an independent durable profile module and local operator commands.
-The shared production HTTPS router still needs to mount this handler when RT-09
-lands; RT-14 is not closed. The coordinator owns integration and the backlog.
+Implemented durable assignments, local operator commands and the production
+HTTPS mount. The [binary verification below](#production-https-integration)
+completes the local acceptance criteria after RT-09 integration. The coordinator
+owns integration and the backlog.
 
 ## Pinned reference capture
 
@@ -93,11 +94,12 @@ hex digest of exact archive bytes, and body. The adapter must emit Content-Lengt
 | Other method / route | 405 / 404, empty |
 
 These denial and no-assignment statuses are Rust policy, not observed OTS parity.
-RT-09's required-client-certificate TLS listener may reject missing certificates
-before HTTP. An already materialized in-flight response can finish if assignment
+The production HTTPS listener permits absent client certificates for enrollment;
+profile requests without a verified leaf return 401. Presented certificates are
+TLS-validated before HTTP. An already materialized in-flight response can finish if assignment
 or authorization changes concurrently; every subsequent request reads current state.
 
-## Verification and open criterion
+## Initial module verification (historical)
 
 `tests/profiles.rs` uses real local operator subprocesses and a one-request
 test-only TLS/HTTP adapter built on the existing listener configuration. It
@@ -131,3 +133,58 @@ Before closing RT-14, mount the handler in the integrated RT-09 HTTPS service
 and repeat the client request/restart/replace/remove cases through that actual
 binary. Native ATAK/WinTAK/iTAK profile import remains unqualified. No parity row
 or ticket/backlog checkbox is promoted by this module-only delivery.
+
+## Production HTTPS integration
+
+Base: verified RT-09 on main at `dab0689` (implementation `81a23ee`).
+The production binary now accepts `--profile-store PATH` alongside
+`--https-bind`, `--enrollment-ca-key` and `--device-store`. The profile store
+must already exist and validate; startup fails before announcing listeners if
+it is missing. Without the option, profile routes return 404. The configuration
+audit digest includes the profile store path.
+
+The dispatcher mounts both observed GET routes and sends only rustls's verified
+leaf DER to the existing handler, which checks current enabled device policy
+and current assignment on each request. Neither query names nor forwarded
+certificate headers select an identity. It emits exact binary bodies,
+Content-Length, application/zip, Cache-Control: no-store and a quoted SHA-256
+ETag. Empty responses have no ETag. HTTP reason phrases now include 204, 405
+and 503. The optional-client-certificate TLS configuration and scoped enrollment
+handler are unchanged.
+
+`tests/profiles.rs` now launches the compiled `rusty-tak` binary on ephemeral
+loopback CoT and HTTPS ports instead of using a test HTTP adapter. It generates
+a private temporary CA, server/client keys and enrollment secret locally, uses
+synthetic committed archives, validates server CA/localhost and deletes the
+temporary directory after stopping its child processes. Every HTTP request uses
+a new connection; mutations occur while the service is running.
+
+| Binary check | Observed result |
+| --- | --- |
+| Matching enabled leaf, before and after two process restarts | 200, exact alpha bytes and quoted digest |
+| Different enabled leaf guessing the assigned name | 204, no archive |
+| Missing leaf with forged certificate header | 401, no ETag |
+| CA-valid leaf absent from device store | 403 |
+| Anonymous enrollment config with profiles mounted | 200 |
+| Replace alpha with beta while running | 200, exact beta and new digest |
+| Restart after replacement, retrieve via alias route | 200, exact beta and digest |
+| Remove assignment, then repeat after process restart | 204 |
+| Profile store unavailable while running | 503; restoring it restores 200 |
+| Start binary with missing configured profile store | Nonzero exit, no ready output, no database created |
+| Disable assigned device while running | 403 on next request |
+| Device policy store unavailable while running | 503 |
+
+`tests/enrollment.rs` now enables the profile mount for all three existing
+enrollment regressions, exercising scoped issuance, renewal, disable, relay,
+restart, malformed requests and credential failures on the shared router.
+Module checks retain invalid route/method and oversized assignment coverage.
+
+Validation: Darwin arm64, rustc/Cargo 1.94.1; `cargo test --locked`,
+`cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`
+and `git diff --check` all passed. The suite contains 27 integration tests.
+Alpha and beta SHA-256 values are unchanged from the module evidence above.
+
+Remaining qualifications: native ATAK/WinTAK/iTAK import is untested; profiles
+remain fingerprint-keyed and are not reassigned automatically on renewal.
+Full archives are returned regardless of syncSecago. OTS reference observations
+above are unchanged; this work makes no new interoperability claim.

@@ -20,3 +20,7 @@ The coordinator authorized implementation while RT-26 continues official
 reference readiness. Live reference capture and actual-client qualification
 remain open; this ticket is not complete. Use `--encoding tak-v1` to opt in;
 the existing default XML stream is preserved.
+
+[Main integration evidence](../evidence/rt-28a-merge.md) covers directional
+authorization in both modes, frame-start timing, session-local heartbeats and
+the combined HTTPS/encoding CLI.

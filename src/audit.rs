@@ -41,7 +41,7 @@ pub(crate) fn record(
         outcome,
         if event == "access" {
             "server"
-        } else if session.is_some() {
+        } else if session.is_some() || event == "enrollment" {
             "peer"
         } else {
             "local_cli"

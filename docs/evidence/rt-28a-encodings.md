@@ -1,5 +1,9 @@
 # RT-28a · Source-derived TAK v1 encoding implementation
 
+This records the original implementation. The [main integration follow-up](rt-28a-merge.md)
+adds directional channel checks, frame-start timing and session-local heartbeat
+behavior while retaining the open reference and client qualification criteria.
+
 Observed 2026-12-09. **Local synthetic checks only; official live-reference
 acceptance and actual-client qualification remain open.** The coordinator
 authorized proceeding from pinned source because RT-26 owns the unfinished

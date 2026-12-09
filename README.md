@@ -7,6 +7,7 @@ Rusty TAK is an early-stage Rust server project for Team Awareness Kit clients. 
 | [Roadmap](docs/roadmap.md) | Delivery stages, unattended execution and release criteria |
 | [Backlog](docs/backlog.md) | Pick the next task and find its acceptance criteria |
 | [Server parity](docs/parity.md) | Compare observable behavior and track client test results |
+| [Certificate enrollment](docs/enrollment.md) | Provision scoped credentials, issue and renew client certificates |
 | [Government requirements](docs/government.md) | Scope the deployment and map applicable requirements to evidence |
 | [Contributor instructions](AGENTS.md) | Find the repository skills and update the local records |
 
@@ -49,11 +50,13 @@ The executable uses `server::Limits::default()`:
 | --- | --- |
 | Concurrent connections | 64 total, including incomplete TLS handshakes; excess sockets close before a session thread is created |
 | TLS handshake | 10 seconds total, including partial reads and writes |
-| Frame | 1 MiB encoded bytes and 10 seconds to complete the next event, including idle time before its first byte; partial input does not renew the deadline |
+| Frame | 1 MiB encoded bytes and 10 seconds from the first markup byte to complete an event; idle time and whitespace between events do not start the deadline, and partial input does not renew it |
 | Recipient queue | 16 complete events plus one event being written; a full queue disconnects only that recipient |
 | Socket writes | 10 seconds per blocking write operation |
 
 Each admitted connection uses one session thread and each authenticated connection adds one writer thread. With a device store enabled, each authorized session also has one policy watcher thread that is stopped and joined on session cleanup. Queued payloads share immutable frame storage; frame and connection bounds also bound queued payload memory (conservatively 64 × 17 MiB, plus parser, TLS, socket and thread overhead). This is a bound on application resources, not an RSS budget or a cap on the operating system's listen backlog.
+
+Authenticated XML heartbeat events (`type="t-x-c-t"` on the event root) are echoed only to their originating session, matching the observed OpenTAKServer 1.7.0 behavior. Replies use the same bounded queue, write timeout and authorization checks as relayed events. They are not broadcast. This keeps ATAK's inbound heartbeat timer satisfied without treating idle time as an incomplete frame. See [RT-06a evidence](docs/evidence/rt-06a-idle-atak.md).
 
 Library callers can pass nonzero custom `server::Limits` to `server::serve`; there are no command-line overrides yet. Pass an optional device store to enforce admission and inbound/outbound event authorization. Set its shared stop flag to close the listener and all session sockets, then join all workers before returning. The CLI retains process-level termination; signal-driven graceful shutdown is not wired into its argument/authentication startup code. See [RT-03 evidence](docs/evidence/rt-03-session-limits.md) for listener shutdown/restart and adversarial-client checks.
 

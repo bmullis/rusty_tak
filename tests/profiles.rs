@@ -2,12 +2,11 @@ use rcgen::{BasicConstraints, CertificateParams, ExtendedKeyUsagePurpose, IsCa, 
 use rusty_tak::{device, profile};
 use std::{
     fs,
-    io::{Read, Write},
-    net::TcpStream,
+    io::{BufRead, BufReader, Read, Write},
+    net::{SocketAddr, TcpStream},
     path::Path,
-    process::Command,
+    process::{Child, Command, Stdio},
     sync::Arc,
-    thread,
 };
 
 fn admin(dir: &Path, args: &[&str]) {
@@ -23,77 +22,100 @@ fn admin(dir: &Path, args: &[&str]) {
     );
 }
 
-/// One-request test adapter, deliberately not a second production HTTPS server.
-fn get(dir: &Path, client: Arc<rustls::ClientConfig>, target: &str) -> Vec<u8> {
-    let (listener, config) = rusty_tak::listener::bind(
-        "127.0.0.1:0".parse().unwrap(),
-        &dir.join("server.pem"),
-        &dir.join("server.key"),
-        &dir.join("ca.pem"),
-    )
-    .unwrap();
-    let address = listener.local_addr().unwrap();
-    let profiles = profile::Store::open(&dir.join("profiles.db")).unwrap();
-    let devices = device::Store::open(&dir.join("devices.db")).unwrap();
-    let server = thread::spawn(move || {
-        let (socket, _) = listener.accept().unwrap();
-        socket
-            .set_read_timeout(Some(std::time::Duration::from_secs(3)))
+struct Server {
+    child: Child,
+    address: SocketAddr,
+}
+impl Server {
+    fn command(dir: &Path) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_rusty-tak"));
+        command
+            .args([
+                "--bind",
+                "127.0.0.1:0",
+                "--cert",
+                "server.pem",
+                "--key",
+                "server.key",
+                "--client-ca",
+                "ca.pem",
+                "--device-store",
+                "devices.db",
+                "--https-bind",
+                "127.0.0.1:0",
+                "--enrollment-ca-key",
+                "ca.key",
+                "--profile-store",
+                "profiles.db",
+                "--encoding",
+                "tak-v1",
+            ])
+            .current_dir(dir);
+        command
+    }
+    fn start(dir: &Path) -> Self {
+        let mut child = Self::command(dir)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
             .unwrap();
-        let mut stream =
-            rustls::StreamOwned::new(rustls::ServerConnection::new(config).unwrap(), socket);
-        while stream.conn.is_handshaking() {
-            stream.conn.complete_io(&mut stream.sock).unwrap();
-        }
-        let leaf = stream.conn.peer_certificates().unwrap()[0].to_vec();
-        let mut request = Vec::new();
-        while !request.ends_with(b"\r\n\r\n") {
-            assert!(request.len() < 4096);
-            let mut byte = [0];
-            stream.read_exact(&mut byte).unwrap();
-            request.push(byte[0]);
-        }
-        let request = String::from_utf8(request).unwrap();
-        let mut first = request.lines().next().unwrap().split_whitespace();
-        let response = profiles.handle(
-            &devices,
-            Some(&leaf),
-            first.next().unwrap(),
-            first.next().unwrap(),
-        );
-        write!(
-            stream,
-            "HTTP/1.1 {} Result\r\nContent-Length: {}\r\nCache-Control: no-store\r\n",
-            response.status,
-            response.body.len()
-        )
-        .unwrap();
-        if let Some(digest) = response.sha256 {
-            write!(
-                stream,
-                "ETag: \"{digest}\"\r\nContent-Type: application/zip\r\n"
-            )
+        let mut output = BufReader::new(child.stdout.take().unwrap());
+        let mut line = String::new();
+        output.read_line(&mut line).unwrap();
+        assert!(line.starts_with("Listening on "));
+        line.clear();
+        output.read_line(&mut line).unwrap();
+        let address = line
+            .trim()
+            .strip_prefix("HTTPS listening on ")
+            .unwrap()
+            .parse()
             .unwrap();
-        }
-        stream.write_all(b"\r\n").unwrap();
-        stream.write_all(&response.body).unwrap();
-        stream.flush().unwrap();
-        stream.conn.send_close_notify();
-        stream.flush().unwrap();
-    });
-    let socket = TcpStream::connect(address).unwrap();
+        Self { child, address }
+    }
+}
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn get(server: &Server, client: Arc<rustls::ClientConfig>, target: &str) -> Vec<u8> {
+    let socket = TcpStream::connect(server.address).unwrap();
     socket
         .set_read_timeout(Some(std::time::Duration::from_secs(3)))
+        .unwrap();
+    socket
+        .set_write_timeout(Some(std::time::Duration::from_secs(3)))
         .unwrap();
     let mut client = rustls::StreamOwned::new(
         rustls::ClientConnection::new(client, "localhost".try_into().unwrap()).unwrap(),
         socket,
     );
-    write!(client, "GET {target} HTTP/1.1\r\nHost: localhost\r\n\r\n").unwrap();
+    // Headers and query identity hints must never override the TLS leaf.
+    write!(
+        client,
+        "GET {target} HTTP/1.1\r\nHost: localhost\r\nX-SSL-Client-Cert: first.pem\r\n\r\n"
+    )
+    .unwrap();
     let mut response = Vec::new();
     client.read_to_end(&mut response).unwrap();
-    server.join().unwrap();
     response
+}
+
+fn assert_profile(response: &[u8], archive: &[u8]) {
+    let split = response
+        .windows(4)
+        .position(|bytes| bytes == b"\r\n\r\n")
+        .unwrap();
+    let headers = std::str::from_utf8(&response[..split]).unwrap();
+    assert!(headers.starts_with("HTTP/1.1 200 OK\r\n"));
+    assert!(headers.contains("Content-Type: application/zip\r\n"));
+    assert!(headers.contains("Cache-Control: no-store\r\n"));
+    assert!(headers.contains(&format!("Content-Length: {}\r\n", archive.len())));
+    assert!(headers.ends_with(&format!("ETag: \"{}\"", device::identity(archive))));
+    assert_eq!(&response[split + 4..], archive);
 }
 
 #[test]
@@ -102,13 +124,22 @@ fn assigned_profiles_survive_restart_and_enforce_current_device_identity() {
     let path = dir.path();
     let mut ca = CertificateParams::default();
     ca.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    ca.key_usages = vec![rcgen::KeyUsagePurpose::KeyCertSign];
     let key = KeyPair::generate().unwrap();
     let cert = ca.self_signed(&key).unwrap();
     fs::write(path.join("ca.pem"), cert.pem()).unwrap();
+    fs::write(path.join("ca.key"), key.serialize_pem()).unwrap();
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add(cert.der().clone()).unwrap();
+    let anonymous = Arc::new(
+        rustls::ClientConfig::builder()
+            .with_root_certificates(roots)
+            .with_no_client_auth(),
+    );
     let issuer = Issuer::new(ca, key);
     let mut clients = Vec::new();
     let mut leaves = Vec::new();
-    for name in ["server", "first", "second"] {
+    for name in ["server", "first", "second", "unknown"] {
         let mut params = CertificateParams::new(vec!["localhost".into()]).unwrap();
         params.extended_key_usages = vec![if name == "server" {
             ExtendedKeyUsagePurpose::ServerAuth
@@ -136,6 +167,26 @@ fn assigned_profiles_survive_restart_and_enforce_current_device_identity() {
         leaves.push(leaf.der().to_vec());
     }
     admin(path, &["device", "init", "--store", "devices.db"]);
+    fs::write(
+        path.join("secret"),
+        device::identity(&KeyPair::generate().unwrap().serialize_der()),
+    )
+    .unwrap();
+    admin(
+        path,
+        &[
+            "enrollment",
+            "grant",
+            "--store",
+            "devices.db",
+            "--name",
+            "synthetic",
+            "--uid",
+            "synthetic",
+            "--secret-file",
+            "secret",
+        ],
+    );
     for name in ["first.pem", "second.pem"] {
         admin(
             path,
@@ -165,17 +216,21 @@ fn assigned_profiles_survive_restart_and_enforce_current_device_identity() {
         ],
     );
     let target = "/Marti/api/device/profile/connection?syncSecago=0&name=synthetic";
+    let mut server = Server::start(path);
+    assert_profile(&get(&server, clients[0].clone(), target), alpha);
     for _ in 0..2 {
-        // Each request creates a new TLS listener and opens new store handles.
-        let response = get(path, clients[0].clone(), target);
-        assert!(response.starts_with(b"HTTP/1.1 200"));
-        assert!(response.ends_with(alpha));
-        assert!(
-            String::from_utf8_lossy(&response)
-                .contains(&format!("ETag: \"{}\"", device::identity(alpha)))
-        );
+        // Stop and restart the compiled binary against the same durable stores.
+        drop(server);
+        server = Server::start(path);
+        let response = get(&server, clients[0].clone(), target);
+        assert_profile(&response, alpha);
     }
-    let denied = get(path, clients[1].clone(), target);
+    let missing = get(&server, anonymous.clone(), target);
+    assert!(missing.starts_with(b"HTTP/1.1 401 Unauthorized"));
+    assert!(!String::from_utf8_lossy(&missing).contains("ETag:"));
+    assert!(get(&server, clients[2].clone(), target).starts_with(b"HTTP/1.1 403 Forbidden"));
+    assert!(get(&server, anonymous, "/Marti/api/tls/config").starts_with(b"HTTP/1.1 200 OK"));
+    let denied = get(&server, clients[1].clone(), target);
     assert!(denied.starts_with(b"HTTP/1.1 204"));
     assert!(!denied.windows(alpha.len()).any(|w| w == alpha));
     let beta = include_bytes!("fixtures/profile-beta.zip").to_vec();
@@ -197,14 +252,19 @@ fn assigned_profiles_survive_restart_and_enforce_current_device_identity() {
             "beta.zip",
         ],
     );
-    let response = get(path, clients[0].clone(), target);
-    assert!(response.ends_with(&beta));
-    assert!(String::from_utf8_lossy(&response).contains(&device::identity(&beta)));
+    let response = get(&server, clients[0].clone(), target);
+    assert_profile(&response, &beta);
+    drop(server);
+    server = Server::start(path);
+    assert_profile(&get(&server, clients[0].clone(), "/api/connection"), &beta);
     admin(
         path,
         &["profile", "remove", "--store", "profiles.db", "--id", &id],
     );
-    assert!(get(path, clients[0].clone(), "/api/connection").starts_with(b"HTTP/1.1 204"));
+    assert!(get(&server, clients[0].clone(), "/api/connection").starts_with(b"HTTP/1.1 204"));
+    drop(server);
+    server = Server::start(path);
+    assert!(get(&server, clients[0].clone(), target).starts_with(b"HTTP/1.1 204 No Content"));
     let devices = device::Store::open(&path.join("devices.db")).unwrap();
     let store = profile::Store::open(&path.join("profiles.db")).unwrap();
     assert_eq!(store.handle(&devices, None, "GET", target).status, 401);
@@ -237,10 +297,23 @@ fn assigned_profiles_survive_restart_and_enforce_current_device_identity() {
             .is_err()
     );
     store.assign(&devices, &id, "again", alpha).unwrap();
+    fs::rename(path.join("profiles.db"), path.join("profiles.saved")).unwrap();
+    assert!(
+        get(&server, clients[0].clone(), target).starts_with(b"HTTP/1.1 503 Service Unavailable")
+    );
+    let missing_store = Server::command(path).output().unwrap();
+    assert!(!missing_store.status.success());
+    assert!(missing_store.stdout.is_empty());
+    assert!(!path.join("profiles.db").exists());
+    fs::rename(path.join("profiles.saved"), path.join("profiles.db")).unwrap();
+    assert_profile(&get(&server, clients[0].clone(), target), alpha);
     devices.disable(&id).unwrap();
-    assert!(get(path, clients[0].clone(), target).starts_with(b"HTTP/1.1 403"));
+    assert!(get(&server, clients[0].clone(), target).starts_with(b"HTTP/1.1 403"));
     assert!(store.assign(&devices, &id, "disabled", alpha).is_err());
     fs::remove_file(path.join("devices.db")).unwrap();
+    assert!(
+        get(&server, clients[0].clone(), target).starts_with(b"HTTP/1.1 503 Service Unavailable")
+    );
     assert_eq!(
         store
             .handle(&devices, Some(&leaves[0]), "GET", target)
