@@ -21,7 +21,7 @@
 See the [roadmap](roadmap.md) for execution order, external prerequisites and completion rules.
 
 - [x] [RT-01 · Authenticated CoT listener](tickets/01-authenticated-cot-listener.md) · [Verification evidence](evidence/rt-01-mtls.md)
-- [ ] [RT-02 · Two-client relay](tickets/02-two-client-relay.md)
+- [x] [RT-02 · Two-client relay](tickets/02-two-client-relay.md) · [Verification evidence](evidence/rt-02-two-client-relay.md)
 - [ ] [RT-03 · Bound concurrent sessions](tickets/03-bound-concurrent-sessions.md)
 - [x] [RT-04 · Rebuild the reference environment](tickets/04-rebuild-the-reference-environment.md) · [Verification evidence](evidence/rt-04-reference-rebuild.md)
 - [ ] [RT-05 · Compare the scripted exchange](tickets/05-compare-the-scripted-exchange.md)
