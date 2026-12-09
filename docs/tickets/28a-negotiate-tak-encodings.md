@@ -9,8 +9,14 @@ Selected by [RT-28](28-inventory-remaining-server-capabilities.md); scope and pr
 ## Acceptance
 
 - [ ] Capture an XML-only exchange, successful version-1 negotiation, unsupported-version response and no-request fallback on the pinned reference using synthetic scripted clients.
-- [ ] Implement the selected negotiation and bounded protobuf framing behavior in Rusty TAK; preserve UID, point and unfamiliar detail across XML/protobuf recipients.
-- [ ] Verify split and concatenated frames, malformed/truncated/oversized frames and client disconnect during negotiation without interrupting an unrelated client; retain minimal failure fixtures.
+- [x] Implement the selected negotiation and bounded protobuf framing behavior in Rusty TAK; preserve UID, point and unfamiliar detail across XML/protobuf recipients. [Source-derived implementation and local evidence](../evidence/rt-28a-encodings.md)
+- [x] Verify split and concatenated frames, malformed/truncated/oversized frames and client disconnect during negotiation without interrupting an unrelated client; retain minimal failure fixtures. [Local synthetic checks](../evidence/rt-28a-encodings.md#observed-local-checks)
 - [ ] Record reference/Rusty snapshots, configuration, frame bytes, expected/actual results and commands; run locked Cargo tests, formatting and Clippy, and qualify an actual client separately before claiming map compatibility.
 
-Use a separate ticket-specific temporary directory and available loopback-only ports; do not modify the QA device host stack. Record ports, identity setup, sender/recipient permissions and expected/actual observations. Keep observed behavior separate from source documentation and proposed behavior. Apply the [roadmap evidence rules](../roadmap.md#closing-a-ticket); coordinator owns the shared backlog entry. This ticket is specified, not dispatched or complete.
+Use a separate ticket-specific temporary directory and available loopback-only ports; do not modify the QA device host stack. Record ports, identity setup, sender/recipient permissions and expected/actual observations. Keep observed behavior separate from source documentation and proposed behavior. Apply the [roadmap evidence rules](../roadmap.md#closing-a-ticket); coordinator owns the shared backlog entry.
+
+Partial implementation: [source-derived local result](../evidence/rt-28a-encodings.md).
+The coordinator authorized implementation while RT-26 continues official
+reference readiness. Live reference capture and actual-client qualification
+remain open; this ticket is not complete. Use `--encoding tak-v1` to opt in;
+the existing default XML stream is preserved.

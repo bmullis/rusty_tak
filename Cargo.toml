@@ -7,11 +7,14 @@ description = "A Rust server for Team Awareness Kit clients"
 
 [dependencies]
 ctrlc = { version = "3.5.4", features = ["termination"] }
+prost = "0.14"
 quick-xml = "0.41.0"
 ring = "0.17.14"
+roxmltree = "0.21"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 rustls = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-pemfile = "2.2.0"
+time = { version = "0.3.55", features = ["formatting", "parsing"] }
 
 [dev-dependencies]
 rcgen = "0.14.12"

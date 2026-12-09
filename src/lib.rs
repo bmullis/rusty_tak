@@ -1,11 +1,13 @@
 //! Framing for XML Cursor on Target streams.
 pub mod audit;
 pub mod device;
+pub mod encoding;
 pub mod listener;
 pub mod monitor;
 pub mod profile;
 pub mod relay;
 pub mod server;
+mod tak_proto;
 use quick_xml::{Reader, events::Event};
 use std::io::{self, BufRead, BufReader, ErrorKind, Read};
 
@@ -24,6 +26,10 @@ pub struct CotReader<R> {
 }
 
 impl<R: Read> CotReader<R> {
+    /// Return unread bytes as well as the transport when switching encodings.
+    pub(crate) fn into_buffered(self) -> BufReader<R> {
+        self.input
+    }
     pub fn new(input: R) -> Self {
         Self::with_limit(input, MAX_EVENT_BYTES)
     }

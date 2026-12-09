@@ -1,0 +1,163 @@
+   Compiling rusty-tak v0.1.0 (/Users/brian/orca/workspaces/rusty_tak/rt-28a-tak-encodings)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.14s
+     Running tests/mtls.rs (target/debug/deps/mtls-80207fa909cc400a)
+
+running 4 tests
+RT28a temporary_directory=/var/folders/1b/pcqhkh6d7gq8r7_tg0nqgn9h0000gn/T/rt28a-failures-QcB4zN
+RT28a temporary_directory=/var/folders/1b/pcqhkh6d7gq8r7_tg0nqgn9h0000gn/T/rt28a-managed-a3lPaG
+RT28a temporary_directory=/var/folders/1b/pcqhkh6d7gq8r7_tg0nqgn9h0000gn/T/rt28a-encoding-QG7kbt
+RT28a temporary_directory=/var/folders/1b/pcqhkh6d7gq8r7_tg0nqgn9h0000gn/T/rt28a-timeout-trKXjZ
+audit_v1 timestamp_ms=1796858625314 event=device_store outcome=initialized actor=local_cli identity=unknown session=none
+monitor_v1 ready=true connection_limit=64 connections=0 sessions=0 accepted=0 closed=0 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=0 sessions=0 accepted=0 closed=0 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=0 sessions=0 accepted=0 closed=0 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+audit_v1 timestamp_ms=1796858625320 event=device_create outcome=enabled actor=local_cli identity=2522442ad89fd56391b37e69c0b1815e9bc0506468a9aef2cbaf5a9602d8b118 session=none
+RT28a managed listener=127.0.0.1:61073 identities=fresh-distinct permissions=one-enabled-one-unregistered
+audit_v1 timestamp_ms=1796858625323 event=connection outcome=accepted actor=peer identity=unknown session=11308-1a25d1ebd2b-0
+RT28a failure listener=127.0.0.1:61070 max_payload=4096
+RT28a timeout listener=127.0.0.1:61072 frame_timeout_ms=800
+RT28a mixed encoding listener=127.0.0.1:61071 identity=fresh-distinct-mTLS permissions=CA-only broadcast
+audit_v1 timestamp_ms=1796858625331 event=connection outcome=accepted actor=peer identity=unknown session=11308-1a25d1ebd33-1
+audit_v1 timestamp_ms=1796858625331 event=connection outcome=accepted actor=peer identity=unknown session=11308-1a25d1ebd33-2
+audit_v1 timestamp_ms=1796858625332 event=connection outcome=accepted actor=peer identity=unknown session=11308-1a25d1ebd33-3
+audit_v1 timestamp_ms=1796858625342 event=authentication outcome=success actor=peer identity=2522442ad89fd56391b37e69c0b1815e9bc0506468a9aef2cbaf5a9602d8b118 session=11308-1a25d1ebd2b-0
+audit_v1 timestamp_ms=1796858625342 event=authorization outcome=allowed actor=peer identity=2522442ad89fd56391b37e69c0b1815e9bc0506468a9aef2cbaf5a9602d8b118 session=11308-1a25d1ebd2b-0
+audit_v1 timestamp_ms=1796858625342 event=session outcome=opened actor=peer identity=2522442ad89fd56391b37e69c0b1815e9bc0506468a9aef2cbaf5a9602d8b118 session=11308-1a25d1ebd2b-0
+RT28a request_xml=<event type="t-x-takp-q"><detail><TakControl><TakRequest version="1"/></TakControl></detail></event> response_xml=<event version="2.0" uid="aefd2fb36c50d7c3e007eb44e801dd96" type="t-x-takp-r" time="2026-12-09T23:23:45.343748Z" start="2026-12-09T23:23:45.343748Z" stale="2026-12-09T23:24:45.343748Z" how="m-g"><point lat="0" lon="0" hae="0" ce="999999" le="999999"/><detail><TakControl><TakResponse status="true"/></TakControl></detail></event>
+audit_v1 timestamp_ms=1796858625344 event=device_disable outcome=disabled actor=local_cli identity=2522442ad89fd56391b37e69c0b1815e9bc0506468a9aef2cbaf5a9602d8b118 session=none
+audit_v1 timestamp_ms=1796858625347 event=authentication outcome=success actor=peer identity=a75a57389cc67f56327a41a4bd43f8908eb795c1ccbb9371f6b5972019f9e7d3 session=11308-1a25d1ebd33-2
+audit_v1 timestamp_ms=1796858625347 event=authorization outcome=ca_only actor=peer identity=a75a57389cc67f56327a41a4bd43f8908eb795c1ccbb9371f6b5972019f9e7d3 session=11308-1a25d1ebd33-2
+audit_v1 timestamp_ms=1796858625347 event=session outcome=opened actor=peer identity=a75a57389cc67f56327a41a4bd43f8908eb795c1ccbb9371f6b5972019f9e7d3 session=11308-1a25d1ebd33-2
+RT28a announcement_xml=<event version="2.0" uid="6cfc0d785bdd245d0ffc93bda2f8c07d" type="t-x-takp-v" time="2026-12-09T23:23:45.347856Z" start="2026-12-09T23:23:45.347856Z" stale="2026-12-09T23:24:45.347856Z" how="m-g"><point lat="0" lon="0" hae="0" ce="999999" le="999999"/><detail><TakControl><TakProtocolSupport version="1"/></TakControl></detail></event>
+audit_v1 timestamp_ms=1796858625353 event=connection outcome=accepted actor=peer identity=unknown session=11308-1a25d1ebd49-4
+audit_v1 timestamp_ms=1796858625353 event=authentication outcome=success actor=peer identity=7810c70fe80864b5cbc6f3eec5e568b742b5fd834419df854cd2e16b22056c0e session=11308-1a25d1ebd33-3
+audit_v1 timestamp_ms=1796858625353 event=authorization outcome=ca_only actor=peer identity=7810c70fe80864b5cbc6f3eec5e568b742b5fd834419df854cd2e16b22056c0e session=11308-1a25d1ebd33-3
+audit_v1 timestamp_ms=1796858625353 event=session outcome=opened actor=peer identity=7810c70fe80864b5cbc6f3eec5e568b742b5fd834419df854cd2e16b22056c0e session=11308-1a25d1ebd33-3
+RT28a announcement_xml=<event version="2.0" uid="b63ba92ea9dc85d4a649e111b4d79e9f" type="t-x-takp-v" time="2026-12-09T23:23:45.353923Z" start="2026-12-09T23:23:45.353923Z" stale="2026-12-09T23:24:45.353923Z" how="m-g"><point lat="0" lon="0" hae="0" ce="999999" le="999999"/><detail><TakControl><TakProtocolSupport version="1"/></TakControl></detail></event>
+audit_v1 timestamp_ms=1796858625354 event=authentication outcome=success actor=peer identity=c139198f344f2ca7c64c66731603cd9bd7e8eed01f313e017d44d44479bb60d5 session=11308-1a25d1ebd33-1
+audit_v1 timestamp_ms=1796858625354 event=authorization outcome=ca_only actor=peer identity=c139198f344f2ca7c64c66731603cd9bd7e8eed01f313e017d44d44479bb60d5 session=11308-1a25d1ebd33-1
+audit_v1 timestamp_ms=1796858625354 event=session outcome=opened actor=peer identity=c139198f344f2ca7c64c66731603cd9bd7e8eed01f313e017d44d44479bb60d5 session=11308-1a25d1ebd33-1
+RT28a announcement_xml=<event version="2.0" uid="556c11eda331973a022ca3dc4bfdcc2c" type="t-x-takp-v" time="2026-12-09T23:23:45.354627Z" start="2026-12-09T23:23:45.354627Z" stale="2026-12-09T23:24:45.354627Z" how="m-g"><point lat="0" lon="0" hae="0" ce="999999" le="999999"/><detail><TakControl><TakProtocolSupport version="1"/></TakControl></detail></event>
+audit_v1 timestamp_ms=1796858625362 event=connection outcome=accepted actor=peer identity=unknown session=11308-1a25d1ebd52-5
+audit_v1 timestamp_ms=1796858625366 event=connection outcome=accepted actor=peer identity=unknown session=11308-1a25d1ebd56-6
+audit_v1 timestamp_ms=1796858625368 event=authentication outcome=success actor=peer identity=f4c68508d4396f70ee955c1a79b522a66f506a0416c402f1c5e876dfc7e80360 session=11308-1a25d1ebd49-4
+audit_v1 timestamp_ms=1796858625368 event=authorization outcome=ca_only actor=peer identity=f4c68508d4396f70ee955c1a79b522a66f506a0416c402f1c5e876dfc7e80360 session=11308-1a25d1ebd49-4
+audit_v1 timestamp_ms=1796858625368 event=session outcome=opened actor=peer identity=f4c68508d4396f70ee955c1a79b522a66f506a0416c402f1c5e876dfc7e80360 session=11308-1a25d1ebd49-4
+RT28a announcement_xml=<event version="2.0" uid="d385963ff610feb76cef172cb913ad04" type="t-x-takp-v" time="2026-12-09T23:23:45.368139Z" start="2026-12-09T23:23:45.368139Z" stale="2026-12-09T23:24:45.368139Z" how="m-g"><point lat="0" lon="0" hae="0" ce="999999" le="999999"/><detail><TakControl><TakProtocolSupport version="1"/></TakControl></detail></event>
+audit_v1 timestamp_ms=1796858625384 event=authentication outcome=success actor=peer identity=c7a54ead053ba993c47686ba3cba5ec42973a47576b01431a98629658c31aa0f session=11308-1a25d1ebd56-6
+audit_v1 timestamp_ms=1796858625384 event=authorization outcome=ca_only actor=peer identity=c7a54ead053ba993c47686ba3cba5ec42973a47576b01431a98629658c31aa0f session=11308-1a25d1ebd56-6
+audit_v1 timestamp_ms=1796858625384 event=session outcome=opened actor=peer identity=c7a54ead053ba993c47686ba3cba5ec42973a47576b01431a98629658c31aa0f session=11308-1a25d1ebd56-6
+audit_v1 timestamp_ms=1796858625384 event=authentication outcome=success actor=peer identity=7832245ba3042b4dd76d844f77953634d747b621ceed66eca22353c80cedc04e session=11308-1a25d1ebd52-5
+audit_v1 timestamp_ms=1796858625384 event=authorization outcome=ca_only actor=peer identity=7832245ba3042b4dd76d844f77953634d747b621ceed66eca22353c80cedc04e session=11308-1a25d1ebd52-5
+audit_v1 timestamp_ms=1796858625384 event=session outcome=opened actor=peer identity=7832245ba3042b4dd76d844f77953634d747b621ceed66eca22353c80cedc04e session=11308-1a25d1ebd52-5
+RT28a announcement_xml=<event version="2.0" uid="ba67975884f88a6e0d8cf31c5b523aa6" type="t-x-takp-v" time="2026-12-09T23:23:45.385128Z" start="2026-12-09T23:23:45.385128Z" stale="2026-12-09T23:24:45.385128Z" how="m-g"><point lat="0" lon="0" hae="0" ce="999999" le="999999"/><detail><TakControl><TakProtocolSupport version="1"/></TakControl></detail></event>
+RT28a announcement_xml=<event version="2.0" uid="6540c4f1c9c2ddeb4d8d73bb15e11bf3" type="t-x-takp-v" time="2026-12-09T23:23:45.384329Z" start="2026-12-09T23:23:45.384329Z" stale="2026-12-09T23:24:45.384329Z" how="m-g"><point lat="0" lon="0" hae="0" ce="999999" le="999999"/><detail><TakControl><TakProtocolSupport version="1"/></TakControl></detail></event>
+audit_v1 timestamp_ms=1796858625395 event=connection outcome=accepted actor=peer identity=unknown session=11308-1a25d1ebd73-7
+audit_v1 timestamp_ms=1796858625424 event=connection outcome=accepted actor=peer identity=unknown session=11308-1a25d1ebd90-8
+audit_v1 timestamp_ms=1796858625424 event=connection outcome=accepted actor=peer identity=unknown session=11308-1a25d1ebd90-9
+audit_v1 timestamp_ms=1796858625430 event=authentication outcome=success actor=peer identity=14b6c388f56785a811ee3ed80b98ac48624ae48c6599dfc381fabde27c86fa79 session=11308-1a25d1ebd73-7
+audit_v1 timestamp_ms=1796858625430 event=authorization outcome=ca_only actor=peer identity=14b6c388f56785a811ee3ed80b98ac48624ae48c6599dfc381fabde27c86fa79 session=11308-1a25d1ebd73-7
+audit_v1 timestamp_ms=1796858625430 event=session outcome=opened actor=peer identity=14b6c388f56785a811ee3ed80b98ac48624ae48c6599dfc381fabde27c86fa79 session=11308-1a25d1ebd73-7
+RT28a announcement_xml=<event version="2.0" uid="975d77a24337d4860ac0fb0457721529" type="t-x-takp-v" time="2026-12-09T23:23:45.430638Z" start="2026-12-09T23:23:45.430638Z" stale="2026-12-09T23:24:45.430638Z" how="m-g"><point lat="0" lon="0" hae="0" ce="999999" le="999999"/><detail><TakControl><TakProtocolSupport version="1"/></TakControl></detail></event>
+audit_v1 timestamp_ms=1796858625441 event=authentication outcome=success actor=peer identity=19909acf159c30bcf83ca34dba3f2ac649d80179b62803e9d3d0db09a1d62243 session=11308-1a25d1ebd90-8
+audit_v1 timestamp_ms=1796858625441 event=authorization outcome=ca_only actor=peer identity=19909acf159c30bcf83ca34dba3f2ac649d80179b62803e9d3d0db09a1d62243 session=11308-1a25d1ebd90-8
+audit_v1 timestamp_ms=1796858625441 event=session outcome=opened actor=peer identity=19909acf159c30bcf83ca34dba3f2ac649d80179b62803e9d3d0db09a1d62243 session=11308-1a25d1ebd90-8
+RT28a announcement_xml=<event version="2.0" uid="cfdfed7f67213f1a31311a1343c989fd" type="t-x-takp-v" time="2026-12-09T23:23:45.441796Z" start="2026-12-09T23:23:45.441796Z" stale="2026-12-09T23:24:45.441796Z" how="m-g"><point lat="0" lon="0" hae="0" ce="999999" le="999999"/><detail><TakControl><TakProtocolSupport version="1"/></TakControl></detail></event>
+RT28a request_xml=<event type="t-x-takp-q"><detail><TakControl><TakRequest version="99"/></TakControl></detail></event> response_xml=<event version="2.0" uid="cfdfed7f67213f1a31311a1343c989fd" type="t-x-takp-r" time="2026-12-09T23:23:45.442059Z" start="2026-12-09T23:23:45.442059Z" stale="2026-12-09T23:24:45.442059Z" how="m-g"><point lat="0" lon="0" hae="0" ce="999999" le="999999"/><detail><TakControl><TakResponse status="false"/></TakControl></detail></event>
+audit_v1 timestamp_ms=1796858625444 event=authentication outcome=success actor=peer identity=15eecbd392777e3d1e4d49ac3a4f9460a1dc7c0b2151b50766e9730316deaeb1 session=11308-1a25d1ebd90-9
+audit_v1 timestamp_ms=1796858625444 event=authorization outcome=ca_only actor=peer identity=15eecbd392777e3d1e4d49ac3a4f9460a1dc7c0b2151b50766e9730316deaeb1 session=11308-1a25d1ebd90-9
+audit_v1 timestamp_ms=1796858625444 event=session outcome=opened actor=peer identity=15eecbd392777e3d1e4d49ac3a4f9460a1dc7c0b2151b50766e9730316deaeb1 session=11308-1a25d1ebd90-9
+RT28a announcement_xml=<event version="2.0" uid="43d2f522858be2f129cc33b5c5f04bd2" type="t-x-takp-v" time="2026-12-09T23:23:45.444385Z" start="2026-12-09T23:23:45.444385Z" stale="2026-12-09T23:24:45.444385Z" how="m-g"><point lat="0" lon="0" hae="0" ce="999999" le="999999"/><detail><TakControl><TakProtocolSupport version="1"/></TakControl></detail></event>
+audit_v1 timestamp_ms=1796858625446 event=access outcome=revoked_or_store_unavailable actor=server identity=2522442ad89fd56391b37e69c0b1815e9bc0506468a9aef2cbaf5a9602d8b118 session=none
+audit_v1 timestamp_ms=1796858625447 event=session outcome=closed actor=peer identity=2522442ad89fd56391b37e69c0b1815e9bc0506468a9aef2cbaf5a9602d8b118 session=11308-1a25d1ebd2b-0
+audit_v1 timestamp_ms=1796858625447 event=connection outcome=accepted actor=peer identity=unknown session=11308-1a25d1ebda7-a
+RT28a request_xml=<event type="t-x-takp-q"><detail><TakControl><TakRequest version="1"/></TakControl></detail></event> response_xml=<event version="2.0" uid="43d2f522858be2f129cc33b5c5f04bd2" type="t-x-takp-r" time="2026-12-09T23:23:45.444996Z" start="2026-12-09T23:23:45.444996Z" stale="2026-12-09T23:24:45.444996Z" how="m-g"><point lat="0" lon="0" hae="0" ce="999999" le="999999"/><detail><TakControl><TakResponse status="true"/></TakControl></detail></event>
+audit_v1 timestamp_ms=1796858625452 event=session outcome=closed actor=peer identity=14b6c388f56785a811ee3ed80b98ac48624ae48c6599dfc381fabde27c86fa79 session=11308-1a25d1ebd73-7
+Session closed: protocol, transport or authorization failure
+audit_v1 timestamp_ms=1796858625465 event=connection outcome=accepted actor=peer identity=unknown session=11308-1a25d1ebdb9-b
+audit_v1 timestamp_ms=1796858625465 event=authentication outcome=success actor=peer identity=89aa3fae4a5d778add046e7d1092a33f8501ac2594953973d8a4027f2623a83f session=11308-1a25d1ebda7-a
+audit_v1 timestamp_ms=1796858625466 event=authorization outcome=rejected actor=peer identity=89aa3fae4a5d778add046e7d1092a33f8501ac2594953973d8a4027f2623a83f session=11308-1a25d1ebda7-a
+audit_v1 timestamp_ms=1796858625466 event=session outcome=not_admitted actor=peer identity=89aa3fae4a5d778add046e7d1092a33f8501ac2594953973d8a4027f2623a83f session=11308-1a25d1ebda7-a
+test tak_v1_managed_admission_precedes_announcement_and_revocation_closes_session ... ok
+RT28a request_xml=<event type="t-x-takp-q"><detail><TakControl><TakRequest version="1"/></TakControl></detail></event> response_xml=<event version="2.0" uid="cfdfed7f67213f1a31311a1343c989fd" type="t-x-takp-r" time="2026-12-09T23:23:45.470544Z" start="2026-12-09T23:23:45.470544Z" stale="2026-12-09T23:24:45.470544Z" how="m-g"><point lat="0" lon="0" hae="0" ce="999999" le="999999"/><detail><TakControl><TakResponse status="true"/></TakControl></detail></event>
+audit_v1 timestamp_ms=1796858625492 event=authentication outcome=success actor=peer identity=eb6721ca70e8ea3a4889130214fa015e840ccc43a72668e78ee3779239ff8677 session=11308-1a25d1ebdb9-b
+audit_v1 timestamp_ms=1796858625492 event=authorization outcome=ca_only actor=peer identity=eb6721ca70e8ea3a4889130214fa015e840ccc43a72668e78ee3779239ff8677 session=11308-1a25d1ebdb9-b
+audit_v1 timestamp_ms=1796858625492 event=session outcome=opened actor=peer identity=eb6721ca70e8ea3a4889130214fa015e840ccc43a72668e78ee3779239ff8677 session=11308-1a25d1ebdb9-b
+RT28a announcement_xml=<event version="2.0" uid="afe4b9d08b48f782c8334eff26e04379" type="t-x-takp-v" time="2026-12-09T23:23:45.493023Z" start="2026-12-09T23:23:45.493023Z" stale="2026-12-09T23:24:45.493023Z" how="m-g"><point lat="0" lon="0" hae="0" ce="999999" le="999999"/><detail><TakControl><TakProtocolSupport version="1"/></TakControl></detail></event>
+RT28a request_xml=<event type="t-x-takp-q"><detail><TakControl><TakRequest version="1"/></TakControl></detail></event> response_xml=<event version="2.0" uid="afe4b9d08b48f782c8334eff26e04379" type="t-x-takp-r" time="2026-12-09T23:23:45.495517Z" start="2026-12-09T23:23:45.495517Z" stale="2026-12-09T23:24:45.495517Z" how="m-g"><point lat="0" lon="0" hae="0" ce="999999" le="999999"/><detail><TakControl><TakResponse status="true"/></TakControl></detail></event>
+audit_v1 timestamp_ms=1796858625498 event=session outcome=closed actor=peer identity=eb6721ca70e8ea3a4889130214fa015e840ccc43a72668e78ee3779239ff8677 session=11308-1a25d1ebdb9-b
+Session closed: protocol, transport or authorization failure
+audit_v1 timestamp_ms=1796858625507 event=connection outcome=accepted actor=peer identity=unknown session=11308-1a25d1ebde3-c
+audit_v1 timestamp_ms=1796858625527 event=authentication outcome=success actor=peer identity=4eaafec533813d9213299f388cf976537ffd599c76e82b413b78a9072b2fb4fd session=11308-1a25d1ebde3-c
+audit_v1 timestamp_ms=1796858625527 event=authorization outcome=ca_only actor=peer identity=4eaafec533813d9213299f388cf976537ffd599c76e82b413b78a9072b2fb4fd session=11308-1a25d1ebde3-c
+audit_v1 timestamp_ms=1796858625527 event=session outcome=opened actor=peer identity=4eaafec533813d9213299f388cf976537ffd599c76e82b413b78a9072b2fb4fd session=11308-1a25d1ebde3-c
+RT28a announcement_xml=<event version="2.0" uid="a510b2af78abbd17b4f447dea29c3dfc" type="t-x-takp-v" time="2026-12-09T23:23:45.527904Z" start="2026-12-09T23:23:45.527904Z" stale="2026-12-09T23:24:45.527904Z" how="m-g"><point lat="0" lon="0" hae="0" ce="999999" le="999999"/><detail><TakControl><TakProtocolSupport version="1"/></TakControl></detail></event>
+RT28a request_xml=<event type="t-x-takp-q"><detail><TakControl><TakRequest version="1"/></TakControl></detail></event> response_xml=<event version="2.0" uid="a510b2af78abbd17b4f447dea29c3dfc" type="t-x-takp-r" time="2026-12-09T23:23:45.528435Z" start="2026-12-09T23:23:45.528435Z" stale="2026-12-09T23:24:45.528435Z" how="m-g"><point lat="0" lon="0" hae="0" ce="999999" le="999999"/><detail><TakControl><TakResponse status="true"/></TakControl></detail></event>
+audit_v1 timestamp_ms=1796858625529 event=session outcome=closed actor=peer identity=4eaafec533813d9213299f388cf976537ffd599c76e82b413b78a9072b2fb4fd session=11308-1a25d1ebde3-c
+Session closed: protocol, transport or authorization failure
+audit_v1 timestamp_ms=1796858625529 event=session outcome=closed actor=peer identity=19909acf159c30bcf83ca34dba3f2ac649d80179b62803e9d3d0db09a1d62243 session=11308-1a25d1ebd90-8
+Session closed: protocol, transport or authorization failure
+audit_v1 timestamp_ms=1796858625529 event=session outcome=closed actor=peer identity=c139198f344f2ca7c64c66731603cd9bd7e8eed01f313e017d44d44479bb60d5 session=11308-1a25d1ebd33-1
+Session closed: protocol, transport or authorization failure
+audit_v1 timestamp_ms=1796858625530 event=session outcome=closed actor=peer identity=7832245ba3042b4dd76d844f77953634d747b621ceed66eca22353c80cedc04e session=11308-1a25d1ebd52-5
+Session closed: protocol, transport or authorization failure
+monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=3 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=13 delivered=12 dropped=1 pending=0
+monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=3 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=13 delivered=12 dropped=1 pending=0
+test tak_v1_tls_negotiates_mixed_recipients_and_keeps_no_request_xml ... ok
+audit_v1 timestamp_ms=1796858625569 event=connection outcome=accepted actor=peer identity=unknown session=11308-1a25d1ebe21-d
+audit_v1 timestamp_ms=1796858625584 event=authentication outcome=success actor=peer identity=d876bb3389578c7284739d61a0ab25f28254b632d800f8d6b1854d7dac8359da session=11308-1a25d1ebe21-d
+audit_v1 timestamp_ms=1796858625584 event=authorization outcome=ca_only actor=peer identity=d876bb3389578c7284739d61a0ab25f28254b632d800f8d6b1854d7dac8359da session=11308-1a25d1ebe21-d
+audit_v1 timestamp_ms=1796858625584 event=session outcome=opened actor=peer identity=d876bb3389578c7284739d61a0ab25f28254b632d800f8d6b1854d7dac8359da session=11308-1a25d1ebe21-d
+RT28a announcement_xml=<event version="2.0" uid="a5224d73118277edcd79f37fc50c8937" type="t-x-takp-v" time="2026-12-09T23:23:45.584207Z" start="2026-12-09T23:23:45.584207Z" stale="2026-12-09T23:24:45.584207Z" how="m-g"><point lat="0" lon="0" hae="0" ce="999999" le="999999"/><detail><TakControl><TakProtocolSupport version="1"/></TakControl></detail></event>
+RT28a request_xml=<event type="t-x-takp-q"><detail><TakControl><TakRequest version="1"/></TakControl></detail></event> response_xml=<event version="2.0" uid="a5224d73118277edcd79f37fc50c8937" type="t-x-takp-r" time="2026-12-09T23:23:45.584549Z" start="2026-12-09T23:23:45.584549Z" stale="2026-12-09T23:24:45.584549Z" how="m-g"><point lat="0" lon="0" hae="0" ce="999999" le="999999"/><detail><TakControl><TakResponse status="true"/></TakControl></detail></event>
+audit_v1 timestamp_ms=1796858625585 event=session outcome=closed actor=peer identity=d876bb3389578c7284739d61a0ab25f28254b632d800f8d6b1854d7dac8359da session=11308-1a25d1ebe21-d
+Session closed: protocol, transport or authorization failure
+audit_v1 timestamp_ms=1796858625623 event=connection outcome=accepted actor=peer identity=unknown session=11308-1a25d1ebe57-e
+audit_v1 timestamp_ms=1796858625639 event=authentication outcome=success actor=peer identity=cf984255716b96349590c9166aae02450a45933a4c512f967a0d789102940b6b session=11308-1a25d1ebe57-e
+audit_v1 timestamp_ms=1796858625639 event=authorization outcome=ca_only actor=peer identity=cf984255716b96349590c9166aae02450a45933a4c512f967a0d789102940b6b session=11308-1a25d1ebe57-e
+audit_v1 timestamp_ms=1796858625639 event=session outcome=opened actor=peer identity=cf984255716b96349590c9166aae02450a45933a4c512f967a0d789102940b6b session=11308-1a25d1ebe57-e
+RT28a announcement_xml=<event version="2.0" uid="a1b2ef163fec5c81f3fc2bf951974f74" type="t-x-takp-v" time="2026-12-09T23:23:45.639336Z" start="2026-12-09T23:23:45.639336Z" stale="2026-12-09T23:24:45.639336Z" how="m-g"><point lat="0" lon="0" hae="0" ce="999999" le="999999"/><detail><TakControl><TakProtocolSupport version="1"/></TakControl></detail></event>
+RT28a request_xml=<event type="t-x-takp-q"><detail><TakControl><TakRequest version="1"/></TakControl></detail></event> response_xml=<event version="2.0" uid="a1b2ef163fec5c81f3fc2bf951974f74" type="t-x-takp-r" time="2026-12-09T23:23:45.639594Z" start="2026-12-09T23:23:45.639594Z" stale="2026-12-09T23:24:45.639594Z" how="m-g"><point lat="0" lon="0" hae="0" ce="999999" le="999999"/><detail><TakControl><TakResponse status="true"/></TakControl></detail></event>
+audit_v1 timestamp_ms=1796858625640 event=session outcome=closed actor=peer identity=cf984255716b96349590c9166aae02450a45933a4c512f967a0d789102940b6b session=11308-1a25d1ebe57-e
+Session closed: protocol, transport or authorization failure
+audit_v1 timestamp_ms=1796858625650 event=connection outcome=accepted actor=peer identity=unknown session=11308-1a25d1ebe72-f
+audit_v1 timestamp_ms=1796858625666 event=authentication outcome=success actor=peer identity=638e63a56cd06faeca9aa3a15fecae76b0349113ee191fd9aa56d02ac06ddb3e session=11308-1a25d1ebe72-f
+audit_v1 timestamp_ms=1796858625666 event=authorization outcome=ca_only actor=peer identity=638e63a56cd06faeca9aa3a15fecae76b0349113ee191fd9aa56d02ac06ddb3e session=11308-1a25d1ebe72-f
+audit_v1 timestamp_ms=1796858625666 event=session outcome=opened actor=peer identity=638e63a56cd06faeca9aa3a15fecae76b0349113ee191fd9aa56d02ac06ddb3e session=11308-1a25d1ebe72-f
+RT28a announcement_xml=<event version="2.0" uid="d85657e48670ce3bd0c2c3c014babdbf" type="t-x-takp-v" time="2026-12-09T23:23:45.666243Z" start="2026-12-09T23:23:45.666243Z" stale="2026-12-09T23:24:45.666243Z" how="m-g"><point lat="0" lon="0" hae="0" ce="999999" le="999999"/><detail><TakControl><TakProtocolSupport version="1"/></TakControl></detail></event>
+RT28a request_xml=<event type="t-x-takp-q"><detail><TakControl><TakRequest version="1"/></TakControl></detail></event> response_xml=<event version="2.0" uid="d85657e48670ce3bd0c2c3c014babdbf" type="t-x-takp-r" time="2026-12-09T23:23:45.666577Z" start="2026-12-09T23:23:45.666577Z" stale="2026-12-09T23:24:45.666577Z" how="m-g"><point lat="0" lon="0" hae="0" ce="999999" le="999999"/><detail><TakControl><TakResponse status="true"/></TakControl></detail></event>
+audit_v1 timestamp_ms=1796858625667 event=session outcome=closed actor=peer identity=638e63a56cd06faeca9aa3a15fecae76b0349113ee191fd9aa56d02ac06ddb3e session=11308-1a25d1ebe72-f
+Session closed: protocol, transport or authorization failure
+audit_v1 timestamp_ms=1796858625684 event=connection outcome=accepted actor=peer identity=unknown session=11308-1a25d1ebe94-10
+audit_v1 timestamp_ms=1796858625699 event=authentication outcome=success actor=peer identity=9ba070cafad3fa6dcf32babcf3425b76ec0ef0101c898e3217dd47e555bd6d3b session=11308-1a25d1ebe94-10
+audit_v1 timestamp_ms=1796858625699 event=authorization outcome=ca_only actor=peer identity=9ba070cafad3fa6dcf32babcf3425b76ec0ef0101c898e3217dd47e555bd6d3b session=11308-1a25d1ebe94-10
+audit_v1 timestamp_ms=1796858625699 event=session outcome=opened actor=peer identity=9ba070cafad3fa6dcf32babcf3425b76ec0ef0101c898e3217dd47e555bd6d3b session=11308-1a25d1ebe94-10
+RT28a announcement_xml=<event version="2.0" uid="b2167d69c4c30636f24088513ff03644" type="t-x-takp-v" time="2026-12-09T23:23:45.699458Z" start="2026-12-09T23:23:45.699458Z" stale="2026-12-09T23:24:45.699458Z" how="m-g"><point lat="0" lon="0" hae="0" ce="999999" le="999999"/><detail><TakControl><TakProtocolSupport version="1"/></TakControl></detail></event>
+audit_v1 timestamp_ms=1796858625700 event=session outcome=closed actor=peer identity=9ba070cafad3fa6dcf32babcf3425b76ec0ef0101c898e3217dd47e555bd6d3b session=11308-1a25d1ebe94-10
+Session closed: protocol, transport or authorization failure
+audit_v1 timestamp_ms=1796858625736 event=connection outcome=accepted actor=peer identity=unknown session=11308-1a25d1ebec8-11
+audit_v1 timestamp_ms=1796858625756 event=authentication outcome=success actor=peer identity=aabb807acbeb6b376476274d58973092d4a8c22007ccc83cc4e2a7d9a065ac39 session=11308-1a25d1ebec8-11
+audit_v1 timestamp_ms=1796858625756 event=authorization outcome=ca_only actor=peer identity=aabb807acbeb6b376476274d58973092d4a8c22007ccc83cc4e2a7d9a065ac39 session=11308-1a25d1ebec8-11
+audit_v1 timestamp_ms=1796858625756 event=session outcome=opened actor=peer identity=aabb807acbeb6b376476274d58973092d4a8c22007ccc83cc4e2a7d9a065ac39 session=11308-1a25d1ebec8-11
+RT28a announcement_xml=<event version="2.0" uid="3fcb7eaa6aee6b33c2e93041418fea37" type="t-x-takp-v" time="2026-12-09T23:23:45.756679Z" start="2026-12-09T23:23:45.756679Z" stale="2026-12-09T23:24:45.756679Z" how="m-g"><point lat="0" lon="0" hae="0" ce="999999" le="999999"/><detail><TakControl><TakProtocolSupport version="1"/></TakControl></detail></event>
+audit_v1 timestamp_ms=1796858625760 event=session outcome=closed actor=peer identity=aabb807acbeb6b376476274d58973092d4a8c22007ccc83cc4e2a7d9a065ac39 session=11308-1a25d1ebec8-11
+Session closed: protocol, transport or authorization failure
+audit_v1 timestamp_ms=1796858625786 event=session outcome=closed actor=peer identity=f4c68508d4396f70ee955c1a79b522a66f506a0416c402f1c5e876dfc7e80360 session=11308-1a25d1ebd49-4
+Session closed: protocol, transport or authorization failure
+audit_v1 timestamp_ms=1796858625786 event=session outcome=closed actor=peer identity=a75a57389cc67f56327a41a4bd43f8908eb795c1ccbb9371f6b5972019f9e7d3 session=11308-1a25d1ebd33-2
+Session closed: protocol, transport or authorization failure
+monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=10 closed=10 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=10 delivered=10 dropped=0 pending=0
+monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=10 closed=10 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=10 delivered=10 dropped=0 pending=0
+test tak_v1_tls_coalesced_switch_failures_and_disconnect_isolate_other_clients ... ok
+audit_v1 timestamp_ms=1796858626267 event=session outcome=closed actor=peer identity=15eecbd392777e3d1e4d49ac3a4f9460a1dc7c0b2151b50766e9730316deaeb1 session=11308-1a25d1ebd90-9
+Session closed: protocol, transport or authorization failure
+monitor_v1 ready=true connection_limit=64 connections=2 sessions=2 accepted=3 closed=1 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=27 delivered=26 dropped=0 pending=1
+audit_v1 timestamp_ms=1796858627109 event=session outcome=closed actor=peer identity=c7a54ead053ba993c47686ba3cba5ec42973a47576b01431a98629658c31aa0f session=11308-1a25d1ebd56-6
+Session closed: protocol, transport or authorization failure
+audit_v1 timestamp_ms=1796858627110 event=session outcome=closed actor=peer identity=7810c70fe80864b5cbc6f3eec5e568b742b5fd834419df854cd2e16b22056c0e session=11308-1a25d1ebd33-3
+Session closed: protocol, transport or authorization failure
+monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=3 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=38 delivered=38 dropped=0 pending=0
+monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=3 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=38 delivered=38 dropped=0 pending=0
+test tak_v1_tls_truncated_body_times_out_without_stalling_healthy_pair ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 1.81s

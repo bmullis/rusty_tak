@@ -1,0 +1,23 @@
+{
+  "baseline": "72c7462d91cb9fb5d37e2b927b25cb11c165a06d",
+  "sha256": {
+    "Cargo.lock": "41a87a622c50d7f55b98cc2500dbc4ac559c8aaf79605cd4fa7199a4c0526520",
+    "Cargo.toml": "57a22dc426620c2386d016ac82178dc720b3ba868575ed4304bcd0ec20e058dd",
+    "src/audit.rs": "c19f5d1d689e124a0ec043e2b4c1dac0a6203b377a31be26cc268c2a289dbae2",
+    "src/device.rs": "e1bae2622c07ed3f00d94984b16d4b5fa268bc8a4371658f914e5090624d21d4",
+    "src/encoding.rs": "488069ea398f34a02b490e7e1b4378421f422a852a09a3c18aa0708dee588c1f",
+    "src/lib.rs": "ed10e431a3c03ca4a5f53a587660073c129ff94746d4d25066c73572f1e6a842",
+    "src/listener.rs": "124fb3afb87633ee5441c1d90805c9e0ca2243ac4e52cc862675bab278d89086",
+    "src/main.rs": "db2d6e73015627cd3d055fb598601ace23e989f97c4fb7082cddebe63f88993f",
+    "src/monitor.rs": "af1d9a5aef2da01dfd452002cb96748c4f14a11491421e7f1bb131c000c0846e",
+    "src/profile.rs": "c59ffb00410c5942e5407a214b199fc3ca7d8eb08cb7b37b9a28d32e546febf8",
+    "src/relay.rs": "6e93c5924992d2ef909efddea30d02f9253a990c7acabd5f3b20bf6296f29148",
+    "src/server.rs": "838cac9f610a8a24ed015c8b03f66598f26bb1d309ecd2e9bb35c1bd15514e91",
+    "src/tak_proto.rs": "a84b8f1843345e862f81561068cb3adbde6aa7703b55df7ce8094e367cbcf787",
+    "tests/encoding.rs": "9a0144f9e07e3de23cc22279d21711aec6eeb88e8a89bd2db4cee2c34018893a",
+    "tests/fixtures/rt28a-event.pb": "0df785d31ed1fd08c9a6646eceff737f109cad8fb51a74bba6bd2b4fcc1e2d0f",
+    "tests/fixtures/rt28a-event.xml": "ff475b9d2aa0f3c7a578c10759b1bd84b248cb099821ac9749902ea3747a4654",
+    "tests/mtls.rs": "76b36201e0c7ef4b19b8b25f400cc764bc62371269485edf0a9fff985baf6dde",
+    "tools/reference/rt28a/golden.py": "c37a8e383709872cfc5ca0dfade72af5f23291c9b97bdcb83561ab02658e7d89"
+  }
+}

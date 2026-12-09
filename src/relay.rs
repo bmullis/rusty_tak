@@ -1,11 +1,15 @@
 //! One ephemeral local channel, containing authenticated sessions only.
-use crate::{CotReader, device, listener, server::Limits};
+use crate::{device, encoding, listener, server::Limits};
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use std::{
     collections::HashMap,
     io::{self, Read, Write},
     net::{Shutdown, TcpStream},
-    sync::{Arc, Mutex, mpsc},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     time::{Duration, Instant},
 };
 
@@ -55,7 +59,7 @@ impl Channel {
     ) -> io::Result<()> {
         limits.validate()?;
         let mut audit = crate::audit::Session::new();
-        let (stream, identity) =
+        let (mut stream, identity) =
             listener::authenticate_with_timeout(socket, config, limits.handshake_timeout)
                 .inspect_err(|_| {
                     audit.record("authentication", "rejected");
@@ -81,6 +85,15 @@ impl Channel {
         audit.open();
         let _session = self.1.session();
         let device_id = policy.map(|_| device::identity(&identity));
+        let mut random = [0u8; 16];
+        ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut random)
+            .map_err(|_| io::Error::other("negotiation identity generation failed"))?;
+        let negotiation_uid: String = random.iter().map(|b| format!("{b:02x}")).collect();
+        let mut negotiation_deadline = Instant::now() + Duration::from_secs(60);
+        if limits.tak_v1 {
+            stream.write_all(&encoding::control(&negotiation_uid, None))?;
+            stream.flush()?;
+        }
         // Let the writer acquire the TLS state while the reader is idle. The
         // adapter below hides these short timeouts from the framing parser.
         stream
@@ -93,6 +106,9 @@ impl Channel {
         let tls = Arc::new(Mutex::new(stream));
         let writer_tls = tls.clone();
         let writer_policy = policy.cloned().zip(device_id.clone());
+        let protobuf = Arc::new(AtomicBool::new(false));
+        let writer_protobuf = protobuf.clone();
+        let frame_limit = limits.frame_bytes;
         let writer = std::thread::spawn(move || {
             while let Ok(mut delivery) = incoming.recv() {
                 let mut stream = writer_tls.lock().unwrap();
@@ -103,8 +119,22 @@ impl Channel {
                     let _ = stream.sock.shutdown(Shutdown::Both);
                     break;
                 }
+                // Mode is checked under the same TLS lock as the XML response,
+                // so a queued event cannot overtake the encoding transition.
+                let encoded;
+                let bytes = if writer_protobuf.load(Ordering::Acquire) {
+                    encoded = match encoding::to_protobuf(&delivery.event, frame_limit) {
+                        Ok(frame) => frame,
+                        // Legacy XML may lack the fields required by TAK v1.
+                        // Drop only that delivery, retaining the recipient.
+                        Err(_) => continue,
+                    };
+                    &encoded
+                } else {
+                    delivery.event.as_slice()
+                };
                 if stream
-                    .write_all(&delivery.event)
+                    .write_all(bytes)
                     .and_then(|()| stream.flush())
                     .is_err()
                 {
@@ -130,17 +160,35 @@ impl Channel {
         };
         let deadline = Arc::new(Mutex::new(Instant::now() + limits.frame_timeout));
         let result = (|| {
-            let mut reader = CotReader::with_limit(
+            let mut reader = encoding::Reader::new(
                 SessionReader(tls.clone(), deadline.clone()),
                 limits.frame_bytes,
             );
             loop {
                 *deadline.lock().unwrap() = Instant::now() + limits.frame_timeout;
-                let Some(event) = reader.next() else { break };
-                let event = Arc::new(event?);
+                let Some(event) = reader.next_event()? else {
+                    break;
+                };
                 if let Some((store, id)) = policy.zip(device_id.as_ref()) {
                     store.authorize(id)?;
                 }
+                if limits.tak_v1
+                    && !protobuf.load(Ordering::Acquire)
+                    && Instant::now() < negotiation_deadline
+                    && let Some(supported) = encoding::request(&event)?
+                {
+                    let mut stream = tls.lock().unwrap();
+                    stream.write_all(&encoding::control(&negotiation_uid, Some(supported)))?;
+                    stream.flush()?;
+                    if supported {
+                        protobuf.store(true, Ordering::Release);
+                        reader.use_protobuf();
+                    } else {
+                        negotiation_deadline = Instant::now() + Duration::from_secs(60);
+                    }
+                    continue;
+                }
+                let event = Arc::new(event);
                 let mut members = self.0.lock().unwrap();
                 let Some(sender) = members.peers.get(&id) else {
                     break;

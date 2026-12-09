@@ -1,0 +1,54 @@
+[
+  {
+    "url": "https://github.com/TAK-Product-Center/Server/blob/5187abd46d827d37cfc5708805eced197a837e49/src/takserver-core/src/main/java/com/bbn/marti/nio/protocol/connections/StreamingProtoBufOrCoTProtocol.java",
+    "sha256": "e01564fe3ac1a28769511464de81ef803b57c1aa4cf1197fc60faf692b6a4816"
+  },
+  {
+    "url": "https://github.com/TAK-Product-Center/Server/blob/5187abd46d827d37cfc5708805eced197a837e49/src/takserver-core/src/main/java/com/bbn/marti/nio/protocol/connections/StreamingProtoBufProtocol.java",
+    "sha256": "3267fb22a599a3b6d32469db5db8aa3664acf2a29061b60c6ce56b252d447db1"
+  },
+  {
+    "url": "https://github.com/TAK-Product-Center/Server/blob/5187abd46d827d37cfc5708805eced197a837e49/src/takserver-plugins/src/main/java/tak/server/proto/StreamingProtoBufHelper.java",
+    "sha256": "41622813f7bb8434a338dcaea883960679221de12d0841fc907ed781f4904d4d"
+  },
+  {
+    "url": "https://github.com/TAK-Product-Center/Server/blob/5187abd46d827d37cfc5708805eced197a837e49/src/takserver-protobuf/src/main/proto/takmessage.proto",
+    "sha256": "5e579944082e5d09ca6c2fc172cdcf89ddcbe4cf33e9b9a9ee7e9187a57b98a6"
+  },
+  {
+    "url": "https://github.com/TAK-Product-Center/Server/blob/5187abd46d827d37cfc5708805eced197a837e49/src/takserver-protobuf/src/main/proto/takcontrol.proto",
+    "sha256": "12a2fed9d08e3a8f8cc20cddab667ea24a73dfdfaea0bde6fdb07e10001d306e"
+  },
+  {
+    "url": "https://github.com/TAK-Product-Center/Server/blob/5187abd46d827d37cfc5708805eced197a837e49/src/takserver-protobuf/src/main/proto/cotevent.proto",
+    "sha256": "14fc114392ab4173e928b421056c4dd7fa670658a87aed76cc7f12b5f4026fb6"
+  },
+  {
+    "url": "https://github.com/TAK-Product-Center/Server/blob/5187abd46d827d37cfc5708805eced197a837e49/src/takserver-protobuf/src/main/proto/detail.proto",
+    "sha256": "4f650366021fd552124a068395a3aa6879a59de745409993d63b2fd118b8c5e0"
+  },
+  {
+    "url": "https://github.com/TAK-Product-Center/Server/blob/5187abd46d827d37cfc5708805eced197a837e49/src/takserver-protobuf/src/main/proto/contact.proto",
+    "sha256": "09b9b0f72889b39bab588d6b6195a79509fc366dc3c1d0e91b54c9cfa8fbaad0"
+  },
+  {
+    "url": "https://github.com/TAK-Product-Center/Server/blob/5187abd46d827d37cfc5708805eced197a837e49/src/takserver-protobuf/src/main/proto/group.proto",
+    "sha256": "586663754ecdaf6a41e8346b89dc14576a5d3db229297d532067611a0dc71c96"
+  },
+  {
+    "url": "https://github.com/TAK-Product-Center/Server/blob/5187abd46d827d37cfc5708805eced197a837e49/src/takserver-protobuf/src/main/proto/precisionlocation.proto",
+    "sha256": "76ea0454857f5646d1207a9544f94109ea417b9afe4ac76e3062aa53bbb16569"
+  },
+  {
+    "url": "https://github.com/TAK-Product-Center/Server/blob/5187abd46d827d37cfc5708805eced197a837e49/src/takserver-protobuf/src/main/proto/status.proto",
+    "sha256": "ff0257fcf1ff37268261c3cad3688cdce368856f614444fe43adb2b408e2e69d"
+  },
+  {
+    "url": "https://github.com/TAK-Product-Center/Server/blob/5187abd46d827d37cfc5708805eced197a837e49/src/takserver-protobuf/src/main/proto/takv.proto",
+    "sha256": "44e4729b876c6548a0a9a64ab3190f6e94fdc9836fc6274847db09141afc82f0"
+  },
+  {
+    "url": "https://github.com/TAK-Product-Center/Server/blob/5187abd46d827d37cfc5708805eced197a837e49/src/takserver-protobuf/src/main/proto/track.proto",
+    "sha256": "5e7c27511ab1d20e78abf43348bb00b037e560fabbbaa57ccf5b1cd3cf575a56"
+  }
+]

@@ -47,10 +47,14 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
-        let dir = tempfile::Builder::new()
-            .prefix("rt-01-mtls-")
-            .tempdir()
-            .unwrap();
+        Self::named("rt-01-mtls-")
+    }
+
+    fn named(prefix: &str) -> Self {
+        let dir = tempfile::Builder::new().prefix(prefix).tempdir().unwrap();
+        if prefix.starts_with("rt28a-") {
+            eprintln!("RT28a temporary_directory={}", dir.path().display());
+        }
         let (root, issuer) = ca();
         let (cert, key) = leaf(&issuer, true, false);
         fs::write(dir.path().join("server.pem"), cert.pem()).unwrap();
@@ -83,6 +87,284 @@ impl Fixture {
             None => builder.with_no_client_auth(),
         })
     }
+}
+
+// RT-28a uses the existing mTLS fixture and listener, with a separate temp root
+// and OS-assigned loopback port. No QA credentials or device paths are used.
+type EncodingClient = StreamOwned<ClientConnection, TcpStream>;
+const ENCODING_XML: &[u8] = include_bytes!("fixtures/rt28a-event.xml");
+const ENCODING_PB: &[u8] = include_bytes!("fixtures/rt28a-event.pb");
+
+fn read_xml_frame(client: &mut EncodingClient) -> Vec<u8> {
+    // Avoid losing read-ahead when a control response and first data coalesce.
+    let mut bytes = Vec::new();
+    while !bytes.ends_with(b"</event>") {
+        let mut byte = [0];
+        client.read_exact(&mut byte).unwrap();
+        bytes.push(byte[0]);
+        assert!(bytes.len() < 8192);
+    }
+    bytes
+}
+
+fn encoding_client(server: &BoundedServer, fixture: &Fixture) -> EncodingClient {
+    let identity = leaf(&fixture.issuer, false, false);
+    let socket = TcpStream::connect(server.address).unwrap();
+    socket
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    socket
+        .set_write_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    let mut client = StreamOwned::new(
+        ClientConnection::new(
+            fixture.client(Some(&identity)),
+            ServerName::try_from("localhost").unwrap(),
+        )
+        .unwrap(),
+        socket,
+    );
+    let announcement = read_xml_frame(&mut client);
+    eprintln!(
+        "RT28a announcement_xml={}",
+        String::from_utf8_lossy(&announcement)
+    );
+    assert!(
+        String::from_utf8(announcement)
+            .unwrap()
+            .contains("<TakProtocolSupport version=\"1\"/>")
+    );
+    client
+}
+
+fn encoding_request(version: &str) -> Vec<u8> {
+    format!("<event type=\"t-x-takp-q\"><detail><TakControl><TakRequest version=\"{version}\"/></TakControl></detail></event>").into_bytes()
+}
+
+fn negotiate(client: &mut EncodingClient, version: &str, supported: bool) {
+    client.write_all(&encoding_request(version)).unwrap();
+    let response = String::from_utf8(read_xml_frame(client)).unwrap();
+    eprintln!(
+        "RT28a request_xml={} response_xml={response}",
+        String::from_utf8_lossy(&encoding_request(version))
+    );
+    assert!(response.contains(&format!("<TakResponse status=\"{supported}\"/>")));
+}
+
+fn encoding_send(server: &BoundedServer, sender: &mut EncodingClient, bytes: &[u8]) -> Vec<u8> {
+    sender.write_all(bytes).unwrap();
+    server.events.recv_timeout(Duration::from_secs(3)).unwrap()
+}
+
+fn encoding_pair(server: &BoundedServer, fixture: &Fixture) -> (EncodingClient, EncodingClient) {
+    let mut receiver = encoding_client(server, fixture);
+    encoding_send(server, &mut receiver, ENCODING_XML);
+    let mut sender = encoding_client(server, fixture);
+    encoding_send(server, &mut sender, ENCODING_XML);
+    assert_eq!(read_xml_frame(&mut receiver), ENCODING_XML.trim_ascii());
+    (sender, receiver)
+}
+
+#[test]
+fn tak_v1_tls_negotiates_mixed_recipients_and_keeps_no_request_xml() {
+    let fixture = Fixture::named("rt28a-encoding-");
+    let server = BoundedServer::start(
+        &fixture,
+        rusty_tak::server::Limits {
+            tak_v1: true,
+            ..Default::default()
+        },
+    );
+    eprintln!(
+        "RT28a mixed encoding listener={} identity=fresh-distinct-mTLS permissions=CA-only broadcast",
+        server.address
+    );
+    let (mut sender, mut xml) = encoding_pair(&server, &fixture);
+    let mut binary = encoding_client(&server, &fixture);
+    negotiate(&mut binary, "99", false);
+    // Unsupported version retains XML delivery and permits a subsequent request.
+    encoding_send(&server, &mut sender, ENCODING_XML);
+    assert_eq!(read_xml_frame(&mut xml), ENCODING_XML.trim_ascii());
+    assert_eq!(read_xml_frame(&mut binary), ENCODING_XML.trim_ascii());
+    negotiate(&mut binary, "1", true);
+    // An XML frame lacking required TAK fields reaches XML peers unchanged,
+    // drops only the binary delivery, and leaves the binary session usable.
+    encoding_send(&server, &mut sender, b"<event><detail/></event>");
+    assert_eq!(read_xml_frame(&mut xml), b"<event><detail/></event>");
+    encoding_send(&server, &mut sender, ENCODING_XML);
+    assert_eq!(read_xml_frame(&mut xml), ENCODING_XML.trim_ascii());
+    let mut actual = vec![0; ENCODING_PB.len()];
+    binary.read_exact(&mut actual).unwrap();
+    assert_eq!(actual, ENCODING_PB);
+
+    // Split inbound binary frame, then concatenated frames, reaches both XML peers.
+    for chunk in ENCODING_PB.chunks(7) {
+        binary.write_all(chunk).unwrap();
+    }
+    let normalized = server.events.recv_timeout(Duration::from_secs(3)).unwrap();
+    assert_eq!(read_xml_frame(&mut sender), normalized);
+    assert_eq!(read_xml_frame(&mut xml), normalized);
+    binary.write_all(&ENCODING_PB.repeat(2)).unwrap();
+    for _ in 0..2 {
+        assert_eq!(
+            server.events.recv_timeout(Duration::from_secs(3)).unwrap(),
+            normalized
+        );
+        assert_eq!(read_xml_frame(&mut sender), normalized);
+        assert_eq!(read_xml_frame(&mut xml), normalized);
+    }
+    assert!(
+        String::from_utf8(normalized)
+            .unwrap()
+            .contains("<unfamiliar version=\"42\"><nested value=\"a&amp;b\"/></unfamiliar>")
+    );
+    assert!(
+        server.events.try_recv().is_err(),
+        "control requests must not relay"
+    );
+}
+
+#[test]
+fn tak_v1_tls_coalesced_switch_failures_and_disconnect_isolate_other_clients() {
+    let fixture = Fixture::named("rt28a-failures-");
+    let server = BoundedServer::start(
+        &fixture,
+        rusty_tak::server::Limits {
+            tak_v1: true,
+            frame_bytes: 4096,
+            ..Default::default()
+        },
+    );
+    eprintln!("RT28a failure listener={} max_payload=4096", server.address);
+    let (mut sender, mut receiver) = encoding_pair(&server, &fixture);
+    let mut coalesced = encoding_client(&server, &fixture);
+    coalesced
+        .write_all(&[encoding_request("1"), ENCODING_PB.to_vec()].concat())
+        .unwrap();
+    assert!(
+        String::from_utf8(read_xml_frame(&mut coalesced))
+            .unwrap()
+            .contains("status=\"true\"")
+    );
+    let event = server.events.recv_timeout(Duration::from_secs(3)).unwrap();
+    assert_eq!(read_xml_frame(&mut sender), event);
+    assert_eq!(read_xml_frame(&mut receiver), event);
+    drop(coalesced);
+    wait_snapshot(&server.monitor, |s| s.sessions == 2);
+    for bytes in [
+        vec![0],
+        vec![0xbf, 0],
+        vec![0xbf, 1, 0xff],
+        vec![0xbf, 0x81, 0x20],
+        vec![0xbf, 0xff, 0xff, 0xff, 0xff, 0x10],
+    ] {
+        let mut bad = encoding_client(&server, &fixture);
+        negotiate(&mut bad, "1", true);
+        bad.write_all(&bytes).unwrap();
+        assert_closed(bad.read(&mut [0; 1]));
+        wait_snapshot(&server.monitor, |s| s.sessions == 2);
+        encoding_send(&server, &mut sender, ENCODING_XML);
+        assert_eq!(read_xml_frame(&mut receiver), ENCODING_XML.trim_ascii());
+    }
+    for bytes in [encoding_request("1")[..25].to_vec(), encoding_request("1")] {
+        let mut disconnected = encoding_client(&server, &fixture);
+        disconnected.write_all(&bytes).unwrap();
+        drop(disconnected);
+        wait_snapshot(&server.monitor, |s| s.sessions == 2);
+        encoding_send(&server, &mut sender, ENCODING_XML);
+        assert_eq!(read_xml_frame(&mut receiver), ENCODING_XML.trim_ascii());
+    }
+}
+
+#[test]
+fn tak_v1_tls_truncated_body_times_out_without_stalling_healthy_pair() {
+    let fixture = Fixture::named("rt28a-timeout-");
+    let server = BoundedServer::start(
+        &fixture,
+        rusty_tak::server::Limits {
+            tak_v1: true,
+            frame_timeout: Duration::from_millis(800),
+            ..Default::default()
+        },
+    );
+    eprintln!(
+        "RT28a timeout listener={} frame_timeout_ms=800",
+        server.address
+    );
+    let (mut sender, mut receiver) = encoding_pair(&server, &fixture);
+    let mut bad = encoding_client(&server, &fixture);
+    negotiate(&mut bad, "1", true);
+    bad.write_all(&ENCODING_PB[..10]).unwrap();
+    for _ in 0..12 {
+        encoding_send(&server, &mut sender, ENCODING_XML);
+        read_xml_frame(&mut receiver);
+        encoding_send(&server, &mut receiver, ENCODING_XML);
+        read_xml_frame(&mut sender);
+        thread::sleep(Duration::from_millis(100));
+    }
+    wait_snapshot(&server.monitor, |s| s.sessions == 2);
+    // Bad peer may have queued outbound data; session count proves timeout closure.
+    encoding_send(&server, &mut sender, ENCODING_XML);
+    assert_eq!(read_xml_frame(&mut receiver), ENCODING_XML.trim_ascii());
+}
+
+#[test]
+fn tak_v1_managed_admission_precedes_announcement_and_revocation_closes_session() {
+    let fixture = Fixture::named("rt28a-managed-");
+    let store = rusty_tak::device::Store::init(&fixture.dir.path().join("devices.db")).unwrap();
+    let allowed = leaf(&fixture.issuer, false, false);
+    let denied = leaf(&fixture.issuer, false, false);
+    let cert_path = fixture.dir.path().join("allowed.pem");
+    fs::write(&cert_path, allowed.0.pem()).unwrap();
+    let id = store.create(&cert_path).unwrap();
+    let (listener, config) = fixture.bind();
+    let address = listener.local_addr().unwrap();
+    eprintln!(
+        "RT28a managed listener={address} identities=fresh-distinct permissions=one-enabled-one-unregistered"
+    );
+    let server_store = store.clone();
+    let server = thread::spawn(move || {
+        let channel = rusty_tak::relay::Channel::default();
+        for _ in 0..2 {
+            let (socket, _) = listener.accept().unwrap();
+            let _ = channel.receive_with_limits(
+                socket,
+                config.clone(),
+                Some(&server_store),
+                &rusty_tak::server::Limits {
+                    tak_v1: true,
+                    ..Default::default()
+                },
+                |_, _| panic!("control must not become event"),
+            );
+        }
+    });
+    let connect = |identity| {
+        let socket = TcpStream::connect(address).unwrap();
+        socket
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        StreamOwned::new(
+            ClientConnection::new(
+                fixture.client(Some(identity)),
+                ServerName::try_from("localhost").unwrap(),
+            )
+            .unwrap(),
+            socket,
+        )
+    };
+    let mut client = connect(&allowed);
+    assert!(
+        String::from_utf8(read_xml_frame(&mut client))
+            .unwrap()
+            .contains("TakProtocolSupport")
+    );
+    negotiate(&mut client, "1", true);
+    store.disable(&id).unwrap();
+    assert_closed(client.read(&mut [0; 1]));
+    let mut client = connect(&denied);
+    assert_closed(client.read(&mut [0; 1]));
+    server.join().unwrap();
 }
 
 fn submit(

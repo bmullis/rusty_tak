@@ -1,0 +1,2 @@
+cargo fmt --check
+Result: passed with no output.

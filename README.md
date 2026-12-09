@@ -34,6 +34,15 @@ The certificate file contains the server leaf followed by any intermediate certi
 
 Authenticated sessions relay original events to the other members of one ephemeral channel. A framing or TLS error closes that session. The library handler receives the authenticated leaf certificate DER and original event bytes. There is no event persistence or certificate revocation list yet. Optional persistent device authorization is described in the [operator guide](docs/device-access.md). See [RT-02 evidence](docs/evidence/rt-02-two-client-relay.md).
 
+Add `--encoding tak-v1` to advertise TAK version 1 and negotiate protobuf per
+session. Clients that make no request keep XML; the default `--encoding xml`
+retains the existing XML-only stream. Negotiated binary events are decoded to
+CoT XML for the handler and XML recipients. Conversion requires the TAK event,
+timestamp and point fields; XML lacking those fields is dropped only for
+binary recipients. [RT-28a evidence](docs/evidence/rt-28a-encodings.md) records
+the source-derived contract and bounds. Live official-reference comparison
+and actual-client qualification remain open.
+
 The executable uses `server::Limits::default()`:
 
 | Resource | Default policy |

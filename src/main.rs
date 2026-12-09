@@ -1,6 +1,6 @@
 use std::{collections::HashMap, env, net::SocketAddr, path::Path, process::ExitCode};
 
-const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] (or: device init|create|disable|list --store PATH)";
+const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--encoding xml|tak-v1] (or: device init|create|disable|list --store PATH)";
 
 fn run() -> Result<(), String> {
     let mut args = env::args().skip(1).peekable();
@@ -26,7 +26,15 @@ fn run() -> Result<(), String> {
     }
     let mut options = HashMap::new();
     while let Some(flag) = args.next() {
-        if !["--bind", "--cert", "--key", "--client-ca", "--device-store"].contains(&flag.as_str())
+        if ![
+            "--bind",
+            "--cert",
+            "--key",
+            "--client-ca",
+            "--device-store",
+            "--encoding",
+        ]
+        .contains(&flag.as_str())
         {
             return Err(format!("unknown option {flag}\n{USAGE}"));
         }
@@ -46,6 +54,19 @@ fn run() -> Result<(), String> {
     let address: SocketAddr = options["--bind"]
         .parse()
         .map_err(|e| format!("invalid --bind address: {e}; use a loopback IP:port"))?;
+    let tak_v1 = match options
+        .get("--encoding")
+        .map(String::as_str)
+        .unwrap_or("xml")
+    {
+        "xml" => false,
+        "tak-v1" => true,
+        other => {
+            return Err(format!(
+                "invalid --encoding {other}; expected xml or tak-v1"
+            ));
+        }
+    };
     let policy = options
         .get("--device-store")
         .map(|path| rusty_tak::device::Store::open(Path::new(path)))
@@ -61,6 +82,11 @@ fn run() -> Result<(), String> {
     let mut configuration = std::fs::read(&options["--cert"]).map_err(|e| e.to_string())?;
     configuration.extend(std::fs::read(&options["--client-ca"]).map_err(|e| e.to_string())?);
     configuration.extend(address.to_string().as_bytes());
+    configuration.extend(if tak_v1 {
+        b"tak-v1".as_slice()
+    } else {
+        b"xml".as_slice()
+    });
     if let Some(path) = options.get("--device-store") {
         configuration.extend(path.as_bytes());
     }
@@ -82,7 +108,10 @@ fn run() -> Result<(), String> {
         listener,
         config,
         policy,
-        rusty_tak::server::Limits::default(),
+        rusty_tak::server::Limits {
+            tak_v1,
+            ..Default::default()
+        },
         stop,
         |_, event| println!("Accepted CoT event ({} bytes)", event.len()),
     )

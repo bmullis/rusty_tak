@@ -14,6 +14,8 @@ use std::{
 
 #[derive(Clone, Debug)]
 pub struct Limits {
+    /// Advertise and negotiate TAK version 1; false preserves legacy XML streams.
+    pub tak_v1: bool,
     pub connections: usize,
     pub handshake_timeout: Duration,
     /// Includes time waiting for the first byte; resets only after a whole event.
@@ -26,6 +28,7 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self {
+            tak_v1: false,
             connections: 64,
             handshake_timeout: Duration::from_secs(10),
             frame_timeout: Duration::from_secs(10),
