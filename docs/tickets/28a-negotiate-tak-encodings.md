@@ -1,0 +1,16 @@
+# RT-28a · Negotiate TAK XML and protobuf encodings
+
+Selected by [RT-28](28-inventory-remaining-server-capabilities.md); scope and proposed priority: G01; P1; TAK Product Center Server 5.7-RELEASE-14. See the [inventory](../rt-28-capability-inventory.md) and its immutable source pins.
+
+**Owner label** `ready-for-agent`
+**Blocked by** RT-28 and RT-01, RT-02 and RT-03
+**External prerequisite** None identified for the local synthetic scenario.
+
+## Acceptance
+
+- [ ] Capture an XML-only exchange, successful version-1 negotiation, unsupported-version response and no-request fallback on the pinned reference using synthetic scripted clients.
+- [ ] Implement the selected negotiation and bounded protobuf framing behavior in Rusty TAK; preserve UID, point and unfamiliar detail across XML/protobuf recipients.
+- [ ] Verify split and concatenated frames, malformed/truncated/oversized frames and client disconnect during negotiation without interrupting an unrelated client; retain minimal failure fixtures.
+- [ ] Record reference/Rusty snapshots, configuration, frame bytes, expected/actual results and commands; run locked Cargo tests, formatting and Clippy, and qualify an actual client separately before claiming map compatibility.
+
+Use a separate ticket-specific temporary directory and available loopback-only ports; do not modify the QA device host stack. Record ports, identity setup, sender/recipient permissions and expected/actual observations. Keep observed behavior separate from source documentation and proposed behavior. Apply the [roadmap evidence rules](../roadmap.md#closing-a-ticket); coordinator owns the shared backlog entry. This ticket is specified, not dispatched or complete.

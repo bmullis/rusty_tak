@@ -1,0 +1,16 @@
+# RT-28d · Qualify ATAK plugin distribution
+
+Selected by [RT-28](28-inventory-remaining-server-capabilities.md); scope and proposed priority: G04; P2; OpenTAKServer 1.7.0. See the [inventory](../rt-28-capability-inventory.md) and its immutable source pins.
+
+**Owner label** `ready-for-agent`
+**Blocked by** RT-28 and RT-07, RT-11 and RT-19
+**External prerequisite** Compatible synthetic test-plugin build and the pinned Android client available for the qualification phase; reference/API study can proceed independently.
+
+## Acceptance
+
+- [ ] Pin the reference UI build, ATAK build/digest and a harmless compatible test-plugin build/signing setup; capture the repository index and download exchanges with synthetic metadata.
+- [ ] Record how compatibility, artifact digest and authentication appear in ATAK Package Management, including incompatible plugin and unauthorized download cases.
+- [ ] Implement the selected update index and authenticated artifact delivery in Rusty TAK; demonstrate the same list/download behavior and denial cases on the pinned client.
+- [ ] Distinguish client plugin distribution from executing server plugins; save nonsecret fixtures and observations and run locked Cargo tests, formatting and Clippy for code changes.
+
+Use a separate ticket-specific temporary directory and available loopback-only ports; do not modify the QA device host stack. Record ports, identity setup, sender/recipient permissions and expected/actual observations. Keep observed behavior separate from source documentation and proposed behavior. Apply the [roadmap evidence rules](../roadmap.md#closing-a-ticket); coordinator owns the shared backlog entry. This ticket is specified, not dispatched or complete.
