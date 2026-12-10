@@ -48,7 +48,7 @@ See the [roadmap](roadmap.md) for execution order, external prerequisites and co
 - [ ] [RT-25 · Map the sponsor baseline and ticket gaps](tickets/25-map-the-sponsor-baseline-and-ticket-gaps.md)
 - [x] [RT-26 · Bound federation against a reference](tickets/26-bound-federation-against-a-reference.md) · [Two-peer reference evidence](evidence/rt-26/official-5.7-continuation/README.md)
 - [x] [RT-27 · Relay between authorized federation peers](tickets/27-relay-between-authorized-federation-peers.md) · [Verification evidence](evidence/rt-27/README.md)
-- [ ] [RT-27a · Verify official federation wire compatibility](tickets/27a-verify-official-federation-wire-compatibility.md)
+- [x] [RT-27a · Verify official federation wire compatibility](tickets/27a-verify-official-federation-wire-compatibility.md) · [Live wire evidence](evidence/rt-27a/README.md)
 - [x] [RT-28 · Inventory remaining server capabilities](tickets/28-inventory-remaining-server-capabilities.md) · [Capability inventory](rt-28-capability-inventory.md)
 - [ ] [RT-28a · Negotiate TAK XML and protobuf encodings](tickets/28a-negotiate-tak-encodings.md) · [Live encoding comparison](evidence/rt-28a-live/README.md). Native client and lifecycle parity remain open.
 - [ ] [RT-28b · Qualify directory authentication and group mapping](tickets/28b-qualify-directory-authentication.md) · [Official and OTS directory evidence](evidence/rt-28b/official-directory.md). Equivalent OTS group delivery, directory-backed enrollment, and full disabled-account and outage qualification remain open.

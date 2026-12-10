@@ -10,7 +10,7 @@ A parity claim covers a capability, reference server version, client build and d
 | Data packages | OTS and both community listings describe package sharing. | A second authorized client retrieves a published test file with the original digest. |
 | Mission sync | OTS lists Data Sync and the Mission API. | A subscribed client reconnects and receives a missed update. |
 | Device profiles | OTS lists device profiles. | A matching client receives the assigned profile. |
-| Federation | The OTS 1.7.0 overview lists federation as planned. | Pin a reference implementation and document its behavior before defining a parity test. |
+| Federation | Official TAK Server 5.7-RELEASE-14 local reference. | Bidirectional synthetic delivery, group denial and reconnect verified on a Rusty TAK-initiated v2 link under static group policy. Incoming v2 and multi-hop remain unverified. [Live wire results](evidence/rt-27a/README.md) |
 
 [OpenTAKServer 1.7.0 overview](https://docs.opentakserver.io/) · [CivTAK community deployment listings](https://www.civtak.org/community-tak-server/) · [TAK Product Center server repository](https://github.com/TAK-Product-Center/Server)
 

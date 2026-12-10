@@ -8,7 +8,9 @@ Exchange one synthetic CoT event with pinned official TAK Server 5.7 over its fe
 
 ## Acceptance
 
-- [ ] An isolated Rusty TAK peer and the pinned official reference exchange a synthetic event with the expected UID, nonzero coordinates and unfamiliar detail.
-- [ ] Observe denial for an untrusted peer and disallowed group, then restore the permitted configuration and demonstrate delivery after reconnect without offline replay in a stated observation window.
+- [x] An isolated Rusty TAK peer and the pinned official reference exchange a synthetic event with the expected UID, nonzero coordinates and unfamiliar detail.
+- [x] Observe denial for an untrusted peer and disallowed group, then restore the permitted configuration and demonstrate delivery after reconnect without offline replay in a stated observation window.
 
 Record any protocol differences and the first observed divergence. Link build pins, sanitized configuration and test results.
+
+[Verification evidence](../evidence/rt-27a/README.md) covers one outgoing Rusty TAK v2 connection with bidirectional event delivery under static group policy. Incoming v2 sessions and multi-hop behavior remain outside this result.
