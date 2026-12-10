@@ -105,9 +105,18 @@ these are instrumented native exchanges, without UI preference screenshots.
 Rust TAK v1 has retained negotiation logs, two native point readbacks and a
 cropped synthetic marker display. Enrollment reaches both servers with valid
 app-scoped trust: OTS signing succeeds, but Rust rejects the native CSR's final
-newline (400; trimmed diagnostic replay 200). Native Rust enrollment/renewal
-and mission reconnect remain open; no supported Data Sync workflow was
-identified in the installed build. Scripted prerequisites do not close them.
+newline (400; trimmed diagnostic replay 200). The
+[native enrollment follow-up](evidence/rt-19b-native/README.md) verifies
+enrollment and operator-initiated re-enrollment with newly issued credentials.
+
+The [native mission reconnect comparison](evidence/rt-19/mission-reconnect/README.md)
+used ATAK-CIV 5.6.0.12 and Data Sync 3.7.4 on a separate emulator. Both
+servers renewed the subscription automatically and the feed listed only the
+replacement marker after reconnect. OTS refreshed the feed history. Rust
+originally returned HTTP 400 for the native `secago` history query. The
+[RT-19c rerun](evidence/rt-19c/README.md) returned HTTP 200 on Rusty TAK. The
+client displayed both missed changes and listed only the replacement marker.
+The ATAK-CIV 5.5.1.8 mission workflow remains unqualified.
 
 ## TAK version-1 encoding comparison (RT-28a)
 

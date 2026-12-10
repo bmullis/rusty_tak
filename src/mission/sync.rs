@@ -188,12 +188,12 @@ pub(super) fn execute(
         }
         if args
             .keys()
-            .any(|k| !["after", "start", "squashed"].contains(&k.as_str()))
+            .any(|k| !["after", "start", "squashed", "secago"].contains(&k.as_str()))
         {
             return Err(400);
         }
-        // OTS returns full history even with start/squashed. `after` is a Rust
-        // extension: an exclusive durable sequence, never a wall-clock timestamp.
+        // OTS ignores the client's time hints and returns full history. Rust's
+        // `after` parameter remains an exclusive durable sequence cursor.
         let after = args
             .get("after")
             .map(|s| s.parse::<i64>().map_err(|_| 400u16))

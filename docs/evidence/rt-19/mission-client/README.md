@@ -5,7 +5,7 @@ version-pinned mission path is established for the existing ATAK-CIV 5.5.1.8
 SDK client.** The supported companion is TAK Product Center's **ATAK Plugin:
 Data Sync**, package `com.atakmap.android.datasync.plugin`. A newer official
 Play-distributed pair is a realistic separate QA candidate, not an observed
-qualification. RT-19 acceptance remains open. This was public-source and
+qualification. RT-19 acceptance remains open. The initial review was public-source and
 local SDK inspection only: no Pixel access, permission changes, installation,
 restricted downloads, or substitute client construction.
 
@@ -70,6 +70,21 @@ The currently advertised 5.6.0 pair makes this a plausible acquisition route,
 but no installation, signer verification, device suitability or server
 compatibility was demonstrated here. It is not a ready-to-run local fixture.
 
+## Pixel sideload search on December 10, 2026
+
+Read-only ADB inspection confirmed ATAK-CIV `5.5.1.8 (7f381e4d)` on the QA
+Pixel and found no installed Data Sync package. TAK.gov still returned HTTP
+302. The pinned registry sets a `5.3.0` minimum for Data Sync and allows
+older compatible APIs, so the search also considered the publicly listed
+5.3.0 and 5.4.0 builds. The mirror's historical pages for those versions
+linked to the same 5.6.0 download. Local Android build tools identified the
+downloaded base APK as `3.7.4 (58746181) - [5.6.0]`, versionCode `1769093904`,
+with manifest `plugin-api=com.atakmap.app@5.6.0.CIV`. Base APK SHA-256 was
+`4339a7a52e32b1b6632fb5b6c7cae944af61b6f735e7a97c895b1d8d0738ab9b`.
+The candidate targets a newer API than the installed ATAK. A compatible APK
+remains unavailable from the sources checked, so no APK was installed and the
+native reconnect test remains pending.
+
 That alternate run must pin both delivered artifacts and compare the same
 synthetic subscribe/disconnect/missed-update/reconnect exchange against OTS
 1.7.0 and Rusty TAK with explicit TLS identities and equivalent permissions.
@@ -79,3 +94,28 @@ existing 5.5.1.8 acceptance by substitution or retroactively extend the earlier
 package, profile and enrollment observations. Rebaseline the ticket explicitly
 or retain separate per-build evidence. Server support is still a test question:
 the publisher's TAK Server prerequisite is not an OTS/Rust parity guarantee.
+
+## Emulator sideload on December 10, 2026
+
+Installed the following APKs through ADB on the Android 15 arm64
+`rusty_tak_mission_qa` emulator (`emulator-5560`) without signing into
+Google Play. Both base APK manifests declare `com.atakmap.app@5.6.0.CIV`.
+
+| Artifact | Version code | SHA-256 |
+| --- | --- | --- |
+| ATAK-CIV 5.6.0.12 (9c9a5897), Play build | 1769863102 | `4d5e6a8010d24e4c42c4ef6bb3028479bd7e0c0d107c768be0c85798228f2114` |
+| Data Sync 3.7.4 (58746181), base | 1769093904 | `4339a7a52e32b1b6632fb5b6c7cae944af61b6f735e7a97c895b1d8d0738ab9b` |
+| Data Sync xxhdpi split | 1769093904 | `ef68c16fda796f49c1af0e5c2fe5c859097169eab67e44351f6aa119b4f4eef8` |
+
+ATAK was retrieved from Aptoide and Data Sync from APK.Watch. Android
+build-tools verified the APK signatures. The ATAK signer SHA-256
+`94cf4bac08acfd8a90ddfce88f5772215ae0639833d5dd8bfe3fd6819c8961da`
+matched the [independent TAKwerx ATAK-CIV certificate pin](https://github.com/takwerx/takwerx-market/blob/main/app/src/main/java/com/atakmap/android/takwerxmarket/Signers.java).
+Both Data Sync splits shared signer SHA-256
+`4da2c4f079d9e66d6ca3c0b80213113601fc10eb997b850118733cc27c6756ad`.
+The base's code transparency JWT verified against a certificate in the
+pinned ATAK registry and its recorded DEX digest matched the APK payload.
+
+ADB reported successful installation and confirmed both versions. ATAK
+launched to its EULA prompt. First-run setup, plugin loading and the native
+mission reconnect comparison remain pending.

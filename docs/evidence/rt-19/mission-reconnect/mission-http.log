@@ -1,0 +1,12 @@
+12-10 07:37:02.064  3161  4253 D TakHttpResponse: Op: PUT https://localhost:8443/Marti/api/missions/RT19-OTS/subscription?uid=REDACTED-EMULATOR-UID HTTP/1.1, response: 201
+12-10 07:37:02.184  3161  4252 D TakHttpResponse: Op: GET https://localhost:8443/Marti/api/missions/RT19-OTS HTTP/1.1, response: 200
+12-10 07:37:02.251  3161  4253 D TakHttpResponse: Op: GET https://localhost:8443/Marti/api/missions/RT19-OTS/changes?squashed=false HTTP/1.1, response: 200
+12-10 07:37:28.827  4543  4848 D TakHttpResponse: Op: PUT https://localhost:8443/Marti/api/missions/RT19-OTS/subscription?uid=REDACTED-EMULATOR-UID HTTP/1.1, response: 201
+12-10 07:37:28.906  4543  4846 D TakHttpResponse: Op: GET https://localhost:8443/Marti/api/missions/RT19-OTS HTTP/1.1, response: 200
+12-10 07:37:28.974  4543  4846 D TakHttpResponse: Op: GET https://localhost:8443/Marti/api/missions/RT19-OTS/changes?squashed=false&secago=27 HTTP/1.1, response: 200
+12-10 07:39:23.319  4543  4846 D TakHttpResponse: Op: PUT https://127.0.0.1:8443/Marti/api/missions/RT19-RUST/subscription?uid=REDACTED-EMULATOR-UID HTTP/1.1, response: 201
+12-10 07:39:23.395  4543  4848 D TakHttpResponse: Op: GET https://127.0.0.1:8443/Marti/api/missions/RT19-RUST HTTP/1.1, response: 200
+12-10 07:39:23.439  4543  4846 D TakHttpResponse: Op: GET https://127.0.0.1:8443/Marti/api/missions/RT19-RUST/changes?squashed=false HTTP/1.1, response: 200
+12-10 07:39:47.875  5424  5732 D TakHttpResponse: Op: PUT https://127.0.0.1:8443/Marti/api/missions/RT19-RUST/subscription?uid=REDACTED-EMULATOR-UID HTTP/1.1, response: 201
+12-10 07:39:47.889  5424  5727 D TakHttpResponse: Op: GET https://127.0.0.1:8443/Marti/api/missions/RT19-RUST HTTP/1.1, response: 200
+12-10 07:39:47.911  5424  5727 W TakHttpResponse: Op: GET https://127.0.0.1:8443/Marti/api/missions/RT19-RUST/changes?squashed=false&secago=25 HTTP/1.1, response: 400, Bad Request

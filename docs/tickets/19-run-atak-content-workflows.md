@@ -22,5 +22,16 @@ Qualification remains open; the coordinator owns the backlog update.
 
 The [follow-up evidence](../evidence/rt-19/followup/README.md) verifies RT-19a
 native package retrieval, compares native profile import and captures a protobuf
-marker update. Rust CSR trailing-newline parsing and native mission support
-remain open; all original QA settings and permissions were restored.
+marker update. The [enrollment follow-up](../evidence/rt-19b-native/README.md) verifies native
+enrollment and re-enrollment. The Pixel’s original settings were restored.
+
+## Newer ATAK and Data Sync mission run
+
+The [native reconnect comparison](../evidence/rt-19/mission-reconnect/README.md)
+used ATAK-CIV 5.6.0.12 with Data Sync 3.7.4 on the QA emulator. Both servers
+renewed the subscription automatically and delivered a current feed snapshot
+after reconnect. OTS also refreshed the change history. Rusty TAK rejected the
+native `secago` query in the baseline run. The
+[RT-19c rerun](../evidence/rt-19c/README.md) verified that the fixed Rusty TAK
+binary refreshed both the feed history and the Map Items list. The original
+ATAK-CIV 5.5.1.8 client still lacks a verified Data Sync companion.

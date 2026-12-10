@@ -1,0 +1,6 @@
+12-10 07:48:11.968  5424  5732 D TakHttpResponse: Op: PUT https://127.0.0.2:8443/Marti/api/missions/RT19C/subscription?uid=REDACTED-EMULATOR-UID HTTP/1.1, response: 201
+12-10 07:48:12.034  5424  5728 D TakHttpResponse: Op: GET https://127.0.0.2:8443/Marti/api/missions/RT19C HTTP/1.1, response: 200
+12-10 07:48:12.114  5424  5732 D TakHttpResponse: Op: GET https://127.0.0.2:8443/Marti/api/missions/RT19C/changes?squashed=false HTTP/1.1, response: 200
+12-10 07:48:36.074  6462  6788 D TakHttpResponse: Op: PUT https://127.0.0.2:8443/Marti/api/missions/RT19C/subscription?uid=REDACTED-EMULATOR-UID HTTP/1.1, response: 201
+12-10 07:48:36.092  6462  6783 D TakHttpResponse: Op: GET https://127.0.0.2:8443/Marti/api/missions/RT19C HTTP/1.1, response: 200
+12-10 07:48:36.119  6462  6784 D TakHttpResponse: Op: GET https://127.0.0.2:8443/Marti/api/missions/RT19C/changes?squashed=false&secago=24 HTTP/1.1, response: 200

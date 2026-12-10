@@ -722,6 +722,34 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
         ]
     );
     let last = resumed.1["cursor"].as_i64().unwrap();
+    let all_history = request(1, "GET", "/Marti/api/missions/RT12/changes");
+    assert_eq!(all_history.0, 200);
+    for hint in [
+        "25",
+        "0",
+        "-1",
+        "abc",
+        "1.5",
+        "",
+        "9999999999999999999999999999",
+    ] {
+        assert_eq!(
+            request(
+                1,
+                "GET",
+                &format!("/Marti/api/missions/RT12/changes?squashed=false&secago={hint}")
+            ),
+            all_history
+        );
+    }
+    assert_eq!(
+        request(
+            1,
+            "GET",
+            &format!("/Marti/api/missions/RT12/changes?after={cursor}&secago=25")
+        ),
+        resumed
+    );
     assert_eq!(
         request(
             1,
@@ -876,6 +904,10 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
     for (method, target) in [
         ("GET", format!("{root}/RT12")),
         ("GET", format!("{root}/guid/{guid}")),
+        (
+            "GET",
+            format!("{root}/RT12/changes?squashed=false&secago=25"),
+        ),
         ("PUT", format!("{root}/RT12/subscription?uid=outsider")),
     ] {
         assert_eq!(request(2, method, &target).0, 404);
