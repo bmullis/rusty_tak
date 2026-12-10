@@ -121,3 +121,7 @@ response but succeeded on Rusty. Malformed-input handling also differs.
 These are recorded compatibility gaps, not full parity. Build adaptations,
 zero-valued protobuf compatibility and native-client qualification remain
 explicit limitations in the linked evidence.
+
+### Native enrollment follow-up
+
+The pinned ATAK SDK build enrolled and re-enrolled through its native API on the QA Pixel. Both distinct leaves authenticated CoT sessions on Rusty TAK. The app log reported hostname verification off. Manual renewal and expiry-triggered behavior were not exercised. [Native enrollment evidence](evidence/rt-19b-native/README.md)
