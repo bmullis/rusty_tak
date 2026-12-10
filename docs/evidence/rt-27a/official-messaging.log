@@ -1,0 +1,52 @@
+2026-12-09-23:55:48.043 [main] INFO tak.server.ServerConfiguration - Starting ServerConfiguration v5.7-RELEASE-14 using Java 17.0.21.1 with PID 1 (/opt/tak/takserver.war started by root in /opt/tak)
+2026-12-09-23:55:48.046 [main] INFO tak.server.ServerConfiguration - The following 3 profiles are active: "plugins", "messaging", "duplicatelogs"
+2026-12-09-23:55:57.279 [main] WARN o.s.c.s.PostProcessorRegistrationDelegate$BeanPostProcessorChecker - Bean 'serverConfiguration' of type [tak.server.ServerConfiguration$$SpringCGLIB$$0] is not eligible for getting processed by all BeanPostProcessors (for example: not eligible for auto-proxying). The currently created BeanPostProcessor [persistenceAnnotationBeanPostProcessor] is declared through a non-static factory method on that class; consider declaring it as static instead.
+2026-12-09-23:55:59.847 [main] INFO tak.server.util.DataSourceUtils - 2 CPU cores detected. Postgres server maximum allowed connections value is 100. The computed connection pool size is: 49
+2026-12-09-23:56:01.258 [main] WARN org.hibernate.orm.deprecation - HHH90000025: PostgreSQLDialect does not need to be specified explicitly using 'hibernate.dialect' (remove the property setting and it will be selected by default)
+2026-12-09-23:56:14.284 [services-deployment-worker-#55] WARN com.bbn.marti.service.SSLConfig - TLS enabled, but no certificate revocation lists, and OSCP is not enabled in Core Config!
+2026-12-09-23:56:15.436 [main] INFO tak.server.cache.CoTCacheHelper - CoT cache disabled
+2026-12-09-23:56:28.374 [main] INFO c.b.m.sync.JDBCEnterpriseSyncService - file cache explicity disabled.
+2026-12-09-23:56:28.385 [main] INFO c.b.marti.service.SubmissionService - input class type: Input
+2026-12-09-23:56:28.385 [main] INFO c.b.marti.service.SubmissionService - Configuring network input com.bbn.marti.config.Input stdssl:
+2026-12-09-23:56:28.547 [main] WARN com.bbn.marti.service.SSLConfig - TLS enabled, but no certificate revocation lists, and OSCP is not enabled in Core Config!
+2026-12-09-23:56:29.291 [main] INFO c.b.marti.nio.netty.NioNettyBuilder - netty worker pool size 4
+2026-12-09-23:56:30.116 [Thread-5] INFO c.b.marti.nio.netty.NioNettyBuilder - Successfully Started Netty Server for TlsServerInitializer on Port 8089 with watermark WriteBufferWaterMark(low: 4096, high: 8192)
+2026-12-09-23:56:30.644 [main] INFO t.s.f.DistributedFederationManager - not starting disabled v1 federation server.
+2026-12-09-23:56:32.022 [main] INFO com.bbn.marti.nio.server.NioServer - max memory (bytes): 805306368
+2026-12-09-23:56:32.024 [main] INFO com.bbn.marti.nio.server.NioServer - Server started
+2026-12-09-23:56:32.130 [pool-42-thread-1] INFO t.server.federation.FederationServer - Federation server (v2/https) started, listening on port 9001
+2026-12-09-23:56:32.292 [main] INFO t.server.cache.DatafeedCacheHelper - Done initializing PluginDatafeedCacheHelper with buffer cache value: 300 seconds
+2026-12-09-23:56:32.667 [main] INFO com.bbn.marti.util.VersionBean - TAK Server version 5.7-RELEASE-14-HEAD
+2026-12-09-23:56:32.668 [main] INFO c.b.m.sync.EnterpriseSyncCacheHelper - file cache explicity disabled.
+2026-12-09-23:56:32.669 [main] INFO c.b.m.sync.EnterpriseSyncCacheHelper - Initialzed EnterpriseSyncCacheHelper with file cache TTL 120 seconds. Implementation: caffeine
+2026-12-09-23:56:32.686 [main] INFO tak.server.ServerConfiguration - Started ServerConfiguration in 47.144 seconds (process running for 70.78)
+2026-12-09-23:56:32.808 [main] INFO tak.server.ServerConfiguration - Started TAK Server messaging Microservice.
+2026-12-09-23:57:22.233 [takserver-grpc-0] INFO t.server.federation.FederationServer - created v2 federate subscription F9:04:F8:32:13:1B:06:FB:36:16:7C:C8:28:90:FC:48:03:09:26:19:25:05:01:65:08:DC:B7:19:5A:9F:82:73
+2026-12-09-23:57:24.477 [takserver-grpc-0] INFO t.server.federation.FederationServer - federate disconnected or connectivity lost
+
+2026-12-10-00:01:42.500 [takserver-grpc-0] INFO t.server.federation.FederationServer - created v2 federate subscription F9:04:F8:32:13:1B:06:FB:36:16:7C:C8:28:90:FC:48:03:09:26:19:25:05:01:65:08:DC:B7:19:5A:9F:82:73
+2026-12-10-00:01:45.849 [epollEventLoopGroup-4-1] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:1 source=192.168.117.0
+2026-12-10-00:01:45.852 [epollEventLoopGroup-4-2] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:2 source=192.168.117.0
+2026-12-10-00:01:57.779 [takserver-grpc-0] INFO t.server.federation.FederationServer - federate disconnected or connectivity lost
+2026-12-10-00:01:57.802 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:1
+2026-12-10-00:01:57.825 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:2
+2026-12-10-00:03:10.551 [takserver-grpc-0] INFO t.server.federation.FederationServer - created v2 federate subscription F9:04:F8:32:13:1B:06:FB:36:16:7C:C8:28:90:FC:48:03:09:26:19:25:05:01:65:08:DC:B7:19:5A:9F:82:73
+2026-12-10-00:03:13.579 [epollEventLoopGroup-4-3] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:3 source=192.168.117.0
+2026-12-10-00:03:13.584 [epollEventLoopGroup-4-4] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:4 source=192.168.117.0
+2026-12-10-00:03:26.224 [takserver-grpc-0] INFO t.server.federation.FederationServer - federate disconnected or connectivity lost
+2026-12-10-00:03:27.265 [takserver-grpc-0] INFO t.server.federation.FederationServer - created v2 federate subscription F9:04:F8:32:13:1B:06:FB:36:16:7C:C8:28:90:FC:48:03:09:26:19:25:05:01:65:08:DC:B7:19:5A:9F:82:73
+2026-12-10-00:03:38.677 [takserver-grpc-0] INFO t.server.federation.FederationServer - federate disconnected or connectivity lost
+2026-12-10-00:03:44.787 [takserver-grpc-0] INFO t.server.federation.FederationServer - created v2 federate subscription F9:04:F8:32:13:1B:06:FB:36:16:7C:C8:28:90:FC:48:03:09:26:19:25:05:01:65:08:DC:B7:19:5A:9F:82:73
+2026-12-10-00:04:01.234 [takserver-grpc-0] INFO t.server.federation.FederationServer - federate disconnected or connectivity lost
+2026-12-10-00:04:02.282 [takserver-grpc-0] INFO t.server.federation.FederationServer - created v2 federate subscription F9:04:F8:32:13:1B:06:FB:36:16:7C:C8:28:90:FC:48:03:09:26:19:25:05:01:65:08:DC:B7:19:5A:9F:82:73
+2026-12-10-00:04:02.917 [takserver-grpc-0] INFO t.server.federation.FederationServer - federate disconnected or connectivity lost
+2026-12-10-00:04:02.991 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:4
+2026-12-10-00:04:03.004 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:3
+2026-12-10-00:06:13.179 [takserver-grpc-0] INFO t.server.federation.FederationServer - created v2 federate subscription F9:04:F8:32:13:1B:06:FB:36:16:7C:C8:28:90:FC:48:03:09:26:19:25:05:01:65:08:DC:B7:19:5A:9F:82:73
+2026-12-10-00:06:16.190 [epollEventLoopGroup-4-1] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:5 source=192.168.117.0
+2026-12-10-00:06:16.193 [epollEventLoopGroup-4-2] INFO c.b.m.s.DistributedSubscriptionManager - Added Subscription: id=tls:6 source=192.168.117.0
+2026-12-10-00:06:59.271 [takserver-grpc-0] INFO t.server.federation.FederationServer - federate disconnected or connectivity lost
+2026-12-10-00:07:05.412 [takserver-grpc-0] INFO t.server.federation.FederationServer - created v2 federate subscription F9:04:F8:32:13:1B:06:FB:36:16:7C:C8:28:90:FC:48:03:09:26:19:25:05:01:65:08:DC:B7:19:5A:9F:82:73
+2026-12-10-00:07:23.509 [takserver-grpc-0] INFO t.server.federation.FederationServer - federate disconnected or connectivity lost
+2026-12-10-00:07:23.548 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:5
+2026-12-10-00:07:23.566 [RemoveSubscriptionPool-0] INFO c.b.m.s.DistributedSubscriptionManager - Removed Subscription: tls:6

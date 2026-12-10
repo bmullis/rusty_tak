@@ -129,6 +129,8 @@ pub fn serve_with_federation(
             let limits = limits.clone();
             let stop = stop.clone();
             let monitor = monitor.clone();
+            let official_v2 = f.official_v2;
+            let peer = f.peer.clone();
             thread::spawn(move || {
                 while !stop.load(Ordering::Acquire) {
                     if let Ok(socket) =
@@ -139,12 +141,26 @@ pub fn serve_with_federation(
                         if stop.load(Ordering::Acquire) {
                             let _ = socket.shutdown(Shutdown::Both);
                         }
-                        match crate::federation::connect(
-                            socket,
-                            config.clone(),
-                            hostname.clone(),
-                            &limits,
-                        ) {
+                        let connected = if official_v2 {
+                            crate::federation_v2::connect(
+                                socket,
+                                config.clone(),
+                                hostname.clone(),
+                                peer.clone(),
+                                limits.clone(),
+                            )
+                            .map(|(stream, identity)| {
+                                (crate::federation::Stream::Official(stream), identity)
+                            })
+                        } else {
+                            crate::federation::connect(
+                                socket,
+                                config.clone(),
+                                hostname.clone(),
+                                &limits,
+                            )
+                        };
+                        match connected {
                             Ok((stream, identity)) => {
                                 let _ = channel.receive_peer(stream, identity, &policy, &limits);
                             }
@@ -199,6 +215,11 @@ pub fn serve_with_federation(
             };
             match acceptor.accept() {
                 Ok((socket, _)) => {
+                    if peer_ingress && federation.as_ref().is_some_and(|f| f.official_v2) {
+                        // This mode initiates the two RPCs; it does not expose a gRPC server.
+                        let _ = socket.shutdown(Shutdown::Both);
+                        continue;
+                    }
                     if let Err(error) = socket.set_nonblocking(false) {
                         break 'serving Err(error);
                     }

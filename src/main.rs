@@ -54,7 +54,7 @@ fn run() -> Result<(), String> {
     if args.peek().is_some_and(|arg| arg == "--help") {
         println!("{USAGE}");
         println!(
-            "Experimental XML federation (not TAK v2): --federation-bind LOOPBACK:PORT --federation-cert PEM --federation-key PEM --federation-ca PEM --federation-peer SHA256 --federation-channel NAME --federation-hostname DNS [--federation-connect LOOPBACK:PORT]; requires --device-store and explicit peer channel membership."
+            "Federation: --federation-bind LOOPBACK:PORT --federation-cert PEM --federation-key PEM --federation-ca PEM --federation-peer SHA256 --federation-channel NAME --federation-hostname DNS [--federation-connect LOOPBACK:PORT] [--federation-transport xml|official-v2]; default xml is experimental Rust-only; official-v2 is outgoing-only and requires --federation-connect. Requires --device-store and explicit peer channel membership."
         );
         return Ok(());
     }
@@ -76,6 +76,7 @@ fn run() -> Result<(), String> {
             "--package-origin",
             "--missions",
             "--federation-bind",
+            "--federation-transport",
             "--federation-cert",
             "--federation-key",
             "--federation-ca",
@@ -242,6 +243,13 @@ fn run() -> Result<(), String> {
                     .map_err(|_| "invalid federation target")?,
                 options["--federation-hostname"].clone(),
             )
+            .and_then(
+                |f| match options.get("--federation-transport").map(String::as_str) {
+                    None | Some("xml") => Ok(f),
+                    Some("official-v2") => f.use_official_v2(),
+                    _ => Err(std::io::Error::other("invalid federation transport")),
+                },
+            )
             .map_err(|e| e.to_string())?,
         )
     } else {
@@ -298,11 +306,12 @@ fn run() -> Result<(), String> {
     });
     if let Some(f) = &federation {
         println!(
-            "Experimental XML federation listening on {}",
+            "Federation transport configured on {}",
             f.local_addr().map_err(|e| e.to_string())?
         );
         for flag in [
             "--federation-peer",
+            "--federation-transport",
             "--federation-channel",
             "--federation-bind",
             "--federation-connect",

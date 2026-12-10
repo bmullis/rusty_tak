@@ -1,0 +1,97 @@
+[
+  {
+    "name": "/rt27a-db",
+    "image": "sha256:a2fc46b52819d25add4ed93d3da83e106e17ea3ace6883cce3791631c9820bb2",
+    "state": {
+      "Status": "running",
+      "Running": true,
+      "Paused": false,
+      "Restarting": false,
+      "OOMKilled": false,
+      "Dead": false,
+      "Pid": 2176,
+      "ExitCode": 0,
+      "Error": "",
+      "StartedAt": "2026-12-09T23:54:50.407645638Z",
+      "FinishedAt": "0001-01-01T00:00:00Z"
+    },
+    "network_mode": "rt27a-isolated",
+    "published_ports": {
+      "5432/tcp": null,
+      "8089/tcp": null,
+      "9001/tcp": null
+    },
+    "mounts": [
+      {
+        "destination": "/var/lib/postgresql/data",
+        "read_write": true
+      }
+    ]
+  },
+  {
+    "name": "/rt27a-config",
+    "image": "sha256:8fa8154a51eb54bcc7d2579576ed1003beeb81e1efd6b9b2e2bee92d3e42ece3",
+    "state": {
+      "Status": "running",
+      "Running": true,
+      "Paused": false,
+      "Restarting": false,
+      "OOMKilled": false,
+      "Dead": false,
+      "Pid": 3757,
+      "ExitCode": 0,
+      "Error": "",
+      "StartedAt": "2026-12-09T23:55:21.569695653Z",
+      "FinishedAt": "0001-01-01T00:00:00Z"
+    },
+    "network_mode": "container:7a0dc690749897d429663ca2c73e407c17f0bcb036c98542c1a0532fdb190a01",
+    "published_ports": {},
+    "mounts": [
+      {
+        "destination": "/opt/tak",
+        "read_write": true
+      },
+      {
+        "destination": "/opt/tak/takserver.war",
+        "read_write": false
+      },
+      {
+        "destination": "/opt/tak/schemamanager.jar",
+        "read_write": false
+      }
+    ]
+  },
+  {
+    "name": "/rt27a-messaging",
+    "image": "sha256:8fa8154a51eb54bcc7d2579576ed1003beeb81e1efd6b9b2e2bee92d3e42ece3",
+    "state": {
+      "Status": "running",
+      "Running": true,
+      "Paused": false,
+      "Restarting": false,
+      "OOMKilled": false,
+      "Dead": false,
+      "Pid": 3804,
+      "ExitCode": 0,
+      "Error": "",
+      "StartedAt": "2026-12-09T23:55:21.758491695Z",
+      "FinishedAt": "0001-01-01T00:00:00Z"
+    },
+    "network_mode": "container:7a0dc690749897d429663ca2c73e407c17f0bcb036c98542c1a0532fdb190a01",
+    "published_ports": {},
+    "mounts": [
+      {
+        "destination": "/opt/tak",
+        "read_write": true
+      },
+      {
+        "destination": "/opt/tak/takserver.war",
+        "read_write": false
+      },
+      {
+        "destination": "/opt/tak/schemamanager.jar",
+        "read_write": false
+      }
+    ]
+  }
+]

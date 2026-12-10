@@ -1,0 +1,96 @@
+{
+  "cases": {
+    "idle_health": {
+      "window_seconds": 20,
+      "peer_sessions_opened": 1,
+      "peer_sessions_closed": 0
+    },
+    "rusty_to_official": {
+      "window_seconds": 5,
+      "expected": {
+        "rt27a-rusty-to-official": 1
+      },
+      "received": {
+        "rt27a-rusty-to-official": 1
+      },
+      "events": [
+        "<event version=\"2.0\" uid=\"rt27a-rusty-to-official\" type=\"a-f-G-U-C\" how=\"m-g\" time=\"2026-12-10T00:06:36Z\" start=\"2026-12-10T00:06:36Z\" stale=\"2026-12-10T00:11:36Z\"><point lat=\"35.125\" lon=\"-110.25\" hae=\"100.0\" ce=\"10.0\" le=\"10.0\" /><detail><contact callsign=\"RT27A\" /><rt27a unfamiliar=\"preserved\"><nested>synthetic</nested></rt27a><track speed=\"0.0\" course=\"0.0\" /><status battery=\"0\" /><_flow-tags_ TAK-Server-081beaffcda7ea65aa1d4d765c0e9404=\"2026-12-10T00:06:36Z\" /></detail></event>"
+      ]
+    },
+    "official_to_rusty": {
+      "window_seconds": 5,
+      "expected": {
+        "rt27a-rusty-to-official": 1,
+        "rt27a-official-to-rusty": 1
+      },
+      "received": {
+        "rt27a-rusty-to-official": 1,
+        "rt27a-official-to-rusty": 1
+      },
+      "events": [
+        "<event version=\"2.0\" uid=\"rt27a-rusty-to-official\" type=\"a-f-G-U-C\" how=\"m-g\" time=\"2026-12-10T00:06:36Z\" start=\"2026-12-10T00:06:36Z\" stale=\"2026-12-10T00:11:36Z\"><point lat=\"35.125\" lon=\"-110.25\" hae=\"100\" ce=\"10\" le=\"10\" /><detail><contact callsign=\"RT27A\" /><rt27a unfamiliar=\"preserved\"><nested>synthetic</nested></rt27a></detail></event>",
+        "<event version=\"2.0\" uid=\"rt27a-official-to-rusty\" type=\"a-f-G-U-C\" how=\"m-g\" time=\"2026-12-10T00:06:41Z\" start=\"2026-12-10T00:06:41Z\" stale=\"2026-12-10T00:11:41Z\"><point lat=\"35.125\" lon=\"-110.25\" hae=\"100\" ce=\"10\" le=\"10\" /><detail><contact callsign=\"RT27A\" /><rt27a unfamiliar=\"preserved\"><nested>synthetic</nested></rt27a><_flow-tags_ TAK-Server-081beaffcda7ea65aa1d4d765c0e9404=\"2026-12-10T00:06:41Z\" /><status battery=\"0\" /><track speed=\"0\" course=\"0\" /></detail></event>"
+      ]
+    },
+    "import_direction_denied": {
+      "window_seconds": 3,
+      "expected": {},
+      "received": {},
+      "events": []
+    },
+    "import_restored": {
+      "window_seconds": 3,
+      "expected": {
+        "rt27a-import-restored": 1
+      },
+      "received": {
+        "rt27a-import-restored": 1
+      },
+      "events": [
+        "<event version=\"2.0\" uid=\"rt27a-import-restored\" type=\"a-f-G-U-C\" how=\"m-g\" time=\"2026-12-10T00:06:49Z\" start=\"2026-12-10T00:06:49Z\" stale=\"2026-12-10T00:11:49Z\"><point lat=\"35.125\" lon=\"-110.25\" hae=\"100\" ce=\"10\" le=\"10\" /><detail><contact callsign=\"RT27A\" /><rt27a unfamiliar=\"preserved\"><nested>synthetic</nested></rt27a><_flow-tags_ TAK-Server-081beaffcda7ea65aa1d4d765c0e9404=\"2026-12-10T00:06:49Z\" /><status battery=\"0\" /><track speed=\"0\" course=\"0\" /></detail></event>"
+      ]
+    },
+    "disallowed_group": {
+      "window_seconds": 3,
+      "expected": {},
+      "received": {},
+      "events": []
+    },
+    "group_restored": {
+      "window_seconds": 3,
+      "expected": {
+        "rt27a-group-restored": 1
+      },
+      "received": {
+        "rt27a-group-restored": 1
+      },
+      "events": [
+        "<event version=\"2.0\" uid=\"rt27a-group-restored\" type=\"a-f-G-U-C\" how=\"m-g\" time=\"2026-12-10T00:06:56Z\" start=\"2026-12-10T00:06:56Z\" stale=\"2026-12-10T00:11:56Z\"><point lat=\"35.125\" lon=\"-110.25\" hae=\"100.0\" ce=\"10.0\" le=\"10.0\" /><detail><contact callsign=\"RT27A\" /><rt27a unfamiliar=\"preserved\"><nested>synthetic</nested></rt27a><track speed=\"0.0\" course=\"0.0\" /><status battery=\"0\" /><_flow-tags_ TAK-Server-081beaffcda7ea65aa1d4d765c0e9404=\"2026-12-10T00:06:56Z\" /></detail></event>"
+      ]
+    },
+    "untrusted_peer": {
+      "denied": true,
+      "error": "[SSL: TLSV1_ALERT_INTERNAL_ERROR] tlsv1 alert internal error (_ssl.c:1082)",
+      "certificate_sha256": "aa0564379745ddc6899c263ce11c10ee0e61a3483692b53789aeab83a13855fb"
+    },
+    "wrong_pin_and_offline": {
+      "window_seconds": 3,
+      "expected": {},
+      "received": {},
+      "events": []
+    },
+    "reconnect_no_offline_replay": {
+      "window_seconds": 15,
+      "expected": {
+        "rt27a-after-reconnect": 1
+      },
+      "received": {
+        "rt27a-after-reconnect": 1
+      },
+      "events": [
+        "<event version=\"2.0\" uid=\"rt27a-after-reconnect\" type=\"a-f-G-U-C\" how=\"m-g\" time=\"2026-12-10T00:07:08Z\" start=\"2026-12-10T00:07:08Z\" stale=\"2026-12-10T00:12:08Z\"><point lat=\"35.125\" lon=\"-110.25\" hae=\"100.0\" ce=\"10.0\" le=\"10.0\" /><detail><contact callsign=\"RT27A\" /><rt27a unfamiliar=\"preserved\"><nested>synthetic</nested></rt27a><track speed=\"0.0\" course=\"0.0\" /><status battery=\"0\" /><_flow-tags_ TAK-Server-081beaffcda7ea65aa1d4d765c0e9404=\"2026-12-10T00:07:08Z\" /></detail></event>"
+      ]
+    }
+  },
+  "binary_sha256": "252a1dc257f3463b06214072676501b89d5052bd9cda87ae15723b2dfdd4dad9"
+}

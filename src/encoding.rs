@@ -133,7 +133,11 @@ fn escape(value: &str) -> String {
 
 // xmlDetail has no enclosing XML namespace context. Carry declarations inherited
 // from event/detail onto each child element, while retaining its original bytes.
-fn detail_fragment(node: roxmltree::Node<'_, '_>, text: &str, limit: usize) -> io::Result<String> {
+pub(crate) fn detail_fragment(
+    node: roxmltree::Node<'_, '_>,
+    text: &str,
+    limit: usize,
+) -> io::Result<String> {
     let mut result = String::new();
     for child in node.children() {
         let source = &text[child.range()];
@@ -181,6 +185,27 @@ fn detail_fragment(node: roxmltree::Node<'_, '_>, text: &str, limit: usize) -> i
 /// All detail children stay in xmlDetail, as permitted by the pinned schema.
 /// Existing XML recipients never pass through this conversion.
 pub fn to_protobuf(xml: &[u8], limit: usize) -> io::Result<Vec<u8>> {
+    let event = event_from_xml(xml, limit)?;
+    let message = TakMessage {
+        cot_event: Some(event),
+        ..Default::default()
+    };
+    let length = message.encoded_len();
+    if length > limit || length > u32::MAX as usize {
+        return Err(invalid("TAK payload exceeds configured byte limit"));
+    }
+    let mut frame = vec![0xbf];
+    let mut remaining = length;
+    while remaining >= 128 {
+        frame.push((remaining as u8 & 127) | 128);
+        remaining >>= 7;
+    }
+    frame.push(remaining as u8);
+    message.encode(&mut frame).map_err(invalid)?;
+    Ok(frame)
+}
+
+pub(crate) fn event_from_xml(xml: &[u8], limit: usize) -> io::Result<CotEvent> {
     if xml.len() > limit {
         return Err(invalid("CoT exceeds configured byte limit"));
     }
@@ -230,26 +255,10 @@ pub fn to_protobuf(xml: &[u8], limit: usize) -> io::Result<Vec<u8>> {
         releaseable_to: root.attribute("releaseableTo").unwrap_or_default().into(),
         detail,
     };
-    let message = TakMessage {
-        cot_event: Some(event),
-        ..Default::default()
-    };
-    let length = message.encoded_len();
-    if length > limit || length > u32::MAX as usize {
-        return Err(invalid("TAK payload exceeds configured byte limit"));
-    }
-    let mut frame = vec![0xbf];
-    let mut remaining = length;
-    while remaining >= 128 {
-        frame.push((remaining as u8 & 127) | 128);
-        remaining >>= 7;
-    }
-    frame.push(remaining as u8);
-    message.encode(&mut frame).map_err(invalid)?;
-    Ok(frame)
+    Ok(event)
 }
 
-fn to_xml(event: CotEvent, limit: usize) -> io::Result<Vec<u8>> {
+pub(crate) fn to_xml(event: CotEvent, limit: usize) -> io::Result<Vec<u8>> {
     if [event.lat, event.lon, event.hae, event.ce, event.le]
         .iter()
         .any(|v| !v.is_finite())

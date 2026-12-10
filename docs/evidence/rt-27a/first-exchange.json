@@ -1,0 +1,31 @@
+{
+  "cases": {
+    "rusty_to_official": {
+      "window_seconds": 5,
+      "expected": {
+        "rt27a-rusty-to-official": 1
+      },
+      "received": {
+        "rt27a-rusty-to-official": 1
+      },
+      "events": [
+        "<event version=\"2.0\" uid=\"rt27a-rusty-to-official\" type=\"a-f-G-U-C\" how=\"m-g\" time=\"2026-12-10T00:01:47Z\" start=\"2026-12-10T00:01:47Z\" stale=\"2026-12-10T00:06:47Z\"><point lat=\"35.125\" lon=\"-110.25\" hae=\"100.0\" ce=\"10.0\" le=\"10.0\" /><detail><contact callsign=\"RT27A\" /><rt27a unfamiliar=\"preserved\"><nested>synthetic</nested></rt27a><track speed=\"0.0\" course=\"0.0\" /><status battery=\"0\" /><_flow-tags_ TAK-Server-081beaffcda7ea65aa1d4d765c0e9404=\"2026-12-10T00:01:47Z\" /></detail></event>"
+      ]
+    },
+    "official_to_rusty": {
+      "window_seconds": 5,
+      "expected": {
+        "rt27a-rusty-to-official": 1,
+        "rt27a-official-to-rusty": 1
+      },
+      "received": {
+        "rt27a-rusty-to-official": 1
+      },
+      "events": [
+        "<event version=\"2.0\" uid=\"rt27a-rusty-to-official\" type=\"a-f-G-U-C\" how=\"m-g\" time=\"2026-12-10T00:01:47Z\" start=\"2026-12-10T00:01:47Z\" stale=\"2026-12-10T00:06:47Z\"><point lat=\"35.125\" lon=\"-110.25\" hae=\"100\" ce=\"10\" le=\"10\" /><detail><contact callsign=\"RT27A\" /><rt27a unfamiliar=\"preserved\"><nested>synthetic</nested></rt27a></detail></event>"
+      ]
+    }
+  },
+  "binary_sha256": "2a5451d21ae2f4ca225feb105a438bea9e74d496053c4e540c1a86f248f6776e",
+  "error": "AssertionError(('official_to_rusty', {'rt27a-rusty-to-official': 1}, {'rt27a-rusty-to-official': 1, 'rt27a-official-to-rusty': 1}))"
+}

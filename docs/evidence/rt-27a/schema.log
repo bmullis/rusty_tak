@@ -1,0 +1,8 @@
+WARNING: The requested image's platform (linux/amd64) does not match the detected host platform (linux/arm64/v8) and no specific platform was requested
+23:55:09.163 [main] INFO  com.bbn.tak.schema.SchemaManager - trying to load configuration from file CoreConfig.xml
+23:55:09.166 [main] INFO  com.bbn.tak.schema.SchemaManager - trying to load CoreConfig.xml in /opt/tak
+23:55:09.582 [main] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-1 - Starting...
+23:55:09.764 [main] INFO  com.zaxxer.hikari.pool.HikariPool - HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@3adcc812
+23:55:09.766 [main] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-1 - Start completed.
+23:55:12.687 [main] INFO  com.bbn.tak.schema.UpgradeCommand - Successfully applied 94 update(s).
+23:55:12.688 [main] INFO  com.bbn.tak.schema.UpgradeCommand - TAK server database schema is up to date.

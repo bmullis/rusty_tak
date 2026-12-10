@@ -1,0 +1,8 @@
+cargo test --locked: PASS (56 tests)
+cargo clippy --locked --all-targets -- -D warnings: PASS
+cargo fmt --check: PASS
+python3 docs/evidence/rt-27a/probe.py: PASS (10 cases)
+python3 tools/reference/rt27_probe.py target/debug/rusty-tak: PASS (25 cases)
+Python AST, JSON/XML parsing, evidence links and generated-secret/private-key scan: PASS
+git diff --check: PASS
+Cleanup: removed rt27a-config, rt27a-messaging, rt27a-db with volumes, internal network, and local forwarder PID 82748. Original cache and mode-0700 private identities retained outside Git.

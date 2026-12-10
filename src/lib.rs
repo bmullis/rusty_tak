@@ -7,6 +7,8 @@ pub mod directory;
 pub mod encoding;
 pub mod enrollment;
 pub mod federation;
+mod federation_proto;
+mod federation_v2;
 pub mod https;
 pub mod listener;
 pub mod mission;

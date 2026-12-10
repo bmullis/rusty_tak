@@ -1,4 +1,4 @@
-//! Experimental one-hop XML peer transport, not official TAK federation v2.
+//! Pinned one-hop federation credentials: Rust XML or opt-in outgoing official v2.
 use crate::{device, listener, server::Limits};
 use rustls::{
     ClientConfig, ClientConnection, RootCertStore, ServerConfig, ServerConnection, StreamOwned,
@@ -15,12 +15,14 @@ use std::{
 pub(crate) enum Stream {
     Server(StreamOwned<ServerConnection, TcpStream>),
     Client(StreamOwned<ClientConnection, TcpStream>),
+    Official(crate::federation_v2::Stream),
 }
 impl Stream {
     pub fn socket(&self) -> &TcpStream {
         match self {
             Self::Server(s) => &s.sock,
             Self::Client(s) => &s.sock,
+            Self::Official(s) => &s.socket,
         }
     }
 }
@@ -29,6 +31,7 @@ impl Read for Stream {
         match self {
             Self::Server(s) => s.read(bytes),
             Self::Client(s) => s.read(bytes),
+            Self::Official(s) => s.read(bytes),
         }
     }
 }
@@ -37,12 +40,14 @@ impl Write for Stream {
         match self {
             Self::Server(s) => s.write(bytes),
             Self::Client(s) => s.write(bytes),
+            Self::Official(s) => s.write(bytes),
         }
     }
     fn flush(&mut self) -> io::Result<()> {
         match self {
             Self::Server(s) => s.flush(),
             Self::Client(s) => s.flush(),
+            Self::Official(s) => s.flush(),
         }
     }
 }
@@ -83,6 +88,7 @@ impl Peer {
 }
 
 pub struct Federation {
+    pub(crate) official_v2: bool,
     pub(crate) listener: TcpListener,
     pub(crate) server: Arc<ServerConfig>,
     pub(crate) client: Arc<ClientConfig>,
@@ -91,6 +97,15 @@ pub struct Federation {
     pub(crate) hostname: rustls::pki_types::ServerName<'static>,
 }
 impl Federation {
+    /// Opt into the narrow outgoing official v2 transport; incoming XML remains disabled.
+    pub fn use_official_v2(mut self) -> io::Result<Self> {
+        if self.connect.is_none() {
+            return Err(io::Error::other("official v2 requires outgoing target"));
+        }
+        self.official_v2 = true;
+        Arc::make_mut(&mut self.client).alpn_protocols = vec![b"h2".to_vec()];
+        Ok(self)
+    }
     /// Credentials are dedicated to federation; the peer CA is independent of client ingress.
     #[allow(clippy::too_many_arguments)]
     pub fn bind(
@@ -124,6 +139,7 @@ impl Federation {
             .map_err(io::Error::other)?;
         let (listener, server) = listener::bind(address, cert, key, ca)?;
         Ok(Self {
+            official_v2: false,
             listener,
             server,
             client: Arc::new(client),

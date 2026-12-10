@@ -1,0 +1,10 @@
+{
+  "tls": {
+    "version": "TLSv1.3",
+    "alpn": "h2",
+    "cipher": "TLS_AES_256_GCM_SHA384"
+  },
+  "health": 1,
+  "client_stream_active": true,
+  "server_stream_active": true
+}

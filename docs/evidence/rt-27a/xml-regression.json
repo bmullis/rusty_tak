@@ -1,0 +1,206 @@
+{
+  "transport": "experimental Rust XML mTLS, not official federation v2",
+  "cases": {
+    "authorized": {
+      "window_seconds": 1,
+      "expected": {
+        "authorized": 1
+      },
+      "received": {
+        "authorized": 1
+      }
+    },
+    "fragmented_and_updated": {
+      "window_seconds": 1,
+      "expected": {
+        "updated": 2
+      },
+      "received": {
+        "updated": 2
+      }
+    },
+    "export_denied": {
+      "window_seconds": 1,
+      "expected": {},
+      "received": {}
+    },
+    "import_denied": {
+      "window_seconds": 1,
+      "expected": {},
+      "received": {}
+    },
+    "out_of_scope_common_channel": {
+      "window_seconds": 1,
+      "expected": {},
+      "received": {}
+    },
+    "restored": {
+      "window_seconds": 1,
+      "expected": {
+        "restored": 1
+      },
+      "received": {
+        "restored": 1
+      }
+    },
+    "foreign_ca": {
+      "window_seconds": 1,
+      "expected": {},
+      "received": {}
+    },
+    "same_ca_unconfigured": {
+      "window_seconds": 1,
+      "expected": {},
+      "received": {}
+    },
+    "anonymous": {
+      "window_seconds": 1,
+      "expected": {},
+      "received": {}
+    },
+    "peer_on_client_ingress": {
+      "window_seconds": 1,
+      "expected": {},
+      "received": {}
+    },
+    "reciprocal_link": {
+      "window_seconds": 1,
+      "expected": {},
+      "received": {}
+    },
+    "after_reciprocal_attempt": {
+      "window_seconds": 3,
+      "expected": {
+        "cycle-bounded": 1
+      },
+      "received": {
+        "cycle-bounded": 1
+      }
+    },
+    "reverse_on_same_transport": {
+      "window_seconds": 1,
+      "expected": {
+        "reverse": 1
+      },
+      "received": {
+        "reverse": 1
+      }
+    },
+    "reverse_local": {
+      "window_seconds": 1,
+      "expected": {
+        "reverse": 1
+      },
+      "received": {
+        "reverse": 1
+      }
+    },
+    "before_disconnect": {
+      "window_seconds": 1,
+      "expected": {
+        "before": 1
+      },
+      "received": {
+        "before": 1
+      }
+    },
+    "peer_heartbeat_not_echoed": {
+      "window_seconds": 1,
+      "expected": {},
+      "received": {}
+    },
+    "peer_heartbeat_not_relayed": {
+      "window_seconds": 1,
+      "expected": {},
+      "received": {}
+    },
+    "disconnected": {
+      "window_seconds": 1,
+      "expected": {},
+      "received": {}
+    },
+    "reconnected_no_replay": {
+      "window_seconds": 3,
+      "expected": {
+        "after": 1
+      },
+      "received": {
+        "after": 1
+      }
+    },
+    "automatic_retry": {
+      "window_seconds": 1,
+      "expected": {
+        "automatic-retry": 1
+      },
+      "received": {
+        "automatic-retry": 1
+      }
+    },
+    "outbound_wrong_pin": {
+      "window_seconds": 1,
+      "expected": {},
+      "received": {}
+    },
+    "outbound_wrong_hostname": {
+      "window_seconds": 1,
+      "expected": {},
+      "received": {}
+    },
+    "final_control": {
+      "window_seconds": 1,
+      "expected": {
+        "final-control": 1
+      },
+      "received": {
+        "final-control": 1
+      }
+    },
+    "two_rust_reciprocal_connectors": {
+      "window_seconds": 3,
+      "expected": {
+        "two-connectors": 1
+      },
+      "received": {
+        "two-connectors": 1
+      }
+    },
+    "disabled_peer": {
+      "window_seconds": 1,
+      "expected": {},
+      "received": {}
+    }
+  },
+  "ports": {
+    "a": 62164,
+    "b": 62165,
+    "af": 62166,
+    "bf": 62167
+  },
+  "fingerprints": {
+    "a": "920c8768ed1a8908ab186e996134393ac56e74b6c806e30c8af13199f9f8b145",
+    "b": "2a149d04cdd08f231edf0e1be2f0a12838ee3a56ec56e79255c3fe7c5185e833",
+    "sender": "458970d2eca202bc06da6fba1ee588ea3fe9757dbb96412a68a1715be7c2523d",
+    "receiver": "d4f1bd7d939cd84cc9a069407f5387b0123315a4693d2172d0fe7a3443b0f243",
+    "outsider": "9afda4509d69b42356f41b44f5947539ef2ca835283c066edd5dd370a11240f9",
+    "foreign-leaf": "9a07dcc674d0bb776c25293e970c66a0ef5f3b55ccb0169f02469fc21b21b8f9"
+  },
+  "binary_sha256": "252a1dc257f3463b06214072676501b89d5052bd9cda87ae15723b2dfdd4dad9",
+  "final_monitor": [
+    "monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=10 closed=10 capacity_rejected=0 authentication_rejected=3 authorization_rejected=2 deliveries=11 delivered=11 dropped=0 pending=0",
+    "monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=5 closed=5 capacity_rejected=0 authentication_rejected=1 authorization_rejected=0 deliveries=11 delivered=11 dropped=0 pending=0",
+    "monitor_v1 ready=false connection_limit=64 connections=1 sessions=1 accepted=2 closed=1 capacity_rejected=0 authentication_rejected=1 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0",
+    "monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=2 closed=2 capacity_rejected=0 authentication_rejected=1 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0",
+    "monitor_v1 ready=false connection_limit=64 connections=1 sessions=1 accepted=4 closed=3 capacity_rejected=0 authentication_rejected=1 authorization_rejected=0 deliveries=2 delivered=2 dropped=0 pending=0",
+    "monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=4 closed=4 capacity_rejected=0 authentication_rejected=1 authorization_rejected=0 deliveries=2 delivered=2 dropped=0 pending=0",
+    "monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=8 closed=8 capacity_rejected=0 authentication_rejected=3 authorization_rejected=0 deliveries=2 delivered=2 dropped=0 pending=0",
+    "monitor_v1 ready=false connection_limit=64 connections=1 sessions=1 accepted=4 closed=3 capacity_rejected=0 authentication_rejected=1 authorization_rejected=2 deliveries=0 delivered=0 dropped=0 pending=0",
+    "monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=4 closed=4 capacity_rejected=0 authentication_rejected=1 authorization_rejected=2 deliveries=0 delivered=0 dropped=0 pending=0",
+    "monitor_v1 ready=false connection_limit=64 connections=1 sessions=1 accepted=4 closed=3 capacity_rejected=0 authentication_rejected=3 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0",
+    "monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=4 closed=4 capacity_rejected=0 authentication_rejected=3 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0",
+    "monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=11 closed=11 capacity_rejected=0 authentication_rejected=1 authorization_rejected=0 deliveries=2 delivered=2 dropped=0 pending=0",
+    "monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=11 closed=11 capacity_rejected=0 authentication_rejected=1 authorization_rejected=0 deliveries=2 delivered=2 dropped=0 pending=0",
+    "monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=10 closed=10 capacity_rejected=0 authentication_rejected=1 authorization_rejected=2 deliveries=1 delivered=1 dropped=0 pending=0",
+    "monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=10 closed=10 capacity_rejected=0 authentication_rejected=1 authorization_rejected=2 deliveries=1 delivered=1 dropped=0 pending=0"
+  ]
+}
