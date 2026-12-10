@@ -1,0 +1,13 @@
+# RT-19a · Support native ATAK package discovery
+
+Serve the package discovery route used by ATAK-CIV 5.5.1.8 and return the captured response fields and content links. Preserve the existing package access and upload policy.
+
+**Owner label** `ready-for-agent`
+
+**Blocked by** [RT-11](11-upload-and-retrieve-a-data-package.md) and the [RT-19 discovery capture](../evidence/rt-19/README.md).
+
+## Acceptance
+
+- [ ] The compiled server answers the captured native search request with the permitted synthetic package and a usable download link. The downloaded digest matches.
+- [ ] An unrelated authenticated identity and a request without a trusted identity cannot discover or download the package. Existing package routes still pass their tests.
+- [ ] The pinned ATAK app lists and downloads the package on the QA connection. Record cropped evidence and restore the original connection settings.

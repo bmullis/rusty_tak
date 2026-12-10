@@ -39,7 +39,8 @@ See the [roadmap](roadmap.md) for execution order, external prerequisites and co
 - [x] [RT-16 · Expose readiness and resource counts](tickets/16-expose-readiness-and-resource-counts.md) · [Verification evidence](evidence/rt-16-readiness.md)
 - [x] [RT-17 · Restore durable server state](tickets/17-restore-durable-server-state.md) · [Recovery evidence](evidence/rt-17-state-restore.md)
 - [x] [RT-18 · Rehearse a local release](tickets/18-rehearse-a-local-release.md) · [Release evidence](evidence/rt-18/README.md)
-- [ ] [RT-19 · Run ATAK content workflows](tickets/19-run-atak-content-workflows.md)
+- [ ] [RT-19 · Run ATAK content workflows](tickets/19-run-atak-content-workflows.md) · [Native ATAK observations](evidence/rt-19/README.md). Enrollment, packages, mission and OTS profile comparisons remain open.
+- [ ] [RT-19a · Support native ATAK package discovery](tickets/19a-support-native-atak-package-discovery.md)
 - [ ] [RT-20 · Verify WinTAK workflows](tickets/20-verify-wintak-workflows.md)
 - [ ] [RT-21 · Verify iTAK workflows](tickets/21-verify-itak-workflows.md)
 - [ ] [RT-22 · Select the open-source license](tickets/22-select-the-open-source-license.md)
