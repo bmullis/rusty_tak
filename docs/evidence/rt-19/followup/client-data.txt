@@ -1,0 +1,5 @@
+Tool-observed native client data (transcription, not raw log):
+OTS native imported preference rt19SyntheticProfile=alpha.
+Rust native imported preference rt19SyntheticProfile=beta.
+Native MapView.getMapItem(rt19-proto-001).getPoint(): 35.0,-110.0 then 35.01,-110.02.
+Downloaded archive SHA-256: 39ba04080c40a583b3ac7a3a153d01e933ac2e8a191adad132589fa0b4a75224

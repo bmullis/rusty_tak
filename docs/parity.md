@@ -94,16 +94,19 @@ CA-only broadcast configuration; protobuf and managed channels remain separate.
 
 ## Native Android content qualification (RT-19)
 
-[RT-19 observations](evidence/rt-19/README.md) exercise the pinned ATAK-CIV
-5.5.1.8 build against OTS 1.7.0 and Rust snapshot `f6d7d056`.
-OTS package discovery has cropped visual evidence and a downloaded synthetic
-file digest. The same native browser requests `/Marti/sync/search`; Rust
-returns 404, so native Rust retrieval remains open. Rust assigned-profile import
-and TAK v1 negotiation were observed in client logs, without profile/map visual
-evidence or a fresh protobuf marker update. OTS profile evidence remains
-scripted. Enrollment failed in the client trust setup before signing requests;
-native mission reconnect was unavailable because no Data Sync tool was present.
-These gaps remain open and are distinct from the scripted prerequisite results.
+[First RT-19 observations](evidence/rt-19/README.md) and the
+[follow-up on f35a370](evidence/rt-19/followup/README.md) exercise pinned
+ATAK-CIV 5.5.1.8 against OTS 1.7.0 and Rust. Native Rust package discovery and
+retrieval now have cropped visual evidence, a complete downloaded archive
+matching the fixture digest, and native success logs. OTS and Rust profiles
+were imported through the native client, with app preference readbacks;
+these are instrumented native exchanges, without UI preference screenshots.
+Rust TAK v1 has retained negotiation logs, two native point readbacks and a
+cropped synthetic marker display. Enrollment reaches both servers with valid
+app-scoped trust: OTS signing succeeds, but Rust rejects the native CSR's final
+newline (400; trimmed diagnostic replay 200). Native Rust enrollment/renewal
+and mission reconnect remain open; no supported Data Sync workflow was
+identified in the installed build. Scripted prerequisites do not close them.
 
 ## TAK version-1 encoding comparison (RT-28a)
 

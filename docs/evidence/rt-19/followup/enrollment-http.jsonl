@@ -1,0 +1,2 @@
+{"method": "GET", "path": "/Marti/api/tls/config", "status": 200, "content_type": null, "accept": "*/*", "body_length": 0}
+{"method": "POST", "path": "/Marti/api/tls/signClient/v2?clientUid=<redacted>&version=ATAK+v5.5.1.8+%287f381e4d%29", "status": 400, "content_type": "application/octet-stream", "accept": "application/xml", "body_length": 1577}

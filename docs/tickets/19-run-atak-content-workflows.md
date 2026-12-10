@@ -19,3 +19,8 @@ Record results against [the roadmap’s evidence rules](../roadmap.md#closing-a-
 package retrieval, Rust's first package-browser route divergence, Rust profile
 import and TAK v1 negotiation, plus enrollment and mission-client blockers.
 Qualification remains open; the coordinator owns the backlog update.
+
+The [follow-up evidence](../evidence/rt-19/followup/README.md) verifies RT-19a
+native package retrieval, compares native profile import and captures a protobuf
+marker update. Rust CSR trailing-newline parsing and native mission support
+remain open; all original QA settings and permissions were restored.

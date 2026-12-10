@@ -1,0 +1,14 @@
+--------- beginning of main
+12-09 17:35:26.782 D/MissionPackageDownloader( 8368): Mission Package query request created for: localhost:18089:ssl, public
+12-09 17:35:26.857 D/MissionPackageDownloader( 8368): Queried: 1 Mission Packages
+12-09 17:35:41.060 D/MissionPackageDownloader( 8368): File Transfer download request created for: rt19.zip /storage/emulated/0/atak/tools/datapackage/incoming/rt19.zip, localhost:18089:ssl SHA256=39ba04080c40a583b3ac7a3a153d01e933ac2e8a191adad132589fa0b4a75224 from TAK Server
+12-09 17:35:41.093 D/GetFileTransferOperation( 8368): Sending File Transfer request to: https://localhost:19443/Marti/sync/content?hash=39ba04080c40a583b3ac7a3a153d01e933ac2e8a191adad132589fa0b4a75224
+12-09 17:35:41.132 D/GetFileTransferOperation( 8368): processing response
+12-09 17:35:41.144 D/GetFileTransferOperation( 8368): TAK Server sending rt19.zip (100% of 628 B) 157.0 KB/s, 0s remaining
+12-09 17:35:41.148 D/GetFileTransferOperation( 8368): File Transfer downloaded and verified
+12-09 17:35:41.167 D/GetFileTransferOperation( 8368): Processing: https://localhost:19443/Marti/sync/content?hash=39ba04080c40a583b3ac7a3a153d01e933ac2e8a191adad132589fa0b4a75224 with instructions: NoImportNoDelete
+12-09 17:35:41.167 D/GetFileTransferOperation( 8368): Did not import or delete Package: /storage/emulated/0/atak/tools/datapackage/incoming/39ba04080c40a583b3ac7a3a153d01e933ac2e8a191adad132589fa0b4a75224
+12-09 17:35:41.195 D/GetFileTransferOperation( 8368): File Transfer processed 628 bytes in 0.105000 seconds
+12-09 17:35:41.195 D/MissionPackageDownloader( 8368): Not downloaded: rt19.zip,628,39ba04080c40a583b3ac7a3a153d01e933ac2e8a191adad132589fa0b4a75224,/storage/emulated/0/atak/tools/datapackage/incoming/rt19.zip,null,39ba04080c40a583b3ac7a3a153d01e933ac2e8a191adad132589fa0b4a75224
+12-09 17:35:41.199 D/MissionPackageDownloader( 8368): Package received contents: RT19 Synthetic, /storage/emulated/0/atak/tools/datapackage/incoming/39ba04080c40a583b3ac7a3a153d01e933ac2e8a191adad132589fa0b4a75224, 1 Files, 0 Map Items
+12-09 17:35:41.201 D/MissionPackageDownloader( 8368): File Transfer Download Complete - Successfully downloaded file: rt19.zip /storage/emulated/0/atak/tools/datapackage/incoming/rt19.zip, localhost:18089:ssl SHA256=39ba04080c40a583b3ac7a3a153d01e933ac2e8a191adad132589fa0b4a75224 from TAK Server to /storage/emulated/0/atak/tools/datapackage/incoming/39ba04080c40a583b3ac7a3a153d01e933ac2e8a191adad132589fa0b4a75224, number attempts: 1

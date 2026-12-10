@@ -1,5 +1,9 @@
 # RT-19 — native ATAK content observations
 
+See the [follow-up run](followup/README.md) for resolved package retrieval, native
+OTS/Rust profile imports, enrollment CSR diagnosis and a displayed protobuf update.
+The observations below describe the original snapshot.
+
 Run on 2026-12-09 local time (UTC−07:00), crossing into 2026-12-10 UTC.
 **Qualification remains open.** The Pixel was available; the package browser
 found a Rust route incompatibility, enrollment stopped inside the client, and

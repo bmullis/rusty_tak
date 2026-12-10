@@ -1,0 +1,44 @@
+12-09 17:29:16.479 D/CertificateEnrollmentClient( 8368): CertificateConfigRequest created for: 127.0.0.1
+12-09 17:29:16.512 D/CertificateEnrollmentClient( 8368): 1 trust anchors found for enrollment
+12-09 17:29:18.450 I/CommsMapComponentCommo( 8368): URLReq: Creating download transfer transaction - id 5 URL https://127.0.0.1:8446/Marti/api/tls/config local mem
+12-09 17:29:18.535 I/CommsMapComponentCommo( 8368): URLReq: id 5 transfer succeeded - status 1 (); transferred 225 of 225
+12-09 17:29:18.637 I/CommsMapComponentCommo( 8368): URLReq: Creating upload transfer transaction - id 6 URL https://127.0.0.1:8446/Marti/api/tls/signClient/v2?clientUid=ANDROID-<redacted>&version=ATAK+v5.5.1.8+%287f381e4d%29 local mem
+12-09 17:29:18.934 I/CommsMapComponentCommo( 8368): URLReq: id 6 transfer succeeded - status 1 (); transferred 1569 of 1569
+12-09 17:29:45.646 D/DeviceProfileClient( 8368): getProfile request: localhost/false/true/true/null/na/null/09a6f18f-d4bd-4db4-b5e0-eeff92a625a3
+12-09 17:29:45.710 D/DeviceProfileOperation( 8368): Getting profile: GET https://localhost:19443/Marti/api/device/profile/connection?syncSecago=0&clientUid=ANDROID-<redacted> HTTP/1.1
+12-09 17:29:45.805 D/DeviceProfileOperation( 8368): processResults: /storage/emulated/0/atak/tools/datapackage/incoming/602c37a9-90b1-4f65-bca7-931b27d029f1
+12-09 17:29:45.811 D/DeviceProfileOperation( 8368): Auto importing/deleting Package: /storage/emulated/0/atak/tools/datapackage/incoming/602c37a9-90b1-4f65-bca7-931b27d029f1
+12-09 17:29:45.920 D/DeviceProfileOperation( 8368): Imported: Device Profile, /storage/emulated/0/atak/tools/datapackage/incoming/602c37a9-90b1-4f65-bca7-931b27d029f1, 2 Files, 0 Map Items
+12-09 17:30:07.770 D/CertificateEnrollmentClient( 8368): CertificateConfigRequest created for: 127.0.0.1
+12-09 17:30:07.788 D/CertificateEnrollmentClient( 8368): 1 trust anchors found for enrollment
+12-09 17:30:08.734 I/CommsMapComponentCommo( 8368): URLReq: Creating download transfer transaction - id 7 URL https://127.0.0.1:8446/Marti/api/tls/config local mem
+12-09 17:30:08.780 I/CommsMapComponentCommo( 8368): URLReq: id 7 transfer succeeded - status 1 (); transferred 229 of 229
+12-09 17:30:08.814 I/CommsMapComponentCommo( 8368): URLReq: Creating upload transfer transaction - id 8 URL https://127.0.0.1:8446/Marti/api/tls/signClient/v2?clientUid=ANDROID-<redacted>&version=ATAK+v5.5.1.8+%287f381e4d%29 local mem
+12-09 17:30:09.047 I/CommsMapComponentCommo( 8368): URLReq: id 8 transfer failed - status 14 (); transferred 1577 of 1577
+12-09 17:30:09.048 E/CommsMapComponentCommo( 8368): enrollment id: 4 signing (v2) failed ((null))
+12-09 17:30:09.050 E/CertificateEnrollmentClient( 8368): CertificateEnrollmentRequest Failed - Other Error
+12-09 17:30:09.051 D/CotService( 8368): reconnectStreams
+12-09 17:30:09.055 D/CotService( 8368): Validating certificate for: localhost
+12-09 17:30:09.079 D/CotService( 8368): TLS certificate is valid for: localhost, CN=rustytak-android,OU=OpenTAKServer,O=ZZ,L=YY,ST=XX,C=WW: true
+12-09 17:30:09.088 D/CotService( 8368): Truststore is valid for: localhost, CN=OpenTAKServer-CA,OU=OpenTAKServer,O=ZZ,L=YY,ST=XX,C=WW: true
+12-09 17:30:09.917 I/CommsMapComponentCommo( 8368): Initiating attempt to resolve tak server localhost for connection ssl:localhost:18089
+12-09 17:30:09.918 I/CommsMapComponentCommo( 8368): Resolver (<address>) Trying to resolve address: localhost
+12-09 17:30:09.923 I/CommsMapComponentCommo( 8368): Success resolving tak server address: localhost
+12-09 17:31:54.260 D/DeviceProfileClient( 8368): getProfile request: localhost/false/true/true/null/na/null/15202606-52ea-478a-a77a-8594d041dd6b
+12-09 17:31:54.328 D/DeviceProfileOperation( 8368): Getting profile: GET https://localhost:19443/Marti/api/device/profile/connection?syncSecago=0&clientUid=ANDROID-<redacted> HTTP/1.1
+12-09 17:31:54.388 D/DeviceProfileOperation( 8368): processResults: /storage/emulated/0/atak/tools/datapackage/incoming/2b8e4945-043d-404b-ae6a-2f327c3ed3af
+12-09 17:31:54.399 D/DeviceProfileOperation( 8368): Auto importing/deleting Package: /storage/emulated/0/atak/tools/datapackage/incoming/2b8e4945-043d-404b-ae6a-2f327c3ed3af
+12-09 17:31:54.462 D/DeviceProfileOperation( 8368): Imported: RT19 Profile Beta, /storage/emulated/0/atak/tools/datapackage/incoming/2b8e4945-043d-404b-ae6a-2f327c3ed3af, 1 Files, 0 Map Items
+12-09 17:36:11.063 I/CommsMapComponentCommo( 8368): Initiating streaming network connection for ssl:localhost:18089
+12-09 17:36:11.085 I/CommsMapComponentCommo( 8368): Stream connection to ssl:localhost:18089 is up!
+12-09 17:36:11.092 D/DeviceProfileClient( 8368): getProfile request: localhost/false/true/true/null/na/null/931c5ed2-1ec5-4f0c-9a88-43ff8219bcc9
+12-09 17:36:11.130 D/DeviceProfileOperation( 8368): Getting profile: GET https://localhost:19443/Marti/api/device/profile/connection?syncSecago=324&clientUid=ANDROID-<redacted> HTTP/1.1
+12-09 17:36:11.143 D/DeviceProfileOperation( 8368): processResults: /storage/emulated/0/atak/tools/datapackage/incoming/7a8f7c40-a696-42fd-b2fd-aae11542bbb6
+12-09 17:36:11.150 D/DeviceProfileOperation( 8368): Auto importing/deleting Package: /storage/emulated/0/atak/tools/datapackage/incoming/7a8f7c40-a696-42fd-b2fd-aae11542bbb6
+12-09 17:36:11.154 I/CommsMapComponentCommo( 8368): TakServer ssl:localhost:18089 Proto Negotiate: Server supports protocol versions: 1
+12-09 17:36:11.155 I/CommsMapComponentCommo( 8368): TakServer ssl:localhost:18089 Proto Negotiate: Server supports protocol extensions:
+12-09 17:36:11.156 I/CommsMapComponentCommo( 8368): TakServer ssl:localhost:18089 Proto Negotiate: Requesting transition to protocol version 1
+12-09 17:36:11.162 I/CommsMapComponentCommo( 8368): TakServer ssl:localhost:18089 Proto Negotiate: Protocol negotiation request accepted, swapping proto version
+12-09 17:36:11.225 D/DeviceProfileOperation( 8368): Imported: RT19 Profile Beta, /storage/emulated/0/atak/tools/datapackage/incoming/7a8f7c40-a696-42fd-b2fd-aae11542bbb6, 1 Files, 0 Map Items
+12-09 17:36:11.230 D/DeviceProfileCallback( 8368): DeviceProfileRequest finished successfully: 1648258584
+12-09 17:36:11.231 D/DeviceProfileClient( 8368): callbackReceived: localhost/false/true/true/null/na/null/931c5ed2-1ec5-4f0c-9a88-43ff8219bcc9

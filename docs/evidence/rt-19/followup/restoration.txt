@@ -1,0 +1,5 @@
+Before restart: all restored internal shared_prefs/databases/files and external atak regular-file content hashes matched their pre-test backup inventories.
+After restart: AppOps mode inventory unchanged; API port 8443; synthetic profile preference absent; original client and CA certificates valid; localhost:18089 stream up.
+Original USB reverse mappings 8083->8083 and 18089->18089; no forward mappings.
+Original four QA containers running; temporary OTS clone and HTTPS sidecar removed; temporary Rust and diagnostic proxy stopped; followup-only original QA account removed.
+Background permission prompt denied; no system trust or permission changes.

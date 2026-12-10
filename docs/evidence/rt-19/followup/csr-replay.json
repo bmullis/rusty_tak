@@ -1,0 +1,17 @@
+[
+  {
+    "case": "native",
+    "status": 400,
+    "bytes": 1577
+  },
+  {
+    "case": "trim-final-newline",
+    "status": 200,
+    "bytes": 1576
+  },
+  {
+    "case": "compact-base64",
+    "status": 200,
+    "bytes": 1552
+  }
+]
