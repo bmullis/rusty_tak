@@ -1,0 +1,8 @@
+{"project": "rustytak-rt28d-a5522736", "cot_port": 64085, "https_port": 64086, "bind": "127.0.0.1"}
+PASS OTS 1.7.0; cot_parser consumers=1
+PASS rustytak-sender: TLS 1.2 with CA and localhost verification
+PASS rustytak-recipient: TLS 1.2 with CA and localhost verification
+PASS missing client certificate denied: SSLV3_ALERT_HANDSHAKE_FAILURE
+PASS server log: PEER_DID_NOT_RETURN_A_CERTIFICATE
+{"certificate_sha256": {"ca": "ff484432f60d5e732c2e2b4487529c0ac478ccac134013f5b6ca9e007731265f", "sender": "a01e151cd44875bd13a2e2e22daf3dc595df53248a7b6d6b1a72249d1cbfb269"}}
+PASS stack stopped and project volumes removed

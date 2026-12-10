@@ -1,0 +1,59 @@
+[
+  {
+    "url": "https://raw.githubusercontent.com/TAK-Product-Center/atak-civ/7d583c8834f7f432da8dfc4a1e7c61d7df65e846/atak/ATAK/app/src/main/java/com/atakmap/android/update/ProductInformation.java",
+    "sha256": "fd0e8c85b69ea28a991a4920e89b4c3a005c8b1313bd2c8ce2588bbb720663c2"
+  },
+  {
+    "url": "https://raw.githubusercontent.com/TAK-Product-Center/atak-civ/7d583c8834f7f432da8dfc4a1e7c61d7df65e846/atak/ATAK/app/src/main/java/com/atakmap/android/update/RemoteProductProvider.java",
+    "sha256": "cd6ea7724045ae4cb90ba164517b7e317df5ac0f38b937857d5dbf297751aad0"
+  },
+  {
+    "url": "https://raw.githubusercontent.com/TAK-Product-Center/atak-civ/7d583c8834f7f432da8dfc4a1e7c61d7df65e846/atak/ATAK/app/src/main/java/com/atak/plugins/impl/PluginValidator.java",
+    "sha256": "ef91724364f20b959dd690d767bf8bd9bd0f6cc9bd5dd801671811db57ac1117"
+  },
+  {
+    "url": "https://raw.githubusercontent.com/TAK-Product-Center/atak-civ/7d583c8834f7f432da8dfc4a1e7c61d7df65e846/plugin-examples/helloworld/README.md",
+    "sha256": "fa17a4c7c7809065db22ac04ba5424b64da19f04f5984db8d2f87671e97182af"
+  },
+  {
+    "url": "https://raw.githubusercontent.com/TAK-Product-Center/atak-civ/7d583c8834f7f432da8dfc4a1e7c61d7df65e846/plugin-examples/helloworld/app/build.gradle",
+    "sha256": "892ac4bd55529f8baf2f0728e2cf46c8bc3523e238f027f18c150b6169827ff7"
+  },
+  {
+    "url": "https://raw.githubusercontent.com/TAK-Product-Center/atak-civ/7d583c8834f7f432da8dfc4a1e7c61d7df65e846/plugin-examples/helloworld/app/src/main/AndroidManifest.xml",
+    "sha256": "bf3219bca12a391a75c5ec31284e714d0456f79e5b2c63de6856e89cf4aa3363"
+  },
+  {
+    "url": "https://github.com/brian7704/OpenTAKServer/blob/9133c42f40a5519c77469fa03013b0fb1e54f9bf/opentakserver/blueprints/ots_api/package_api.py",
+    "sha256": "b01f82e0678a40fc2d5b42b8b90516a3ef9ca46d8e65878b14ecbb26201a69e4"
+  },
+  {
+    "url": "https://github.com/brian7704/OpenTAKServer/blob/9133c42f40a5519c77469fa03013b0fb1e54f9bf/opentakserver/models/Packages.py",
+    "sha256": "aedee0e66dc9703445da0e5df86874c1029f17457979c1a5946f180c3abefb26"
+  },
+  {
+    "url": "https://github.com/brian7704/OpenTAKServer/blob/9133c42f40a5519c77469fa03013b0fb1e54f9bf/opentakserver/blueprints/marti_api/marti_api.py",
+    "sha256": "d250345c2d13049033c4837d57349a519a07199fe896f4ed51d76ae358003bf0"
+  },
+  {
+    "url": "https://github.com/brian7704/OpenTAKServer-UI/blob/3cc52c248f07bb866ce2815f9d6fed1c71064de2/src/pages/PluginUpdates.tsx",
+    "sha256": "1ad0273bf6ed199657bd6599cdaeae7c2325146ed03e83422878282158c7d5f9"
+  },
+  {
+    "url": "https://github.com/brian7704/OpenTAKServer-UI/blob/3cc52c248f07bb866ce2815f9d6fed1c71064de2/package-lock.json",
+    "sha256": "755cd287e0ae69acb219ff8900e8416ad75fcb5d307c2ab27a4b97db7252586a"
+  },
+  {
+    "url": "https://github.com/TAK-Product-Center/atak-civ/blob/7d583c8834f7f432da8dfc4a1e7c61d7df65e846/atak/ATAK/app/src/main/java/com/atak/plugins/impl/AtakPluginRegistry.java",
+    "sha256": "b2109434e39f7e0e878f3c5cf8069f97b42c6cb20de1c024c7a867adda4a1a6e"
+  },
+  {
+    "url": "https://github.com/TAK-Product-Center/atak-civ/blob/7d583c8834f7f432da8dfc4a1e7c61d7df65e846/atak/ATAK/app/src/main/java/com/atakmap/android/update/http/GetApkOperation.java",
+    "sha256": "34cfa4ceb85d294d66eac88448dcc970996731c4c3af4dd01c13a38cad07ce47"
+  },
+  {
+    "url": "https://docs.opentakserver.io/_sources/update_server.md.txt",
+    "sha256": "cf08c729f81d4c30e626604cec7007bc5930022b3dce80b019856306332b5967",
+    "scope": "Live first-party prose retrieved 2026-12-09; not an immutable release pin"
+  }
+]

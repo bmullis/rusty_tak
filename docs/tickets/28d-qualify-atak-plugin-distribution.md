@@ -6,6 +6,11 @@ Selected by [RT-28](28-inventory-remaining-server-capabilities.md); scope and pr
 **Blocked by** RT-28 and RT-07, RT-11 and RT-19
 **External prerequisite** Compatible synthetic test-plugin build and the pinned Android client available for the qualification phase; reference/API study can proceed independently.
 
+**Partial evidence:** [Pre-RT-19 reference/API study](../evidence/rt-28d/README.md)
+records pinned OTS index/download exchanges, authorization boundaries and native
+build prerequisites. Client qualification and Rust implementation remain open;
+this study does not complete any acceptance checkbox.
+
 ## Acceptance
 
 - [ ] Pin the reference UI build, ATAK build/digest and a harmless compatible test-plugin build/signing setup; capture the repository index and download exchanges with synthetic metadata.
