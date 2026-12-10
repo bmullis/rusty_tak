@@ -1,0 +1,29 @@
+audit_v1 timestamp_ms=1796864328864 event=configuration outcome=applied actor=local_cli identity=f286425276f4cf029872434146040e9d337b93b822b97a4b4d29117808e9af31 session=none
+audit_v1 timestamp_ms=1796864456882 event=enrollment outcome=issued actor=peer identity=6d595f5c13389fba9f8262d10717bd8c418e954a714bcaf3059d4dac53315718 session=none
+audit_v1 timestamp_ms=1796864469117 event=connection outcome=accepted actor=peer identity=unknown session=7a2e-1a25d77e87d-0
+audit_v1 timestamp_ms=1796864469168 event=authentication outcome=success actor=peer identity=6d595f5c13389fba9f8262d10717bd8c418e954a714bcaf3059d4dac53315718 session=7a2e-1a25d77e87d-0
+audit_v1 timestamp_ms=1796864469169 event=authorization outcome=allowed actor=peer identity=6d595f5c13389fba9f8262d10717bd8c418e954a714bcaf3059d4dac53315718 session=7a2e-1a25d77e87d-0
+audit_v1 timestamp_ms=1796864469169 event=session outcome=opened actor=peer identity=6d595f5c13389fba9f8262d10717bd8c418e954a714bcaf3059d4dac53315718 session=7a2e-1a25d77e87d-0
+Accepted CoT event (704 bytes)
+Accepted CoT event (323 bytes)
+Accepted CoT event (323 bytes)
+audit_v1 timestamp_ms=1796864501219 event=session outcome=closed actor=peer identity=6d595f5c13389fba9f8262d10717bd8c418e954a714bcaf3059d4dac53315718 session=7a2e-1a25d77e87d-0
+audit_v1 timestamp_ms=1796864501763 event=connection outcome=accepted actor=peer identity=unknown session=7a2e-1a25d786803-1
+audit_v1 timestamp_ms=1796864501811 event=authentication outcome=success actor=peer identity=6d595f5c13389fba9f8262d10717bd8c418e954a714bcaf3059d4dac53315718 session=7a2e-1a25d786803-1
+audit_v1 timestamp_ms=1796864501814 event=authorization outcome=allowed actor=peer identity=6d595f5c13389fba9f8262d10717bd8c418e954a714bcaf3059d4dac53315718 session=7a2e-1a25d786803-1
+audit_v1 timestamp_ms=1796864501814 event=session outcome=opened actor=peer identity=6d595f5c13389fba9f8262d10717bd8c418e954a714bcaf3059d4dac53315718 session=7a2e-1a25d786803-1
+audit_v1 timestamp_ms=1796864504607 event=enrollment outcome=issued actor=peer identity=ece9d5ec3983b509307b08a2b188eb05b7b855ec9e92312050c3964e0069d2a7 session=none
+audit_v1 timestamp_ms=1796864504868 event=session outcome=closed actor=peer identity=6d595f5c13389fba9f8262d10717bd8c418e954a714bcaf3059d4dac53315718 session=7a2e-1a25d786803-1
+audit_v1 timestamp_ms=1796864504997 event=connection outcome=accepted actor=peer identity=unknown session=7a2e-1a25d7874a5-2
+audit_v1 timestamp_ms=1796864505036 event=authentication outcome=success actor=peer identity=ece9d5ec3983b509307b08a2b188eb05b7b855ec9e92312050c3964e0069d2a7 session=7a2e-1a25d7874a5-2
+audit_v1 timestamp_ms=1796864505040 event=authorization outcome=allowed actor=peer identity=ece9d5ec3983b509307b08a2b188eb05b7b855ec9e92312050c3964e0069d2a7 session=7a2e-1a25d7874a5-2
+audit_v1 timestamp_ms=1796864505040 event=session outcome=opened actor=peer identity=ece9d5ec3983b509307b08a2b188eb05b7b855ec9e92312050c3964e0069d2a7 session=7a2e-1a25d7874a5-2
+Accepted CoT event (705 bytes)
+audit_v1 timestamp_ms=1796864515628 event=session outcome=closed actor=peer identity=ece9d5ec3983b509307b08a2b188eb05b7b855ec9e92312050c3964e0069d2a7 session=7a2e-1a25d7874a5-2
+audit_v1 timestamp_ms=1796864516168 event=connection outcome=accepted actor=peer identity=unknown session=7a2e-1a25d78a048-3
+audit_v1 timestamp_ms=1796864516204 event=authentication outcome=success actor=peer identity=ece9d5ec3983b509307b08a2b188eb05b7b855ec9e92312050c3964e0069d2a7 session=7a2e-1a25d78a048-3
+audit_v1 timestamp_ms=1796864516205 event=authorization outcome=allowed actor=peer identity=ece9d5ec3983b509307b08a2b188eb05b7b855ec9e92312050c3964e0069d2a7 session=7a2e-1a25d78a048-3
+audit_v1 timestamp_ms=1796864516205 event=session outcome=opened actor=peer identity=ece9d5ec3983b509307b08a2b188eb05b7b855ec9e92312050c3964e0069d2a7 session=7a2e-1a25d78a048-3
+Accepted CoT event (323 bytes)
+Accepted CoT event (323 bytes)
+audit_v1 timestamp_ms=1796864555920 event=session outcome=closed actor=peer identity=ece9d5ec3983b509307b08a2b188eb05b7b855ec9e92312050c3964e0069d2a7 session=7a2e-1a25d78a048-3

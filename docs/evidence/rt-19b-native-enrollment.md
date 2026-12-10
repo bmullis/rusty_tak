@@ -49,8 +49,11 @@ All commands passed: four enrollment integration tests and 60 tests across
 the full locked suite, with no failures; format, Clippy and diff checks were
 clean.
 
-Only the compiled-server acceptance criterion is complete. The Pixel was not
-accessed and no QA settings were changed. Native app enrollment with an
-app-scoped trust bundle, reconnect using the issued identity, and native
-renewal if available remain open; the automated mTLS check is not native ATAK
-qualification. Device work must include restoration of the original QA settings.
+At the time of this compiled-server run, only that acceptance criterion was
+complete. The [subsequent native run](rt-19b-native/README.md) qualifies native
+API enrollment, reconnect, re-enrollment and restoration, with explicit
+hostname-verification and UI/scheduling limits. The Pixel was not
+accessed and no QA settings were changed during the compiled-server run.
+Native app enrollment, reconnect using the issued identity, and native
+renewal were still open at that point; the automated mTLS check alone was not
+native ATAK qualification.

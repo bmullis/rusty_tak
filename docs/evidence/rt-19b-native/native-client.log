@@ -1,0 +1,55 @@
+12-09 18:00:56.701 15784 15784 D CertificateEnrollmentClient: CertificateConfigRequest created for: 127.0.0.1
+12-09 18:00:56.760 15784 15784 D CertificateEnrollmentClient: 1 trust anchors found for enrollment
+12-09 18:00:57.081 15784 15784 D CommsMapComponentCommo: enrollment new - id 0 host=127.0.0.1 port=8446 auth=basic versiontoken=ATAK+v5.5.1.8+%287f381e4d%29 hostverification=off
+12-09 18:00:57.087 15784 15960 D CommsMapComponentCommo: enrollment id: 0 generating key, len=4096
+12-09 18:00:58.135 15784 15960 D CommsMapComponentCommo: enrollment id: 0 state update keygen -> csrconfig, cause: 1 ()
+12-09 18:00:58.135 15784 15960 I CommsMapComponentCommo: URLReq: Creating download transfer transaction - id 0 URL https://127.0.0.1:8446/Marti/api/tls/config local mem
+12-09 18:00:58.135 15784 15960 D CommsMapComponentCommo: URLReq: Starting transfer id 0
+12-09 18:00:58.136 15784 15943 D CommsMapComponentCommo: URLReq: IO Initiating download - id 0 URL https://127.0.0.1:8446/Marti/api/tls/config local file mem
+12-09 18:00:58.168 15784 15943 D CommsMapComponentCommo: URLReq: StatusUpdate id 0 status 0 xfercount 229
+12-09 18:00:58.170 15784 15943 I CommsMapComponentCommo: URLReq: id 0 transfer succeeded - status 1 (); transferred 229 of 229
+12-09 18:00:58.171 15784 15943 D CommsMapComponentCommo: URLReq: StatusUpdate id 0 status 1 xfercount 229
+12-09 18:00:58.206 15784 15944 D CommsMapComponentCommo: enrollment id: 0 state update csrconfig -> signv2, cause: 1 ()
+12-09 18:00:58.208 15784 15960 I CommsMapComponentCommo: URLReq: Creating upload transfer transaction - id 1 URL https://127.0.0.1:8446/Marti/api/tls/signClient/v2?clientUid=[device UID redacted]&version=ATAK+v5.5.1.8+%287f381e4d%29 local mem
+12-09 18:00:58.208 15784 15960 D CommsMapComponentCommo: URLReq: Starting transfer id 1
+12-09 18:00:58.208 15784 15943 D CommsMapComponentCommo: URLReq: IO Initiating upload - id 1 URL https://127.0.0.1:8446/Marti/api/tls/signClient/v2?clientUid=[device UID redacted]&version=ATAK+v5.5.1.8+%287f381e4d%29 local file mem
+12-09 18:00:58.230 15784 15943 D CommsMapComponentCommo: URLReq: StatusUpdate id 1 status 0 xfercount 1573
+12-09 18:00:58.458 15784 15943 I CommsMapComponentCommo: URLReq: id 1 transfer succeeded - status 1 (); transferred 1573 of 1573
+12-09 18:00:58.459 15784 15943 D CommsMapComponentCommo: URLReq: StatusUpdate id 1 status 1 xfercount 1573
+12-09 18:00:58.481 15784 15944 D CommsMapComponentCommo: enrollment id: 0 state update signv2 -> complete, cause: 1 ()
+12-09 18:00:58.483 15784 15960 D CommsMapComponentCommo: enrollment id: 0 destroy
+12-09 18:01:10.677 15784 15784 D CommsMapComponentCommo: Streaming interface ssl:127.0.0.1:19889 added with pre-resolved IP string
+12-09 18:01:10.679 15784 15934 I CommsMapComponentCommo: Initiating streaming network connection for ssl:127.0.0.1:19889
+12-09 18:01:10.739 15784 15934 I CommsMapComponentCommo: Stream connection to ssl:127.0.0.1:19889 is up!
+12-09 18:01:25.843 15784 15936 D CommsMapComponentCommo: No data received from ssl:127.0.0.1:19889 in 15 seconds; sending ping
+12-09 18:01:40.935 15784 15936 D CommsMapComponentCommo: No data received from ssl:127.0.0.1:19889 in 15 seconds; sending ping
+12-09 18:01:43.320 15784 15784 D CommsMapComponentCommo: Streaming interface ssl:127.0.0.1:19889 added with pre-resolved IP string
+12-09 18:01:43.322 15784 15934 I CommsMapComponentCommo: Initiating streaming network connection for ssl:127.0.0.1:19889
+12-09 18:01:43.381 15784 15934 I CommsMapComponentCommo: Stream connection to ssl:127.0.0.1:19889 is up!
+12-09 18:01:44.066 15784 15784 D CertificateEnrollmentClient: CertificateConfigRequest created for: 127.0.0.1
+12-09 18:01:44.115 15784 15784 D CertificateEnrollmentClient: 1 trust anchors found for enrollment
+12-09 18:01:44.423 15784 15784 D CommsMapComponentCommo: enrollment new - id 1 host=127.0.0.1 port=8446 auth=basic versiontoken=ATAK+v5.5.1.8+%287f381e4d%29 hostverification=off
+12-09 18:01:44.436 15784 15960 D CommsMapComponentCommo: enrollment id: 1 generating key, len=4096
+12-09 18:01:45.863 15784 15960 D CommsMapComponentCommo: enrollment id: 1 state update keygen -> csrconfig, cause: 1 ()
+12-09 18:01:45.863 15784 15960 I CommsMapComponentCommo: URLReq: Creating download transfer transaction - id 2 URL https://127.0.0.1:8446/Marti/api/tls/config local mem
+12-09 18:01:45.863 15784 15960 D CommsMapComponentCommo: URLReq: Starting transfer id 2
+12-09 18:01:45.864 15784 15943 D CommsMapComponentCommo: URLReq: IO Initiating download - id 2 URL https://127.0.0.1:8446/Marti/api/tls/config local file mem
+12-09 18:01:45.899 15784 15943 D CommsMapComponentCommo: URLReq: StatusUpdate id 2 status 0 xfercount 229
+12-09 18:01:45.901 15784 15943 I CommsMapComponentCommo: URLReq: id 2 transfer succeeded - status 1 (); transferred 229 of 229
+12-09 18:01:45.902 15784 15943 D CommsMapComponentCommo: URLReq: StatusUpdate id 2 status 1 xfercount 229
+12-09 18:01:45.935 15784 15944 D CommsMapComponentCommo: enrollment id: 1 state update csrconfig -> signv2, cause: 1 ()
+12-09 18:01:45.936 15784 15960 I CommsMapComponentCommo: URLReq: Creating upload transfer transaction - id 3 URL https://127.0.0.1:8446/Marti/api/tls/signClient/v2?clientUid=[device UID redacted]&version=ATAK+v5.5.1.8+%287f381e4d%29 local mem
+12-09 18:01:45.936 15784 15960 D CommsMapComponentCommo: URLReq: Starting transfer id 3
+12-09 18:01:45.937 15784 15943 D CommsMapComponentCommo: URLReq: IO Initiating upload - id 3 URL https://127.0.0.1:8446/Marti/api/tls/signClient/v2?clientUid=[device UID redacted]&version=ATAK+v5.5.1.8+%287f381e4d%29 local file mem
+12-09 18:01:45.956 15784 15943 D CommsMapComponentCommo: URLReq: StatusUpdate id 3 status 0 xfercount 1573
+12-09 18:01:46.187 15784 15943 I CommsMapComponentCommo: URLReq: id 3 transfer succeeded - status 1 (); transferred 1573 of 1573
+12-09 18:01:46.188 15784 15943 D CommsMapComponentCommo: URLReq: StatusUpdate id 3 status 1 xfercount 1573
+12-09 18:01:46.201 15784 15944 D CommsMapComponentCommo: enrollment id: 1 state update signv2 -> complete, cause: 1 ()
+12-09 18:01:46.203 15784 15960 D CommsMapComponentCommo: enrollment id: 1 destroy
+12-09 18:01:46.565 15784 15944 D CommsMapComponentCommo: Streaming interface ssl:127.0.0.1:19889 added with pre-resolved IP string
+12-09 18:01:46.566 15784 15934 I CommsMapComponentCommo: Initiating streaming network connection for ssl:127.0.0.1:19889
+12-09 18:01:46.607 15784 15934 I CommsMapComponentCommo: Stream connection to ssl:127.0.0.1:19889 is up!
+12-09 18:01:57.728 15784 15784 D CommsMapComponentCommo: Streaming interface ssl:127.0.0.1:19889 added with pre-resolved IP string
+12-09 18:01:57.730 15784 15934 I CommsMapComponentCommo: Initiating streaming network connection for ssl:127.0.0.1:19889
+12-09 18:01:57.776 15784 15934 I CommsMapComponentCommo: Stream connection to ssl:127.0.0.1:19889 is up!
+12-09 18:02:12.795 15784 15936 D CommsMapComponentCommo: No data received from ssl:127.0.0.1:19889 in 15 seconds; sending ping

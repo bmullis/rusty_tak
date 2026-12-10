@@ -1,0 +1,11 @@
+UsbFfs tcp:8083 tcp:8083
+UsbFfs tcp:18089 tcp:18089
+
+
+Starting: Intent { cmp=com.atakmap.app.civ/com.atakmap.app.ATAKActivity }
+internal: exact regular-file path and SHA-256 inventory restored (35 files)
+external: exact regular-file path and SHA-256 inventory restored (70 files)
+Temporary server stopped; debugger and test reverse mappings removed.
+AppOps modes identical; all package permission grant/flag lines identical.
+12-09 18:02:50.456 16602 16762 I CommsMapComponentCommo: Initiating streaming network connection for ssl:localhost:18089
+12-09 18:02:50.481 16602 16762 I CommsMapComponentCommo: Stream connection to ssl:localhost:18089 is up!

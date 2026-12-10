@@ -1,0 +1,14 @@
+[
+  {
+    "phase": "first",
+    "leaf_sha256": "6d595f5c13389fba9f8262d10717bd8c418e954a714bcaf3059d4dac53315718",
+    "spki_sha256": "587d06756820ca43131f1d43615e4f57e8295320acaa0136c9268c797fd88d88",
+    "openssl": "subject= /CN=rt19b_native\nissuer= /CN=RT19b Temporary QA CA\nserial=6896FD3250603EBC22D74E59995B29C9C8DFF66B\nnotBefore=Dec 10 00:55:56 2026 GMT\nnotAfter=Dec 12 00:58:48 2026 GMT\nSHA256 Fingerprint=6D:59:5F:5C:13:38:9F:BA:9F:82:62:D1:07:17:BD:8C:41:8E:95:4A:71:4B:CA:F3:05:9D:4D:AC:53:31:57:18\n"
+  },
+  {
+    "phase": "renewed",
+    "leaf_sha256": "ece9d5ec3983b509307b08a2b188eb05b7b855ec9e92312050c3964e0069d2a7",
+    "spki_sha256": "57289f0c853418d131f91f04ec52482ed8deaa6e888e8e2286deaf3a2e9ebb75",
+    "openssl": "subject= /CN=rt19b_native\nissuer= /CN=RT19b Temporary QA CA\nserial=45023ACB20A2FBFCE837979E3B4FBD3FD2FC517C\nnotBefore=Dec 10 00:56:44 2026 GMT\nnotAfter=Dec 12 00:58:48 2026 GMT\nSHA256 Fingerprint=EC:E9:D5:EC:39:83:B5:09:30:7B:08:A2:B1:88:EB:05:B7:B8:55:EC:9E:92:31:20:50:C3:96:4E:00:69:D2:A7\n"
+  }
+]
