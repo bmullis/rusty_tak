@@ -1,0 +1,56 @@
+{
+  "sdk_archive_sha256": "c92139d4600f6684fcf9b640fc0fb67a6105940e9bdc2e578ae26f08f477bf56",
+  "main_jar_sha256": "d3ee41ead8bdd98a24c2a3c20d6be4498854189f8650bef207170973c478a307",
+  "java": "openjdk version \"25.0.2\" 2026-01-20\nOpenJDK Runtime Environment Homebrew (build 25.0.2)\nOpenJDK 64-Bit Server VM Homebrew (build 25.0.2, mixed mode, sharing)\n",
+  "javac": "javac 25.0.2\n",
+  "d8": "D8 8.6.2-dev (build abaab469b5ebd4dd2bb91ba0ed6f45277faae4ca from go/r8bot (luci-r8-custom-ci-archive-0-77gl))\n",
+  "aapt": "Android Asset Packaging Tool, v0.2-11948202\n",
+  "tool_input_sha256": {
+    "platforms/android-36/android.jar": "d9eb9da824d9e247a352f570f01e1169e725b2954bca9e283a71786c59b59f9a",
+    "build-tools/35.0.0/aapt": "c0b5427aeabbbe05023ee2a55e3a9877c99ce57245bb15c21d4802326b86d099",
+    "build-tools/35.0.0/aapt2": "729a6a8deba828992c50cb448d4ef3947003ec5a0d1deead7534897c8fc3486f",
+    "build-tools/35.0.0/zipalign": "ea862f622391afb05568179f5dbe941a6ecbc19238e9819d14747296190e8a44",
+    "build-tools/35.0.0/lib/d8.jar": "305622ad00535684534eb8f742cbf5e628a9abc09d8ea4d39d1babb95bf0cee5",
+    "build-tools/35.0.0/lib/apksigner.jar": "00ef9948f843fe395d2440ae3ef41405b8040a6d5d46493bd1902ac0ee6deae7",
+    "platforms/android-36/source.properties": "72291ff6611dbfc46fdfb6de2821c4a62c87befa5200713847eda426e3a501c2",
+    "build-tools/35.0.0/source.properties": "084847d70abc41284feee7ea717e7c92eab0d1be05f048c27445a359cfe109d8"
+  },
+  "artifacts": {
+    "compatible": {
+      "file": "rt28d-compatible.apk",
+      "sha256": "8bd43301e38ad9ce378a2ff824111166e06432d86f6243e496e49e791afcf714",
+      "size": 12815,
+      "package": "org.rustytak.rt28d.compatible",
+      "plugin_api": "com.atakmap.app@5.5.1.CIV",
+      "signature": "WARNING: A restricted method in java.lang.System has been called\nWARNING: java.lang.System::loadLibrary has been called by org.conscrypt.NativeLibraryUtil in an unnamed module (file:/Users/brian/Library/Android/sdk/build-tools/35.0.0/lib/apksigner.jar)\nWARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module\nWARNING: Restricted methods will be blocked in a future release unless native access is enabled\n\nVerifies\nVerified using v1 scheme (JAR signing): true\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): true\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: CN=Rusty TAK RT-28d Synthetic Fixture\nSigner #1 certificate SHA-256 digest: 82ddabf3f00432fd4d0e41ab09f937b8d73ce8e984f0d512dbcef8c24af2ba3b\nSigner #1 certificate SHA-1 digest: 115faa3a382f9020ffe49ab628076cee47158cc4\nSigner #1 certificate MD5 digest: 936512dcb6cb8e25b46e68a273af1e4e\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 3072\nSigner #1 public key SHA-256 digest: 4f8d7824532eced35e2cb9ac69bc238581fcb2c6de6b1e9d64c5d884cbeeb8cb\nSigner #1 public key SHA-1 digest: 3bafa6d382e53cd72f973d39e402d5aed8ad9bcd\nSigner #1 public key MD5 digest: aac2d986bee0d2672b5611a094104214\n"
+    },
+    "incompatible": {
+      "file": "rt28d-incompatible.apk",
+      "sha256": "9735ffecc20514a77749ff6ffd13e9133986deff67b1926c36f9d3ce58ed50ec",
+      "size": 12815,
+      "package": "org.rustytak.rt28d.incompatible",
+      "plugin_api": "com.atakmap.app@0.0.0.CIV",
+      "signature": "WARNING: A restricted method in java.lang.System has been called\nWARNING: java.lang.System::loadLibrary has been called by org.conscrypt.NativeLibraryUtil in an unnamed module (file:/Users/brian/Library/Android/sdk/build-tools/35.0.0/lib/apksigner.jar)\nWARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module\nWARNING: Restricted methods will be blocked in a future release unless native access is enabled\n\nVerifies\nVerified using v1 scheme (JAR signing): true\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): true\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: CN=Rusty TAK RT-28d Synthetic Fixture\nSigner #1 certificate SHA-256 digest: 82ddabf3f00432fd4d0e41ab09f937b8d73ce8e984f0d512dbcef8c24af2ba3b\nSigner #1 certificate SHA-1 digest: 115faa3a382f9020ffe49ab628076cee47158cc4\nSigner #1 certificate MD5 digest: 936512dcb6cb8e25b46e68a273af1e4e\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 3072\nSigner #1 public key SHA-256 digest: 4f8d7824532eced35e2cb9ac69bc238581fcb2c6de6b1e9d64c5d884cbeeb8cb\nSigner #1 public key SHA-1 digest: 3bafa6d382e53cd72f973d39e402d5aed8ad9bcd\nSigner #1 public key MD5 digest: aac2d986bee0d2672b5611a094104214\n"
+    }
+  },
+  "host": {
+    "os": "macOS 27.0.1 (26A434)",
+    "architecture": "arm64",
+    "python": "3.14.7"
+  },
+  "java_input_sha256": {
+    "bin/java": "370ef109f74f859afc8cfe0300b2da782d60698160b8a48f19731d6d2e3012ea",
+    "bin/javac": "1ab18c0f8f3c3bf5faca20690e0ed559f4e6ad6e64d0a05e9fc34a4a4c942cf3",
+    "lib/modules": "4118f24a4a80fbb6ba3f04e49697bbea705b2b18fe93ff9894f74afa622d9271",
+    "release": "615f0ae3d99866443a453bb59b34182729b3b5d40a65a93e39f8493f5b49a55c"
+  },
+  "ui": {
+    "url": "https://github.com/brian7704/OpenTAKServer-UI/releases/download/v1.7.0/OpenTAKServer-UI-v1.7.0.zip",
+    "sha256": "51fd6dfe971f88fedd68d0ba5e39374d316d5bf937cc8e6a44d7d1daf4a52037",
+    "source_commit": "3cc52c248f07bb866ce2815f9d6fed1c71064de2",
+    "plugin_management_js": {
+      "member": "opentakserver/assets/js/PluginUpdates-D3URAGTm.js",
+      "sha256": "2af2c69ca66d6f858eee9b24e134029c2d030a5feff297e27fa92ac15fcd2f1b"
+    }
+  }
+}
