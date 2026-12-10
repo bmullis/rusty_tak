@@ -92,6 +92,19 @@ reference. The same pinned ATAK session displayed a fresh coordinate update
 125 seconds. This closes the RT-06 stable-stream gap for the exercised XML,
 CA-only broadcast configuration; protobuf and managed channels remain separate.
 
+## Native Android content qualification (RT-19)
+
+[RT-19 observations](evidence/rt-19/README.md) exercise the pinned ATAK-CIV
+5.5.1.8 build against OTS 1.7.0 and Rust snapshot `f6d7d056`.
+OTS package discovery has cropped visual evidence and a downloaded synthetic
+file digest. The same native browser requests `/Marti/sync/search`; Rust
+returns 404, so native Rust retrieval remains open. Rust assigned-profile import
+and TAK v1 negotiation were observed in client logs, without profile/map visual
+evidence or a fresh protobuf marker update. OTS profile evidence remains
+scripted. Enrollment failed in the client trust setup before signing requests;
+native mission reconnect was unavailable because no Data Sync tool was present.
+These gaps remain open and are distinct from the scripted prerequisite results.
+
 ## TAK version-1 encoding comparison (RT-28a)
 
 The [live synthetic comparison](evidence/rt-28a-live/README.md) exercised the

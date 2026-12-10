@@ -1,0 +1,14 @@
+Final native-client log excerpts after credential restoration:
+D/CotService( 5902): TLS certificate is valid for: localhost, CN=rustytak-android,OU=OpenTAKServer,O=ZZ,L=YY,ST=XX,C=WW: true
+D/CotService( 5902): Truststore is valid for: localhost, CN=OpenTAKServer-CA,OU=OpenTAKServer,O=ZZ,L=YY,ST=XX,C=WW: true
+D/CotStreamListener( 5902): SelfCoordOverlayUpdater:connect_string=localhost:18089:ssl description=OpenTAKServer_localhost compression=false enabled=true connected=true is enabled
+
+Verified host/device checks:
+AppOps permission modes unchanged: true
+API secure port: 8443
+Enrollment port: 8446
+Profile updates: enabled
+Reverse: tcp:8083 tcp:8083; tcp:18089 tcp:18089
+Forward mappings: none
+Original Android PKCS12 bytes unchanged: true
+Original four OTS containers running; temporary listeners absent.
