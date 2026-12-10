@@ -849,6 +849,10 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
         request(1, "GET", "/Marti/api/missions/RT12").1["data"][0]["contents"],
         serde_json::json!([])
     );
+    assert_eq!(
+        request(1, "GET", "/Marti/sync/search?keywords=missionpackage").1,
+        serde_json::json!({"resultCount":0,"results":[]})
+    );
     let rejoined = request(1, "PUT", "/Marti/api/missions/RT12/subscription?uid=reader");
     assert_eq!(rejoined.0, 201);
     assert_ne!(rejoined.1["data"]["token"], token);

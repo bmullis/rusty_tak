@@ -70,7 +70,10 @@ impl Store {
         let path = request.target.split('?').next().unwrap_or("");
         if !(matches!(
             path,
-            "/Marti/sync/missionupload" | "/Marti/api/sync/search" | "/Marti/sync/content"
+            "/Marti/sync/missionupload"
+                | "/Marti/api/sync/search"
+                | "/Marti/sync/search"
+                | "/Marti/sync/content"
         ) || (path.starts_with("/Marti/api/sync/metadata/") && path.ends_with("/tool")))
         {
             return None;
@@ -244,16 +247,34 @@ impl Store {
                 .into_bytes(),
             });
         }
-        if path == "/Marti/api/sync/search" {
+        if matches!(path, "/Marti/api/sync/search" | "/Marti/sync/search") {
             if request.method != "GET" {
                 return Ok(Response::empty(405));
             }
             let protection = mission_protection(&db)?;
-            let mut statement = db.prepare(&format!("SELECT p.hash,p.filename,p.creator,p.submitted,p.owner,p.keywords,length(p.archive) FROM package.packages p JOIN memberships m ON m.channel=p.channel JOIN devices d ON d.id=m.device JOIN channels c ON c.name=m.channel WHERE d.id=?1 AND d.enabled=1 AND m.receive=1 AND (?2 IS NULL OR p.hash=?2) AND {protection} ORDER BY p.hash LIMIT 100")).map_err(error)?;
+            let mut statement = db.prepare(&format!("SELECT p.hash,p.filename,p.creator,p.submitted,p.owner,p.keywords,length(p.archive),p.rowid FROM package.packages p JOIN memberships m ON m.channel=p.channel JOIN devices d ON d.id=m.device JOIN channels c ON c.name=m.channel WHERE d.id=?1 AND d.enabled=1 AND m.receive=1 AND (?2 IS NULL OR p.hash=?2) AND {protection} ORDER BY p.hash LIMIT 100")).map_err(error)?;
             let rows = statement.query_map(params![identity,arg("hash")], |r| {
                 let hash: String = r.get(0)?; let filename: String = r.get(1)?; let keywords: String = r.get(5)?;
+                // The native ATAK route uses a different envelope and field casing
+                // from the API route, but shares its authorization query.
+                if path == "/Marti/sync/search" {
+                    let submitted: String = r.get(3)?;
+                    let seconds = submitted.split('.').next().unwrap_or(&submitted).trim_end_matches('Z');
+                    return Ok(json!({"UID":hash,"Name":filename,"Hash":hash,
+                        "CreatorUid":r.get::<_,Option<String>>(2)?,
+                        "SubmissionDateTime":format!("{seconds}.000Z"),"EXPIRATION":"-1",
+                        "Keywords":["missionpackage"],"MIMEType":"application/zip",
+                        "Size":r.get::<_,i64>(6)?.to_string(),
+                        "SubmissionUser":r.get::<_,String>(4)?,
+                        "PrimaryKey":r.get::<_,i64>(7)?.to_string(),"Tool":"public"}));
+                }
                 Ok(json!({"filename":filename,"name":filename,"hash":hash,"uid":hash,"creatorUid":r.get::<_,Option<String>>(2)?,"submissionTime":r.get::<_,String>(3)?,"submitter":r.get::<_,String>(4)?,"keywords":keywords.split(',').filter(|s| !s.is_empty()).collect::<Vec<_>>(),"mimeType":"application/zip","size":r.get::<_,i64>(6)?,"tool":null,"groups":[],"expiration":null,"latitude":0,"longitude":0,"altitude":0}))
             }).map_err(error)?.collect::<Result<Vec<_>,_>>().map_err(error)?;
+            if path == "/Marti/sync/search" {
+                return Ok(Response::json(
+                    json!({"resultCount":rows.len(),"results":rows}),
+                ));
+            }
             return Ok(Response::json(
                 json!({"version":"3","type":"gov.tak.api.comms.takserver.mission.data.Resource","data":rows,"messages":[],"nodeId":"rusty-tak"}),
             ));

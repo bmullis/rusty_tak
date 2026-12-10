@@ -39,6 +39,7 @@ store; it contains both archive blobs and metadata, with no external files.
 | --- | --- |
 | `POST /Marti/sync/missionupload?channel=alpha` | Exactly one multipart ZIP part, e.g. `name="assetfile"; filename="rt11.zip"`, `Content-Type: application/zip`; 200 with the absolute metadata URL. Optional `hash` must equal computed SHA-256; optional `creatorUid` is data, never authorization. |
 | `GET /Marti/api/sync/search[?hash=SHA256]` | OTS version-3 resource envelope containing only receive-authorized metadata; maximum 100 rows in hash order. |
+| `GET /Marti/sync/search?keywords=missionpackage` | Native ATAK envelope with `resultCount` and `results`, using the same authorization and 100-row limit as API search. Each result supplies `Hash` for `/Marti/sync/content?hash=SHA256`. |
 | `GET /Marti/sync/content?hash=SHA256` | 200 with original bytes, `application/zip`, and inline filename. |
 | `HEAD /Marti/sync/content?hash=SHA256` | 200 with an empty body when authorized and present, matching observed OTS HEAD behavior. |
 | `GET /Marti/api/sync/metadata/SHA256/tool` | Same authorized binary download. |
@@ -50,6 +51,18 @@ An authenticated caller without receive permission gets an empty search and
 Upload without channel send permission returns 403. Invalid multipart, digest,
 or query returns 400. A duplicate content hash returns 409 without changing
 the existing package or channel. Storage failure returns 503.
+
+Native search follows the pinned OTS 1.7.0 field casing and types: `UID`,
+`Name`, `Hash`, nullable `CreatorUid`, `SubmissionDateTime`, `EXPIRATION`,
+`Keywords`, `MIMEType`, string `Size`, `SubmissionUser`, string `PrimaryKey`,
+and `Tool`. Like that reference route, it labels stored packages with
+`Keywords:["missionpackage"]` and defaults `Tool` to `public`; those fields do
+not grant public access. `keywords` is accepted but does not filter results,
+matching upstream. Optional `hash` narrows results using the existing query.
+`PrimaryKey` is a local SQLite row identifier, not a portable content ID;
+downloads use `Hash`. The API route retains its existing metadata semantics.
+See [RT-19a evidence](evidence/rt-19a-native-packages.md) for the versioned
+upstream contract and the remaining native-client qualification.
 
 Archives are limited to 8 MiB; the complete multipart body is limited to
 8 MiB + 4 KiB. Oversized upload returns 413. Shared HTTPS transport allows at

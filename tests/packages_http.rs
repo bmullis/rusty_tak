@@ -130,6 +130,18 @@ fn response(stream: &mut impl Read) -> (u16, Vec<u8>) {
 
 #[test]
 fn compiled_server_packages_survive_restart_and_deny_outside_clients() {
+    check_packages(ZIP, "rt11.zip");
+}
+
+#[test]
+fn compiled_server_native_atak_discovery_and_download() {
+    check_packages(
+        include_bytes!("../docs/evidence/rt-19/rt19.zip"),
+        "rt19.zip",
+    );
+}
+
+fn check_packages(zip: &[u8], filename: &str) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path();
     let mut ca = CertificateParams::default();
@@ -236,10 +248,10 @@ fn compiled_server_packages_survive_restart_and_deny_outside_clients() {
             .0,
         200
     );
-    let mut body=b"--rt11-boundary\r\nContent-Disposition: form-data; name=\"assetfile\"; filename=\"rt11.zip\"\r\nContent-Type: application/zip\r\n\r\n".to_vec();
-    body.extend(ZIP);
+    let mut body=format!("--rt11-boundary\r\nContent-Disposition: form-data; name=\"assetfile\"; filename=\"{filename}\"\r\nContent-Type: application/zip\r\n\r\n").into_bytes();
+    body.extend(zip);
     body.extend(b"\r\n--rt11-boundary--\r\n");
-    let hash = device::identity(ZIP);
+    let hash = device::identity(zip);
     let content = format!("/Marti/sync/content?hash={hash}");
     let meta = format!("/Marti/api/sync/metadata/{hash}/tool");
     let upload = "/Marti/sync/missionupload?channel=alpha";
@@ -267,9 +279,9 @@ fn compiled_server_packages_survive_restart_and_deny_outside_clients() {
     let server = Server::start(path);
     let downloaded = server.request(clients[1].clone(), "GET", &content, &[]);
     assert_eq!(downloaded.0, 200);
-    assert_eq!(downloaded.1, ZIP);
+    assert_eq!(downloaded.1, zip);
     assert_eq!(device::identity(&downloaded.1), hash);
-    assert_eq!(server.request(clients[1].clone(), "GET", &meta, &[]).1, ZIP);
+    assert_eq!(server.request(clients[1].clone(), "GET", &meta, &[]).1, zip);
     assert_eq!(
         server.request(clients[1].clone(), "HEAD", &content, &[]),
         (200, vec![])
@@ -299,6 +311,50 @@ fn compiled_server_packages_survive_restart_and_deny_outside_clients() {
             serde_json::json!([])
         );
     }
+    let native = "/Marti/sync/search?keywords=missionpackage";
+    let listed = server.request(clients[1].clone(), "GET", native, &[]);
+    assert_eq!(listed.0, 200);
+    let listed: serde_json::Value = serde_json::from_slice(&listed.1).unwrap();
+    assert_eq!(listed["resultCount"], 1);
+    let item = &listed["results"][0];
+    assert_eq!(item["Hash"], hash);
+    assert_eq!(item["UID"], hash);
+    assert_eq!(item["Name"], filename);
+    assert_eq!(item["Size"], zip.len().to_string());
+    assert_eq!(item["MIMEType"], "application/zip");
+    assert_eq!(item["Keywords"], serde_json::json!(["missionpackage"]));
+    assert_eq!(item["EXPIRATION"], "-1");
+    assert_eq!(item["Tool"], "public");
+    assert_eq!(item["SubmissionUser"], ids[0]);
+    assert!(item["CreatorUid"].is_null());
+    assert!(item["PrimaryKey"].as_str().unwrap().parse::<i64>().unwrap() > 0);
+    assert!(
+        item["SubmissionDateTime"]
+            .as_str()
+            .unwrap()
+            .ends_with(".000Z")
+    );
+    // ATAK constructs the content URL using the returned Hash.
+    let link = format!(
+        "/Marti/sync/content?hash={}",
+        item["Hash"].as_str().unwrap()
+    );
+    let downloaded = server.request(clients[1].clone(), "GET", &link, &[]);
+    assert_eq!(downloaded.0, 200);
+    assert_eq!(device::identity(&downloaded.1), hash);
+    for client in [clients[0].clone(), clients[2].clone()] {
+        let denied = server.request(client, "GET", native, &[]);
+        assert_eq!(denied.0, 200);
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&denied.1).unwrap(),
+            serde_json::json!({"resultCount":0,"results":[]})
+        );
+    }
+    assert_eq!(server.request(anonymous.clone(), "GET", native, &[]).0, 401);
+    assert_eq!(
+        server.request(clients[1].clone(), "POST", native, &[]).0,
+        405
+    );
     // Declare an oversized body without transmitting or allocating it.
     let mut stream = server.connect(clients[0].clone());
     write!(
@@ -343,6 +399,12 @@ fn compiled_server_packages_survive_restart_and_deny_outside_clients() {
     assert_eq!(
         server.request(clients[1].clone(), "GET", &content, &[]).0,
         404
+    );
+    let revoked = server.request(clients[1].clone(), "GET", native, &[]);
+    assert_eq!(revoked.0, 200);
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&revoked.1).unwrap(),
+        serde_json::json!({"resultCount":0,"results":[]})
     );
     assert_eq!(
         server

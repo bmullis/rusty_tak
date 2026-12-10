@@ -8,6 +8,6 @@ Serve the package discovery route used by ATAK-CIV 5.5.1.8 and return the captur
 
 ## Acceptance
 
-- [ ] The compiled server answers the captured native search request with the permitted synthetic package and a usable download link. The downloaded digest matches.
-- [ ] An unrelated authenticated identity and a request without a trusted identity cannot discover or download the package. Existing package routes still pass their tests.
+- [x] The compiled server answers the captured native search request with the permitted synthetic package and a usable download link. The downloaded digest matches. [Compiled-server evidence](../evidence/rt-19a-native-packages.md)
+- [x] An unrelated authenticated identity and a request without a trusted identity cannot discover or download the package. Existing package routes still pass their tests. [Access checks](../evidence/rt-19a-native-packages.md)
 - [ ] The pinned ATAK app lists and downloads the package on the QA connection. Record cropped evidence and restore the original connection settings.
