@@ -40,6 +40,7 @@ See the [roadmap](roadmap.md) for execution order, external prerequisites and co
 - [x] [RT-17 · Restore durable server state](tickets/17-restore-durable-server-state.md) · [Recovery evidence](evidence/rt-17-state-restore.md)
 - [x] [RT-18 · Rehearse a local release](tickets/18-rehearse-a-local-release.md) · [Release evidence](evidence/rt-18/README.md)
 - [ ] [RT-19 · Run ATAK content workflows](tickets/19-run-atak-content-workflows.md) · [Native content evidence](evidence/rt-19/followup/README.md) · [Native enrollment evidence](evidence/rt-19b-native/README.md). Mission reconnect remains open.
+- [x] RT-19 research follow-up · Identify the official mission companion, document public acquisition/build evidence and determine whether a native qualification path is runnable. [Source-pinned findings](evidence/rt-19/mission-client/README.md): matching 5.5.1.8 companion unresolved; newer official Play pair is a separate untested candidate. RT-19 acceptance remains open.
 - [x] [RT-19a · Support native ATAK package discovery](tickets/19a-support-native-atak-package-discovery.md) · [Native download evidence](evidence/rt-19/followup/README.md)
 - [x] [RT-19b · Accept native ATAK enrollment requests](tickets/19b-accept-native-atak-enrollment.md) · [Native enrollment and reconnect evidence](evidence/rt-19b-native/README.md)
 - [ ] [RT-20 · Verify WinTAK workflows](tickets/20-verify-wintak-workflows.md)
