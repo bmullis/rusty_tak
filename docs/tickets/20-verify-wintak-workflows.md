@@ -12,3 +12,7 @@ Pin an obtainable WinTAK build and use a Windows QA environment to compare the s
 - [ ] Record package, mission and profile outcomes individually, including unsupported or unavailable cases with evidence.
 
 Record results against [the roadmap’s evidence rules](../roadmap.md#closing-a-ticket) and link them from the [backlog](../backlog.md).
+
+## AFK qualification prerequisite
+
+The local macOS coordinator did not find a Windows VM runtime in its standard app locations or on its command path. Live qualification awaits an available Windows QA environment with the selected WinTAK installer. The acceptance checks are still open.

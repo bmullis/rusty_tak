@@ -12,3 +12,7 @@ Pin an obtainable iTAK build and compare supported streaming and content workflo
 - [ ] Exercise available package, mission and profile flows. Attach evidence for each tested combination and list remaining gaps.
 
 Record results against [the roadmap’s evidence rules](../roadmap.md#closing-a-ticket) and link them from the [backlog](../backlog.md).
+
+## AFK qualification prerequisite
+
+Xcode reported one connected iOS device, and its available app inventory did not include iTAK. The booted simulator also had no matching app. Live qualification awaits a provisioned QA device with the pinned iTAK build. The acceptance checks are still open.
