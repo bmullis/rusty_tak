@@ -11,15 +11,14 @@ Selected by [RT-28](28-inventory-remaining-server-capabilities.md); scope and pr
 - [x] Capture an XML-only exchange, successful version-1 negotiation, unsupported-version response and no-request fallback on the pinned reference using synthetic scripted clients. [Live adapted-reference comparison, including lifecycle differences](../evidence/rt-28a-live/README.md)
 - [x] Implement the selected negotiation and bounded protobuf framing behavior in Rusty TAK; preserve UID, point and unfamiliar detail across XML/protobuf recipients. [Source-derived implementation and local evidence](../evidence/rt-28a-encodings.md)
 - [x] Verify split and concatenated frames, malformed/truncated/oversized frames and client disconnect during negotiation without interrupting an unrelated client; retain minimal failure fixtures. [Local synthetic checks](../evidence/rt-28a-encodings.md#observed-local-checks)
-- [ ] Record reference/Rusty snapshots, configuration, frame bytes, expected/actual results and commands; run locked Cargo tests, formatting and Clippy, and qualify an actual client separately before claiming map compatibility.
+- [x] Record reference/Rusty snapshots, configuration, frame bytes, expected/actual results and commands; run locked Cargo tests, formatting and Clippy, and qualify an actual client separately before claiming map compatibility.
 
 Use a separate ticket-specific temporary directory and available loopback-only ports; do not modify the QA device host stack. Record ports, identity setup, sender/recipient permissions and expected/actual observations. Keep observed behavior separate from source documentation and proposed behavior. Apply the [roadmap evidence rules](../roadmap.md#closing-a-ticket); coordinator owns the shared backlog entry.
 
 Partial implementation: [source-derived local result](../evidence/rt-28a-encodings.md).
 The coordinator authorized the original source-derived implementation while
 RT-26 established reference readiness. Live reference capture is now recorded;
-negotiation lifecycle differences, zero-valued protobuf compatibility and
-actual-client qualification remain open, so this ticket is not complete.
+the [pinned ATAK map check](../evidence/rt-19/followup/README.md) also passed. Negotiation lifecycle differences and zero-valued official protobuf compatibility remain documented gaps.
 Use `--encoding tak-v1` to opt in;
 the existing default XML stream is preserved.
 

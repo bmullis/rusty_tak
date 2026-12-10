@@ -39,8 +39,9 @@ See the [roadmap](roadmap.md) for execution order, external prerequisites and co
 - [x] [RT-16 · Expose readiness and resource counts](tickets/16-expose-readiness-and-resource-counts.md) · [Verification evidence](evidence/rt-16-readiness.md)
 - [x] [RT-17 · Restore durable server state](tickets/17-restore-durable-server-state.md) · [Recovery evidence](evidence/rt-17-state-restore.md)
 - [x] [RT-18 · Rehearse a local release](tickets/18-rehearse-a-local-release.md) · [Release evidence](evidence/rt-18/README.md)
-- [ ] [RT-19 · Run ATAK content workflows](tickets/19-run-atak-content-workflows.md) · [Native ATAK observations](evidence/rt-19/README.md). Enrollment, packages, mission and OTS profile comparisons remain open.
-- [ ] [RT-19a · Support native ATAK package discovery](tickets/19a-support-native-atak-package-discovery.md) · [Compiled-server evidence](evidence/rt-19a-native-packages.md). Native app qualification remains open.
+- [ ] [RT-19 · Run ATAK content workflows](tickets/19-run-atak-content-workflows.md) · [Native follow-up](evidence/rt-19/followup/README.md). Native Rust enrollment, renewal and mission reconnect remain open.
+- [x] [RT-19a · Support native ATAK package discovery](tickets/19a-support-native-atak-package-discovery.md) · [Native download evidence](evidence/rt-19/followup/README.md)
+- [ ] [RT-19b · Accept native ATAK enrollment requests](tickets/19b-accept-native-atak-enrollment.md)
 - [ ] [RT-20 · Verify WinTAK workflows](tickets/20-verify-wintak-workflows.md)
 - [ ] [RT-21 · Verify iTAK workflows](tickets/21-verify-itak-workflows.md)
 - [ ] [RT-22 · Select the open-source license](tickets/22-select-the-open-source-license.md)
@@ -51,7 +52,7 @@ See the [roadmap](roadmap.md) for execution order, external prerequisites and co
 - [x] [RT-27 · Relay between authorized federation peers](tickets/27-relay-between-authorized-federation-peers.md) · [Verification evidence](evidence/rt-27/README.md)
 - [x] [RT-27a · Verify official federation wire compatibility](tickets/27a-verify-official-federation-wire-compatibility.md) · [Live wire evidence](evidence/rt-27a/README.md)
 - [x] [RT-28 · Inventory remaining server capabilities](tickets/28-inventory-remaining-server-capabilities.md) · [Capability inventory](rt-28-capability-inventory.md)
-- [ ] [RT-28a · Negotiate TAK XML and protobuf encodings](tickets/28a-negotiate-tak-encodings.md) · [Live encoding comparison](evidence/rt-28a-live/README.md). Native client and lifecycle parity remain open.
+- [x] [RT-28a · Negotiate TAK XML and protobuf encodings](tickets/28a-negotiate-tak-encodings.md) · [Live encoding comparison](evidence/rt-28a-live/README.md). The pinned ATAK map update passed. Negotiation lifecycle differences remain documented.
 - [ ] [RT-28b · Qualify directory authentication and group mapping](tickets/28b-qualify-directory-authentication.md) · [Official and OTS directory evidence](evidence/rt-28b/official-directory.md). Equivalent OTS group delivery, directory-backed enrollment, and full disabled-account and outage qualification remain open.
 - [x] [RT-28c · Administer local users in a browser](tickets/28c-administer-local-users-in-a-browser.md) · [Verification evidence](evidence/rt-28c-browser-admin.md)
 - [ ] [RT-28d · Qualify ATAK plugin distribution](tickets/28d-qualify-atak-plugin-distribution.md) · [Reference API evidence](evidence/rt-28d/README.md) · [Pinned fixtures](evidence/rt-28d/fixtures/README.md) · [Verified upload comparison](evidence/rt-28d/upload.md) · [Compiled Rust catalog evidence](evidence/rt-28d/compiled-server.md). Native qualification remains open.

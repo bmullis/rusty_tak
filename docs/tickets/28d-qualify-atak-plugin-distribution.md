@@ -3,7 +3,7 @@
 Selected by [RT-28](28-inventory-remaining-server-capabilities.md); scope and proposed priority: G04; P2; OpenTAKServer 1.7.0. See the [inventory](../rt-28-capability-inventory.md) and its immutable source pins.
 
 **Owner label** `ready-for-agent`
-**Blocked by** RT-28 and RT-07, RT-11 and RT-19
+**Blocked by** RT-28, RT-07, RT-11 and the [verified native package path](19a-support-native-atak-package-discovery.md)
 **External prerequisite** Compatible synthetic test-plugin build and the pinned Android client available for the qualification phase; reference/API study can proceed independently.
 
 **Partial evidence:** [Pre-RT-19 reference/API study](../evidence/rt-28d/README.md)
