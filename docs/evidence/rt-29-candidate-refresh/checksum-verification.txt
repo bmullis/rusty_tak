@@ -1,0 +1,12 @@
+source.tar: OK
+rusty-tak: OK
+dependencies.json: OK
+manifest.json: OK
+build.log: OK
+cargo.log: OK
+clippy.log: OK
+fmt.log: OK
+rustc.log: OK
+state-backup.log: OK
+test.log: OK
+version.log: OK

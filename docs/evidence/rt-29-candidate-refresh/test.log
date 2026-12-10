@@ -1,0 +1,677 @@
+   Compiling rustix v1.1.6
+   Compiling getrandom v0.4.4
+   Compiling errno v0.3.15
+   Compiling fastrand v2.5.0
+   Compiling tempfile v3.27.0
+   Compiling rusty-tak v0.1.0 (/private/tmp/rusty-tak-rt29-release-20261209-2827f77/source)
+    Finished `release` profile [optimized] target(s) in 4.56s
+     Running unittests src/lib.rs (/private/tmp/rusty-tak-rt29-release-20261209-2827f77/target/release/deps/rusty_tak-332468a9a4beef29)
+
+running 5 tests
+test encoding::tests::control_only_binary_message_is_not_an_event ... ok
+test encoding::tests::controls_require_exact_path_and_version ... ok
+test encoding::tests::typed_details_merge_without_overriding_opaque_xml ... ok
+test federation_v2::tests::official_mapping_preserves_unknown_detail_and_scopes_static_groups ... ok
+test federation_v2::tests::h2_records_handle_fragmentation_coalescing_limits_and_deadlines ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
+     Running unittests src/main.rs (/private/tmp/rusty-tak-rt29-release-20261209-2827f77/target/release/deps/rusty_tak-1e4bf7099f655cbb)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/admin.rs (/private/tmp/rusty-tak-rt29-release-20261209-2827f77/target/release/deps/admin-f8b80bb56860baf2)
+
+running 1 test
+audit_v1 timestamp_ms=1796864768497 event=device_store outcome=initialized actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864768499 event=operator_access outcome=unauthenticated actor=peer identity=unknown session=none
+audit_v1 timestamp_ms=1796864768499 event=operator_access outcome=forbidden actor=peer identity=unknown session=687e2ec624f691c586c5547ced647c94a8f5cca7723734b2867399fc0a182db1
+audit_v1 timestamp_ms=1796864768500 event=operator_access outcome=unauthenticated actor=peer identity=unknown session=none
+audit_v1 timestamp_ms=1796864768500 event=operator_access outcome=forbidden actor=peer identity=unknown session=687e2ec624f691c586c5547ced647c94a8f5cca7723734b2867399fc0a182db1
+audit_v1 timestamp_ms=1796864768500 event=operator_access outcome=unauthenticated actor=peer identity=unknown session=none
+audit_v1 timestamp_ms=1796864768500 event=operator_access outcome=forbidden actor=peer identity=unknown session=687e2ec624f691c586c5547ced647c94a8f5cca7723734b2867399fc0a182db1
+audit_v1 timestamp_ms=1796864768504 event=device_create outcome=enabled actor=peer identity=771711a9e93c6e272ec23d92be4ec768b4ff8ea513cf69b91991499f4a02ad86 session=9041b1989525a7ec62013a298f7e7e259eb5c57f819b4d6d8dda7b32fb8d5fd8
+audit_v1 timestamp_ms=1796864768504 event=operator_request outcome=rejected actor=peer identity=unknown session=9041b1989525a7ec62013a298f7e7e259eb5c57f819b4d6d8dda7b32fb8d5fd8
+audit_v1 timestamp_ms=1796864768505 event=operator_request outcome=rejected actor=peer identity=unknown session=9041b1989525a7ec62013a298f7e7e259eb5c57f819b4d6d8dda7b32fb8d5fd8
+audit_v1 timestamp_ms=1796864768506 event=channel_create outcome=committed actor=local_cli identity=8ed3f6ad685b959ead7022518e1af76cd816f8e8ec7ccdda1ed4018e8f2223f8 session=none
+audit_v1 timestamp_ms=1796864768506 event=operator_access outcome=forbidden actor=peer identity=unknown session=687e2ec624f691c586c5547ced647c94a8f5cca7723734b2867399fc0a182db1
+audit_v1 timestamp_ms=1796864768507 event=channel_membership outcome=both actor=local_cli identity=771711a9e93c6e272ec23d92be4ec768b4ff8ea513cf69b91991499f4a02ad86 session=none
+audit_v1 timestamp_ms=1796864768508 event=operator_groups outcome=committed actor=peer identity=771711a9e93c6e272ec23d92be4ec768b4ff8ea513cf69b91991499f4a02ad86 session=9041b1989525a7ec62013a298f7e7e259eb5c57f819b4d6d8dda7b32fb8d5fd8
+audit_v1 timestamp_ms=1796864768508 event=operator_request outcome=rejected actor=peer identity=unknown session=9041b1989525a7ec62013a298f7e7e259eb5c57f819b4d6d8dda7b32fb8d5fd8
+audit_v1 timestamp_ms=1796864768509 event=device_disable outcome=disabled actor=local_cli identity=771711a9e93c6e272ec23d92be4ec768b4ff8ea513cf69b91991499f4a02ad86 session=none
+audit_v1 timestamp_ms=1796864768509 event=operator_request outcome=rejected actor=peer identity=unknown session=9041b1989525a7ec62013a298f7e7e259eb5c57f819b4d6d8dda7b32fb8d5fd8
+audit_v1 timestamp_ms=1796864768510 event=operator_request outcome=rejected actor=peer identity=unknown session=9041b1989525a7ec62013a298f7e7e259eb5c57f819b4d6d8dda7b32fb8d5fd8
+audit_v1 timestamp_ms=1796864768511 event=operator_read outcome=allowed actor=peer identity=unknown session=9041b1989525a7ec62013a298f7e7e259eb5c57f819b4d6d8dda7b32fb8d5fd8
+test operator_boundary_and_atomic_local_identity_policy ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/cot_stream.rs (/private/tmp/rusty-tak-rt29-release-20261209-2827f77/target/release/deps/cot_stream-ffb416d198062fd0)
+
+running 6 tests
+test delivers_a_complete_event_while_the_connection_is_still_open ... ok
+test distinguishes_clean_eof_from_a_truncated_or_misnested_frame ... ok
+test returns_the_original_event_at_every_split ... ok
+test detects_an_unterminated_token_at_the_limit_without_waiting_for_more_input ... ok
+test rejects_an_event_one_byte_over_the_limit ... ok
+test reads_concatenated_events_and_resets_the_budget_per_event ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/device_access.rs (/private/tmp/rusty-tak-rt29-release-20261209-2827f77/target/release/deps/device_access-9218aafaae3f503b)
+
+running 7 tests
+audit_v1 timestamp_ms=1796864768802 event=device_store outcome=initialized actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864768803 event=device_create outcome=enabled actor=local_cli identity=f19b4a5104fa8425d2df187a891b7a075621586224c7d2eef2f7f1d8940594f3 session=none
+monitor_v1 ready=true connection_limit=2 connections=0 sessions=0 accepted=0 closed=0 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+audit_v1 timestamp_ms=1796864768811 event=connection outcome=accepted actor=peer identity=unknown session=8639-1a25d7c7b2b-0
+audit_v1 timestamp_ms=1796864768818 event=authentication outcome=success actor=peer identity=f19b4a5104fa8425d2df187a891b7a075621586224c7d2eef2f7f1d8940594f3 session=8639-1a25d7c7b2b-0
+audit_v1 timestamp_ms=1796864768819 event=authorization outcome=allowed actor=peer identity=f19b4a5104fa8425d2df187a891b7a075621586224c7d2eef2f7f1d8940594f3 session=8639-1a25d7c7b2b-0
+audit_v1 timestamp_ms=1796864768819 event=session outcome=opened actor=peer identity=f19b4a5104fa8425d2df187a891b7a075621586224c7d2eef2f7f1d8940594f3 session=8639-1a25d7c7b2b-0
+audit_v1 timestamp_ms=1796864768824 event=connection outcome=accepted actor=peer identity=unknown session=8639-1a25d7c7b38-1
+monitor_v1 ready=false connection_limit=2 connections=2 sessions=1 accepted=2 closed=0 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+audit_v1 timestamp_ms=1796864768862 event=authentication outcome=rejected actor=peer identity=unknown session=8639-1a25d7c7b38-1
+audit_v1 timestamp_ms=1796864768862 event=session outcome=not_admitted actor=peer identity=unknown session=8639-1a25d7c7b38-1
+audit_v1 timestamp_ms=1796864768862 event=session outcome=closed actor=peer identity=f19b4a5104fa8425d2df187a891b7a075621586224c7d2eef2f7f1d8940594f3 session=8639-1a25d7c7b2b-0
+monitor_v1 ready=false connection_limit=2 connections=0 sessions=0 accepted=2 closed=2 capacity_rejected=0 authentication_rejected=1 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+test bounded_listener_joins_policy_sessions_on_shutdown ... ok
+audit_v1 timestamp_ms=1796864768967 event=device_create outcome=enabled actor=local_cli identity=b79eecc55c2f52dab4c1bc225c44f358c2a75ddf287561b6bae0e2ba6c819f64 session=none
+audit_v1 timestamp_ms=1796864768969 event=device_create outcome=enabled actor=local_cli identity=4ff1c3d4ca175ed2d50bf685263ee1a5d3ba4d9775ded456cec74da58a4eabfc session=none
+test store_failure_closes_idle_access_and_startup_never_creates_a_store ... ok
+test channel_migration_is_explicit_and_failed_updates_preserve_policy ... ok
+audit_v1 timestamp_ms=1796864769002 event=device_disable outcome=disabled actor=local_cli identity=4ff1c3d4ca175ed2d50bf685263ee1a5d3ba4d9775ded456cec74da58a4eabfc session=none
+test federation_channel_scope_cannot_fall_back_to_another_common_channel ... ok
+test audit_correlates_commands_sessions_and_rejections_without_payloads ... ok
+test operator_commands_persist_distinct_devices_and_revoke_live_access ... ok
+test directional_channels_persist_and_live_changes_cover_duplicate_sessions ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.76s
+
+     Running tests/directory.rs (/private/tmp/rusty-tak-rt29-release-20261209-2827f77/target/release/deps/directory-1c382f3fc79a27f1)
+
+running 3 tests
+audit_v1 timestamp_ms=1796864782697 event=device_store outcome=initialized actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864782698 event=device_store outcome=initialized actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864782698 event=device_store outcome=initialized actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864782705 event=directory_auth outcome=denied actor=local_cli identity=a session=none
+audit_v1 timestamp_ms=1796864782708 event=directory_auth outcome=denied actor=local_cli identity=a session=none
+test failed_refresh_revokes_existing_grant_before_reading_config ... ok
+test expired_directory_lease_denies_admission_and_delivery_without_affecting_local_devices ... ok
+audit_v1 timestamp_ms=1796864782711 event=directory_admission outcome=denied actor=local_cli identity=9c433031f467496e21d3f22c9a7dc7f70c2c44ec2a8e399d2543e131e7cc8d10 session=none
+audit_v1 timestamp_ms=1796864782713 event=directory_admission outcome=denied actor=local_cli identity=9c433031f467496e21d3f22c9a7dc7f70c2c44ec2a8e399d2543e131e7cc8d10 session=none
+audit_v1 timestamp_ms=1796864782715 event=directory_admission outcome=denied actor=local_cli identity=9c433031f467496e21d3f22c9a7dc7f70c2c44ec2a8e399d2543e131e7cc8d10 session=none
+test fresh_https_admission_fails_closed_on_config_loss_and_cached_mode_stays_local ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/encoding.rs (/private/tmp/rusty-tak-rt29-release-20261209-2827f77/target/release/deps/encoding-4b35355134c73e5e)
+
+running 5 tests
+test malformed_truncated_and_oversized_inputs_are_bounded ... ok
+test inherited_unknown_detail_namespaces_survive_conversion ... ok
+test rejects_xml_injection_and_xml_expansion_over_limit ... ok
+test switch_retains_binary_read_ahead_and_xml_is_byte_exact ... ok
+test source_derived_golden_frame_and_every_split_preserve_xml_detail ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/enrollment.rs (/private/tmp/rusty-tak-rt29-release-20261209-2827f77/target/release/deps/enrollment-2b421addbc4c1436)
+
+running 4 tests
+test https_rejects_ambiguous_and_oversized_requests_and_mismatched_ca_key ... ok
+test scope_expiry_invalid_csr_and_transaction_failure_deny_without_new_devices ... ok
+test native_line_endings_preserve_signature_and_scope_checks ... ok
+test enroll_renew_relay_restart_and_disable_entire_scope ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+
+     Running tests/missions.rs (/private/tmp/rusty-tak-rt29-release-20261209-2827f77/target/release/deps/missions-004047f05b1b5ca0)
+
+running 1 test
+audit_v1 timestamp_ms=1796864783618 event=device_store outcome=initialized actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864783649 event=device_create outcome=enabled actor=local_cli identity=0340a2207c1aa80e5c0e6e64bf2269f22be69a6f82727c7cd317a8bcc74cedf6 session=none
+audit_v1 timestamp_ms=1796864783657 event=channel_create outcome=committed actor=local_cli identity=8ed3f6ad685b959ead7022518e1af76cd816f8e8ec7ccdda1ed4018e8f2223f8 session=none
+audit_v1 timestamp_ms=1796864783657 event=channel_membership outcome=both actor=local_cli identity=0340a2207c1aa80e5c0e6e64bf2269f22be69a6f82727c7cd317a8bcc74cedf6 session=none
+audit_v1 timestamp_ms=1796864783659 event=device_create outcome=enabled actor=local_cli identity=8816ce28a6395acb2859629a4226da8f19e78c033190da4cf505aab457b03120 session=none
+audit_v1 timestamp_ms=1796864783665 event=channel_create outcome=committed actor=local_cli identity=8ed3f6ad685b959ead7022518e1af76cd816f8e8ec7ccdda1ed4018e8f2223f8 session=none
+audit_v1 timestamp_ms=1796864783666 event=channel_membership outcome=receive actor=local_cli identity=8816ce28a6395acb2859629a4226da8f19e78c033190da4cf505aab457b03120 session=none
+audit_v1 timestamp_ms=1796864783667 event=device_create outcome=enabled actor=local_cli identity=12acd915c7749296c1ff78e62fce0bb0bd5902317554b8d5d65ae60e3d7383ba session=none
+audit_v1 timestamp_ms=1796864783674 event=profile_assignment outcome=replaced actor=local_cli identity=8816ce28a6395acb2859629a4226da8f19e78c033190da4cf505aab457b03120 session=none
+audit_v1 timestamp_ms=1796864783800 event=device_disable outcome=disabled actor=local_cli identity=0340a2207c1aa80e5c0e6e64bf2269f22be69a6f82727c7cd317a8bcc74cedf6 session=none
+audit_v1 timestamp_ms=1796864784104 event=device_disable outcome=disabled actor=local_cli identity=0340a2207c1aa80e5c0e6e64bf2269f22be69a6f82727c7cd317a8bcc74cedf6 session=none
+test missions_over_verified_https_persist_and_enforce_current_policy ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+
+     Running tests/mtls.rs (/private/tmp/rusty-tak-rt29-release-20261209-2827f77/target/release/deps/mtls-984283e8fdc8750a)
+
+running 19 tests
+monitor_v1 ready=true connection_limit=64 connections=0 sessions=0 accepted=0 closed=0 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=64 connections=0 sessions=0 accepted=0 closed=0 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=3 connections=0 sessions=0 accepted=0 closed=0 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=1 connections=0 sessions=0 accepted=0 closed=0 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=3 connections=0 sessions=0 accepted=0 closed=0 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=1 connections=0 sessions=0 accepted=0 closed=0 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=3 connections=0 sessions=0 accepted=0 closed=0 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+audit_v1 timestamp_ms=1796864784263 event=device_store outcome=initialized actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864784263 event=device_store outcome=initialized actor=local_cli identity=unknown session=none
+monitor_v1 ready=true connection_limit=64 connections=0 sessions=0 accepted=0 closed=0 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+audit_v1 timestamp_ms=1796864784266 event=device_create outcome=enabled actor=local_cli identity=9b239c12df274d794173d3da35b3db72096b39b8b8c04df83baa45658af1bec7 session=none
+audit_v1 timestamp_ms=1796864784267 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb78b-0
+audit_v1 timestamp_ms=1796864784272 event=authentication outcome=success actor=peer identity=9b239c12df274d794173d3da35b3db72096b39b8b8c04df83baa45658af1bec7 session=86ea-1a25d7cb78b-0
+audit_v1 timestamp_ms=1796864784272 event=authorization outcome=allowed actor=peer identity=9b239c12df274d794173d3da35b3db72096b39b8b8c04df83baa45658af1bec7 session=86ea-1a25d7cb78b-0
+audit_v1 timestamp_ms=1796864784272 event=session outcome=opened actor=peer identity=9b239c12df274d794173d3da35b3db72096b39b8b8c04df83baa45658af1bec7 session=86ea-1a25d7cb78b-0
+audit_v1 timestamp_ms=1796864784273 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb791-1
+audit_v1 timestamp_ms=1796864784273 event=device_disable outcome=disabled actor=local_cli identity=9b239c12df274d794173d3da35b3db72096b39b8b8c04df83baa45658af1bec7 session=none
+audit_v1 timestamp_ms=1796864784274 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb792-2
+audit_v1 timestamp_ms=1796864784274 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb792-3
+audit_v1 timestamp_ms=1796864784274 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb792-4
+audit_v1 timestamp_ms=1796864784274 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb792-5
+audit_v1 timestamp_ms=1796864784274 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb792-6
+audit_v1 timestamp_ms=1796864784274 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb792-7
+audit_v1 timestamp_ms=1796864784277 event=authentication outcome=success actor=peer identity=2cf15a75325da525a319a41cfecc1d0f2fc6a4cc0107ad733e0688a78d456422 session=86ea-1a25d7cb791-1
+audit_v1 timestamp_ms=1796864784277 event=authorization outcome=ca_only actor=peer identity=2cf15a75325da525a319a41cfecc1d0f2fc6a4cc0107ad733e0688a78d456422 session=86ea-1a25d7cb791-1
+audit_v1 timestamp_ms=1796864784277 event=session outcome=opened actor=peer identity=2cf15a75325da525a319a41cfecc1d0f2fc6a4cc0107ad733e0688a78d456422 session=86ea-1a25d7cb791-1
+audit_v1 timestamp_ms=1796864784277 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb795-8
+audit_v1 timestamp_ms=1796864784278 event=authentication outcome=success actor=peer identity=1b64f6917f3585b425caf2516ae3ffe0dbbdfc7e2b7f1f36f12339f31862b45a session=86ea-1a25d7cb792-4
+audit_v1 timestamp_ms=1796864784278 event=authorization outcome=ca_only actor=peer identity=1b64f6917f3585b425caf2516ae3ffe0dbbdfc7e2b7f1f36f12339f31862b45a session=86ea-1a25d7cb792-4
+audit_v1 timestamp_ms=1796864784278 event=session outcome=opened actor=peer identity=1b64f6917f3585b425caf2516ae3ffe0dbbdfc7e2b7f1f36f12339f31862b45a session=86ea-1a25d7cb792-4
+audit_v1 timestamp_ms=1796864784279 event=authentication outcome=success actor=peer identity=18b976799fccdeadfd54248f046455e545c386e68c4148a18e1336e4e8611bab session=86ea-1a25d7cb792-2
+audit_v1 timestamp_ms=1796864784279 event=authorization outcome=ca_only actor=peer identity=18b976799fccdeadfd54248f046455e545c386e68c4148a18e1336e4e8611bab session=86ea-1a25d7cb792-2
+audit_v1 timestamp_ms=1796864784279 event=session outcome=opened actor=peer identity=18b976799fccdeadfd54248f046455e545c386e68c4148a18e1336e4e8611bab session=86ea-1a25d7cb792-2
+audit_v1 timestamp_ms=1796864784279 event=authentication outcome=success actor=peer identity=1dddb1e13aa1182b41975ba0d9e3c1de509da7e8cc5625e425699b8948880d4e session=86ea-1a25d7cb792-5
+audit_v1 timestamp_ms=1796864784279 event=authorization outcome=ca_only actor=peer identity=1dddb1e13aa1182b41975ba0d9e3c1de509da7e8cc5625e425699b8948880d4e session=86ea-1a25d7cb792-5
+audit_v1 timestamp_ms=1796864784279 event=session outcome=opened actor=peer identity=1dddb1e13aa1182b41975ba0d9e3c1de509da7e8cc5625e425699b8948880d4e session=86ea-1a25d7cb792-5
+audit_v1 timestamp_ms=1796864784279 event=authentication outcome=success actor=peer identity=6e535a2ee9e71363881316a2d09e7a015e96a541ba4890b3bace8171a6cb9161 session=86ea-1a25d7cb792-3
+audit_v1 timestamp_ms=1796864784279 event=authorization outcome=ca_only actor=peer identity=6e535a2ee9e71363881316a2d09e7a015e96a541ba4890b3bace8171a6cb9161 session=86ea-1a25d7cb792-3
+audit_v1 timestamp_ms=1796864784279 event=session outcome=opened actor=peer identity=6e535a2ee9e71363881316a2d09e7a015e96a541ba4890b3bace8171a6cb9161 session=86ea-1a25d7cb792-3
+audit_v1 timestamp_ms=1796864784279 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb797-9
+audit_v1 timestamp_ms=1796864784279 event=authentication outcome=success actor=peer identity=aa9771d5e989f7482997276b3865b95cc3c0a404b483c0dd3951bb9855507488 session=86ea-1a25d7cb792-6
+audit_v1 timestamp_ms=1796864784279 event=authorization outcome=ca_only actor=peer identity=aa9771d5e989f7482997276b3865b95cc3c0a404b483c0dd3951bb9855507488 session=86ea-1a25d7cb792-6
+audit_v1 timestamp_ms=1796864784279 event=session outcome=opened actor=peer identity=aa9771d5e989f7482997276b3865b95cc3c0a404b483c0dd3951bb9855507488 session=86ea-1a25d7cb792-6
+audit_v1 timestamp_ms=1796864784280 event=authentication outcome=success actor=peer identity=8714dd11db1a9929093d36332198308d62dd447f20e4125a707df8c9670a62e2 session=86ea-1a25d7cb792-7
+audit_v1 timestamp_ms=1796864784280 event=authorization outcome=ca_only actor=peer identity=8714dd11db1a9929093d36332198308d62dd447f20e4125a707df8c9670a62e2 session=86ea-1a25d7cb792-7
+audit_v1 timestamp_ms=1796864784280 event=session outcome=opened actor=peer identity=8714dd11db1a9929093d36332198308d62dd447f20e4125a707df8c9670a62e2 session=86ea-1a25d7cb792-7
+audit_v1 timestamp_ms=1796864784280 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb798-a
+audit_v1 timestamp_ms=1796864784281 event=session outcome=closed actor=peer identity=6e535a2ee9e71363881316a2d09e7a015e96a541ba4890b3bace8171a6cb9161 session=86ea-1a25d7cb792-3
+audit_v1 timestamp_ms=1796864784281 event=authentication outcome=success actor=peer identity=80ea3fd6c8e6e3a4cc323c5f3c57463434192007c463d79a159398459e0a59fd session=86ea-1a25d7cb795-8
+audit_v1 timestamp_ms=1796864784281 event=authorization outcome=rejected actor=peer identity=80ea3fd6c8e6e3a4cc323c5f3c57463434192007c463d79a159398459e0a59fd session=86ea-1a25d7cb795-8
+audit_v1 timestamp_ms=1796864784281 event=session outcome=not_admitted actor=peer identity=80ea3fd6c8e6e3a4cc323c5f3c57463434192007c463d79a159398459e0a59fd session=86ea-1a25d7cb795-8
+audit_v1 timestamp_ms=1796864784283 event=authentication outcome=success actor=peer identity=55b5cac1574efaa776c32a9cf6c87f74391dcee575c120537d8f23bdfe1ef2d9 session=86ea-1a25d7cb797-9
+audit_v1 timestamp_ms=1796864784283 event=authorization outcome=ca_only actor=peer identity=55b5cac1574efaa776c32a9cf6c87f74391dcee575c120537d8f23bdfe1ef2d9 session=86ea-1a25d7cb797-9
+audit_v1 timestamp_ms=1796864784283 event=session outcome=opened actor=peer identity=55b5cac1574efaa776c32a9cf6c87f74391dcee575c120537d8f23bdfe1ef2d9 session=86ea-1a25d7cb797-9
+audit_v1 timestamp_ms=1796864784284 event=authentication outcome=success actor=peer identity=7fce566e6be87fc1f3d5f2e3eec0290c410e50f69cd1da288496ae05d5d5a80a session=86ea-1a25d7cb798-a
+audit_v1 timestamp_ms=1796864784284 event=authorization outcome=ca_only actor=peer identity=7fce566e6be87fc1f3d5f2e3eec0290c410e50f69cd1da288496ae05d5d5a80a session=86ea-1a25d7cb798-a
+audit_v1 timestamp_ms=1796864784284 event=session outcome=opened actor=peer identity=7fce566e6be87fc1f3d5f2e3eec0290c410e50f69cd1da288496ae05d5d5a80a session=86ea-1a25d7cb798-a
+audit_v1 timestamp_ms=1796864784286 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb79e-b
+audit_v1 timestamp_ms=1796864784287 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb79f-c
+monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=1 closed=1 capacity_rejected=0 authentication_rejected=0 authorization_rejected=1 deliveries=0 delivered=0 dropped=0 pending=0
+monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=1 closed=1 capacity_rejected=0 authentication_rejected=0 authorization_rejected=1 deliveries=0 delivered=0 dropped=0 pending=0
+audit_v1 timestamp_ms=1796864784289 event=authentication outcome=success actor=peer identity=82fc7e5544158d1df778070f731d0ab6b92a9e5beadd6de23913e2e0b517cfca session=86ea-1a25d7cb79e-b
+audit_v1 timestamp_ms=1796864784289 event=authorization outcome=ca_only actor=peer identity=82fc7e5544158d1df778070f731d0ab6b92a9e5beadd6de23913e2e0b517cfca session=86ea-1a25d7cb79e-b
+audit_v1 timestamp_ms=1796864784289 event=session outcome=opened actor=peer identity=82fc7e5544158d1df778070f731d0ab6b92a9e5beadd6de23913e2e0b517cfca session=86ea-1a25d7cb79e-b
+test monitoring_counts_managed_admission_denial ... ok
+test executable_keeps_accepting_after_a_rejected_client ... ok
+audit_v1 timestamp_ms=1796864784290 event=authentication outcome=success actor=peer identity=e7713863e73e9ed4bb786efa87f85157d1f95d76bcfe658fdf8ee2129f608000 session=86ea-1a25d7cb79f-c
+audit_v1 timestamp_ms=1796864784290 event=authorization outcome=ca_only actor=peer identity=e7713863e73e9ed4bb786efa87f85157d1f95d76bcfe658fdf8ee2129f608000 session=86ea-1a25d7cb79f-c
+audit_v1 timestamp_ms=1796864784290 event=session outcome=opened actor=peer identity=e7713863e73e9ed4bb786efa87f85157d1f95d76bcfe658fdf8ee2129f608000 session=86ea-1a25d7cb79f-c
+audit_v1 timestamp_ms=1796864784292 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb7a4-d
+audit_v1 timestamp_ms=1796864784292 event=device_store outcome=initialized actor=local_cli identity=unknown session=none
+monitor_v1 ready=true connection_limit=64 connections=0 sessions=0 accepted=0 closed=0 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+audit_v1 timestamp_ms=1796864784293 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb7a5-e
+test authenticates_two_identities_and_rejects_bad_clients_before_handling ... ok
+audit_v1 timestamp_ms=1796864784295 event=device_create outcome=enabled actor=local_cli identity=6f06bac1ab8c17136a99e3e8725f12b76ba2c41057371c5f431d696a37ca09c3 session=none
+audit_v1 timestamp_ms=1796864784295 event=authentication outcome=rejected actor=peer identity=unknown session=86ea-1a25d7cb7a5-e
+audit_v1 timestamp_ms=1796864784295 event=session outcome=not_admitted actor=peer identity=unknown session=86ea-1a25d7cb7a5-e
+audit_v1 timestamp_ms=1796864784295 event=device_create outcome=enabled actor=local_cli identity=52cbf7f6f53a06f8377b314a7d759313bf408c71bc45e2a42a3099e3ed34f847 session=none
+monitor_v1 ready=true connection_limit=64 connections=0 sessions=0 accepted=0 closed=0 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+audit_v1 timestamp_ms=1796864784295 event=authentication outcome=success actor=peer identity=98916144585a899e9421563236a93869d34e307e07d3ba1dff61c248d8f08904 session=86ea-1a25d7cb7a4-d
+audit_v1 timestamp_ms=1796864784295 event=authorization outcome=ca_only actor=peer identity=98916144585a899e9421563236a93869d34e307e07d3ba1dff61c248d8f08904 session=86ea-1a25d7cb7a4-d
+audit_v1 timestamp_ms=1796864784295 event=session outcome=opened actor=peer identity=98916144585a899e9421563236a93869d34e307e07d3ba1dff61c248d8f08904 session=86ea-1a25d7cb7a4-d
+audit_v1 timestamp_ms=1796864784296 event=channel_create outcome=committed actor=local_cli identity=e8424ea5339b85a750ab5f4c63bde5d5c62975792a3bed6ccb37c045207c6771 session=none
+audit_v1 timestamp_ms=1796864784296 event=channel_membership outcome=send actor=local_cli identity=6f06bac1ab8c17136a99e3e8725f12b76ba2c41057371c5f431d696a37ca09c3 session=none
+audit_v1 timestamp_ms=1796864784297 event=channel_membership outcome=receive actor=local_cli identity=52cbf7f6f53a06f8377b314a7d759313bf408c71bc45e2a42a3099e3ed34f847 session=none
+monitor_v1 ready=true connection_limit=64 connections=0 sessions=0 accepted=0 closed=0 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+test executable_rejects_invalid_configuration_with_context ... ok
+monitor_v1 ready=true connection_limit=64 connections=0 sessions=0 accepted=0 closed=0 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+audit_v1 timestamp_ms=1796864784303 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb7af-f
+audit_v1 timestamp_ms=1796864784304 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb7b0-10
+audit_v1 timestamp_ms=1796864784305 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb7b1-11
+audit_v1 timestamp_ms=1796864784305 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb7b1-12
+audit_v1 timestamp_ms=1796864784307 event=authentication outcome=success actor=peer identity=6f06bac1ab8c17136a99e3e8725f12b76ba2c41057371c5f431d696a37ca09c3 session=86ea-1a25d7cb7af-f
+audit_v1 timestamp_ms=1796864784307 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb7b3-13
+audit_v1 timestamp_ms=1796864784307 event=authorization outcome=allowed actor=peer identity=6f06bac1ab8c17136a99e3e8725f12b76ba2c41057371c5f431d696a37ca09c3 session=86ea-1a25d7cb7af-f
+audit_v1 timestamp_ms=1796864784307 event=session outcome=opened actor=peer identity=6f06bac1ab8c17136a99e3e8725f12b76ba2c41057371c5f431d696a37ca09c3 session=86ea-1a25d7cb7af-f
+audit_v1 timestamp_ms=1796864784307 event=authentication outcome=success actor=peer identity=7e8979cab4014ef3513b68590b2bfa2b3cec414e9ca0b38bee24d3c6f08d77cd session=86ea-1a25d7cb7b0-10
+audit_v1 timestamp_ms=1796864784308 event=authorization outcome=ca_only actor=peer identity=7e8979cab4014ef3513b68590b2bfa2b3cec414e9ca0b38bee24d3c6f08d77cd session=86ea-1a25d7cb7b0-10
+audit_v1 timestamp_ms=1796864784308 event=session outcome=opened actor=peer identity=7e8979cab4014ef3513b68590b2bfa2b3cec414e9ca0b38bee24d3c6f08d77cd session=86ea-1a25d7cb7b0-10
+audit_v1 timestamp_ms=1796864784310 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb7b6-14
+audit_v1 timestamp_ms=1796864784310 event=authentication outcome=success actor=peer identity=f47ab2fc30ce399988d3a9f17ad8edfd1740b7c2dd0e55082536123b92d45458 session=86ea-1a25d7cb7b3-13
+audit_v1 timestamp_ms=1796864784310 event=authorization outcome=ca_only actor=peer identity=f47ab2fc30ce399988d3a9f17ad8edfd1740b7c2dd0e55082536123b92d45458 session=86ea-1a25d7cb7b3-13
+audit_v1 timestamp_ms=1796864784310 event=session outcome=opened actor=peer identity=f47ab2fc30ce399988d3a9f17ad8edfd1740b7c2dd0e55082536123b92d45458 session=86ea-1a25d7cb7b3-13
+audit_v1 timestamp_ms=1796864784311 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb7b7-15
+audit_v1 timestamp_ms=1796864784311 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb7b7-16
+audit_v1 timestamp_ms=1796864784313 event=authentication outcome=success actor=peer identity=52cbf7f6f53a06f8377b314a7d759313bf408c71bc45e2a42a3099e3ed34f847 session=86ea-1a25d7cb7b6-14
+audit_v1 timestamp_ms=1796864784313 event=authorization outcome=allowed actor=peer identity=52cbf7f6f53a06f8377b314a7d759313bf408c71bc45e2a42a3099e3ed34f847 session=86ea-1a25d7cb7b6-14
+audit_v1 timestamp_ms=1796864784313 event=session outcome=opened actor=peer identity=52cbf7f6f53a06f8377b314a7d759313bf408c71bc45e2a42a3099e3ed34f847 session=86ea-1a25d7cb7b6-14
+audit_v1 timestamp_ms=1796864784313 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb7b9-17
+audit_v1 timestamp_ms=1796864784313 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb7b9-18
+audit_v1 timestamp_ms=1796864784314 event=authentication outcome=success actor=peer identity=280f24a2e803bb5d132ba0b489df7feed44545b95fc9f83c58da61744f84bdfb session=86ea-1a25d7cb7b7-15
+audit_v1 timestamp_ms=1796864784314 event=authorization outcome=ca_only actor=peer identity=280f24a2e803bb5d132ba0b489df7feed44545b95fc9f83c58da61744f84bdfb session=86ea-1a25d7cb7b7-15
+audit_v1 timestamp_ms=1796864784314 event=session outcome=opened actor=peer identity=280f24a2e803bb5d132ba0b489df7feed44545b95fc9f83c58da61744f84bdfb session=86ea-1a25d7cb7b7-15
+audit_v1 timestamp_ms=1796864784314 event=authentication outcome=success actor=peer identity=bd82cff46ea56fc9e7913efc194aa47f120220ec397728df32160eb08b3f0d04 session=86ea-1a25d7cb7b7-16
+audit_v1 timestamp_ms=1796864784314 event=authorization outcome=ca_only actor=peer identity=bd82cff46ea56fc9e7913efc194aa47f120220ec397728df32160eb08b3f0d04 session=86ea-1a25d7cb7b7-16
+audit_v1 timestamp_ms=1796864784314 event=session outcome=opened actor=peer identity=bd82cff46ea56fc9e7913efc194aa47f120220ec397728df32160eb08b3f0d04 session=86ea-1a25d7cb7b7-16
+audit_v1 timestamp_ms=1796864784316 event=authentication outcome=success actor=peer identity=b0bff92fd5aa76ad78098aebc8bcb967d74fc777d45dc1fabe20ccc0fb214de2 session=86ea-1a25d7cb7b9-18
+audit_v1 timestamp_ms=1796864784316 event=authorization outcome=ca_only actor=peer identity=b0bff92fd5aa76ad78098aebc8bcb967d74fc777d45dc1fabe20ccc0fb214de2 session=86ea-1a25d7cb7b9-18
+audit_v1 timestamp_ms=1796864784316 event=session outcome=opened actor=peer identity=b0bff92fd5aa76ad78098aebc8bcb967d74fc777d45dc1fabe20ccc0fb214de2 session=86ea-1a25d7cb7b9-18
+audit_v1 timestamp_ms=1796864784316 event=authentication outcome=success actor=peer identity=9598313446faccd4e2c8095ba0ae26e52bc93ddb2d2f9a9f4d3fe1bb71217e53 session=86ea-1a25d7cb7b9-17
+audit_v1 timestamp_ms=1796864784316 event=authorization outcome=ca_only actor=peer identity=9598313446faccd4e2c8095ba0ae26e52bc93ddb2d2f9a9f4d3fe1bb71217e53 session=86ea-1a25d7cb7b9-17
+audit_v1 timestamp_ms=1796864784316 event=session outcome=opened actor=peer identity=9598313446faccd4e2c8095ba0ae26e52bc93ddb2d2f9a9f4d3fe1bb71217e53 session=86ea-1a25d7cb7b9-17
+audit_v1 timestamp_ms=1796864784317 event=session outcome=closed actor=peer identity=aa9771d5e989f7482997276b3865b95cc3c0a404b483c0dd3951bb9855507488 session=86ea-1a25d7cb792-6
+audit_v1 timestamp_ms=1796864784319 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb7bf-19
+audit_v1 timestamp_ms=1796864784322 event=authentication outcome=success actor=peer identity=d6dfc90aa5143bf902e69284ca4b16e6445801403bc2a6b422753fe4ef2d137e session=86ea-1a25d7cb7bf-19
+audit_v1 timestamp_ms=1796864784322 event=authorization outcome=ca_only actor=peer identity=d6dfc90aa5143bf902e69284ca4b16e6445801403bc2a6b422753fe4ef2d137e session=86ea-1a25d7cb7bf-19
+audit_v1 timestamp_ms=1796864784322 event=session outcome=opened actor=peer identity=d6dfc90aa5143bf902e69284ca4b16e6445801403bc2a6b422753fe4ef2d137e session=86ea-1a25d7cb7bf-19
+audit_v1 timestamp_ms=1796864784336 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb7d0-1a
+audit_v1 timestamp_ms=1796864784337 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb7d1-1b
+audit_v1 timestamp_ms=1796864784339 event=authentication outcome=success actor=peer identity=472a29c85f6ec7a310ec71ec18cae183f630abb2d1ac0a56768102f1014d9b70 session=86ea-1a25d7cb7d0-1a
+audit_v1 timestamp_ms=1796864784339 event=authorization outcome=ca_only actor=peer identity=472a29c85f6ec7a310ec71ec18cae183f630abb2d1ac0a56768102f1014d9b70 session=86ea-1a25d7cb7d0-1a
+audit_v1 timestamp_ms=1796864784339 event=session outcome=opened actor=peer identity=472a29c85f6ec7a310ec71ec18cae183f630abb2d1ac0a56768102f1014d9b70 session=86ea-1a25d7cb7d0-1a
+audit_v1 timestamp_ms=1796864784340 event=authentication outcome=success actor=peer identity=af7e8c377d0e2cacd6be5ccf361b541121060d837000c0b8ec8a29aa450b6801 session=86ea-1a25d7cb7d1-1b
+audit_v1 timestamp_ms=1796864784340 event=authorization outcome=ca_only actor=peer identity=af7e8c377d0e2cacd6be5ccf361b541121060d837000c0b8ec8a29aa450b6801 session=86ea-1a25d7cb7d1-1b
+audit_v1 timestamp_ms=1796864784340 event=session outcome=opened actor=peer identity=af7e8c377d0e2cacd6be5ccf361b541121060d837000c0b8ec8a29aa450b6801 session=86ea-1a25d7cb7d1-1b
+audit_v1 timestamp_ms=1796864784344 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb7d8-1c
+audit_v1 timestamp_ms=1796864784347 event=authentication outcome=success actor=peer identity=be5e84c92e4ab4c53201319d20cc9e6508bb599060364f203b9f4036d636c5d2 session=86ea-1a25d7cb7d8-1c
+audit_v1 timestamp_ms=1796864784347 event=authorization outcome=ca_only actor=peer identity=be5e84c92e4ab4c53201319d20cc9e6508bb599060364f203b9f4036d636c5d2 session=86ea-1a25d7cb7d8-1c
+audit_v1 timestamp_ms=1796864784347 event=session outcome=opened actor=peer identity=be5e84c92e4ab4c53201319d20cc9e6508bb599060364f203b9f4036d636c5d2 session=86ea-1a25d7cb7d8-1c
+audit_v1 timestamp_ms=1796864784362 event=session outcome=closed actor=peer identity=af7e8c377d0e2cacd6be5ccf361b541121060d837000c0b8ec8a29aa450b6801 session=86ea-1a25d7cb7d1-1b
+audit_v1 timestamp_ms=1796864784374 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb7f6-1d
+audit_v1 timestamp_ms=1796864784376 event=access outcome=revoked_or_store_unavailable actor=server identity=9b239c12df274d794173d3da35b3db72096b39b8b8c04df83baa45658af1bec7 session=none
+audit_v1 timestamp_ms=1796864784376 event=session outcome=closed actor=peer identity=9b239c12df274d794173d3da35b3db72096b39b8b8c04df83baa45658af1bec7 session=86ea-1a25d7cb78b-0
+audit_v1 timestamp_ms=1796864784376 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb7f8-1e
+audit_v1 timestamp_ms=1796864784377 event=authentication outcome=success actor=peer identity=c881c2346676378227c62985b65668fa9ecda18f462fa08ccb385a54bbabd022 session=86ea-1a25d7cb7f6-1d
+audit_v1 timestamp_ms=1796864784377 event=authorization outcome=ca_only actor=peer identity=c881c2346676378227c62985b65668fa9ecda18f462fa08ccb385a54bbabd022 session=86ea-1a25d7cb7f6-1d
+audit_v1 timestamp_ms=1796864784377 event=session outcome=opened actor=peer identity=c881c2346676378227c62985b65668fa9ecda18f462fa08ccb385a54bbabd022 session=86ea-1a25d7cb7f6-1d
+audit_v1 timestamp_ms=1796864784377 event=session outcome=closed actor=peer identity=c881c2346676378227c62985b65668fa9ecda18f462fa08ccb385a54bbabd022 session=86ea-1a25d7cb7f6-1d
+audit_v1 timestamp_ms=1796864784380 event=authentication outcome=success actor=peer identity=f5fe8c50a45d35da9376b8791e8c04a1f9dc25547694e9a1b8ab87dc09616096 session=86ea-1a25d7cb7f8-1e
+audit_v1 timestamp_ms=1796864784380 event=authorization outcome=rejected actor=peer identity=f5fe8c50a45d35da9376b8791e8c04a1f9dc25547694e9a1b8ab87dc09616096 session=86ea-1a25d7cb7f8-1e
+audit_v1 timestamp_ms=1796864784380 event=session outcome=not_admitted actor=peer identity=f5fe8c50a45d35da9376b8791e8c04a1f9dc25547694e9a1b8ab87dc09616096 session=86ea-1a25d7cb7f8-1e
+test tak_v1_managed_admission_precedes_announcement_and_revocation_closes_session ... ok
+monitor_v1 ready=true connection_limit=64 connections=0 sessions=0 accepted=0 closed=0 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+audit_v1 timestamp_ms=1796864784393 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb809-1f
+audit_v1 timestamp_ms=1796864784395 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb80b-20
+audit_v1 timestamp_ms=1796864784396 event=authentication outcome=success actor=peer identity=202b32a1b22dd704b45933ce67cf7a58e9f38ef6ad628b4baab536e149b03af8 session=86ea-1a25d7cb809-1f
+audit_v1 timestamp_ms=1796864784396 event=authorization outcome=ca_only actor=peer identity=202b32a1b22dd704b45933ce67cf7a58e9f38ef6ad628b4baab536e149b03af8 session=86ea-1a25d7cb809-1f
+audit_v1 timestamp_ms=1796864784396 event=session outcome=opened actor=peer identity=202b32a1b22dd704b45933ce67cf7a58e9f38ef6ad628b4baab536e149b03af8 session=86ea-1a25d7cb809-1f
+audit_v1 timestamp_ms=1796864784396 event=session outcome=closed actor=peer identity=202b32a1b22dd704b45933ce67cf7a58e9f38ef6ad628b4baab536e149b03af8 session=86ea-1a25d7cb809-1f
+audit_v1 timestamp_ms=1796864784398 event=authentication outcome=success actor=peer identity=53488cfd7962f73b2436ed5d80b929aaa44d34ec66ff654e76ef5da9664be5b6 session=86ea-1a25d7cb80b-20
+audit_v1 timestamp_ms=1796864784398 event=authorization outcome=ca_only actor=peer identity=53488cfd7962f73b2436ed5d80b929aaa44d34ec66ff654e76ef5da9664be5b6 session=86ea-1a25d7cb80b-20
+audit_v1 timestamp_ms=1796864784398 event=session outcome=opened actor=peer identity=53488cfd7962f73b2436ed5d80b929aaa44d34ec66ff654e76ef5da9664be5b6 session=86ea-1a25d7cb80b-20
+audit_v1 timestamp_ms=1796864784401 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb811-21
+audit_v1 timestamp_ms=1796864784404 event=authentication outcome=success actor=peer identity=26d62317b686fad71865e0ee94b0008d57d28d98349ee0f5f8327fed82156d8b session=86ea-1a25d7cb811-21
+audit_v1 timestamp_ms=1796864784404 event=authorization outcome=ca_only actor=peer identity=26d62317b686fad71865e0ee94b0008d57d28d98349ee0f5f8327fed82156d8b session=86ea-1a25d7cb811-21
+audit_v1 timestamp_ms=1796864784404 event=session outcome=opened actor=peer identity=26d62317b686fad71865e0ee94b0008d57d28d98349ee0f5f8327fed82156d8b session=86ea-1a25d7cb811-21
+audit_v1 timestamp_ms=1796864784422 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb826-22
+audit_v1 timestamp_ms=1796864784424 event=session outcome=closed actor=peer identity=be5e84c92e4ab4c53201319d20cc9e6508bb599060364f203b9f4036d636c5d2 session=86ea-1a25d7cb7d8-1c
+audit_v1 timestamp_ms=1796864784424 event=session outcome=closed actor=peer identity=d6dfc90aa5143bf902e69284ca4b16e6445801403bc2a6b422753fe4ef2d137e session=86ea-1a25d7cb7bf-19
+audit_v1 timestamp_ms=1796864784425 event=authentication outcome=success actor=peer identity=a9929819f9c25fa3a193add3a10cdcbfa6525075c0699ada1314744aba799638 session=86ea-1a25d7cb826-22
+audit_v1 timestamp_ms=1796864784425 event=authorization outcome=ca_only actor=peer identity=a9929819f9c25fa3a193add3a10cdcbfa6525075c0699ada1314744aba799638 session=86ea-1a25d7cb826-22
+audit_v1 timestamp_ms=1796864784425 event=session outcome=opened actor=peer identity=a9929819f9c25fa3a193add3a10cdcbfa6525075c0699ada1314744aba799638 session=86ea-1a25d7cb826-22
+audit_v1 timestamp_ms=1796864784425 event=session outcome=closed actor=peer identity=9598313446faccd4e2c8095ba0ae26e52bc93ddb2d2f9a9f4d3fe1bb71217e53 session=86ea-1a25d7cb7b9-17
+audit_v1 timestamp_ms=1796864784425 event=session outcome=closed actor=peer identity=a9929819f9c25fa3a193add3a10cdcbfa6525075c0699ada1314744aba799638 session=86ea-1a25d7cb826-22
+audit_v1 timestamp_ms=1796864784425 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb829-23
+monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=3 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=13 delivered=12 dropped=1 pending=0
+monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=3 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=13 delivered=12 dropped=1 pending=0
+test tak_v1_tls_negotiates_mixed_recipients_and_keeps_no_request_xml ... ok
+audit_v1 timestamp_ms=1796864784429 event=authentication outcome=success actor=peer identity=c0e15c40c6baeff03b32f3dd93456ff6e36966a02294d815c467bf8a6d31f04a session=86ea-1a25d7cb829-23
+audit_v1 timestamp_ms=1796864784429 event=authorization outcome=ca_only actor=peer identity=c0e15c40c6baeff03b32f3dd93456ff6e36966a02294d815c467bf8a6d31f04a session=86ea-1a25d7cb829-23
+audit_v1 timestamp_ms=1796864784429 event=session outcome=opened actor=peer identity=c0e15c40c6baeff03b32f3dd93456ff6e36966a02294d815c467bf8a6d31f04a session=86ea-1a25d7cb829-23
+audit_v1 timestamp_ms=1796864784443 event=channel_membership outcome=receive actor=local_cli identity=6f06bac1ab8c17136a99e3e8725f12b76ba2c41057371c5f431d696a37ca09c3 session=none
+audit_v1 timestamp_ms=1796864784443 event=channel_membership outcome=send actor=local_cli identity=52cbf7f6f53a06f8377b314a7d759313bf408c71bc45e2a42a3099e3ed34f847 session=none
+audit_v1 timestamp_ms=1796864784446 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb83e-24
+audit_v1 timestamp_ms=1796864784449 event=authentication outcome=success actor=peer identity=40c5e78d9944af5d9c47245cfd2e1fe39a1a94a31d4422cff53c97364477ac11 session=86ea-1a25d7cb83e-24
+audit_v1 timestamp_ms=1796864784449 event=authorization outcome=ca_only actor=peer identity=40c5e78d9944af5d9c47245cfd2e1fe39a1a94a31d4422cff53c97364477ac11 session=86ea-1a25d7cb83e-24
+audit_v1 timestamp_ms=1796864784449 event=session outcome=opened actor=peer identity=40c5e78d9944af5d9c47245cfd2e1fe39a1a94a31d4422cff53c97364477ac11 session=86ea-1a25d7cb83e-24
+audit_v1 timestamp_ms=1796864784450 event=session outcome=closed actor=peer identity=40c5e78d9944af5d9c47245cfd2e1fe39a1a94a31d4422cff53c97364477ac11 session=86ea-1a25d7cb83e-24
+audit_v1 timestamp_ms=1796864784456 event=authentication outcome=rejected actor=peer identity=unknown session=86ea-1a25d7cb7b1-11
+audit_v1 timestamp_ms=1796864784456 event=session outcome=not_admitted actor=peer identity=unknown session=86ea-1a25d7cb7b1-11
+audit_v1 timestamp_ms=1796864784478 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb85e-25
+audit_v1 timestamp_ms=1796864784481 event=authentication outcome=success actor=peer identity=1093e481e38ea55a13dd16983beac53ada06ed6bc488cb19aeaf0eb6e8506e6f session=86ea-1a25d7cb85e-25
+audit_v1 timestamp_ms=1796864784481 event=authorization outcome=ca_only actor=peer identity=1093e481e38ea55a13dd16983beac53ada06ed6bc488cb19aeaf0eb6e8506e6f session=86ea-1a25d7cb85e-25
+audit_v1 timestamp_ms=1796864784481 event=session outcome=opened actor=peer identity=1093e481e38ea55a13dd16983beac53ada06ed6bc488cb19aeaf0eb6e8506e6f session=86ea-1a25d7cb85e-25
+audit_v1 timestamp_ms=1796864784481 event=session outcome=closed actor=peer identity=1093e481e38ea55a13dd16983beac53ada06ed6bc488cb19aeaf0eb6e8506e6f session=86ea-1a25d7cb85e-25
+audit_v1 timestamp_ms=1796864784495 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb86f-26
+audit_v1 timestamp_ms=1796864784499 event=authentication outcome=success actor=peer identity=b8d9d01a4f7f46da5597cec23322034aaa961c851bd8248c55fea215f128d2c9 session=86ea-1a25d7cb86f-26
+audit_v1 timestamp_ms=1796864784499 event=authorization outcome=ca_only actor=peer identity=b8d9d01a4f7f46da5597cec23322034aaa961c851bd8248c55fea215f128d2c9 session=86ea-1a25d7cb86f-26
+audit_v1 timestamp_ms=1796864784499 event=session outcome=opened actor=peer identity=b8d9d01a4f7f46da5597cec23322034aaa961c851bd8248c55fea215f128d2c9 session=86ea-1a25d7cb86f-26
+audit_v1 timestamp_ms=1796864784501 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb875-27
+audit_v1 timestamp_ms=1796864784504 event=authentication outcome=success actor=peer identity=0814b59108a6ba0513ea7b4dd87f7429cbb9fee6bdd0eee5b606c1f57d9d66b9 session=86ea-1a25d7cb875-27
+audit_v1 timestamp_ms=1796864784504 event=authorization outcome=ca_only actor=peer identity=0814b59108a6ba0513ea7b4dd87f7429cbb9fee6bdd0eee5b606c1f57d9d66b9 session=86ea-1a25d7cb875-27
+audit_v1 timestamp_ms=1796864784504 event=session outcome=opened actor=peer identity=0814b59108a6ba0513ea7b4dd87f7429cbb9fee6bdd0eee5b606c1f57d9d66b9 session=86ea-1a25d7cb875-27
+audit_v1 timestamp_ms=1796864784504 event=session outcome=closed actor=peer identity=0814b59108a6ba0513ea7b4dd87f7429cbb9fee6bdd0eee5b606c1f57d9d66b9 session=86ea-1a25d7cb875-27
+audit_v1 timestamp_ms=1796864784520 event=session outcome=closed actor=peer identity=b8d9d01a4f7f46da5597cec23322034aaa961c851bd8248c55fea215f128d2c9 session=86ea-1a25d7cb86f-26
+audit_v1 timestamp_ms=1796864784528 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb890-28
+audit_v1 timestamp_ms=1796864784532 event=authentication outcome=success actor=peer identity=b67d402bf21577a716eae7ad02d999e575c715601bf29f5cf82de0ffe2e4bfe9 session=86ea-1a25d7cb890-28
+audit_v1 timestamp_ms=1796864784532 event=authorization outcome=ca_only actor=peer identity=b67d402bf21577a716eae7ad02d999e575c715601bf29f5cf82de0ffe2e4bfe9 session=86ea-1a25d7cb890-28
+audit_v1 timestamp_ms=1796864784532 event=session outcome=opened actor=peer identity=b67d402bf21577a716eae7ad02d999e575c715601bf29f5cf82de0ffe2e4bfe9 session=86ea-1a25d7cb890-28
+audit_v1 timestamp_ms=1796864784532 event=session outcome=closed actor=peer identity=b67d402bf21577a716eae7ad02d999e575c715601bf29f5cf82de0ffe2e4bfe9 session=86ea-1a25d7cb890-28
+audit_v1 timestamp_ms=1796864784551 event=channel_membership outcome=removed actor=local_cli identity=6f06bac1ab8c17136a99e3e8725f12b76ba2c41057371c5f431d696a37ca09c3 session=none
+audit_v1 timestamp_ms=1796864784552 event=channel_membership outcome=removed actor=local_cli identity=52cbf7f6f53a06f8377b314a7d759313bf408c71bc45e2a42a3099e3ed34f847 session=none
+audit_v1 timestamp_ms=1796864784552 event=session outcome=closed actor=peer identity=b0bff92fd5aa76ad78098aebc8bcb967d74fc777d45dc1fabe20ccc0fb214de2 session=86ea-1a25d7cb7b9-18
+monitor_v1 ready=false connection_limit=64 connections=1 sessions=1 accepted=10 closed=9 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=10 delivered=10 dropped=0 pending=0
+audit_v1 timestamp_ms=1796864784553 event=session outcome=closed actor=peer identity=f47ab2fc30ce399988d3a9f17ad8edfd1740b7c2dd0e55082536123b92d45458 session=86ea-1a25d7cb7b3-13
+monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=10 closed=10 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=10 delivered=10 dropped=0 pending=0
+test tak_v1_tls_coalesced_switch_failures_and_disconnect_isolate_other_clients ... ok
+audit_v1 timestamp_ms=1796864784555 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cb8ab-29
+audit_v1 timestamp_ms=1796864784559 event=authentication outcome=success actor=peer identity=c43927ca311027702329dd04a7ee00b27e0dc5f42278a43349f5076a23cd9751 session=86ea-1a25d7cb8ab-29
+audit_v1 timestamp_ms=1796864784559 event=authorization outcome=ca_only actor=peer identity=c43927ca311027702329dd04a7ee00b27e0dc5f42278a43349f5076a23cd9751 session=86ea-1a25d7cb8ab-29
+audit_v1 timestamp_ms=1796864784559 event=session outcome=opened actor=peer identity=c43927ca311027702329dd04a7ee00b27e0dc5f42278a43349f5076a23cd9751 session=86ea-1a25d7cb8ab-29
+audit_v1 timestamp_ms=1796864784574 event=session outcome=closed actor=peer identity=c43927ca311027702329dd04a7ee00b27e0dc5f42278a43349f5076a23cd9751 session=86ea-1a25d7cb8ab-29
+audit_v1 timestamp_ms=1796864784574 event=session outcome=closed actor=peer identity=7fce566e6be87fc1f3d5f2e3eec0290c410e50f69cd1da288496ae05d5d5a80a session=86ea-1a25d7cb798-a
+audit_v1 timestamp_ms=1796864784575 event=session outcome=closed actor=peer identity=1b64f6917f3585b425caf2516ae3ffe0dbbdfc7e2b7f1f36f12339f31862b45a session=86ea-1a25d7cb792-4
+monitor_v1 ready=false connection_limit=3 connections=0 sessions=0 accepted=5 closed=5 capacity_rejected=1 authentication_rejected=1 authorization_rejected=0 deliveries=9 delivered=9 dropped=0 pending=0
+monitor_v1 ready=false connection_limit=3 connections=0 sessions=0 accepted=5 closed=5 capacity_rejected=1 authentication_rejected=1 authorization_rejected=0 deliveries=9 delivered=9 dropped=0 pending=0
+test bounded_sessions_release_handshake_and_frame_slots_without_interrupting_relay ... ok
+audit_v1 timestamp_ms=1796864784606 event=authentication outcome=rejected actor=peer identity=unknown session=86ea-1a25d7cb7b1-12
+audit_v1 timestamp_ms=1796864784606 event=session outcome=not_admitted actor=peer identity=unknown session=86ea-1a25d7cb7b1-12
+monitor_v1 ready=false connection_limit=1 connections=0 sessions=0 accepted=3 closed=3 capacity_rejected=1 authentication_rejected=2 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+monitor_v1 ready=false connection_limit=1 connections=0 sessions=0 accepted=3 closed=3 capacity_rejected=1 authentication_rejected=2 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+test monitoring_reconciles_connections_rejections_and_disconnects ... ok
+audit_v1 timestamp_ms=1796864784652 event=session outcome=closed actor=peer identity=bd82cff46ea56fc9e7913efc194aa47f120220ec397728df32160eb08b3f0d04 session=86ea-1a25d7cb7b7-16
+audit_v1 timestamp_ms=1796864784980 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cba54-2a
+audit_v1 timestamp_ms=1796864784994 event=authentication outcome=success actor=peer identity=32e3214feac5b577d61d0295dfbfff80b043233ef08eaefdadb791a69b8cc387 session=86ea-1a25d7cba54-2a
+audit_v1 timestamp_ms=1796864784994 event=authorization outcome=ca_only actor=peer identity=32e3214feac5b577d61d0295dfbfff80b043233ef08eaefdadb791a69b8cc387 session=86ea-1a25d7cba54-2a
+audit_v1 timestamp_ms=1796864784994 event=session outcome=opened actor=peer identity=32e3214feac5b577d61d0295dfbfff80b043233ef08eaefdadb791a69b8cc387 session=86ea-1a25d7cba54-2a
+audit_v1 timestamp_ms=1796864784995 event=session outcome=closed actor=peer identity=32e3214feac5b577d61d0295dfbfff80b043233ef08eaefdadb791a69b8cc387 session=86ea-1a25d7cba54-2a
+audit_v1 timestamp_ms=1796864784995 event=session outcome=closed actor=peer identity=8714dd11db1a9929093d36332198308d62dd447f20e4125a707df8c9670a62e2 session=86ea-1a25d7cb792-7
+audit_v1 timestamp_ms=1796864784995 event=session outcome=closed actor=peer identity=e7713863e73e9ed4bb786efa87f85157d1f95d76bcfe658fdf8ee2129f608000 session=86ea-1a25d7cb79f-c
+monitor_v1 ready=false connection_limit=3 connections=0 sessions=0 accepted=4 closed=4 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=29 delivered=29 dropped=0 pending=0
+monitor_v1 ready=false connection_limit=3 connections=0 sessions=0 accepted=4 closed=4 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=29 delivered=29 dropped=0 pending=0
+test incomplete_frame_trickle_cannot_extend_deadline ... ok
+audit_v1 timestamp_ms=1796864785011 event=session outcome=closed actor=peer identity=6f06bac1ab8c17136a99e3e8725f12b76ba2c41057371c5f431d696a37ca09c3 session=86ea-1a25d7cb7af-f
+audit_v1 timestamp_ms=1796864785011 event=session outcome=closed actor=peer identity=52cbf7f6f53a06f8377b314a7d759313bf408c71bc45e2a42a3099e3ed34f847 session=86ea-1a25d7cb7b6-14
+monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=2 closed=2 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=4 delivered=4 dropped=0 pending=0
+monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=2 closed=2 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=4 delivered=4 dropped=0 pending=0
+test tak_v1_merge_directional_policy_and_session_heartbeats ... ok
+audit_v1 timestamp_ms=1796864785199 event=session outcome=closed actor=peer identity=2cf15a75325da525a319a41cfecc1d0f2fc6a4cc0107ad733e0688a78d456422 session=86ea-1a25d7cb791-1
+audit_v1 timestamp_ms=1796864785200 event=session outcome=closed actor=peer identity=55b5cac1574efaa776c32a9cf6c87f74391dcee575c120537d8f23bdfe1ef2d9 session=86ea-1a25d7cb797-9
+monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=2 closed=2 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=3 delivered=3 dropped=0 pending=0
+monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=2 closed=2 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=3 delivered=3 dropped=0 pending=0
+test authenticated_heartbeat_reply_is_session_local_and_preserves_relay ... ok
+audit_v1 timestamp_ms=1796864785233 event=session outcome=closed actor=peer identity=472a29c85f6ec7a310ec71ec18cae183f630abb2d1ac0a56768102f1014d9b70 session=86ea-1a25d7cb7d0-1a
+audit_v1 timestamp_ms=1796864785242 event=session outcome=closed actor=peer identity=c0e15c40c6baeff03b32f3dd93456ff6e36966a02294d815c467bf8a6d31f04a session=86ea-1a25d7cb829-23
+audit_v1 timestamp_ms=1796864785252 event=session outcome=closed actor=peer identity=280f24a2e803bb5d132ba0b489df7feed44545b95fc9f83c58da61744f84bdfb session=86ea-1a25d7cb7b7-15
+monitor_v1 ready=false connection_limit=64 connections=1 sessions=1 accepted=3 closed=2 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=4 delivered=4 dropped=0 pending=0
+audit_v1 timestamp_ms=1796864785253 event=session outcome=closed actor=peer identity=7e8979cab4014ef3513b68590b2bfa2b3cec414e9ca0b38bee24d3c6f08d77cd session=86ea-1a25d7cb7b0-10
+monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=3 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=4 delivered=4 dropped=0 pending=0
+test tak_v1_merge_idle_and_control_only_frames_do_not_consume_completion_budget ... ok
+monitor_v1 ready=true connection_limit=64 connections=1 sessions=1 accepted=1 closed=0 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+monitor_v1 ready=true connection_limit=3 connections=2 sessions=2 accepted=3 closed=1 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=70 delivered=65 dropped=4 pending=1
+monitor_v1 ready=true connection_limit=1 connections=1 sessions=1 accepted=1 closed=0 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+test executable_emits_private_monitoring_and_gracefully_stops ... ok
+test executable_relays_original_frames_in_order_and_reconnects_without_replay ... ok
+audit_v1 timestamp_ms=1796864785311 event=session outcome=closed actor=peer identity=1dddb1e13aa1182b41975ba0d9e3c1de509da7e8cc5625e425699b8948880d4e session=86ea-1a25d7cb792-5
+audit_v1 timestamp_ms=1796864785322 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cbbaa-2b
+audit_v1 timestamp_ms=1796864785334 event=authentication outcome=success actor=peer identity=cc54b21049e029e309222be2772ef392f6b647987d8c2a041b0e613b60b4a915 session=86ea-1a25d7cbbaa-2b
+audit_v1 timestamp_ms=1796864785334 event=authorization outcome=ca_only actor=peer identity=cc54b21049e029e309222be2772ef392f6b647987d8c2a041b0e613b60b4a915 session=86ea-1a25d7cbbaa-2b
+audit_v1 timestamp_ms=1796864785334 event=session outcome=opened actor=peer identity=cc54b21049e029e309222be2772ef392f6b647987d8c2a041b0e613b60b4a915 session=86ea-1a25d7cbbaa-2b
+monitor_v1 ready=true connection_limit=64 connections=2 sessions=2 accepted=3 closed=1 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=31 delivered=31 dropped=0 pending=0
+audit_v1 timestamp_ms=1796864785693 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cbd1d-2c
+audit_v1 timestamp_ms=1796864785705 event=authentication outcome=success actor=peer identity=1f016ddd38b552e608cacb7da7cd95f784a1ef01ce108dc5fb97101ae7d0f65f session=86ea-1a25d7cbd1d-2c
+audit_v1 timestamp_ms=1796864785705 event=authorization outcome=ca_only actor=peer identity=1f016ddd38b552e608cacb7da7cd95f784a1ef01ce108dc5fb97101ae7d0f65f session=86ea-1a25d7cbd1d-2c
+audit_v1 timestamp_ms=1796864785705 event=session outcome=opened actor=peer identity=1f016ddd38b552e608cacb7da7cd95f784a1ef01ce108dc5fb97101ae7d0f65f session=86ea-1a25d7cbd1d-2c
+audit_v1 timestamp_ms=1796864785717 event=session outcome=closed actor=peer identity=1f016ddd38b552e608cacb7da7cd95f784a1ef01ce108dc5fb97101ae7d0f65f session=86ea-1a25d7cbd1d-2c
+audit_v1 timestamp_ms=1796864785717 event=session outcome=closed actor=peer identity=18b976799fccdeadfd54248f046455e545c386e68c4148a18e1336e4e8611bab session=86ea-1a25d7cb792-2
+monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=2 closed=2 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=2 delivered=2 dropped=0 pending=0
+monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=2 closed=2 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=2 delivered=2 dropped=0 pending=0
+test idle_authenticated_recipient_survives_frame_timeout_and_receives_fresh_event ... ok
+audit_v1 timestamp_ms=1796864786001 event=session outcome=closed actor=peer identity=26d62317b686fad71865e0ee94b0008d57d28d98349ee0f5f8327fed82156d8b session=86ea-1a25d7cb811-21
+monitor_v1 ready=false connection_limit=64 connections=1 sessions=1 accepted=3 closed=2 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=40 delivered=40 dropped=0 pending=0
+audit_v1 timestamp_ms=1796864786002 event=session outcome=closed actor=peer identity=53488cfd7962f73b2436ed5d80b929aaa44d34ec66ff654e76ef5da9664be5b6 session=86ea-1a25d7cb80b-20
+monitor_v1 ready=false connection_limit=64 connections=0 sessions=0 accepted=3 closed=3 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=40 delivered=40 dropped=0 pending=0
+test tak_v1_tls_truncated_body_times_out_without_stalling_healthy_pair ... ok
+audit_v1 timestamp_ms=1796864786115 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cbec3-2d
+audit_v1 timestamp_ms=1796864786127 event=authentication outcome=success actor=peer identity=c843923e03f384ca5185b39e969edb0318d3f4ec2d2b319b873f63bb9c2f4401 session=86ea-1a25d7cbec3-2d
+audit_v1 timestamp_ms=1796864786127 event=authorization outcome=ca_only actor=peer identity=c843923e03f384ca5185b39e969edb0318d3f4ec2d2b319b873f63bb9c2f4401 session=86ea-1a25d7cbec3-2d
+audit_v1 timestamp_ms=1796864786127 event=session outcome=opened actor=peer identity=c843923e03f384ca5185b39e969edb0318d3f4ec2d2b319b873f63bb9c2f4401 session=86ea-1a25d7cbec3-2d
+monitor_v1 ready=false connection_limit=3 connections=3 sessions=3 accepted=4 closed=1 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=111 delivered=107 dropped=4 pending=0
+audit_v1 timestamp_ms=1796864786164 event=session outcome=closed actor=peer identity=82fc7e5544158d1df778070f731d0ab6b92a9e5beadd6de23913e2e0b517cfca session=86ea-1a25d7cb79e-b
+audit_v1 timestamp_ms=1796864786165 event=session outcome=closed actor=peer identity=98916144585a899e9421563236a93869d34e307e07d3ba1dff61c248d8f08904 session=86ea-1a25d7cb7a4-d
+audit_v1 timestamp_ms=1796864786165 event=session outcome=closed actor=peer identity=c843923e03f384ca5185b39e969edb0318d3f4ec2d2b319b873f63bb9c2f4401 session=86ea-1a25d7cbec3-2d
+monitor_v1 ready=false connection_limit=3 connections=0 sessions=0 accepted=4 closed=4 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=111 delivered=107 dropped=4 pending=0
+monitor_v1 ready=true connection_limit=3 connections=0 sessions=0 accepted=0 closed=0 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+audit_v1 timestamp_ms=1796864786180 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cbf04-2e
+audit_v1 timestamp_ms=1796864786191 event=authentication outcome=success actor=peer identity=ad1bccce44fea4f61ba9a628ed77e707e102fc4e6d61e3b9af0c03705c5902e9 session=86ea-1a25d7cbf04-2e
+audit_v1 timestamp_ms=1796864786191 event=authorization outcome=ca_only actor=peer identity=ad1bccce44fea4f61ba9a628ed77e707e102fc4e6d61e3b9af0c03705c5902e9 session=86ea-1a25d7cbf04-2e
+audit_v1 timestamp_ms=1796864786191 event=session outcome=opened actor=peer identity=ad1bccce44fea4f61ba9a628ed77e707e102fc4e6d61e3b9af0c03705c5902e9 session=86ea-1a25d7cbf04-2e
+audit_v1 timestamp_ms=1796864786199 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cbf17-2f
+audit_v1 timestamp_ms=1796864786208 event=authentication outcome=success actor=peer identity=5a83d5a85ed3e638b23b61d197f5fa996640361fa38bb1e9d8f60b9bb0eed8f5 session=86ea-1a25d7cbf17-2f
+audit_v1 timestamp_ms=1796864786208 event=authorization outcome=ca_only actor=peer identity=5a83d5a85ed3e638b23b61d197f5fa996640361fa38bb1e9d8f60b9bb0eed8f5 session=86ea-1a25d7cbf17-2f
+audit_v1 timestamp_ms=1796864786208 event=session outcome=opened actor=peer identity=5a83d5a85ed3e638b23b61d197f5fa996640361fa38bb1e9d8f60b9bb0eed8f5 session=86ea-1a25d7cbf17-2f
+audit_v1 timestamp_ms=1796864786223 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cbf2f-30
+monitor_v1 ready=false connection_limit=3 connections=3 sessions=2 accepted=3 closed=0 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=2 delivered=2 dropped=0 pending=0
+audit_v1 timestamp_ms=1796864786254 event=authentication outcome=rejected actor=peer identity=unknown session=86ea-1a25d7cbf2f-30
+audit_v1 timestamp_ms=1796864786254 event=session outcome=not_admitted actor=peer identity=unknown session=86ea-1a25d7cbf2f-30
+audit_v1 timestamp_ms=1796864786255 event=session outcome=closed actor=peer identity=5a83d5a85ed3e638b23b61d197f5fa996640361fa38bb1e9d8f60b9bb0eed8f5 session=86ea-1a25d7cbf17-2f
+audit_v1 timestamp_ms=1796864786255 event=session outcome=closed actor=peer identity=ad1bccce44fea4f61ba9a628ed77e707e102fc4e6d61e3b9af0c03705c5902e9 session=86ea-1a25d7cbf04-2e
+monitor_v1 ready=false connection_limit=3 connections=0 sessions=0 accepted=3 closed=3 capacity_rejected=0 authentication_rejected=1 authorization_rejected=0 deliveries=2 delivered=2 dropped=0 pending=0
+test slow_recipient_queue_disconnects_and_shutdown_releases_address ... ok
+monitor_v1 ready=true connection_limit=1 connections=1 sessions=1 accepted=2 closed=1 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+audit_v1 timestamp_ms=1796864786337 event=session outcome=closed actor=peer identity=cc54b21049e029e309222be2772ef392f6b647987d8c2a041b0e613b60b4a915 session=86ea-1a25d7cbbaa-2b
+audit_v1 timestamp_ms=1796864786348 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cbfac-31
+audit_v1 timestamp_ms=1796864786363 event=authentication outcome=success actor=peer identity=c19ec9e8644c4eefd79dac823b97261192df2eae31cbae60f05037ec9f65dae2 session=86ea-1a25d7cbfac-31
+audit_v1 timestamp_ms=1796864786363 event=authorization outcome=ca_only actor=peer identity=c19ec9e8644c4eefd79dac823b97261192df2eae31cbae60f05037ec9f65dae2 session=86ea-1a25d7cbfac-31
+audit_v1 timestamp_ms=1796864786363 event=session outcome=opened actor=peer identity=c19ec9e8644c4eefd79dac823b97261192df2eae31cbae60f05037ec9f65dae2 session=86ea-1a25d7cbfac-31
+monitor_v1 ready=true connection_limit=1 connections=1 sessions=1 accepted=3 closed=2 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+audit_v1 timestamp_ms=1796864787369 event=session outcome=closed actor=peer identity=c19ec9e8644c4eefd79dac823b97261192df2eae31cbae60f05037ec9f65dae2 session=86ea-1a25d7cbfac-31
+audit_v1 timestamp_ms=1796864787383 event=connection outcome=accepted actor=peer identity=unknown session=86ea-1a25d7cc3b7-32
+audit_v1 timestamp_ms=1796864787393 event=authentication outcome=success actor=peer identity=cade3d32c80354c6b5069a81583044e521d707650f38c56631967a560f73d23c session=86ea-1a25d7cc3b7-32
+audit_v1 timestamp_ms=1796864787393 event=authorization outcome=ca_only actor=peer identity=cade3d32c80354c6b5069a81583044e521d707650f38c56631967a560f73d23c session=86ea-1a25d7cc3b7-32
+audit_v1 timestamp_ms=1796864787394 event=session outcome=opened actor=peer identity=cade3d32c80354c6b5069a81583044e521d707650f38c56631967a560f73d23c session=86ea-1a25d7cc3b7-32
+audit_v1 timestamp_ms=1796864787394 event=session outcome=closed actor=peer identity=cade3d32c80354c6b5069a81583044e521d707650f38c56631967a560f73d23c session=86ea-1a25d7cc3b7-32
+monitor_v1 ready=false connection_limit=1 connections=0 sessions=0 accepted=4 closed=4 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+monitor_v1 ready=false connection_limit=1 connections=0 sessions=0 accepted=4 closed=4 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
+test buffered_partial_frame_expires_after_idle_and_releases_slot ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.14s
+
+     Running tests/packages.rs (/private/tmp/rusty-tak-rt29-release-20261209-2827f77/target/release/deps/packages-805094cc999ea352)
+
+running 3 tests
+test restart_reader ... ok
+audit_v1 timestamp_ms=1796864787573 event=device_store outcome=initialized actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864787573 event=device_store outcome=initialized actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864787580 event=device_create outcome=enabled actor=local_cli identity=ba61f092101a6f5531d23005c3e7fba9e96b8d87d96c2074f3e0e92fd5324932 session=none
+audit_v1 timestamp_ms=1796864787580 event=device_create outcome=enabled actor=local_cli identity=3288bb4d5b3c7417bbbf9f19ddbc0180926f2a88cf84e039f3ce8f980141861e session=none
+audit_v1 timestamp_ms=1796864787584 event=device_create outcome=enabled actor=local_cli identity=34c595d385a806bb8b14edf8220fecceacad3a2bcdbc93044ac1825eac7f41cc session=none
+audit_v1 timestamp_ms=1796864787584 event=device_create outcome=enabled actor=local_cli identity=c71c6c7aed55abc2a8756e5df87917920a92a81ca36e65ec9902fa9b2ad5d3f6 session=none
+audit_v1 timestamp_ms=1796864787586 event=device_create outcome=enabled actor=local_cli identity=8c6e0ca7a8acce3d2f78cab138ff9fd4fce664af826ea3324f1a02e61495fdd5 session=none
+audit_v1 timestamp_ms=1796864787587 event=device_create outcome=enabled actor=local_cli identity=4d246a6cf78b582cdf0677e5b7bb04ded5e05d65276132cfdd844224569c93f2 session=none
+audit_v1 timestamp_ms=1796864787587 event=channel_create outcome=committed actor=local_cli identity=8ed3f6ad685b959ead7022518e1af76cd816f8e8ec7ccdda1ed4018e8f2223f8 session=none
+audit_v1 timestamp_ms=1796864787587 event=channel_create outcome=committed actor=local_cli identity=8ed3f6ad685b959ead7022518e1af76cd816f8e8ec7ccdda1ed4018e8f2223f8 session=none
+audit_v1 timestamp_ms=1796864787588 event=channel_create outcome=committed actor=local_cli identity=f44e64e75f3948e9f73f8dfa94721c4ce8cbb4f265c4790c702b2d41cfbf2753 session=none
+audit_v1 timestamp_ms=1796864787588 event=channel_create outcome=committed actor=local_cli identity=f44e64e75f3948e9f73f8dfa94721c4ce8cbb4f265c4790c702b2d41cfbf2753 session=none
+audit_v1 timestamp_ms=1796864787589 event=channel_membership outcome=send actor=local_cli identity=ba61f092101a6f5531d23005c3e7fba9e96b8d87d96c2074f3e0e92fd5324932 session=none
+audit_v1 timestamp_ms=1796864787589 event=channel_membership outcome=send actor=local_cli identity=3288bb4d5b3c7417bbbf9f19ddbc0180926f2a88cf84e039f3ce8f980141861e session=none
+audit_v1 timestamp_ms=1796864787590 event=channel_membership outcome=receive actor=local_cli identity=34c595d385a806bb8b14edf8220fecceacad3a2bcdbc93044ac1825eac7f41cc session=none
+audit_v1 timestamp_ms=1796864787590 event=channel_membership outcome=receive actor=local_cli identity=c71c6c7aed55abc2a8756e5df87917920a92a81ca36e65ec9902fa9b2ad5d3f6 session=none
+audit_v1 timestamp_ms=1796864787591 event=channel_membership outcome=both actor=local_cli identity=8c6e0ca7a8acce3d2f78cab138ff9fd4fce664af826ea3324f1a02e61495fdd5 session=none
+audit_v1 timestamp_ms=1796864787591 event=channel_membership outcome=both actor=local_cli identity=4d246a6cf78b582cdf0677e5b7bb04ded5e05d65276132cfdd844224569c93f2 session=none
+audit_v1 timestamp_ms=1796864787613 event=channel_membership outcome=removed actor=local_cli identity=c71c6c7aed55abc2a8756e5df87917920a92a81ca36e65ec9902fa9b2ad5d3f6 session=none
+audit_v1 timestamp_ms=1796864787614 event=device_disable outcome=disabled actor=local_cli identity=3288bb4d5b3c7417bbbf9f19ddbc0180926f2a88cf84e039f3ce8f980141861e session=none
+test packages_persist_with_directional_authorization_and_atomic_uploads ... ok
+test interrupted_oversize_and_malformed_uploads_never_publish ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/packages_http.rs (/private/tmp/rusty-tak-rt29-release-20261209-2827f77/target/release/deps/packages_http-d9a705c48cfa2ba5)
+
+running 2 tests
+test compiled_server_packages_survive_restart_and_deny_outside_clients ... ok
+test compiled_server_native_atak_discovery_and_download ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+     Running tests/plugins_http.rs (/private/tmp/rusty-tak-rt29-release-20261209-2827f77/target/release/deps/plugins_http-90634688bd85234e)
+
+running 3 tests
+test pinned_signed_catalog_https ... ignored, requires external pinned signed APKs; set RT28D_FIXTURES
+audit_v1 timestamp_ms=1796864787993 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864787994 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864787994 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864787995 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864787995 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864787996 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864787996 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864787997 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864787997 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864787998 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864787998 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864787998 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864787999 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864787999 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788000 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788000 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788000 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788001 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788001 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788001 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788002 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788002 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788002 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788003 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788003 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788004 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788004 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788005 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788005 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788006 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788006 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788006 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788007 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788007 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788008 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788008 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788008 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788009 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788009 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788010 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788010 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788010 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788011 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788011 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788012 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788012 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788013 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788013 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788014 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788014 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788015 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788015 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788015 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788016 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788016 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788016 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788017 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788017 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788018 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788018 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788018 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788019 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788019 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788019 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788020 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788020 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788020 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788021 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788021 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788021 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788022 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788022 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788022 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788023 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788023 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788023 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788024 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788024 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788024 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788025 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788025 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788025 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788026 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788026 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788027 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788027 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788027 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788028 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788028 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788028 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788029 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788029 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788029 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788030 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788030 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788030 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788031 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788031 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788031 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788032 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788032 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788032 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788033 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788033 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788033 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788034 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788034 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788034 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788035 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788035 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788035 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788036 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788036 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788036 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788037 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788037 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788038 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788038 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788039 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788039 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788040 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788040 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788040 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788041 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788041 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788042 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788042 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788043 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+audit_v1 timestamp_ms=1796864788043 event=plugin_catalog outcome=published actor=local_cli identity=unknown session=none
+test catalog_capacity_and_atomic_replacement ... ok
+test compiled_catalog_https ... ok
+
+test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.26s
+
+     Running tests/profiles.rs (/private/tmp/rusty-tak-rt29-release-20261209-2827f77/target/release/deps/profiles-980b327805862701)
+
+running 1 test
+audit_v1 timestamp_ms=1796864788485 event=profile_assignment outcome=replaced actor=local_cli identity=aeef6c951cc64d29fcbd1f57c5c228bc28320858e925aae5477160cee62ad40f session=none
+audit_v1 timestamp_ms=1796864788493 event=device_disable outcome=disabled actor=local_cli identity=aeef6c951cc64d29fcbd1f57c5c228bc28320858e925aae5477160cee62ad40f session=none
+test assigned_profiles_survive_restart_and_enforce_current_device_identity ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running tests/startup.rs (/private/tmp/rusty-tak-rt29-release-20261209-2827f77/target/release/deps/startup-e7dfda08f74b82f9)
+
+running 1 test
+test executable_reports_its_package_version ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Doc-tests rusty_tak
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

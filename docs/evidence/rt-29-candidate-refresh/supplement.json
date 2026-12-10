@@ -1,0 +1,51 @@
+{
+  "schema": "rusty-tak-local-release-supplement-v1",
+  "revision": "2827f77fea762b6db52da8372b913f5bd925e6bc",
+  "bundle": "/private/tmp/rusty-tak-rt29-release-20261209-2827f77",
+  "platform": "macOS 27.0.1 (26A434), arm64; aarch64-apple-darwin",
+  "observed_date": "2026-12-09 America/Phoenix / 2026-12-10 UTC",
+  "signed_fixture_test": {
+    "argv": [
+      "cargo",
+      "test",
+      "--release",
+      "--frozen",
+      "--offline",
+      "--test",
+      "plugins_http",
+      "pinned_signed_catalog_https",
+      "--",
+      "--ignored",
+      "--nocapture"
+    ],
+    "cwd": "/private/tmp/rusty-tak-rt29-release-20261209-2827f77/source",
+    "environment": {
+      "CARGO_INCREMENTAL": "0",
+      "CARGO_TARGET_DIR": "/private/tmp/rusty-tak-rt29-release-20261209-2827f77/target",
+      "TMPDIR": "/private/tmp/rusty-tak-rt29-release-20261209-2827f77/tmp",
+      "TMP": "/private/tmp/rusty-tak-rt29-release-20261209-2827f77/tmp",
+      "TEMP": "/private/tmp/rusty-tak-rt29-release-20261209-2827f77/tmp",
+      "RT28D_FIXTURES": "/Users/brian/.local/share/rusty-tak/rt28d-fixtures-20261209-v4"
+    },
+    "exit_code": 0,
+    "passed": 1,
+    "log": "signed-fixture.log",
+    "sha256": "d4a14fc161a00d54c0fbdd2545566aa97d3c0178005ab018ec8139731e2e11da"
+  },
+  "standard_tests": {
+    "passed": 60,
+    "library": 5,
+    "integration": 55,
+    "failed": 0,
+    "ignored": 1
+  },
+  "checksum_verification": {
+    "candidate_files": 12,
+    "prior_files": 12,
+    "exit_codes": [
+      0,
+      0
+    ]
+  },
+  "artifact_matches_tested_binary": true
+}

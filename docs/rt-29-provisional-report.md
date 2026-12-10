@@ -1,7 +1,7 @@
 # RT-29 · Provisional local capability and release report
 
-Prepared 2026-12-09 America/Phoenix from the evidence integrated at
-`e761ba4941d8766359180c59480375c837d2787d`. This is a local documentation
+Refreshed 2026-12-09 America/Phoenix from current main snapshot
+`2827f77fea762b6db52da8372b913f5bd925e6bc`. This is a local documentation
 snapshot, not a published release or deployment approval. **RT-29 remains
 open**: RT-19, RT-20 and RT-21 are incomplete. RT-18 and the RT-28 inventory
 are complete, but completion of an inventory does not qualify its listed gaps.
@@ -9,7 +9,8 @@ The coordinator owns integration and backlog changes.
 
 This report consolidates [parity](parity.md), the
 [release rehearsal](evidence/rt-18/README.md), and linked observations. It
-does not rerun services or devices. A passing observation applies only to its
+adds a fresh local release rehearsal, without rerunning native devices or
+reference servers. A passing observation applies only to its
 listed server build, client and configuration; it does not transfer to the
 rehearsed artifact or current HEAD automatically. Scripted receipt, native
 API readback and visible client display are distinct evidence classes.
@@ -19,26 +20,29 @@ API readback and visible client display are distinct evidence classes.
 | Field | Recorded identity |
 | --- | --- |
 | Version | Rusty TAK 0.1.0 |
-| Tested clean source commit | `de75bd81c0cc990837e4c8d8d64c24b2afe310f8` |
-| Recorded main baseline | `cf7e8b9655b13bfcb45193bc69555cc9b3af1926` |
+| Tested clean source commit | `2827f77fea762b6db52da8372b913f5bd925e6bc` |
+| Recorded main baseline | `2827f77fea762b6db52da8372b913f5bd925e6bc` |
 | Platform / target | macOS 27.0.1 (26A434), arm64; `aarch64-apple-darwin` |
 | Toolchain | Rust/Cargo 1.94.1; rustc `e408947bfd200af42db322daf0fadfe7e26d3bd1`, LLVM 21.1.8 |
 | Other host prerequisites | Apple clang 21.0.0 (`clang-2100.3.34.2`), Python 3.14.7 |
-| Executable SHA-256 | `28ed2cf28f03ca13396fdf5207b257ed214ed86e1d3a13b609a1834f14e5953c` |
-| Source archive SHA-256 | `2a0668469810497452cf0411b554a545af789b43b85ad10f9b0fccaeebaf64f4` |
-| Cargo.lock SHA-256 | `95d9f96b6952d37087b7ac08b94a8fd1837da3ceafe0a6dca2d6c1d4946c4d28` |
-| Dependency inventory SHA-256 | `110f042bf67dc8322c5918948ca2cfd1e15198b05f32d7bd70411006216e571d` |
-| Recorded local bundle | `/private/tmp/rusty-tak-rt18-release-20261209` |
+| Executable SHA-256 | `7b1210835d3bdc58897b0e4ae0e558fa3a28f446b9bea36ca7f34ce2e10f1b34` |
+| Source archive SHA-256 | `7da92819e1716fb063191e495fe0d3aba6fe4203dbb885ae8551f28dad80d658` |
+| Cargo.lock SHA-256 | `b0791c8da4388ee81e63d5d8dca9c858ea1c902a0bef8f4ad08f71dfa493c7bf` |
+| Dependency inventory SHA-256 | `296f7cf13f7609fc0a6b768bce757ee7f0b2dc128dd8340a00e9f5d418f8dc43` |
+| Recorded local bundle | `/private/tmp/rusty-tak-rt29-release-20261209-2827f77` |
 
-The [manifest](evidence/rt-18/manifest.json),
-[toolchain log](evidence/rt-18/rustc.log),
-[dependency inventory](evidence/rt-18/dependencies.json) and
-[checksums](evidence/rt-18/SHA256SUMS) identify the artifact. The rehearsal
+The [manifest](evidence/rt-29-candidate-refresh/manifest.json),
+[toolchain log](evidence/rt-29-candidate-refresh/rustc.log),
+[dependency inventory](evidence/rt-29-candidate-refresh/dependencies.json) and
+[checksums](evidence/rt-29-candidate-refresh/SHA256SUMS) identify the artifact. The rehearsal
 passed on December 9 local time / December 10 UTC. Its eight recorded commands
 exited zero: toolchain inspection, frozen/offline release build and tests,
 formatting, Clippy with warnings denied, Python recovery checks and version
-output. There were 51 integration and 3 library tests; all 12 retained bundle
-files passed checksum verification in the recorded run.
+output. There were 55 integration and 5 library tests (60 passed, 0 failed, 1 optional
+test ignored). The separate signed-fixture release test passed. All 12 candidate
+files and all 12 prior RT-18 bundle files passed checksum verification.
+The [refresh evidence](evidence/rt-29-candidate-refresh/README.md) retains the
+new logs and supplemental manifest; the prior bundle remains intact.
 
 | Capability on this exact artifact | Passing observation and limits |
 | --- | --- |
@@ -49,20 +53,25 @@ files passed checksum verification in the recorded run.
 | Interrupted restore and rollback | Interrupted restore produced no completion marker, left original stores intact and allowed boot of the prior dataset. |
 
 All rows above refer to the named executable tests in the
-[RT-18 observation table and test log](evidence/rt-18/README.md#commands-and-observations).
+[RT-18 observation table](evidence/rt-18/README.md#commands-and-observations)
+and were rerun in the [refreshed release log](evidence/rt-29-candidate-refresh/test.log).
+The new suite also passes native package discovery, CSR whitespace, plugin
+catalog and federation v2 mapping/framing fixtures; the separate signed-fixture
+test verifies exact APK bytes before and after restart.
 These are generated test clients, not installed ATAK, WinTAK or iTAK builds.
 Shutdown and recovery were separate fixtures; backup followed kill-and-wait,
 not a single uninterrupted graceful shutdown/backup/restore scenario.
 
 Use the [local operating instructions](local-release.md) and
 [state recovery procedure](state-recovery.md). Keep the bundle and operational
-keys outside Git; the temporary bundle's continued retention was not checked
-for this report. Only the macOS artifact was rehearsed. The environment is
+keys outside Git; both temporary bundles were present and checksum-verified
+during this refresh, but longer-term retention requires protected storage.
+Only the macOS artifact was rehearsed. The environment is
 not hermetic, checksums are unsigned, and cross-machine bit reproducibility,
 load qualification, online backup, power-loss durability, production key
-escrow and live directory recovery are unverified. Later changes, including
-the plugin catalog and native CSR parser fix, are not retroactively covered
-by this artifact's results.
+escrow and live directory recovery are unverified. The plugin catalog and
+native CSR parser fix are included in this refreshed
+artifact; historical native observations below retain their original build pins.
 
 ## Client/server capability matrix
 
@@ -86,14 +95,21 @@ Each linked run records its transport, identities and scoped synthetic inputs.
 | OTS 1.7.0 and Rust | WinTAK: no installed build pinned | **Unverified**. [RT-20](tickets/20-verify-wintak-workflows.md) | Windows QA runtime and authorized installer/build required before marker/reconnect, package, mission and profile comparisons. |
 | OTS 1.7.0 and Rust | iTAK: no installed build pinned | **Unverified**. [RT-21](tickets/21-verify-itak-workflows.md) | Provisioned iOS QA device and authorized pinned app required; observed device and booted simulator inventories had no iTAK. |
 
+Subsequent [native enrollment evidence](evidence/rt-19b-native/README.md) at
+Rust `e755bc495aac1afacc69a874b16e3adb6190a2d1` qualifies instrumented native
+enrollment, issued-leaf reconnect and operator-initiated re-enrollment with a new
+key/leaf. It supersedes the enrollment-open status of the historical rows above.
+Strict hostname validation, expiry-triggered renewal and manual enrollment UI
+remain unqualified; this refresh did not rerun those native observations.
+
 No supported mission/Data Sync workflow was identified in the installed Android
 build and inspected SDK. Obtain and pin an appropriate supported component
 before native mission testing; this is not proof that every ATAK build lacks
 mission support. Scripted mission reconstruction is separately evidenced by
 [RT-13](evidence/rt-13-mission-sync.md), using CPython 3.14.7 against OTS and a
 compiled Rust worktree based on `06f421f2f202ee0bd87d9d2da69d95f0cf4d9980`.
-That base commit alone is not an exact tested implementation pin. The exact
-RT-18 artifact provides later compiled Rust mission/restore assertions, not a
+That base commit alone is not an exact tested implementation pin. The refreshed
+artifact provides compiled Rust mission/restore assertions, not a
 new paired OTS or native-client run.
 
 ## Other observed capabilities and protocol differences
@@ -125,9 +141,12 @@ unqualified. Official output rewrites times/adds flow tags and may normalize
 detail. Federation success does not imply byte identity, arbitrary routing,
 offline replay parity or endurance beyond the recorded windows.
 
-Plugin metadata compatibility is not native acceptance: ATAK Package Management
-listing/download, incompatible-fixture refusal and production signing-policy
-qualification remain open under RT-28d. No plugin execution is claimed.
+Subsequent [native RT-28d evidence](evidence/rt-28d/native/README.md), pinned
+to Rust snapshot `d6e1ad182f3da26b4aa433629aca71fddfaf3bbe`, qualifies
+listing, incompatible-fixture refusal, exact native downloads and denial.
+Fresh-download digest mismatch rejection was not demonstrated; the exercised
+native path accepted the OTS catalog's wrong hash. Installation, execution and
+production signing-policy qualification remain outside that run.
 Taky 0.9 (`73116b824edef58823c0eaa0856b6e0ef2c66a75`) has source-inventory
 coverage only, not a verified runtime/client combination. The
 [RT-28 inventory](rt-28-capability-inventory.md) separately records deferred
@@ -139,8 +158,8 @@ Those are unverified Rust workflows, not capabilities inferred from point relay.
 
 | Gate | Required evidence / decision | Current status |
 | --- | --- | --- |
-| RT-29 dependencies | Complete RT-19 native enrollment/issued-identity reconnect/renewal and supported mission reconnect; RT-20 Windows and RT-21 iOS comparisons with build identities and per-workflow evidence. | Open. RT-18 rehearsal and RT-28 inventory are available. Unsupported/unavailable cases must have evidence rather than assumed support. |
-| Candidate identity | Rehearse the exact intended later candidate if later code is to be included; retain its artifact, source, inventory and checksums with matching client evidence. | This report identifies only the recorded RT-18 candidate; later fixes are separate observations. |
+| RT-29 dependencies | Complete RT-19 supported mission reconnect; RT-20 Windows and RT-21 iOS comparisons with build identities and per-workflow evidence. | Open. RT-18 rehearsal and RT-28 inventory are available. Unsupported/unavailable cases must have evidence rather than assumed support. |
+| Candidate identity | Rehearse the exact intended later candidate if later code is to be included; retain its artifact, source, inventory and checksums with matching client evidence. | Current main snapshot was rehearsed locally with 60 passing tests plus the separate signed-fixture test; native-client observations remain pinned to their original builds. |
 | Outbound license, [RT-22](tickets/22-select-the-open-source-license.md) | Maintainer selects license, approves text, and verifies release metadata and third-party notices/distribution conditions. | Open; dependency inventory and bundled skill license do not choose the project's outbound license. |
 | Sponsor scope, [RT-23](tickets/23-scope-the-government-deployment.md) | Sponsor supplies authority, jurisdiction, system boundary, sensitivity, agreement, hosting assumptions, selected baseline/revisions and responsible parties; resolves validated-cryptography applicability. | Open; no sponsor-approved applicability or deployment authorization. |
 | Requirement mapping, [RT-25](tickets/25-map-the-sponsor-baseline-and-ticket-gaps.md) | Map each selected obligation to source revision, owner, implementation/operator/inherited responsibility, verification and gaps; ticket unresolved gaps. If applicable, match module certificate, approved configuration and environment. | Blocked on sponsor scope. [RT-24 engineering evidence](evidence/rt-24-engineering-index.md) is available, but functional tests are not a compliance finding. |
@@ -153,9 +172,12 @@ claim. Final acceptance and authorization remain with their recorded owners.
 
 ## Report validation
 
-Local checks resolved all 36 Markdown links, matched the report's artifact
-identity fields to the RT-18 manifest, and verified the eight retained command
-log digests and dependency inventory digest against that manifest.
-`git diff --check` passed. No Rust code changed and no runtime, device or
-release tests were rerun; all runtime outcomes above are attributed to their
-retained observations. Backlog and final RT-29 acceptance remain unchanged.
+The refreshed artifact identity fields match its manifest, retained command logs
+and inventory match their digests, and both original bundle checksum lists pass.
+The supplemental signed-fixture records also pass their checksum list. All 52
+local links in this report and the refresh README resolve; Markdown-only
+`git diff --check` passed. The full evidence diff reports final blank lines in
+two raw Cargo logs, preserved verbatim to retain their recorded hashes.
+No Rust code changed; release
+fixtures were rerun as documented above, with no devices or reference servers.
+Final RT-29 acceptance and external publication remain open.
