@@ -1,0 +1,30 @@
+[
+  {
+    "variant": "compatible",
+    "upstream_find_all_count": 0,
+    "metadata_attributes": [
+      {
+        "ns0:name": "plugin-api",
+        "ns0:value": "com.atakmap.app@5.5.1.CIV"
+      },
+      {
+        "ns0:name": "app_desc",
+        "ns0:value": "RT28d synthetic no-op lifecycle fixture"
+      }
+    ]
+  },
+  {
+    "variant": "incompatible",
+    "upstream_find_all_count": 0,
+    "metadata_attributes": [
+      {
+        "ns0:name": "plugin-api",
+        "ns0:value": "com.atakmap.app@0.0.0.CIV"
+      },
+      {
+        "ns0:name": "app_desc",
+        "ns0:value": "RT28d synthetic no-op lifecycle fixture"
+      }
+    ]
+  }
+]

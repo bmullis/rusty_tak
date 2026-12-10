@@ -5,6 +5,11 @@ All RT-28d acceptance checkboxes remain open. No Rust server code, QA phone,
 ADB mapping, existing reference stack, or server plugin was changed. The
 coordinator owns the backlog and integration.
 
+Follow-up: [actual signed APK administrator upload](upload.md) replaces the
+upload-path uncertainty with observed digest/prerequisite defects and exact
+download verification. The original inert-fixture study below remains historical;
+neither study establishes native acceptance.
+
 ## Reproduction and pins
 
 Run from the checkout root with Python 3 and Docker Compose:
