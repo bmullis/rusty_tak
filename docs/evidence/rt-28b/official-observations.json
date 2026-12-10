@@ -1,0 +1,133 @@
+{
+  "workspace": "/var/folders/1b/pcqhkh6d7gq8r7_tg0nqgn9h0000gn/T/rt-28b-_vnj4_eu",
+  "image": "osixia/openldap@sha256:18742e9c449c9c1afe129d3f2f3ee15fb34cc43e5f940a20f3399728f41d7c28",
+  "observations": [],
+  "ldap": "127.0.0.1:32769",
+  "official": {
+    "source_commit": "5187abd46d827d37cfc5708805eced197a837e49",
+    "cases": [
+      {
+        "case": "readiness",
+        "port": 28090,
+        "sender": "sender",
+        "receiver": "recipient",
+        "tls": "TLSv1.3",
+        "delivered": true,
+        "fixture_uid": "rt28b-readiness-1796860935171614676",
+        "fixture_xml": "<event version=\"2.0\" uid=\"rt28b-readiness-1796860935171614676\" type=\"a-f-G-U-C\" time=\"2026-12-10T00:02:15Z\" start=\"2026-12-10T00:02:15Z\" stale=\"2026-12-10T00:07:15Z\" how=\"m-g\"><point lat=\"35\" lon=\"-110\" hae=\"100\" ce=\"10\" le=\"10\"/><detail><contact callsign=\"RT28B\"/></detail></event>",
+        "received_event": "<event version=\"2.0\" uid=\"rt28b-readiness-1796860935171614676\" type=\"a-f-G-U-C\" time=\"2026-12-10T00:02:15Z\" start=\"2026-12-10T00:02:15Z\" stale=\"2026-12-10T00:07:15Z\" how=\"m-g\"><point lat=\"35\" lon=\"-110\" hae=\"100\" ce=\"10\" le=\"10\"/><detail><contact callsign=\"RT28B\"/><_flow-tags_ TAK-Server-f7d567a0fbb26d129cb71c93f6991d6a=\"2026-12-10T00:02:15Z\"/></detail></event>"
+      },
+      {
+        "case": "password-allowed",
+        "port": 28089,
+        "sender": "sender",
+        "receiver": "recipient",
+        "tls": "TLSv1.3",
+        "delivered": true,
+        "fixture_uid": "rt28b-password-allowed-1796860937703063734",
+        "fixture_xml": "<event version=\"2.0\" uid=\"rt28b-password-allowed-1796860937703063734\" type=\"a-f-G-U-C\" time=\"2026-12-10T00:02:17Z\" start=\"2026-12-10T00:02:17Z\" stale=\"2026-12-10T00:07:17Z\" how=\"m-g\"><point lat=\"35\" lon=\"-110\" hae=\"100\" ce=\"10\" le=\"10\"/><detail><contact callsign=\"RT28B\"/></detail></event>",
+        "received_event": "<event version=\"2.0\" uid=\"rt28b-password-allowed-1796860937703063734\" type=\"a-f-G-U-C\" time=\"2026-12-10T00:02:17Z\" start=\"2026-12-10T00:02:17Z\" stale=\"2026-12-10T00:07:17Z\" how=\"m-g\"><point lat=\"35\" lon=\"-110\" hae=\"100\" ce=\"10\" le=\"10\"/><detail><contact callsign=\"RT28B\"/><_flow-tags_ TAK-Server-f7d567a0fbb26d129cb71c93f6991d6a=\"2026-12-10T00:02:17Z\"/></detail></event>"
+      },
+      {
+        "case": "invalid-password",
+        "port": 28089,
+        "sender": "sender",
+        "receiver": "recipient",
+        "tls": "TLSv1.3",
+        "delivered": false,
+        "fixture_uid": "rt28b-invalid-password-1796860940483968362",
+        "fixture_xml": "<event version=\"2.0\" uid=\"rt28b-invalid-password-1796860940483968362\" type=\"a-f-G-U-C\" time=\"2026-12-10T00:02:20Z\" start=\"2026-12-10T00:02:20Z\" stale=\"2026-12-10T00:07:20Z\" how=\"m-g\"><point lat=\"35\" lon=\"-110\" hae=\"100\" ce=\"10\" le=\"10\"/><detail><contact callsign=\"RT28B\"/></detail></event>"
+      },
+      {
+        "case": "password-outsider",
+        "port": 28089,
+        "sender": "outsider",
+        "receiver": "recipient",
+        "tls": "TLSv1.3",
+        "delivered": false,
+        "fixture_uid": "rt28b-password-outsider-1796860950827681363",
+        "fixture_xml": "<event version=\"2.0\" uid=\"rt28b-password-outsider-1796860950827681363\" type=\"a-f-G-U-C\" time=\"2026-12-10T00:02:30Z\" start=\"2026-12-10T00:02:30Z\" stale=\"2026-12-10T00:07:30Z\" how=\"m-g\"><point lat=\"35\" lon=\"-110\" hae=\"100\" ce=\"10\" le=\"10\"/><detail><contact callsign=\"RT28B\"/></detail></event>"
+      },
+      {
+        "case": "disabled-marker-password",
+        "port": 28089,
+        "sender": "disabled",
+        "receiver": "recipient",
+        "tls": "TLSv1.3",
+        "delivered": true,
+        "fixture_uid": "rt28b-disabled-marker-password-1796860961204727426",
+        "fixture_xml": "<event version=\"2.0\" uid=\"rt28b-disabled-marker-password-1796860961204727426\" type=\"a-f-G-U-C\" time=\"2026-12-10T00:02:41Z\" start=\"2026-12-10T00:02:41Z\" stale=\"2026-12-10T00:07:41Z\" how=\"m-g\"><point lat=\"35\" lon=\"-110\" hae=\"100\" ce=\"10\" le=\"10\"/><detail><contact callsign=\"RT28B\"/></detail></event>",
+        "received_event": "<event version=\"2.0\" uid=\"rt28b-disabled-marker-password-1796860961204727426\" type=\"a-f-G-U-C\" time=\"2026-12-10T00:02:41Z\" start=\"2026-12-10T00:02:41Z\" stale=\"2026-12-10T00:07:41Z\" how=\"m-g\"><point lat=\"35\" lon=\"-110\" hae=\"100\" ce=\"10\" le=\"10\"/><detail><contact callsign=\"RT28B\"/><_flow-tags_ TAK-Server-f7d567a0fbb26d129cb71c93f6991d6a=\"2026-12-10T00:02:41Z\"/></detail></event>"
+      },
+      {
+        "case": "certificate-outsider",
+        "port": 28090,
+        "sender": "outsider",
+        "receiver": "recipient",
+        "tls": "TLSv1.3",
+        "delivered": false,
+        "fixture_uid": "rt28b-certificate-outsider-1796860963507947077",
+        "fixture_xml": "<event version=\"2.0\" uid=\"rt28b-certificate-outsider-1796860963507947077\" type=\"a-f-G-U-C\" time=\"2026-12-10T00:02:43Z\" start=\"2026-12-10T00:02:43Z\" stale=\"2026-12-10T00:07:43Z\" how=\"m-g\"><point lat=\"35\" lon=\"-110\" hae=\"100\" ce=\"10\" le=\"10\"/><detail><contact callsign=\"RT28B\"/></detail></event>"
+      },
+      {
+        "case": "disabled-marker-certificate",
+        "port": 28090,
+        "sender": "disabled",
+        "receiver": "recipient",
+        "tls": "TLSv1.3",
+        "delivered": true,
+        "fixture_uid": "rt28b-disabled-marker-certificate-1796860973848268684",
+        "fixture_xml": "<event version=\"2.0\" uid=\"rt28b-disabled-marker-certificate-1796860973848268684\" type=\"a-f-G-U-C\" time=\"2026-12-10T00:02:53Z\" start=\"2026-12-10T00:02:53Z\" stale=\"2026-12-10T00:07:53Z\" how=\"m-g\"><point lat=\"35\" lon=\"-110\" hae=\"100\" ce=\"10\" le=\"10\"/><detail><contact callsign=\"RT28B\"/></detail></event>",
+        "received_event": "<event version=\"2.0\" uid=\"rt28b-disabled-marker-certificate-1796860973848268684\" type=\"a-f-G-U-C\" time=\"2026-12-10T00:02:53Z\" start=\"2026-12-10T00:02:53Z\" stale=\"2026-12-10T00:07:53Z\" how=\"m-g\"><point lat=\"35\" lon=\"-110\" hae=\"100\" ce=\"10\" le=\"10\"/><detail><contact callsign=\"RT28B\"/><_flow-tags_ TAK-Server-f7d567a0fbb26d129cb71c93f6991d6a=\"2026-12-10T00:02:53Z\"/></detail></event>"
+      },
+      {
+        "case": "removed-group-certificate",
+        "port": 28090,
+        "sender": "sender",
+        "receiver": "recipient",
+        "tls": "TLSv1.3",
+        "delivered": false,
+        "fixture_uid": "rt28b-removed-group-certificate-1796860976245063183",
+        "fixture_xml": "<event version=\"2.0\" uid=\"rt28b-removed-group-certificate-1796860976245063183\" type=\"a-f-G-U-C\" time=\"2026-12-10T00:02:56Z\" start=\"2026-12-10T00:02:56Z\" stale=\"2026-12-10T00:07:56Z\" how=\"m-g\"><point lat=\"35\" lon=\"-110\" hae=\"100\" ce=\"10\" le=\"10\"/><detail><contact callsign=\"RT28B\"/></detail></event>"
+      },
+      {
+        "case": "restored-group-certificate",
+        "port": 28090,
+        "sender": "sender",
+        "receiver": "recipient",
+        "tls": "TLSv1.3",
+        "delivered": true,
+        "fixture_uid": "rt28b-restored-group-certificate-1796860986679572845",
+        "fixture_xml": "<event version=\"2.0\" uid=\"rt28b-restored-group-certificate-1796860986679572845\" type=\"a-f-G-U-C\" time=\"2026-12-10T00:03:06Z\" start=\"2026-12-10T00:03:06Z\" stale=\"2026-12-10T00:08:06Z\" how=\"m-g\"><point lat=\"35\" lon=\"-110\" hae=\"100\" ce=\"10\" le=\"10\"/><detail><contact callsign=\"RT28B\"/></detail></event>",
+        "received_event": "<event version=\"2.0\" uid=\"rt28b-restored-group-certificate-1796860986679572845\" type=\"a-f-G-U-C\" time=\"2026-12-10T00:03:06Z\" start=\"2026-12-10T00:03:06Z\" stale=\"2026-12-10T00:08:06Z\" how=\"m-g\"><point lat=\"35\" lon=\"-110\" hae=\"100\" ce=\"10\" le=\"10\"/><detail><contact callsign=\"RT28B\"/><_flow-tags_ TAK-Server-f7d567a0fbb26d129cb71c93f6991d6a=\"2026-12-10T00:03:06Z\"/></detail></event>"
+      },
+      {
+        "case": "directory-unresponsive-certificate",
+        "port": 28090,
+        "sender": "sender",
+        "receiver": "recipient",
+        "tls": "TLSv1.3",
+        "delivered": false,
+        "fixture_uid": "rt28b-directory-unresponsive-certificate-1796860989016284546",
+        "fixture_xml": "<event version=\"2.0\" uid=\"rt28b-directory-unresponsive-certificate-1796860989016284546\" type=\"a-f-G-U-C\" time=\"2026-12-10T00:03:09Z\" start=\"2026-12-10T00:03:09Z\" stale=\"2026-12-10T00:08:09Z\" how=\"m-g\"><point lat=\"35\" lon=\"-110\" hae=\"100\" ce=\"10\" le=\"10\"/><detail><contact callsign=\"RT28B\"/></detail></event>"
+      }
+    ],
+    "artifacts": {
+      "takserver.war": "7c1ecac74e88a98ef73d34ca4b2d5e773dea06c741e71c39e305df2581ea2401",
+      "schemamanager.jar": "b08ea6ce9a3437fceb1bf381b067ef353351664bd8ed72482ad1e83933dae30e",
+      "setenv.sh": "5d6dbd9ac67bc64e3e292cf27429908f678c92ab1cb44423accfdd3d410edeb2",
+      "logging-restrictsize.xml": "8a7abc176189b0c7ea9e2c09a3537047a31465e1de371f87a2ef4b43a944b6c4"
+    },
+    "result": "completed",
+    "ports": {
+      "password_tls": 28089,
+      "certificate_tls": 28090,
+      "ldap": 636,
+      "database": 5432,
+      "https_not_started": 28443
+    },
+    "startup_probe_failures": {
+      "ConnectionRefusedError": 14
+    }
+  }
+}

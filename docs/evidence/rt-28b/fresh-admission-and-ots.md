@@ -1,5 +1,7 @@
 # RT-28b follow-up: live OTS lookup and fresh admission
 
+Subsequent evidence: [official directory qualification and OTS configuration experiments](official-directory.md) closes the runtime-availability gap for the tested exchanges without claiming full policy parity.
+
 This follow-up starts at integrated main `34abdf4` and retains the [original local qualification](README.md). It adds an opt-in fresh-directory check at Rust application admission and exercises unmodified OTS 1.7.0 with the same synthetic directory schema. Official TAK Server remains assigned to RT-26 and unqualified here.
 
 ## Reproduce
@@ -84,7 +86,7 @@ The fresh scenario observed successful real mTLS delivery and HTTPS profile admi
 
 - OTS live authentication and lookup are observed, but its group-mapping exception blocks equivalent allowed-group behavior for this fixture. OTS browser roles have not been qualified as directional CoT delivery permissions here.
 - Ordinary OTS LDAPS configuration accepted an untrusted CA; a supported verified directory-transport deployment still needs qualification.
-- Official TAK Server live authentication/group comparison stays open under RT-26.
+- Official TAK Server live authentication/group comparison was open at this stage; the [subsequent run](official-directory.md) now records password/certificate delivery, group denial and the disabled-marker difference. Native account-disable and continuous-session policy parity remain unqualified.
 - Directory-backed password enrollment/renewal remains unimplemented. Associations are per certificate, and separately enrolled local-policy certificates do not inherit directory restrictions.
 - Fresh admission is not continuous directory polling. An already-open session may retain its current permissions until another admission detects a change, explicit refresh, or the original lease expires. Directory changes during an in-flight lookup have the usual snapshot race; successful lookup is not a distributed transaction with the directory.
 - Fresh mode checks the synthetic active-account marker and group policy; it does not interpret AD lockout flags, detect password changes through a service bind, or qualify arbitrary directory schemas. Wall-clock rollback can extend the local lease; no production clock-hardening claim is made.

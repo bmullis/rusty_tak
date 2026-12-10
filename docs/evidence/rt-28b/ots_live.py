@@ -5,6 +5,7 @@ import secrets
 import sqlite3
 import ssl
 import time
+import sys
 import urllib.error
 import urllib.request
 
@@ -39,6 +40,12 @@ def exercise(f):
         'LDAP_GROUP_SEARCH_SCOPE': 'SUBTREE', 'LDAP_FAIL_AUTH_ON_MULTIPLE_FOUND': True,
         'OTS_LDAP_PREFERENCE_ATTRIBUTE_PREFIX': 'blue',
     }
+    if '--ots-cn-only' in sys.argv:
+        config['LDAP_GET_GROUP_ATTRIBUTES'] = ['cn']
+        report['configuration_variant'] = 'LDAP_GET_GROUP_ATTRIBUTES=[cn]'
+    if '--ots-no-groups' in sys.argv:
+        config['LDAP_SEARCH_FOR_GROUPS'] = False
+        report['configuration_variant'] = 'LDAP_SEARCH_FOR_GROUPS=false (no group qualification)'
     write('ots-data/config.yml', json.dumps(config))
     write('nginx.conf', '''events {}
 http { access_log off; server { listen 8443 ssl; server_name localhost;

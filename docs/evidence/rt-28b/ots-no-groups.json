@@ -1,0 +1,95 @@
+{
+  "workspace": "/var/folders/1b/pcqhkh6d7gq8r7_tg0nqgn9h0000gn/T/rt-28b-5yyhpudl",
+  "image": "osixia/openldap@sha256:18742e9c449c9c1afe129d3f2f3ee15fb34cc43e5f940a20f3399728f41d7c28",
+  "observations": [],
+  "ldap": "127.0.0.1:32794",
+  "ots": {
+    "image": "ghcr.io/brian7704/opentakserver@sha256:03f0e19c9fc114ecce86407ec7e902f04464d2bb906c622d754e08be39b1c341",
+    "cases": [
+      {
+        "case": "active member",
+        "status": 200,
+        "token_issued": false,
+        "session_me_status": 200,
+        "response_keys": [
+          "csrf_token",
+          "identity_attributes",
+          "user"
+        ],
+        "roles": [
+          "user"
+        ]
+      },
+      {
+        "case": "invalid password",
+        "status": 400,
+        "token_issued": false,
+        "session_me_status": 401,
+        "response_keys": [
+          "errors",
+          "field_errors"
+        ],
+        "roles": [
+          "user"
+        ]
+      },
+      {
+        "case": "empty password",
+        "status": 400,
+        "token_issued": false,
+        "session_me_status": 401,
+        "response_keys": [
+          "errors",
+          "field_errors"
+        ],
+        "roles": [
+          "user"
+        ]
+      },
+      {
+        "case": "disabled account under active filter",
+        "status": 400,
+        "token_issued": false,
+        "session_me_status": 401,
+        "response_keys": [
+          "errors",
+          "field_errors"
+        ],
+        "roles": []
+      },
+      {
+        "case": "active outsider",
+        "status": 200,
+        "token_issued": false,
+        "session_me_status": 200,
+        "response_keys": [
+          "csrf_token",
+          "identity_attributes",
+          "user"
+        ],
+        "roles": [
+          "user"
+        ]
+      },
+      {
+        "case": "removed group next login",
+        "status": 200,
+        "token_issued": false,
+        "session_me_status": 200,
+        "response_keys": [
+          "csrf_token",
+          "identity_attributes",
+          "user"
+        ],
+        "roles": [
+          "user"
+        ]
+      }
+    ],
+    "configuration_variant": "LDAP_SEARCH_FOR_GROUPS=false (no group qualification)",
+    "https": "127.0.0.1:32796",
+    "version": "1.7.0",
+    "active_member_token_issued": false,
+    "result": "interrupted after six completed login cases by shared Docker shutdown; outage step not observed"
+  }
+}

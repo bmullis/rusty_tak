@@ -1,0 +1,4 @@
+2026-12-10-00:02:11.699 [main] INFO tak.server.ServerConfiguration - Started ServerConfiguration in 39.715 seconds (process running for 50.347)
+2026-12-10-00:02:11.722 [main] INFO tak.server.ServerConfiguration - Started TAK Server messaging Microservice.
+2026-12-10-00:02:18.789 [takserver-scheduled-1] INFO c.bbn.marti.groups.LdapAuthenticator - LDAP Authentication Failed: LDAP authentication unsuccessful: [LDAP: error code 49 - Invalid Credentials] for user: sender
+2026-12-10-00:02:28.950 [takserver-scheduled-0] WARN c.bbn.marti.groups.LdapAuthenticator - AuthenticatedUser [cotSaUid=outsider, callsign=, login=outsider, id=outsider, connectionId=3cfd4906-27a7-430f-b548-aff5fb67e2a6167627093, connectionType=CORE, address=127.0.0.1 cert: 81:BE:09:48:98:2F:E2:61:1D:95:08:82:8D:21:7C:79:E4:D4:E2:74:A1:8D:D1:77:CC:8F:C3:33:0E:90:01:99 authorities: [], created=Thu Dec 10 00:02:28 UTC 2026] is not a member of any group

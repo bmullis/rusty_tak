@@ -1,0 +1,222 @@
+Synthetic LDAP bind/search projection; credentials excluded.
+6b19ebc3 conn=1000 fd=12 TLS established tls_ssf=256 ssf=256
+6b19ebc3 conn=1001 op=0 RESULT tag=97 err=0 text=
+6b19ebc3 conn=1002 op=0 RESULT tag=97 err=0 text=
+6b19ebc3 conn=1003 op=0 RESULT tag=97 err=0 text=
+6b19ebc4 conn=1004 op=0 RESULT tag=97 err=0 text=
+6b19ec05 conn=1006 fd=13 TLS established tls_ssf=256 ssf=256
+6b19ec05 conn=1005 fd=12 TLS established tls_ssf=256 ssf=256
+6b19ec05 conn=1005 op=0 BIND dn="uid=reader,dc=example,dc=test" method=128
+6b19ec05 conn=1005 op=0 BIND dn="uid=reader,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19ec05 conn=1005 op=0 RESULT tag=97 err=0 text=
+6b19ec05 conn=1006 op=0 BIND dn="uid=reader,dc=example,dc=test" method=128
+6b19ec05 conn=1006 op=0 BIND dn="uid=reader,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19ec05 conn=1006 op=0 RESULT tag=97 err=0 text=
+6b19ec05 conn=1006 op=1 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=uid=recipient,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec05 conn=1005 op=1 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=uid=sender,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec05 conn=1006 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19ec05 conn=1005 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19ec05 conn=1005 op=2 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=cn=blue,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec05 conn=1006 op=2 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=cn=blue,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec05 conn=1006 op=2 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19ec05 conn=1005 op=2 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19ec07 conn=1007 fd=12 TLS established tls_ssf=256 ssf=256
+6b19ec07 conn=1008 fd=13 TLS established tls_ssf=256 ssf=256
+6b19ec07 conn=1007 op=0 BIND dn="uid=recipient,dc=example,dc=test" method=128
+6b19ec07 conn=1007 op=0 BIND dn="uid=recipient,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19ec07 conn=1007 op=0 RESULT tag=97 err=0 text=
+6b19ec07 conn=1008 op=0 BIND dn="uid=sender,dc=example,dc=test" method=128
+6b19ec07 conn=1008 op=0 BIND dn="uid=sender,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19ec07 conn=1008 op=0 RESULT tag=97 err=0 text=
+6b19ec07 conn=1007 op=1 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=uid=recipient,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec07 conn=1007 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19ec07 conn=1008 op=1 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=uid=sender,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec07 conn=1008 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19ec07 conn=1008 op=2 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=cn=blue,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec07 conn=1008 op=2 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19ec07 conn=1007 op=2 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=cn=blue,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec07 conn=1007 op=2 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19ec0a conn=1010 fd=13 TLS established tls_ssf=256 ssf=256
+6b19ec0a conn=1010 op=0 BIND dn="uid=recipient,dc=example,dc=test" method=128
+6b19ec0a conn=1010 op=0 BIND dn="uid=recipient,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19ec0a conn=1010 op=0 RESULT tag=97 err=0 text=
+6b19ec0a conn=1010 op=1 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=uid=recipient,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec0a conn=1010 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19ec0a conn=1010 op=2 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=cn=blue,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec0a conn=1010 op=2 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19ec0a conn=1009 fd=12 TLS established tls_ssf=256 ssf=256
+6b19ec0a conn=1009 op=0 BIND dn="uid=sender,dc=example,dc=test" method=128
+6b19ec0a conn=1009 op=0 RESULT tag=97 err=49 text=
+6b19ec0c conn=1012 fd=13 TLS established tls_ssf=256 ssf=256
+6b19ec0c conn=1011 fd=12 TLS established tls_ssf=256 ssf=256
+6b19ec0c conn=1011 op=0 BIND dn="uid=sender,dc=example,dc=test" method=128
+6b19ec0c conn=1011 op=0 BIND dn="uid=sender,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19ec0c conn=1011 op=0 RESULT tag=97 err=0 text=
+6b19ec0c conn=1011 op=1 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=uid=sender,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec0c conn=1011 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19ec0c conn=1012 op=0 BIND dn="uid=recipient,dc=example,dc=test" method=128
+6b19ec0c conn=1012 op=0 BIND dn="uid=recipient,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19ec0c conn=1012 op=0 RESULT tag=97 err=0 text=
+6b19ec0c conn=1012 op=1 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=uid=recipient,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec0c conn=1012 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19ec0c conn=1011 op=2 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=cn=blue,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec0c conn=1012 op=2 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=cn=blue,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec0c conn=1011 op=2 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19ec0c conn=1012 op=2 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19ec0f conn=1013 fd=12 TLS established tls_ssf=256 ssf=256
+6b19ec0f conn=1013 op=0 BIND dn="uid=recipient,dc=example,dc=test" method=128
+6b19ec0f conn=1013 op=0 BIND dn="uid=recipient,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19ec0f conn=1013 op=0 RESULT tag=97 err=0 text=
+6b19ec0f conn=1013 op=1 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=uid=recipient,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec0f conn=1013 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19ec0f conn=1013 op=2 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=cn=blue,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec0f conn=1013 op=2 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19ec14 conn=1014 fd=12 TLS established tls_ssf=256 ssf=256
+6b19ec14 conn=1015 fd=13 TLS established tls_ssf=256 ssf=256
+6b19ec14 conn=1014 op=0 BIND dn="uid=recipient,dc=example,dc=test" method=128
+6b19ec14 conn=1014 op=0 BIND dn="uid=recipient,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19ec14 conn=1014 op=0 RESULT tag=97 err=0 text=
+6b19ec14 conn=1015 op=0 BIND dn="uid=outsider,dc=example,dc=test" method=128
+6b19ec14 conn=1015 op=0 BIND dn="uid=outsider,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19ec14 conn=1015 op=0 RESULT tag=97 err=0 text=
+6b19ec14 conn=1014 op=1 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=uid=recipient,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec14 conn=1014 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19ec14 conn=1015 op=1 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=uid=outsider,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec14 conn=1015 op=1 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19ec14 conn=1014 op=2 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=cn=blue,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec14 conn=1014 op=2 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19ec14 conn=1016 fd=14 TLS established tls_ssf=256 ssf=256
+6b19ec14 conn=1016 op=0 BIND dn="uid=recipient,dc=example,dc=test" method=128
+6b19ec14 conn=1016 op=0 BIND dn="uid=recipient,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19ec14 conn=1016 op=0 RESULT tag=97 err=0 text=
+6b19ec14 conn=1016 op=1 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=uid=recipient,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec14 conn=1016 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19ec14 conn=1016 op=2 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=cn=blue,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec14 conn=1016 op=2 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19ec1a conn=1017 fd=12 TLS established tls_ssf=256 ssf=256
+6b19ec1a conn=1017 op=0 BIND dn="uid=recipient,dc=example,dc=test" method=128
+6b19ec1a conn=1017 op=0 BIND dn="uid=recipient,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19ec1a conn=1017 op=0 RESULT tag=97 err=0 text=
+6b19ec1a conn=1017 op=1 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=uid=recipient,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec1a conn=1017 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19ec1a conn=1017 op=2 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=cn=blue,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec1a conn=1017 op=2 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19ec1f conn=1018 fd=12 TLS established tls_ssf=256 ssf=256
+6b19ec1f conn=1018 op=0 BIND dn="uid=recipient,dc=example,dc=test" method=128
+6b19ec1f conn=1018 op=0 BIND dn="uid=recipient,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19ec1f conn=1018 op=0 RESULT tag=97 err=0 text=
+6b19ec1f conn=1018 op=1 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=uid=recipient,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec1f conn=1018 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19ec1f conn=1018 op=2 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=cn=blue,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec1f conn=1018 op=2 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19ec1f conn=1019 fd=12 TLS established tls_ssf=256 ssf=256
+6b19ec1f conn=1019 op=0 BIND dn="uid=recipient,dc=example,dc=test" method=128
+6b19ec1f conn=1019 op=0 BIND dn="uid=recipient,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19ec1f conn=1019 op=0 RESULT tag=97 err=0 text=
+6b19ec1f conn=1019 op=1 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=uid=recipient,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec1f conn=1019 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19ec1f conn=1019 op=2 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=cn=blue,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec1f conn=1019 op=2 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19ec1f conn=1020 fd=13 TLS established tls_ssf=256 ssf=256
+6b19ec1f conn=1020 op=0 BIND dn="uid=disabled,dc=example,dc=test" method=128
+6b19ec1f conn=1020 op=0 BIND dn="uid=disabled,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19ec1f conn=1020 op=0 RESULT tag=97 err=0 text=
+6b19ec1f conn=1020 op=1 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=uid=disabled,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec1f conn=1020 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19ec1f conn=1020 op=2 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=cn=blue,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec1f conn=1020 op=2 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19ec21 conn=1021 fd=12 TLS established tls_ssf=256 ssf=256
+6b19ec21 conn=1021 op=0 BIND dn="uid=reader,dc=example,dc=test" method=128
+6b19ec21 conn=1021 op=0 BIND dn="uid=reader,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19ec21 conn=1021 op=0 RESULT tag=97 err=0 text=
+6b19ec21 conn=1021 op=1 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=uid=recipient,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec21 conn=1021 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19ec21 conn=1021 op=2 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=cn=blue,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec21 conn=1021 op=2 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19ec21 conn=1022 fd=13 TLS established tls_ssf=256 ssf=256
+6b19ec21 conn=1022 op=0 BIND dn="uid=reader,dc=example,dc=test" method=128
+6b19ec21 conn=1022 op=0 BIND dn="uid=reader,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19ec21 conn=1022 op=0 RESULT tag=97 err=0 text=
+6b19ec21 conn=1022 op=1 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=uid=outsider,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec21 conn=1022 op=1 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19ec24 conn=1024 fd=13 TLS established tls_ssf=256 ssf=256
+6b19ec24 conn=1023 fd=12 TLS established tls_ssf=256 ssf=256
+6b19ec24 conn=1024 op=0 BIND dn="uid=disabled,dc=example,dc=test" method=128
+6b19ec24 conn=1024 op=0 BIND dn="uid=disabled,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19ec24 conn=1024 op=0 RESULT tag=97 err=0 text=
+6b19ec24 conn=1023 op=0 BIND dn="uid=recipient,dc=example,dc=test" method=128
+6b19ec24 conn=1023 op=0 BIND dn="uid=recipient,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19ec24 conn=1023 op=0 RESULT tag=97 err=0 text=
+6b19ec24 conn=1023 op=1 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=uid=recipient,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec24 conn=1023 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19ec24 conn=1024 op=1 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=uid=disabled,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec24 conn=1024 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19ec24 conn=1024 op=2 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=cn=blue,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec24 conn=1023 op=2 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=cn=blue,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec24 conn=1023 op=2 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19ec24 conn=1024 op=2 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19ec2b conn=1025 fd=12 TLS established tls_ssf=256 ssf=256
+6b19ec2b conn=1025 op=0 BIND dn="uid=reader,dc=example,dc=test" method=128
+6b19ec2b conn=1025 op=0 BIND dn="uid=reader,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19ec2b conn=1025 op=0 RESULT tag=97 err=0 text=
+6b19ec2b conn=1025 op=1 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=uid=recipient,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec2b conn=1025 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19ec2b conn=1025 op=2 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=cn=blue,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec2b conn=1025 op=2 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19ec2b conn=1026 fd=13 TLS established tls_ssf=256 ssf=256
+6b19ec2b conn=1026 op=0 BIND dn="uid=reader,dc=example,dc=test" method=128
+6b19ec2b conn=1026 op=0 BIND dn="uid=reader,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19ec2b conn=1026 op=0 RESULT tag=97 err=0 text=
+6b19ec2b conn=1026 op=1 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=uid=disabled,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec2b conn=1026 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19ec2b conn=1026 op=2 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=cn=blue,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec2b conn=1026 op=2 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19ec2e conn=1027 op=0 RESULT tag=97 err=0 text=
+6b19ec2e conn=1028 fd=12 TLS established tls_ssf=256 ssf=256
+6b19ec2e conn=1028 op=0 BIND dn="uid=reader,dc=example,dc=test" method=128
+6b19ec2e conn=1028 op=0 BIND dn="uid=reader,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19ec2e conn=1028 op=0 RESULT tag=97 err=0 text=
+6b19ec2e conn=1028 op=1 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=uid=recipient,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec2e conn=1028 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19ec2e conn=1028 op=2 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=cn=blue,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec2e conn=1028 op=2 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19ec2e conn=1029 fd=13 TLS established tls_ssf=256 ssf=256
+6b19ec2e conn=1029 op=0 BIND dn="uid=reader,dc=example,dc=test" method=128
+6b19ec2e conn=1029 op=0 BIND dn="uid=reader,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19ec2e conn=1029 op=0 RESULT tag=97 err=0 text=
+6b19ec2e conn=1029 op=1 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=uid=sender,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec2e conn=1029 op=1 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19ec38 conn=1030 op=0 RESULT tag=97 err=0 text=
+6b19ec38 conn=1031 fd=12 TLS established tls_ssf=256 ssf=256
+6b19ec38 conn=1031 op=0 BIND dn="uid=reader,dc=example,dc=test" method=128
+6b19ec38 conn=1031 op=0 BIND dn="uid=reader,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19ec38 conn=1031 op=0 RESULT tag=97 err=0 text=
+6b19ec38 conn=1031 op=1 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=uid=recipient,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec38 conn=1031 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19ec38 conn=1031 op=2 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=cn=blue,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec38 conn=1031 op=2 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19ec38 conn=1032 fd=13 TLS established tls_ssf=256 ssf=256
+6b19ec38 conn=1032 op=0 BIND dn="uid=reader,dc=example,dc=test" method=128
+6b19ec38 conn=1032 op=0 BIND dn="uid=reader,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19ec38 conn=1032 op=0 RESULT tag=97 err=0 text=
+6b19ec38 conn=1032 op=1 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=uid=sender,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec38 conn=1032 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19ec38 conn=1032 op=2 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=cn=blue,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec38 conn=1032 op=2 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19ec45 conn=1034 fd=13 TLS established tls_ssf=256 ssf=256
+6b19ec45 conn=1033 fd=12 TLS established tls_ssf=256 ssf=256
+6b19ec45 conn=1034 op=0 BIND dn="uid=reader,dc=example,dc=test" method=128
+6b19ec45 conn=1034 op=0 BIND dn="uid=reader,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19ec45 conn=1034 op=0 RESULT tag=97 err=0 text=
+6b19ec45 conn=1033 op=0 BIND dn="uid=reader,dc=example,dc=test" method=128
+6b19ec45 conn=1033 op=0 BIND dn="uid=reader,dc=example,dc=test" mech=SIMPLE ssf=0
+6b19ec45 conn=1033 op=0 RESULT tag=97 err=0 text=
+6b19ec45 conn=1034 op=1 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=uid=recipient,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec45 conn=1034 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19ec45 conn=1033 op=1 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=uid=sender,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec45 conn=1034 op=2 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=cn=blue,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec45 conn=1034 op=2 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19ec45 conn=1033 op=1 SEARCH RESULT tag=101 err=0 nentries=1 text=
+6b19ec45 conn=1033 op=2 SRCH base="dc=example,dc=test" scope=2 deref=3 filter="(&(member=cn=blue,dc=example,dc=test)(objectClass=groupOfNames))"
+6b19ec45 conn=1033 op=2 SEARCH RESULT tag=101 err=0 nentries=0 text=
+6b19ec45 conn=1035 fd=12 TLS established tls_ssf=256 ssf=256

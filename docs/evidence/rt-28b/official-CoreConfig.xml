@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Configuration xmlns="http://bbn.com/marti/xml/config">
+    <network multicastTTL="5" serverId="f7d567a0fbb26d129cb71c93f6991d6a" version="5.7-RELEASE-14-HEAD">
+        <input auth="ldap" _name="ldap-password" protocol="tls" port="28089"/>
+        <input _name="ldap-certificate" protocol="tls" port="28090"/>
+        <connector port="28443" _name="https"/>
+        <announce/>
+    </network>
+    <auth default="ldap">
+        <ldap url="ldaps://localhost:636" userstring="uid={username},dc=example,dc=test" updateinterval="5" groupprefix="cn=blue" groupNameExtractorRegex="(?i)cn=(.*?)(?:,|$)" style="DS" serviceAccountDN="uid=reader,dc=example,dc=test" serviceAccountCredential="REDACTED" groupBaseRDN="dc=example,dc=test" x509groups="true" x509addAnonymous="false" nestedGroupLookup="true" ldapsTruststore="JKS" ldapsTruststoreFile="trust.jks" ldapsTruststorePass="REDACTED"/>
+        <File location="UserAuthenticationFile.xml"/>
+    </auth>
+    <submission ignoreStaleMessages="false" validateXml="false"/>
+    <subscription reloadPersistent="false"/>
+    <repository enable="true" numDbConnections="10" primaryKeyBatchSize="500" insertionBatchSize="500">
+        <connection url="jdbc:postgresql://127.0.0.1:5432/cot" username="martiuser" password="REDACTED"/>
+    </repository>
+    <repeater enable="true" periodMillis="3000" staleDelayMillis="15000">
+        <repeatableType initiate-test="/event/detail/emergency[@type='911 Alert']" cancel-test="/event/detail/emergency[@cancel='true']" _name="911"/>
+        <repeatableType initiate-test="/event/detail/emergency[@type='Ring The Bell']" cancel-test="/event/detail/emergency[@cancel='true']" _name="RingTheBell"/>
+        <repeatableType initiate-test="/event/detail/emergency[@type='Geo-fence Breached']" cancel-test="/event/detail/emergency[@cancel='true']" _name="GeoFenceBreach"/>
+        <repeatableType initiate-test="/event/detail/emergency[@type='Troops In Contact']" cancel-test="/event/detail/emergency[@cancel='true']" _name="TroopsInContact"/>
+    </repeater>
+    <filter>
+        <thumbnail/>
+        <urladd host="http://127.0.0.1:8080"/>
+        <flowtag enable="true" text=""/>
+        <streamingbroker enable="true"/>
+        <scrubber enable="false" action="overwrite"/>
+        <qos>
+            <deliveryRateLimiter enabled="true">
+                <rateLimitRule clientThresholdCount="500" reportingRateLimitSeconds="200"/>
+                <rateLimitRule clientThresholdCount="1000" reportingRateLimitSeconds="300"/>
+                <rateLimitRule clientThresholdCount="2000" reportingRateLimitSeconds="400"/>
+                <rateLimitRule clientThresholdCount="5000" reportingRateLimitSeconds="800"/>
+                <rateLimitRule clientThresholdCount="10000" reportingRateLimitSeconds="1200"/>
+            </deliveryRateLimiter>
+            <readRateLimiter enabled="false">
+                <rateLimitRule clientThresholdCount="500" reportingRateLimitSeconds="200"/>
+                <rateLimitRule clientThresholdCount="1000" reportingRateLimitSeconds="300"/>
+                <rateLimitRule clientThresholdCount="2000" reportingRateLimitSeconds="400"/>
+                <rateLimitRule clientThresholdCount="5000" reportingRateLimitSeconds="800"/>
+                <rateLimitRule clientThresholdCount="10000" reportingRateLimitSeconds="1200"/>
+            </readRateLimiter>
+            <dosRateLimiter enabled="false" intervalSeconds="60">
+                <dosLimitRule clientThresholdCount="1" messageLimitPerInterval="60"/>
+            </dosRateLimiter>
+        </qos>
+    </filter>
+    <buffer>
+        <queue>
+            <priority/>
+        </queue>
+        <latestSA enable="true"/>
+    </buffer>
+    <dissemination smartRetry="false"/>
+    <security>
+        <tls keystore="PKCS12" keystoreFile="server.p12" keystorePass="REDACTED" truststore="JKS" truststoreFile="trust.jks" truststorePass="REDACTED" context="TLSv1.2" keymanager="SunX509"/>
+    </security>
+    <federation missionFederationDisruptionToleranceRecencySeconds="43200" enableFederation="false">
+        <federation-server port="29000" v1enabled="false" v2port="29001" v2enabled="false" webBaseUrl="https://localhost:8443/Marti">
+            <tls keystore="PKCS12" keystoreFile="server.p12" keystorePass="REDACTED" truststore="JKS" truststoreFile="trust.jks" truststorePass="REDACTED" context="TLSv1.2" keymanager="SunX509"/>
+            <v1Tls tlsVersion="TLSv1.2"/>
+            <v1Tls tlsVersion="TLSv1.3"/>
+            <federation-token-authentication enabled="false" tls="true" port="29002"/>
+        </federation-server>
+        <fileFilter>
+            <fileExtension>pref</fileExtension>
+        </fileFilter>
+    </federation>
+    <plugins/>
+    <cluster/>
+    <vbm enabled="false"/>
+</Configuration>

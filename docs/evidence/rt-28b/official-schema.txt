@@ -1,0 +1,7 @@
+00:01:14.989 [main] INFO  com.bbn.tak.schema.SchemaManager - trying to load configuration from file CoreConfig.xml
+00:01:14.991 [main] INFO  com.bbn.tak.schema.SchemaManager - trying to load CoreConfig.xml in /opt/tak
+00:01:15.336 [main] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-1 - Starting...
+00:01:15.494 [main] INFO  com.zaxxer.hikari.pool.HikariPool - HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@3adcc812
+00:01:15.495 [main] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-1 - Start completed.
+00:01:17.909 [main] INFO  com.bbn.tak.schema.UpgradeCommand - Successfully applied 94 update(s).
+00:01:17.909 [main] INFO  com.bbn.tak.schema.UpgradeCommand - TAK server database schema is up to date.
