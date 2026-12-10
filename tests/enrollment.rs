@@ -135,7 +135,7 @@ impl Fixture {
                 )
             })
             .unwrap_or_default();
-        write!(stream, "{} {path} HTTP/1.1\r\nHost: localhost\r\n{auth}Accept: {accept}\r\nContent-Length: {}\r\n\r\n{body}", if body.is_empty() { "GET" } else { "POST" }, body.len()).unwrap();
+        write!(stream, "{} {path} HTTP/1.1\r\nHost: localhost\r\n{auth}Accept: {accept}\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\n\r\n{body}", if body.is_empty() { "GET" } else { "POST" }, body.len()).unwrap();
         stream.flush().unwrap();
         let mut output = Vec::new();
         let result = stream.read_to_end(&mut output);
@@ -276,6 +276,114 @@ fn closed(stream: &mut StreamOwned<ClientConnection, TcpStream>) {
     }
 }
 const PATH: &str = "/Marti/api/tls/signClient/v2?clientUid=device-1";
+
+// Model RT-19's native body: bare base64 DER, 64 columns, final line ending.
+fn native_body(der: &[u8], ending: &str) -> String {
+    STANDARD
+        .encode(der)
+        .as_bytes()
+        .chunks(64)
+        .map(|line| format!("{}{ending}", std::str::from_utf8(line).unwrap()))
+        .collect()
+}
+
+#[test]
+fn native_line_endings_preserve_signature_and_scope_checks() {
+    let fixture = Fixture::new();
+    let server = Server::start(&fixture);
+    for ending in ["\n", "\r\n"] {
+        let (pem, key) = make_csr();
+        let der = STANDARD
+            .decode(
+                pem.lines()
+                    .filter(|line| !line.starts_with("---"))
+                    .collect::<String>(),
+            )
+            .unwrap();
+        let body = native_body(&der, ending);
+        for suffix in ["", " \t\r\n"] {
+            let response = fixture.request(
+                &server,
+                PATH,
+                &format!("{body}{suffix}"),
+                Some(&fixture.secret),
+                "application/xml",
+            );
+            assert_eq!(response.0, 200, "ending {ending:?}, suffix {suffix:?}");
+            let cert = signed(&response.2);
+            let (_, parsed) = x509_parser::parse_x509_certificate(&cert).unwrap();
+            assert!(!parsed.is_ca());
+            assert!(parsed.subject_alternative_name().unwrap().is_none());
+            assert_eq!(
+                parsed
+                    .subject()
+                    .iter_common_name()
+                    .next()
+                    .unwrap()
+                    .as_str()
+                    .unwrap(),
+                "scope"
+            );
+            let usage = parsed.extended_key_usage().unwrap().unwrap();
+            assert!(usage.value.client_auth);
+            assert!(!usage.value.server_auth);
+            // A verified mTLS handshake proves the issued key is usable.
+            let mut stream = fixture.connect(server.cot, Some((&cert, &key)));
+            while stream.conn.is_handshaking() {
+                stream.conn.complete_io(&mut stream.sock).unwrap();
+            }
+        }
+        let mut forged = der;
+        *forged.last_mut().unwrap() ^= 1;
+        for malformed in [
+            native_body(&forged, ending),
+            format!("{body}!\n"),
+            format!("{body}\u{2003}"),
+            " \t\r\n".into(),
+            "not base64!\n".into(),
+        ] {
+            let response = fixture.request(
+                &server,
+                PATH,
+                &malformed,
+                Some(&fixture.secret),
+                "application/xml",
+            );
+            assert_eq!((response.0, response.2.as_str()), (400, ""));
+        }
+        let response = fixture.request(
+            &server,
+            &PATH.replace("device-1", "other-device"),
+            &body,
+            Some(&fixture.secret),
+            "application/xml",
+        );
+        assert_eq!((response.0, response.2.as_str()), (403, ""));
+    }
+    assert_eq!(
+        fixture
+            .db()
+            .query_row("SELECT count(*) FROM devices", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        4
+    );
+    assert_eq!(
+        fixture
+            .db()
+            .query_row("SELECT count(*) FROM enrolled_certificates", [], |r| r
+                .get::<_, i64>(0))
+            .unwrap(),
+        4
+    );
+    assert_eq!(
+        fixture
+            .db()
+            .query_row("SELECT count(*) FROM memberships", [], |r| r
+                .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+}
 
 #[test]
 fn enroll_renew_relay_restart_and_disable_entire_scope() {

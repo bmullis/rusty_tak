@@ -257,6 +257,15 @@ impl Enrollment {
         let pem = if body.contains("-----BEGIN CERTIFICATE REQUEST-----") {
             body.to_owned()
         } else {
+            // ATAK sends wrapped base64 with a final LF. Avoid an empty PEM
+            // line before END, accepting only XML's trailing whitespace here.
+            let body = body.trim_end_matches([' ', '\t', '\r', '\n']);
+            if !body.bytes().all(|byte| {
+                byte.is_ascii_alphanumeric()
+                    || matches!(byte, b'+' | b'/' | b'=' | b' ' | b'\t' | b'\r' | b'\n')
+            }) {
+                return Err(400);
+            }
             format!(
                 "-----BEGIN CERTIFICATE REQUEST-----\n{body}\n-----END CERTIFICATE REQUEST-----\n"
             )

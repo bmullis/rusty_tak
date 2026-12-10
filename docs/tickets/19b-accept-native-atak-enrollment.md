@@ -8,5 +8,5 @@ Accept the trailing XML whitespace in the native ATAK certificate signing reques
 
 ## Acceptance
 
-- [ ] The compiled HTTPS listener signs a fresh, valid CSR with native ATAK line endings. Malformed input, invalid signatures, and disallowed scopes are denied.
+- [x] The compiled HTTPS listener signs a fresh, valid CSR with native ATAK line endings. Malformed input, invalid signatures, and disallowed scopes are denied. [Compiled-server evidence](../evidence/rt-19b-native-enrollment.md).
 - [ ] The pinned app enrolls through an app-scoped QA trust bundle and reconnects with the issued identity. Record native renewal if the app can initiate it on the QA build. Restore the original QA client settings.

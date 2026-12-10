@@ -28,7 +28,10 @@ The client verifies HTTPS, fetches `GET /Marti/api/tls/config`, generates its
 own key and signed PKCS#10 CSR, and posts the CSR to
 `/Marti/api/tls/signClient/v2?clientUid=field-device-1` with
 `Authorization: Basic <base64(field_device:secret)>`. Both PEM CSR and bare
-base64 CSR bodies work; `clientUID` aliases `clientUid`. Supply the UID
+base64 CSR bodies work, including native ATAK's 64-column wrapping and final
+LF or CRLF. Bare bodies accept trailing XML whitespace (space, tab, CR, LF);
+other characters outside the base64 alphabet and XML whitespace are rejected.
+`clientUID` aliases `clientUid`. Supply the UID
 literally using allowed characters. Keep the private key on the client;
 never put credentials in URLs or shell command arguments.
 
