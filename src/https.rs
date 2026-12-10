@@ -184,8 +184,10 @@ pub fn serve(
                 });
                 let connection = ServerConnection::new(config).map_err(io::Error::other)?;
                 let mut stream = StreamOwned::new(connection, socket);
+                let mut head = false;
                 let response = match read_request(&mut stream) {
                     Ok(mut request) => {
+                        head = request.method == "HEAD";
                         request.verified_client_leaf = stream
                             .conn
                             .peer_certificates()
@@ -201,6 +203,8 @@ pub fn serve(
                 };
                 let reason = match response.status {
                     200 => "OK",
+                    206 => "Partial Content",
+                    416 => "Range Not Satisfiable",
                     201 => "Created",
                     204 => "No Content",
                     401 => "Unauthorized",
@@ -234,7 +238,9 @@ pub fn serve(
                         write!(stream, "{name}: {value}\r\n")?;
                     }
                     stream.write_all(b"\r\n")?;
-                    stream.write_all(&response.body)?;
+                    if !head {
+                        stream.write_all(&response.body)?;
+                    }
                     stream.conn.send_close_notify();
                     stream.flush()
                 })();

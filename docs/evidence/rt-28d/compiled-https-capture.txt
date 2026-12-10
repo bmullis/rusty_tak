@@ -1,0 +1,19 @@
+Command: RT28D_FIXTURES=<external retained fixture directory> cargo test --locked --test plugins_http pinned_signed_catalog_https -- --ignored --nocapture
+Exit: 0
+
+    Blocking waiting for file lock on artifact directory
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.45s
+     Running tests/plugins_http.rs (target/debug/deps/plugins_http-11de682567783e9f)
+
+running 1 test
+round=1 signed=true index=5.5.1 prerequisite=com.atakmap.app@5.5.1.CIV sha256=8bd43301e38ad9ce378a2ff824111166e06432d86f6243e496e49e791afcf714 bytes=12815 exact_download=true
+round=1 signed=true index=0.0.0 prerequisite=com.atakmap.app@0.0.0.CIV sha256=9735ffecc20514a77749ff6ffd13e9133986deff67b1926c36f9d3ce58ed50ec bytes=12815 exact_download=true
+round=1 anonymous=401 send_only=404 other_channel=404 all_version_rows=2 traversal=404 range=206 head=correct
+round=2 signed=true index=5.5.1 prerequisite=com.atakmap.app@5.5.1.CIV sha256=8bd43301e38ad9ce378a2ff824111166e06432d86f6243e496e49e791afcf714 bytes=12815 exact_download=true
+round=2 signed=true index=0.0.0 prerequisite=com.atakmap.app@0.0.0.CIV sha256=9735ffecc20514a77749ff6ffd13e9133986deff67b1926c36f9d3ce58ed50ec bytes=12815 exact_download=true
+round=2 anonymous=401 send_only=404 other_channel=404 all_version_rows=2 traversal=404 range=206 head=correct
+unknown_device=403 spoofed_headers=401 disabled=403 membership_revoked=404 removed=404 invalid_paths_rejected=true wrong_pin_rejected=true missing_prerequisite_rejected=true oversized_rejected=true
+test pinned_signed_catalog_https ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 1.06s
+

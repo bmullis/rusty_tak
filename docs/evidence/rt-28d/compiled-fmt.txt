@@ -1,0 +1,3 @@
+Command: cargo fmt --check
+Exit: 0
+

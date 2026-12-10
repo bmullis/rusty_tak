@@ -1,0 +1,162 @@
+Command: cargo test --locked
+Exit: 0
+Sanitization: routine audit/monitor events omitted; checkout path replaced.
+
+   Compiling rusty-tak v0.1.0 (<CHECKOUT>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.58s
+     Running unittests src/lib.rs (target/debug/deps/rusty_tak-73c609f5249260fe)
+
+running 5 tests
+test encoding::tests::controls_require_exact_path_and_version ... ok
+test encoding::tests::control_only_binary_message_is_not_an_event ... ok
+test encoding::tests::typed_details_merge_without_overriding_opaque_xml ... ok
+test federation_v2::tests::official_mapping_preserves_unknown_detail_and_scopes_static_groups ... ok
+test federation_v2::tests::h2_records_handle_fragmentation_coalescing_limits_and_deadlines ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running unittests src/main.rs (target/debug/deps/rusty_tak-6ef44bfb076dbd22)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/admin.rs (target/debug/deps/admin-f75ea87627f494e3)
+
+running 1 test
+test operator_boundary_and_atomic_local_identity_policy ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/cot_stream.rs (target/debug/deps/cot_stream-6511190977042ec3)
+
+running 6 tests
+test distinguishes_clean_eof_from_a_truncated_or_misnested_frame ... ok
+test delivers_a_complete_event_while_the_connection_is_still_open ... ok
+test returns_the_original_event_at_every_split ... ok
+test rejects_an_event_one_byte_over_the_limit ... ok
+test reads_concatenated_events_and_resets_the_budget_per_event ... ok
+test detects_an_unterminated_token_at_the_limit_without_waiting_for_more_input ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/device_access.rs (target/debug/deps/device_access-f3fcb38da776a8d4)
+
+running 7 tests
+test bounded_listener_joins_policy_sessions_on_shutdown ... ok
+test channel_migration_is_explicit_and_failed_updates_preserve_policy ... ok
+test store_failure_closes_idle_access_and_startup_never_creates_a_store ... ok
+test federation_channel_scope_cannot_fall_back_to_another_common_channel ... ok
+test audit_correlates_commands_sessions_and_rejections_without_payloads ... ok
+test operator_commands_persist_distinct_devices_and_revoke_live_access ... ok
+test directional_channels_persist_and_live_changes_cover_duplicate_sessions ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.12s
+
+     Running tests/directory.rs (target/debug/deps/directory-d6c31e70e51022e9)
+
+running 3 tests
+test failed_refresh_revokes_existing_grant_before_reading_config ... ok
+test expired_directory_lease_denies_admission_and_delivery_without_affecting_local_devices ... ok
+test fresh_https_admission_fails_closed_on_config_loss_and_cached_mode_stays_local ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/encoding.rs (target/debug/deps/encoding-078d185a6c15611b)
+
+running 5 tests
+test switch_retains_binary_read_ahead_and_xml_is_byte_exact ... ok
+test inherited_unknown_detail_namespaces_survive_conversion ... ok
+test malformed_truncated_and_oversized_inputs_are_bounded ... ok
+test rejects_xml_injection_and_xml_expansion_over_limit ... ok
+test source_derived_golden_frame_and_every_split_preserve_xml_detail ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/enrollment.rs (target/debug/deps/enrollment-70697325446f3979)
+
+running 3 tests
+test https_rejects_ambiguous_and_oversized_requests_and_mismatched_ca_key ... ok
+test scope_expiry_invalid_csr_and_transaction_failure_deny_without_new_devices ... ok
+test enroll_renew_relay_restart_and_disable_entire_scope ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.00s
+
+     Running tests/missions.rs (target/debug/deps/missions-f9e66a7c10b32672)
+
+running 1 test
+test missions_over_verified_https_persist_and_enforce_current_policy ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.04s
+
+     Running tests/mtls.rs (target/debug/deps/mtls-99964475ea8da32c)
+
+running 19 tests
+test executable_rejects_invalid_configuration_with_context ... ok
+test monitoring_counts_managed_admission_denial ... ok
+test executable_keeps_accepting_after_a_rejected_client ... ok
+1796862837005 event=session outcome=opened actor=peer identity=9e6b4e557064b27acebdd2827517294264af2b5f2ebb93c0b4d6d075227063b3 session=5154-1a25d5f0101-16
+test tak_v1_managed_admission_precedes_announcement_and_revocation_closes_session ... ok
+test tak_v1_tls_negotiates_mixed_recipients_and_keeps_no_request_xml ... ok
+test bounded_sessions_release_handshake_and_frame_slots_without_interrupting_relay ... ok
+test tak_v1_tls_coalesced_switch_failures_and_disconnect_isolate_other_clients ... ok
+test monitoring_reconciles_connections_rejections_and_disconnects ... ok
+test tak_v1_merge_directional_policy_and_session_heartbeats ... ok
+test incomplete_frame_trickle_cannot_extend_deadline ... ok
+test authenticated_heartbeat_reply_is_session_local_and_preserves_relay ... ok
+test executable_emits_private_monitoring_and_gracefully_stops ... ok
+test tak_v1_merge_idle_and_control_only_frames_do_not_consume_completion_budget ... ok
+test executable_relays_original_frames_in_order_and_reconnects_without_replay ... ok
+test idle_authenticated_recipient_survives_frame_timeout_and_receives_fresh_event ... ok
+test tak_v1_tls_truncated_body_times_out_without_stalling_healthy_pair ... ok
+test slow_recipient_queue_disconnects_and_shutdown_releases_address ... ok
+test buffered_partial_frame_expires_after_idle_and_releases_slot ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.25s
+
+     Running tests/packages.rs (target/debug/deps/packages-76a62d9e0ede4860)
+
+running 3 tests
+test restart_reader ... ok
+test packages_persist_with_directional_authorization_and_atomic_uploads ... ok
+test interrupted_oversize_and_malformed_uploads_never_publish ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+     Running tests/packages_http.rs (target/debug/deps/packages_http-e3317e46f4e094f9)
+
+running 2 tests
+test compiled_server_packages_survive_restart_and_deny_outside_clients ... ok
+test compiled_server_native_atak_discovery_and_download ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.49s
+
+     Running tests/plugins_http.rs (target/debug/deps/plugins_http-11de682567783e9f)
+
+running 3 tests
+test pinned_signed_catalog_https ... ignored, requires external pinned signed APKs; set RT28D_FIXTURES
+test catalog_capacity_and_atomic_replacement ... ok
+test compiled_catalog_https ... ok
+
+test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.77s
+
+     Running tests/profiles.rs (target/debug/deps/profiles-cc1cc26090366b33)
+
+running 1 test
+test assigned_profiles_survive_restart_and_enforce_current_device_identity ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.42s
+
+     Running tests/startup.rs (target/debug/deps/startup-38e79e5864fe2c62)
+
+running 1 test
+test executable_reports_its_package_version ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Doc-tests rusty_tak
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
