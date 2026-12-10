@@ -1,0 +1,60 @@
+12-09 17:47:57.492 11976 11976 D ApkDownloader: Downloading APK https://localhost:58443/api/packages/rt28d-compatible.apk, rt28d-native.apk//sdcard/atak/support/apks
+12-09 17:48:02.202 11976 12374 D GetApkOperation: executing head HEAD https://localhost:58443/api/packages/rt28d-compatible.apk HTTP/1.1
+12-09 17:48:02.202 11976 12374 D GetApkOperation: sending GET File request to: https://localhost:58443/api/packages/rt28d-compatible.apk
+12-09 17:48:02.276 11976 12374 D GetApkOperation: executing GET request GET https://localhost:58443/api/packages/rt28d-compatible.apk HTTP/1.1
+12-09 17:48:02.299 11976 12374 E GetApkOperation: Failed to download File: https://localhost:58443/api/packages/rt28d-compatible.apk
+12-09 17:48:02.299 11976 12374 E GetApkOperation: java.io.FileNotFoundException: rt28d-native.apk/sdcard/atak/support/apks: open failed: ENOENT (No such file or directory)
+12-09 17:48:02.300 11976 11976 E ApkDownloader: Download Failed - Connection Data Error: rt28d-native.apk/sdcard/atak/support/apks: open failed: ENOENT (No such file or directory)
+12-09 17:48:17.929 11976 11976 D ApkDownloader: Downloading APK https://localhost:58443/api/packages/rt28d-compatible.apk, /sdcard/atak/support/apks/rt28d-native.apk
+12-09 17:48:22.808 11976 12375 D GetApkOperation: sending GET File request to: https://localhost:58443/api/packages/rt28d-compatible.apk
+12-09 17:48:22.809 11976 12375 D GetApkOperation: executing head HEAD https://localhost:58443/api/packages/rt28d-compatible.apk HTTP/1.1
+12-09 17:48:22.843 11976 12375 D GetApkOperation: executing GET request GET https://localhost:58443/api/packages/rt28d-compatible.apk HTTP/1.1
+12-09 17:48:22.907 11976 12375 D GetApkOperation: Downloading (100% of 12.5 KB)  5.9 MB/s, 0s remaining. rt28d-native.apk , overall progress=100
+12-09 17:48:22.907 11976 12375 D GetApkOperation: Downloading (64% of 12.5 KB)  8.0 MB/s, 0s remaining. rt28d-native.apk , overall progress=64
+12-09 17:48:22.909 11976 12375 D GetApkOperation: Content request complete
+12-09 17:48:22.909 11976 12375 D GetApkOperation: File Request https://localhost:58443/api/packages/rt28d-compatible.apk, /sdcard/atak/support/apks/rt28d-native.apk downloaded 12815 bytes in 0.101000 seconds
+12-09 17:48:22.910 11976 11976 D ApkDownloader: Downloaded: https://localhost:58443/api/packages/rt28d-compatible.apk, /sdcard/atak/support/apks/rt28d-native.apk
+12-09 17:48:22.910 11976 11976 D ApkDownloader: onRequestFinished
+12-09 17:51:10.374 13389 14022 D RemoteProductProvider: rebuild: Remote repo URL: https://localhost:58443/api/packages
+12-09 17:51:10.433 13389 14022 D GetRepoIndexOperation: executing head HEAD https://localhost:58443/api/packages/5.5.1/product.infz HTTP/1.1
+12-09 17:51:10.433 13389 14022 D GetRepoIndexOperation: sending GET File request to: https://localhost:58443/api/packages/5.5.1/product.infz
+12-09 17:51:10.551 13389 14022 D GetRepoIndexOperation: Content request complete
+12-09 17:51:10.552 13389 14022 D GetRepoIndexOperation: File Request https://localhost:58443/api/packages/5.5.1, /storage/emulated/0/atak/support/apks/remote/product.infz downloaded 753 bytes in 0.119000 seconds
+12-09 17:51:22.494 13389 13389 D ApkDownloader: Downloading APK https://localhost:58443/api/packages/rt28d-compatible.apk, /sdcard/atak/support/apks/rt28d-ots.apk
+12-09 17:51:22.722 13389 13777 D GetApkOperation: executing head HEAD https://localhost:58443/api/packages/rt28d-compatible.apk HTTP/1.1
+12-09 17:51:22.722 13389 13777 D GetApkOperation: sending GET File request to: https://localhost:58443/api/packages/rt28d-compatible.apk
+12-09 17:51:22.804 13389 13777 D TakHttpResponse: Op: GET https://localhost:58443/api/packages/rt28d-compatible.apk HTTP/1.1, response: 200
+12-09 17:51:22.805 13389 13777 D GetApkOperation: executing GET request GET https://localhost:58443/api/packages/rt28d-compatible.apk HTTP/1.1
+12-09 17:51:22.864 13389 13777 D TakHttpResponse: Op: GET https://localhost:58443/api/packages/rt28d-compatible.apk HTTP/1.1, response: 200
+12-09 17:51:22.871 13389 13777 D GetApkOperation: Content request complete
+12-09 17:51:22.871 13389 13777 D GetApkOperation: Downloading (100% of 12.5 KB)  6.0 MB/s, 0s remaining. rt28d-ots.apk , overall progress=100
+12-09 17:51:22.871 13389 13777 D GetApkOperation: Downloading (61% of 12.5 KB)  7.6 MB/s, 0s remaining. rt28d-ots.apk , overall progress=61
+12-09 17:51:22.872 13389 13777 D GetApkOperation: File Request https://localhost:58443/api/packages/rt28d-compatible.apk, /sdcard/atak/support/apks/rt28d-ots.apk downloaded 12815 bytes in 0.150000 seconds
+12-09 17:51:22.873 13389 13389 D ApkDownloader: onRequestFinished
+12-09 17:51:22.874 13389 13389 D ApkDownloader: Downloaded: https://localhost:58443/api/packages/rt28d-compatible.apk, /sdcard/atak/support/apks/rt28d-ots.apk
+12-09 17:51:39.209 13389 13389 D ApkDownloader: Downloading APK https://localhost:58443/api/packages/rt28d-compatible.apk, /sdcard/atak/support/apks/rt28d-denied.apk
+12-09 17:51:39.372 13389 13778 D GetApkOperation: executing head HEAD https://localhost:58443/api/packages/rt28d-compatible.apk HTTP/1.1
+12-09 17:51:39.372 13389 13778 D GetApkOperation: sending GET File request to: https://localhost:58443/api/packages/rt28d-compatible.apk
+12-09 17:51:39.455 13389 13778 E GetApkOperation: Failed to download file: https://localhost:58443/api/packages/rt28d-compatible.apk
+12-09 17:51:39.455 13389 13778 W GetApkOperation: HTTP operation: https://localhost:58443/api/packages/rt28d-compatible.apk expected: 200, 404: Not Found
+12-09 17:51:39.455 13389 13778 W TakHttpResponse: Op: GET https://localhost:58443/api/packages/rt28d-compatible.apk HTTP/1.1, response: 404, Not Found
+12-09 17:51:39.457 13389 13389 E ApkDownloader: Download Failed - Connection Data Error: Not Found (404)
+12-09 17:52:11.257 13389 13389 D ApkDownloader: Downloading APK https://localhost:58443/api/packages/rt28d-compatible.apk, /sdcard/atak/support/apks/rt28d-ots-catalog.apk
+12-09 17:52:11.411 13389 13779 D GetApkOperation: executing head HEAD https://localhost:58443/api/packages/rt28d-compatible.apk HTTP/1.1
+12-09 17:52:11.411 13389 13779 D GetApkOperation: sending GET File request to: https://localhost:58443/api/packages/rt28d-compatible.apk
+12-09 17:52:11.496 13389 13779 D TakHttpResponse: Op: GET https://localhost:58443/api/packages/rt28d-compatible.apk HTTP/1.1, response: 200
+12-09 17:52:11.497 13389 13779 D GetApkOperation: executing GET request GET https://localhost:58443/api/packages/rt28d-compatible.apk HTTP/1.1
+12-09 17:52:11.559 13389 13779 D TakHttpResponse: Op: GET https://localhost:58443/api/packages/rt28d-compatible.apk HTTP/1.1, response: 200
+12-09 17:52:11.565 13389 13779 D GetApkOperation: Content request complete
+12-09 17:52:11.565 13389 13779 D GetApkOperation: Downloading (100% of 12.5 KB)  6.0 MB/s, 0s remaining. rt28d-ots-catalog.apk , overall progress=100
+12-09 17:52:11.565 13389 13779 D GetApkOperation: Downloading (61% of 12.5 KB)  7.6 MB/s, 0s remaining. rt28d-ots-catalog.apk , overall progress=61
+12-09 17:52:11.567 13389 13779 D GetApkOperation: File Request https://localhost:58443/api/packages/rt28d-compatible.apk, /sdcard/atak/support/apks/rt28d-ots-catalog.apk downloaded 12815 bytes in 0.156000 seconds
+12-09 17:52:11.568 13389 13389 D ApkDownloader: Downloaded: https://localhost:58443/api/packages/rt28d-compatible.apk, /sdcard/atak/support/apks/rt28d-ots-catalog.apk
+12-09 17:52:11.568 13389 13389 D ApkDownloader: onRequestFinished
+12-09 17:52:22.283 13389 13389 D ApkDownloader: Downloading APK https://localhost:58443/api/packages/rt28d-compatible.apk, /sdcard/atak/support/apks/rt28d-ots-denied.apk
+12-09 17:52:22.501 13389 13777 D GetApkOperation: executing head HEAD https://localhost:58443/api/packages/rt28d-compatible.apk HTTP/1.1
+12-09 17:52:22.501 13389 13777 D GetApkOperation: sending GET File request to: https://localhost:58443/api/packages/rt28d-compatible.apk
+12-09 17:52:22.612 13389 13777 D GetApkOperation: Not authorized: 401: UNAUTHORIZED
+12-09 17:52:22.612 13389 13777 W TakHttpResponse: Op: GET https://localhost:58443/api/packages/rt28d-compatible.apk HTTP/1.1, response: 401, UNAUTHORIZED
+12-09 17:52:22.614 13389 13389 D ApkDownloader: Prompting user credentials for: https://localhost:58443/api/packages/rt28d-compatible.apk, /sdcard/atak/support/apks/rt28d-ots-denied.apk
+12-09 17:52:22.614 13389 13389 D ApkDownloader: onRequestFinished

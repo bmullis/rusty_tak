@@ -1,0 +1,9 @@
+HEAD /api/packages/5.5.1/product.infz 200
+GET /api/packages/5.5.1/product.infz 200
+HEAD /api/packages/5.5.1/product.infz 200
+GET /api/packages/5.5.1/product.infz 200
+GET /api/packages/rt28d-compatible.apk 200
+GET /api/packages/rt28d-compatible.apk 200
+GET /api/packages/rt28d-compatible.apk 200
+GET /api/packages/rt28d-compatible.apk 200
+GET /api/packages/rt28d-compatible.apk 401

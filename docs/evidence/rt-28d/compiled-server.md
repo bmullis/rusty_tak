@@ -1,5 +1,9 @@
 # RT-28d compiled plugin catalog
 
+Follow-up: [native Package Management qualification](native/README.md) now adds
+Pixel observations for listing, incompatible-plugin refusal, exact downloads
+and denial cases; its explicit limitations supersede the native-work status below.
+
 Observed 2026-12-10 UTC (2026-12-09 America/Phoenix). This is the compiled-server
 portion only. No Pixel, ADB, QA port, existing reference stack, plugin loading
 or device installation was used. The coordinator owns backlog and integration;

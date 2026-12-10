@@ -1,0 +1,9 @@
+internal: exact regular-file path and SHA-256 inventory restored (35 files)
+external: exact regular-file path and SHA-256 inventory restored (70 files)
+Neither fixture package installed; no installer was invoked.
+Remaining reverse mappings (serial-free):
+UsbFfs tcp:8083 tcp:8083
+UsbFfs tcp:18089 tcp:18089
+
+
+No forward mappings remain.

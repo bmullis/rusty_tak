@@ -1,0 +1,2 @@
+Android,plugin,org.rustytak.rt28d.compatible,RT28d compatible,1.0,1,rt28d-compatible.apk,org.rustytak.rt28d.compatible.png,Synthetic no-op RT-28d fixture,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,21,,12815
+Android,plugin,org.rustytak.rt28d.incompatible,RT28d incompatible,1.0,1,rt28d-incompatible.apk,org.rustytak.rt28d.incompatible.png,Synthetic no-op RT-28d fixture,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,21,,12815
