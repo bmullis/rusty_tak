@@ -1,0 +1,90 @@
+{
+  "result": "passed",
+  "image": "osixia/openldap@sha256:18742e9c449c9c1afe129d3f2f3ee15fb34cc43e5f940a20f3399728f41d7c28",
+  "observations": [
+    {
+      "case": "cached-without-config",
+      "status": 401
+    },
+    {
+      "case": "disabled-first",
+      "status": 401
+    },
+    {
+      "case": "outsider-first",
+      "status": 401
+    },
+    {
+      "case": "wrong-password",
+      "status": 401
+    },
+    {
+      "case": "empty-password",
+      "status": 401
+    },
+    {
+      "case": "wrong-uid",
+      "status": 403
+    },
+    {
+      "case": "invalid-csr",
+      "status": 400
+    },
+    {
+      "case": "unknown-channel",
+      "status": 500
+    },
+    {
+      "case": "sender-first",
+      "status": 200
+    },
+    {
+      "case": "recipient-first",
+      "status": 200
+    },
+    {
+      "case": "sender-first-relay",
+      "delivered": true
+    },
+    {
+      "case": "sender-first-profile",
+      "status": 204
+    },
+    {
+      "case": "sender-first-profile",
+      "status": 403
+    },
+    {
+      "case": "sender-renewed",
+      "status": 200
+    },
+    {
+      "case": "sender-renewed-relay",
+      "delivered": true
+    },
+    {
+      "case": "untrusted-directory-renewal",
+      "status": 401
+    },
+    {
+      "case": "disabled-renewal",
+      "status": 401
+    },
+    {
+      "case": "removed-group-renewal",
+      "status": 401
+    },
+    {
+      "case": "operator-disabled-renewal",
+      "status": 401
+    },
+    {
+      "case": "sender-renewed-profile",
+      "status": 403
+    },
+    {
+      "case": "directory-outage-renewal",
+      "status": 401
+    }
+  ]
+}

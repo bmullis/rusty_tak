@@ -1,0 +1,118 @@
+{
+  "schema": "rusty-tak-local-release-v1",
+  "revision": "2e193c2fbb54a6b965ee72ef8da36b1467853c82",
+  "source_tar_sha256": "2fa17815e9e7997adb5bdbca5dfae9059619048f84e3d49504ee02ed071d8336",
+  "cargo_lock_sha256": "b0791c8da4388ee81e63d5d8dca9c858ea1c902a0bef8f4ad08f71dfa493c7bf",
+  "rust_toolchain_sha256": "d52c5633ea77aefd345519d0a6c87e19c2636a1e90178585c30db481b3de9de0",
+  "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "python": "3.14.7 (main, Aug  5 2026, 10:29:49) [Clang 21.0.0 (clang-2100.3.34.2)]",
+  "environment": {
+    "CARGO_INCREMENTAL": "0",
+    "cargo_network": "offline"
+  },
+  "commands": [
+    {
+      "name": "rustc",
+      "argv": [
+        "rustc",
+        "-Vv"
+      ],
+      "exit_code": 0,
+      "log": "rustc.log",
+      "sha256": "a323109dfabfd30645bdf92aa834b93f71294c582ab67b977485d7f355ceba9a"
+    },
+    {
+      "name": "cargo",
+      "argv": [
+        "cargo",
+        "-V"
+      ],
+      "exit_code": 0,
+      "log": "cargo.log",
+      "sha256": "f53c9c2502e421a5a8d0c7948809c3de6e6d41a0189ddc23dfe4c661b11f7806"
+    },
+    {
+      "name": "build",
+      "argv": [
+        "cargo",
+        "build",
+        "--release",
+        "--frozen",
+        "--offline"
+      ],
+      "exit_code": 0,
+      "log": "build.log",
+      "sha256": "5666f2304f1e4a6991cea140a90998dd62f6734890d81afba39b75ed3bd27d7f"
+    },
+    {
+      "name": "test",
+      "argv": [
+        "cargo",
+        "test",
+        "--release",
+        "--frozen",
+        "--offline"
+      ],
+      "exit_code": 0,
+      "log": "test.log",
+      "sha256": "e613266952450805085d3597aff4b843d49535a7adae87ec86c631247a099a52"
+    },
+    {
+      "name": "fmt",
+      "argv": [
+        "cargo",
+        "fmt",
+        "--check"
+      ],
+      "exit_code": 0,
+      "log": "fmt.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "clippy",
+      "argv": [
+        "cargo",
+        "clippy",
+        "--release",
+        "--frozen",
+        "--offline",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit_code": 0,
+      "log": "clippy.log",
+      "sha256": "bdd3c5899b4dfeaf1c95b9178af792856e1f11b2ea1544566608f74a59646634"
+    },
+    {
+      "name": "state-backup",
+      "argv": [
+        "/opt/homebrew/opt/python@3.14/bin/python3.14",
+        "tools/test_state_backup.py"
+      ],
+      "exit_code": 0,
+      "log": "state-backup.log",
+      "sha256": "7d59edc25cc08291bab3568f23737fd36b25cdd34d7d2af4045655a0a3093b7d"
+    },
+    {
+      "name": "version",
+      "argv": [
+        "/private/tmp/rusty-tak-rt29-2e193c2.7AJ102/bundle/target/release/rusty-tak",
+        "--version"
+      ],
+      "exit_code": 0,
+      "log": "version.log",
+      "sha256": "bc107d6da61e3e83808fb6f430e52039844d322acdd1e37c499ba1cb6d9a62d6"
+    }
+  ],
+  "artifact": {
+    "file": "rusty-tak",
+    "sha256": "e7c919b075f43a0d31024cc7a46c5983869e2429d47d1c4f521b53c6646489de"
+  },
+  "dependencies": {
+    "file": "dependencies.json",
+    "sha256": "296f7cf13f7609fc0a6b768bce757ee7f0b2dc128dd8340a00e9f5d418f8dc43"
+  },
+  "result": "passed"
+}

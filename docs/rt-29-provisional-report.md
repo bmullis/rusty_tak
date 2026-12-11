@@ -1,21 +1,16 @@
 # RT-29 · Provisional local capability and release report
 
-Refreshed 2026-12-09 America/Phoenix from current main snapshot
-`2827f77fea762b6db52da8372b913f5bd925e6bc`. This is a local documentation
-snapshot, not a published release or deployment approval. **RT-29 remains
-open**: RT-19, RT-20 and RT-21 are incomplete. RT-18 and the RT-28 inventory
-are complete, but completion of an inventory does not qualify its listed gaps.
-The coordinator owns integration and backlog changes.
+RT-29 remains open pending the remaining client qualifications. The
+[December 10 local candidate](evidence/rt-29-directory-candidate/README.md)
+is built from `2e193c2fbb54a6b965ee72ef8da36b1467853c82`.
+It includes the native mission history fix and directory-backed certificate
+enrollment. Each client observation below applies to its recorded build and
+configuration.
 
-This report consolidates [parity](parity.md), the
-[release rehearsal](evidence/rt-18/README.md), and linked observations. It
-adds a fresh local release rehearsal, without rerunning native devices or
-reference servers. A passing observation applies only to its
-listed server build, client and configuration; it does not transfer to the
-rehearsed artifact or current HEAD automatically. Scripted receipt, native
-API readback and visible client display are distinct evidence classes.
+## December 9 rehearsal
 
-## Rehearsed artifact
+The following table identifies the previous local candidate. Its original
+bundle and evidence are retained.
 
 | Field | Recorded identity |
 | --- | --- |
@@ -102,15 +97,16 @@ key/leaf. It supersedes the enrollment-open status of the historical rows above.
 Strict hostname validation, expiry-triggered renewal and manual enrollment UI
 remain unqualified; this refresh did not rerun those native observations.
 
-No supported mission/Data Sync workflow was identified in the installed Android
-build and inspected SDK. Obtain and pin an appropriate supported component
-before native mission testing; this is not proof that every ATAK build lacks
-mission support. Scripted mission reconstruction is separately evidenced by
-[RT-13](evidence/rt-13-mission-sync.md), using CPython 3.14.7 against OTS and a
-compiled Rust worktree based on `06f421f2f202ee0bd87d9d2da69d95f0cf4d9980`.
-That base commit alone is not an exact tested implementation pin. The refreshed
-artifact provides compiled Rust mission/restore assertions, not a
-new paired OTS or native-client run.
+The Pixel's ATAK-CIV 5.5.1.8 build still lacks a verified Data Sync
+companion. On a separate Android 15 arm64 emulator, ATAK-CIV 5.6.0.12 and
+Data Sync 3.7.4 renewed a mission subscription and showed the replacement
+item after app restart against both OTS 1.7.0 and Rust `13bd38f`. OTS also
+showed the missed changes. Rust's `secago` history request initially returned
+HTTP 400. The fixed `16bf041` revision includes the change that returned
+HTTP 200 and refreshed both the feed history and Map Items list in the
+native rerun. The fresh item was marked available for download.
+[Baseline comparison](evidence/rt-19/mission-reconnect/README.md) ·
+[RT-19c rerun](evidence/rt-19c/README.md)
 
 ## Other observed capabilities and protocol differences
 
@@ -129,7 +125,8 @@ and each run's pins preserve those qualifications.
 | TAK v1 encoding: official adapted build and Rust `1d12eb61baa669ca40ff85f7c7a76282611706e9`; Python 3.11.18 reference / 3.14.7 Rust clients | XML fallback, fresh v1 negotiation and bidirectional XML/protobuf conversion preserved UID, nonzero point and unfamiliar detail. Official accepted a request after 65 seconds; Rust retained XML. After version-99 rejection, bounded retries received no official response but succeeded on Rust. Bad-magic and oversized-length handling also differed. [RT-28a live traces](evidence/rt-28a-live/README.md) |
 | Outgoing federation v2: official adapted build and Rust worktree based on `f6d7d056b0ff897b91c424054cddc18a4c039046`, exact [source digests](evidence/rt-27a/source.sha256); Python 3.14.7 probes | Bidirectional synthetic receipt, static directional group denial/restoration, wrong-pin denial and fresh delivery after reconnect passed. v2 is HTTP/2 gRPC, unlike experimental Rust XML federation and unlike client v1 framing. Only one outgoing peer/channel is qualified; inbound v2 server, hubs and multi-hop are unsupported by this implementation. [RT-27a](evidence/rt-27a/README.md) |
 | Directory authentication: official adapted build, OTS 1.7.0, Rust fresh/cached bridge; scripted OpenLDAP fixture | Official certificate and password group delivery passed; outsider/group-removal cases had no delivery. The synthetic `employeeType=disabled` marker still delivered on official, unlike Rust's explicit eligibility rule. OTS grouped login returned 500 on list-valued `cn`; disabling group lookup allowed generic login but did not qualify group delivery. OTS directory peer verification remains a gap. [Official/OTS evidence](evidence/rt-28b/official-directory.md) |
-| Rust directory admission follow-up based on integrated `34abdf4`; scripted clients | Fresh mode verified LDAPS at admission, denied disabled/group-removed/outage cases and revoked affected sessions without extending the original lease. Cached mode admits until lease expiry absent an observed update. Full disabled-account/outage equivalence and directory-backed enrollment remain open. [Fresh/cached evidence](evidence/rt-28b/fresh-admission-and-ots.md) |
+| Rust directory admission follow-up based on integrated `34abdf4`; scripted clients | Fresh mode verified LDAPS at admission, denied disabled/group-removed/outage cases and revoked affected sessions without extending the original lease. Cached mode admits until lease expiry absent an observed update. Full reference disabled-account and outage equivalence remains open. [Fresh/cached evidence](evidence/rt-28b/fresh-admission-and-ots.md) |
+| Rust `2e193c2` directory-backed issuance and renewal | The rehearsed executable exercised verified LDAPS, issued and renewed certificates via HTTPS, and relayed CoT with the renewed certificate after restart. [Candidate evidence](evidence/rt-29-directory-candidate/README.md) |
 | Local administration: Rust executable digest in [results](evidence/rt-28c-results.json); Orca Chrome 156.0.8078.129 / Electron 45.6.1 | Browser created a certificate-backed local user and changed directional groups; scripted reconnect enforced them; non-admin denied. Test-only loopback proxy bridged browser HTTP to verified backend HTTPS. Browser-native certificate trust and live official UI parity were not tested. Official UI comparison is source documentation only. [RT-28c](evidence/rt-28c-browser-admin.md) |
 | Inert plugin catalog: implementation `77315e9`, evidence `11b63f9`; executable HTTPS tests with pinned signed fixtures | Exact APK bytes/digests, 13-column indexes, prerequisite preservation, range/HEAD, denial, revocation and restart passed. Rust intentionally corrects reference digest/prerequisite publication and adds an all-version index. [Compiled evidence](evidence/rt-28d/compiled-server.md), [reference upload comparison](evidence/rt-28d/upload.md) |
 
@@ -158,12 +155,12 @@ Those are unverified Rust workflows, not capabilities inferred from point relay.
 
 | Gate | Required evidence / decision | Current status |
 | --- | --- | --- |
-| RT-29 dependencies | Complete RT-19 supported mission reconnect; RT-20 Windows and RT-21 iOS comparisons with build identities and per-workflow evidence. | Open. RT-18 rehearsal and RT-28 inventory are available. Unsupported/unavailable cases must have evidence rather than assumed support. |
-| Candidate identity | Rehearse the exact intended later candidate if later code is to be included; retain its artifact, source, inventory and checksums with matching client evidence. | Current main snapshot was rehearsed locally with 60 passing tests plus the separate signed-fixture test; native-client observations remain pinned to their original builds. |
+| RT-29 dependencies | Close remaining RT-19 Android build coverage and complete RT-20 Windows and RT-21 iOS comparisons with build identities and per-workflow evidence. | Open. Mission reconnect passed on the separate Android emulator build. RT-18 rehearsal and RT-28 inventory are complete. |
+| Candidate identity | Rehearse the exact intended later candidate if later code is to be included; retain its artifact, source, inventory and checksums with matching client evidence. | The December 10 candidate is pinned in the release manifest. Native client observations retain their original build pins. |
 | Outbound license, [RT-22](tickets/22-select-the-open-source-license.md) | Maintainer selects license, approves text, and verifies release metadata and third-party notices/distribution conditions. | Open; dependency inventory and bundled skill license do not choose the project's outbound license. |
 | Sponsor scope, [RT-23](tickets/23-scope-the-government-deployment.md) | Sponsor supplies authority, jurisdiction, system boundary, sensitivity, agreement, hosting assumptions, selected baseline/revisions and responsible parties; resolves validated-cryptography applicability. | Open; no sponsor-approved applicability or deployment authorization. |
 | Requirement mapping, [RT-25](tickets/25-map-the-sponsor-baseline-and-ticket-gaps.md) | Map each selected obligation to source revision, owner, implementation/operator/inherited responsibility, verification and gaps; ticket unresolved gaps. If applicable, match module certificate, approved configuration and environment. | Blocked on sponsor scope. [RT-24 engineering evidence](evidence/rt-24-engineering-index.md) is available, but functional tests are not a compliance finding. |
-| External publication and agency review | Resolve license and intended release scope; submit scoped evidence and outstanding gaps to the responsible authority for its decisions. | No publication, push, repository exposure change or external deployment is authorized or performed by this report. |
+| External publication and agency review | Resolve license and intended release scope; submit scoped evidence and outstanding gaps to the responsible authority for its decisions. | The candidate artifacts are retained locally. Publication and deployment remain open. |
 
 The [requirements register](government.md) treats federal publications as
 candidate references with applicability undetermined. This report records
@@ -172,12 +169,6 @@ claim. Final acceptance and authorization remain with their recorded owners.
 
 ## Report validation
 
-The refreshed artifact identity fields match its manifest, retained command logs
-and inventory match their digests, and both original bundle checksum lists pass.
-The supplemental signed-fixture records also pass their checksum list. All 52
-local links in this report and the refresh README resolve; Markdown-only
-`git diff --check` passed. The full evidence diff reports final blank lines in
-two raw Cargo logs, preserved verbatim to retain their recorded hashes.
-No Rust code changed; release
-fixtures were rerun as documented above, with no devices or reference servers.
-Final RT-29 acceptance and external publication remain open.
+The December 10 [candidate evidence](evidence/rt-29-directory-candidate/README.md)
+links the release manifest, checksums and supplemental observations. The
+prior rehearsal and native evidence retain their original build pins.

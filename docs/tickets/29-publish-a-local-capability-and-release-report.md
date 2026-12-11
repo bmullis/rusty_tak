@@ -12,3 +12,7 @@ Assemble the tested client/server matrix, release rehearsal and outstanding gaps
 - [ ] Record remaining conditions for external publication and agency review, and keep the release artifacts local.
 
 Record results against [the roadmap’s evidence rules](../roadmap.md#closing-a-ticket) and link them from the [backlog](../backlog.md).
+
+## Latest local rehearsal
+
+The [December 10 candidate](../evidence/rt-29-directory-candidate/README.md) passed release checks, signed catalog retrieval and live directory enrollment and renewal. The [provisional report](../rt-29-provisional-report.md) incorporates the Android emulator mission reconnect evidence. Final acceptance remains open pending the linked native client qualifications.
