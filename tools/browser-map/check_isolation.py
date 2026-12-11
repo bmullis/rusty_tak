@@ -10,46 +10,14 @@ import os
 from pathlib import Path
 import re
 import socket
-import ssl
-import subprocess
 from tempfile import TemporaryDirectory
 
+from local_map import LocalMap
 
-class Scenario:
-    def __init__(self, directory, binary, openssl, assets):
-        self.dir = directory
-        self.binary = binary
-        self.openssl = openssl
-        self.assets = assets
-        self.identities = {}
 
-    def command(self, program, *args):
-        return subprocess.run(
-            [program, *args], cwd=self.dir, check=True, text=True, capture_output=True
-        ).stdout.strip()
-
-    def operator(self, *args):
-        return self.command(self.binary, args[0], args[1], "--store", "devices.sqlite", *args[2:])
-
-    def issue(self, name, extensions):
-        req = f"{name}.csr"
-        self.command(self.openssl, "req", "-new", "-nodes", "-newkey", "ec",
-                     "-pkeyopt", "ec_paramgen_curve:prime256v1", "-subj", f"/CN={name}",
-                     "-keyout", f"{name}.key", "-out", req)
-        ext = self.dir / f"{name}.ext"
-        ext.write_text(extensions)
-        self.command(self.openssl, "x509", "-req", "-in", req, "-CA", "ca.pem", "-CAkey",
-                     "ca.key", "-CAcreateserial", "-days", "1", "-extfile", ext,
-                     "-out", f"{name}.pem")
-
+class Scenario(LocalMap):
     def setup(self):
-        self.command(self.openssl, "req", "-x509", "-newkey", "ec", "-pkeyopt",
-                     "ec_paramgen_curve:prime256v1", "-nodes", "-days", "1", "-subj",
-                     "/CN=Browser Map Test CA", "-keyout", "ca.key", "-out", "ca.pem",
-                     "-addext", "basicConstraints=critical,CA:TRUE",
-                     "-addext", "keyUsage=critical,keyCertSign,cRLSign")
-        self.issue("server", "extendedKeyUsage=serverAuth\nsubjectAltName=DNS:localhost\n")
-        self.operator("device", "init")
+        super().setup()
         for name in ("atlas", "birch"):
             self.operator("channel", "create", "--name", name)
         for alias, channel, mode in (
@@ -60,47 +28,9 @@ class Scenario:
             ("observer", None, None),
             ("unregistered", None, None),
         ):
-            self.issue(alias, "extendedKeyUsage=clientAuth\n")
-            if alias != "unregistered":
-                self.identities[alias] = self.operator("device", "create", "--cert", f"{alias}.pem")
+            self.device(alias, registered=alias != "unregistered")
             if channel:
                 self.grant(alias, channel, mode)
-
-    def grant(self, alias, channel, mode):
-        self.operator("channel", "set", "--name", channel, "--id",
-                      self.identities[alias], "--mode", mode)
-
-    def client(self, alias):
-        context = ssl.create_default_context(cafile=self.dir / "ca.pem")
-        if alias:
-            context.load_cert_chain(self.dir / f"{alias}.pem", self.dir / f"{alias}.key")
-        return context
-
-    def start(self, tiles=None):
-        args = [
-            self.binary, "--bind", "127.0.0.1:0", "--map-bind", "127.0.0.1:0",
-            "--map-assets", str(self.assets), "--cert", "server.pem", "--key", "server.key",
-            "--client-ca", "ca.pem", "--device-store", "devices.sqlite",
-        ]
-        if tiles:
-            args.extend(("--map-tiles", tiles))
-        stderr = (self.dir / "server.log").open("a")
-        self.server = subprocess.Popen(args, cwd=self.dir, stdout=subprocess.PIPE,
-                                       stderr=stderr, text=True)
-        stderr.close()
-        for prefix, attr in (("Listening on ", "cot_port"), ("Browser map listening on ", "map_port")):
-            line = self.server.stdout.readline().strip()
-            assert line.startswith(prefix), (line, (self.dir / "server.log").read_text())
-            setattr(self, attr, int(line.rsplit(":", 1)[1]))
-
-    def stop(self):
-        self.server.terminate()
-        try:
-            self.server.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            self.server.kill()
-            self.server.wait(timeout=5)
-        self.server.stdout.close()
 
     def get(self, alias, path, expected=200, headers=None):
         connection = HTTPSConnection("localhost", self.map_port, context=self.client(alias), timeout=5)
@@ -271,8 +201,8 @@ def main():
         directory = Path(path)
         scenario = Scenario(directory, args.binary, args.openssl, assets)
         scenario.setup()
+        scenario.start()
         try:
-            scenario.start()
             if args.browser_channel:
                 scenario.initial_publications()
                 browser_check(scenario, args.browser_channel)
@@ -283,8 +213,8 @@ def main():
         finally:
             scenario.stop()
         tiles = "https://tiles.example.test/{z}/{y}/{x}.png"
+        scenario.start(tiles)
         try:
-            scenario.start(tiles)
             assert scenario.tracks("observer", [])["tiles"] == tiles
             print("Configured basemap returned; latest positions cleared on restart")
             if args.browser_channel:

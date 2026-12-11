@@ -2,7 +2,19 @@
 
 The Rusty TAK browser map shows recent local Cursor on Target positions, with track search, selection, and optional imagery. Effect UI manages the workspace and MapLibre renders the map.
 
-## Run it
+## Try it with synthetic tracks
+
+From the repository root, with Python 3.11+, Node 24, pnpm 12, Cargo and OpenSSL 3 available:
+
+```sh
+python3 tools/browser-map/demo.py
+```
+
+On the first run, the launcher downloads dependencies and builds the app. Open the printed URL in a browser. Three markers move around a synthetic site every two seconds. Add `--imagery` to load satellite tiles from USGS. On macOS, the launcher also checks common Homebrew paths for OpenSSL. Pass `--openssl /path/to/openssl` if OpenSSL is elsewhere.
+
+The demo uses a temporary CA and an isolated device store. A private loopback link gives the browser a read-only session without installing any certificates. The demo forwards map requests to Rusty TAK using its own receive-only certificate and publishes only generated tracks. Press Ctrl+C to stop the server and delete its temporary credentials. Build outputs remain cached locally.
+
+## Run it with your own devices
 
 Build the browser assets and server from the repository root.
 

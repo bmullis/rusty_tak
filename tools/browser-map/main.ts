@@ -1,8 +1,9 @@
 import { Command, Component, Subscription, UiSchema } from "@effect/ui"
 import { BrowserHost, Html } from "@effect/ui/html"
 import { Effect, Layer, Schema, Stream } from "effect"
-import { LngLatBounds, Map as MapView, Marker, NavigationControl, ScaleControl } from "maplibre-gl"
+import { LngLatBounds, Map as MapView, Marker, NavigationControl, ScaleControl, setWorkerUrl } from "maplibre-gl"
 import "maplibre-gl/dist/maplibre-gl.css"
+import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url"
 import "./style.css"
 
 const Track = Schema.Struct({
@@ -19,6 +20,7 @@ const readSnapshot = Schema.decodeUnknownSync(Snapshot)
 const empty = { tiles: null, tracks: [] }
 const initial = { ...empty, status: "offline" as const }
 
+setWorkerUrl(workerUrl)
 const map = new MapView({
   container: "map", center: [0, 20], zoom: 1.5, maxZoom: 19,
   renderWorldCopies: false,

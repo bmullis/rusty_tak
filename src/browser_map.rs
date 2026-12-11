@@ -114,7 +114,7 @@ impl BrowserMap {
             .map(|origin| format!(" {origin}"))
             .unwrap_or_default();
         let csp = format!(
-            "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:{origin}; connect-src 'self'{origin}; worker-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+            "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:{origin}; connect-src 'self'{origin}; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
         );
         let mut assets = HashMap::from([(
             "/map/".into(),
@@ -133,7 +133,7 @@ impl BrowserMap {
             });
             if let Some((name, mime)) = name.and_then(|name| {
                 let mime = match name.rsplit_once('.')?.1 {
-                    "js" => "text/javascript; charset=utf-8",
+                    "js" | "mjs" => "text/javascript; charset=utf-8",
                     "css" => "text/css; charset=utf-8",
                     _ => return None,
                 };

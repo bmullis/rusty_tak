@@ -13,6 +13,16 @@ Rusty TAK is an early-stage Rust server project for Team Awareness Kit clients. 
 | [Government requirements](docs/government.md) | Scope the deployment and map applicable requirements to evidence |
 | [Contributor instructions](AGENTS.md) | Find the repository skills and update the local records |
 
+## Try the live map
+
+With Rust, Python 3.11+, Node 24, pnpm 12 and OpenSSL 3 installed, run from the repository root:
+
+```sh
+python3 tools/browser-map/demo.py
+```
+
+Open the printed link to watch three synthetic tracks move. The launcher starts a disposable server on this machine, prepares its own credentials and cleans up when stopped. See the [browser map guide](tools/browser-map/README.md) for prerequisites, satellite imagery and setup with your own devices.
+
 ## Build and test
 
 From the repository root, run:
