@@ -114,19 +114,31 @@ impl Missions {
                 503
             }
         })?;
-        let (path, query) = request
+        let (raw_path, query) = request
             .target
             .split_once('?')
             .unwrap_or((&request.target, ""));
-        let path = decode(path)?;
+        let native_segment = raw_path.strip_prefix("/Marti/api/cot/xml/");
+        let mission_path = native_segment
+            .is_none()
+            .then(|| decode(raw_path, true))
+            .transpose()?;
         let mut args = BTreeMap::new();
         for pair in query.split('&').filter(|p| !p.is_empty()) {
             let (key, value) = pair.split_once('=').ok_or(400u16)?;
-            if args.insert(decode(key)?, decode(value)?).is_some() {
+            if args
+                .insert(decode(key, true)?, decode(value, true)?)
+                .is_some()
+            {
                 return Err(400);
             }
         }
-        if !(request.body.is_empty() || request.method == "PUT" && path.ends_with("/contents")) {
+        if !(request.body.is_empty()
+            || request.method == "PUT"
+                && mission_path
+                    .as_ref()
+                    .is_some_and(|p| p.ends_with("/contents")))
+        {
             return Err(400);
         }
         let get = |key: &str| args.get(key).map(String::as_str).unwrap_or("");
@@ -149,21 +161,21 @@ impl Missions {
         if !enabled {
             return Err(403);
         }
-        if let Some(uid) = path.strip_prefix("/Marti/api/cot/xml/") {
+        let Some(path) = mission_path else {
             if request.method != "GET" {
                 return Err(405);
             }
-            if !args.is_empty()
-                || uid.is_empty()
-                || uid.len() > 255
-                || uid.contains('/')
-                || uid.chars().any(char::is_control)
-            {
+            let segment = native_segment.ok_or(404u16)?;
+            if !args.is_empty() || segment.contains('/') {
                 return Err(400);
             }
-            return sync::item_xml(&tx, &identity, uid, request.header("Authorization"))
+            let uid = decode(segment, false)?;
+            if uid.is_empty() || uid.len() > 255 || uid.chars().any(char::is_control) {
+                return Err(400);
+            }
+            return sync::item_xml(&tx, &identity, &uid, request.header("Authorization"))
                 .map(|xml| (200, Value::String(xml)));
-        }
+        };
         let access = |channel: &str, write: bool| -> Result<bool, u16> {
             tx.query_row("SELECT EXISTS(SELECT 1 FROM memberships WHERE device=?1 AND channel=?2 AND receive=1 AND (?3=0 OR send=1))",params![identity,channel,write],|r|r.get(0)).map_err(|_|503)
         };
@@ -489,7 +501,7 @@ fn bound_uid(tx: &rusqlite::Transaction<'_>, identity: &str) -> Result<String, u
 fn envelope(metadata: Value) -> Value {
     json!({"version":"3","type":"Mission","data":[metadata],"nodeId":"rusty-tak"})
 }
-fn decode(value: &str) -> Result<String, u16> {
+fn decode(value: &str, form: bool) -> Result<String, u16> {
     let mut result = Vec::new();
     let mut bytes = value.bytes();
     while let Some(b) = bytes.next() {
@@ -497,10 +509,13 @@ fn decode(value: &str) -> Result<String, u16> {
             b'%' => {
                 let a = bytes.next().ok_or(400u16)?;
                 let b = bytes.next().ok_or(400u16)?;
+                if !a.is_ascii_hexdigit() || !b.is_ascii_hexdigit() {
+                    return Err(400);
+                }
                 u8::from_str_radix(std::str::from_utf8(&[a, b]).map_err(|_| 400u16)?, 16)
                     .map_err(|_| 400u16)?
             }
-            b'+' => b' ',
+            b'+' if form => b' ',
             other => other,
         });
     }
