@@ -11,6 +11,7 @@ A parity claim covers a capability, reference server version, client build and d
 | Mission sync | OTS lists Data Sync and the Mission API. | A subscribed client reconnects and receives a missed update. |
 | Device profiles | OTS lists device profiles. | A matching client receives the assigned profile. |
 | Client plugin catalog | OpenTAKServer 1.7.0 and pinned ATAK-CIV 5.5.1.8 SDK build. | Native compatibility labels, denied incompatible action, verified downloaded bytes and revoked-access denial observed on Rusty TAK. [Comparison evidence](evidence/rt-28d/native/README.md) |
+| Team overview and last reports | Pinned ATAK-CIV 5.5.1.8 on Rusty TAK; WinTAK not available. | Browser and ATAK both keep a stopped teammate visible after its CoT stale time and distinguish it from current teammates. The browser enforces channel access on last reports. Visual convention and cleanup timing remain open. [RT-28i evidence](evidence/rt-28i/README.md) |
 | Federation | Official TAK Server 5.7-RELEASE-14 local reference. | Bidirectional synthetic delivery, group denial and reconnect verified on a Rusty TAK-initiated v2 link under static group policy. Incoming v2 and multi-hop remain unverified. [Live wire results](evidence/rt-27a/README.md) |
 
 [OpenTAKServer 1.7.0 overview](https://docs.opentakserver.io/) · [CivTAK community deployment listings](https://www.civtak.org/community-tak-server/) · [TAK Product Center server repository](https://github.com/TAK-Product-Center/Server)

@@ -1,5 +1,7 @@
 # Working in Rusty TAK
 
+Ask one question at a time, including during grilling sessions. Present clickable options, mark the recommended choice and briefly explain it. Wait for the user's answer before asking the next question.
+
 Use the [backlog](docs/backlog.md) as the local issue tracker. When completing a task, update its checkbox and link its result in the same change. Add new tasks with an observable completion criterion.
 
 | Work | Repository skill |

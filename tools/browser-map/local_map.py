@@ -32,13 +32,13 @@ class LocalMap:
                      "ca.key", "-CAcreateserial", "-days", "1", "-extfile", ext,
                      "-out", f"{name}.pem")
 
-    def setup(self):
+    def setup(self, server_names=("DNS:localhost",)):
         self.command(self.openssl, "req", "-x509", "-newkey", "ec", "-pkeyopt",
                      "ec_paramgen_curve:prime256v1", "-nodes", "-days", "1", "-subj",
                      "/CN=Browser Map Test CA", "-keyout", "ca.key", "-out", "ca.pem",
                      "-addext", "basicConstraints=critical,CA:TRUE",
                      "-addext", "keyUsage=critical,keyCertSign,cRLSign")
-        self.issue("server", "extendedKeyUsage=serverAuth\nsubjectAltName=DNS:localhost\n")
+        self.issue("server", f"extendedKeyUsage=serverAuth\nsubjectAltName={','.join(server_names)}\n")
         self.operator("device", "init")
     def device(self, alias, *, registered=True):
         self.issue(alias, "extendedKeyUsage=clientAuth\n")
@@ -55,14 +55,17 @@ class LocalMap:
             context.load_cert_chain(self.dir / f"{alias}.pem", self.dir / f"{alias}.key")
         return context
 
-    def start(self, tiles=None):
+    def start(self, tiles=None, *, basemap=None, map_host="127.0.0.1"):
+        map_bind = f"[{map_host}]:0" if ":" in map_host else f"{map_host}:0"
         args = [
-            self.binary, "--bind", "127.0.0.1:0", "--map-bind", "127.0.0.1:0",
+            self.binary, "--bind", "127.0.0.1:0", "--map-bind", map_bind,
             "--map-assets", str(self.assets), "--cert", "server.pem", "--key", "server.key",
             "--client-ca", "ca.pem", "--device-store", "devices.sqlite",
         ]
         if tiles:
             args.extend(("--map-tiles", tiles))
+        if basemap:
+            args.extend(("--map-basemap", str(basemap)))
         stderr = (self.dir / "server.log").open("a")
         self.server = subprocess.Popen(args, cwd=self.dir, stdout=subprocess.PIPE,
                                        stderr=stderr, text=True)

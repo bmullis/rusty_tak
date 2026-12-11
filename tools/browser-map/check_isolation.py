@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import socket
 from tempfile import TemporaryDirectory
+import time
 
 from local_map import LocalMap
 
@@ -67,10 +68,11 @@ class Scenario(LocalMap):
                     echo.extend(part)
                 assert echo == ping, echo
 
-    def tracks(self, alias, labels):
+    def tracks(self, alias, labels, *, lapsed=()):
         result = json.loads(self.get(alias, "/map/api/tracks"))
         tracks = result["tracks"]
         assert sorted(track["label"] for track in tracks) == sorted(labels), (alias, tracks)
+        assert sorted(t["label"] for t in tracks if not t["current"]) == sorted(lapsed), (alias, tracks)
         return result
 
     def initial_publications(self):
@@ -103,12 +105,22 @@ class Scenario(LocalMap):
         self.tracks("birch-viewer", ["BIRCH-ONE"])
         self.tracks("atlas-viewer", ["ATLAS-ONE"])
 
+        # A report past its CoT stale time stays listed as a last report, under
+        # the same channel check as current reports.
+        self.publish("atlas-sender", "ATLAS-LAPSED", uid="lapsed-uid", stale_seconds=2)
+        time.sleep(2.5)
+        lapsed = self.tracks("atlas-viewer", ["ATLAS-ONE", "ATLAS-LAPSED"], lapsed=["ATLAS-LAPSED"])
+        last = next(t for t in lapsed["tracks"] if t["label"] == "ATLAS-LAPSED")
+        assert last["updatedAt"] < last["staleAt"] < time.time(), last
+        self.tracks("birch-viewer", ["BIRCH-ONE"])
+        self.tracks("observer", [])
+
         self.grant("atlas-viewer", "atlas", "none")
         self.tracks("atlas-viewer", [])
         self.tracks("birch-viewer", ["BIRCH-ONE"])
         self.grant("atlas-viewer", "atlas", "receive")
         self.publish("atlas-sender", "ATLAS-TWO")
-        self.tracks("atlas-viewer", ["ATLAS-TWO"])
+        self.tracks("atlas-viewer", ["ATLAS-TWO", "ATLAS-LAPSED"], lapsed=["ATLAS-LAPSED"])
 
         self.grant("atlas-sender", "atlas", "none")
         self.grant("atlas-sender", "birch", "send")
@@ -120,6 +132,36 @@ class Scenario(LocalMap):
         self.tracks("birch-viewer", ["BIRCH-ONE"])
         self.operator("device", "disable", "--id", self.identities["birch-viewer"])
         self.get("birch-viewer", api, 403)
+
+
+def write_basemap(directory):
+    """A one-tile operator basemap fixture."""
+    pixel = b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/"
+        "ScLbtAAAAABJRU5ErkJggg=="
+    )
+    (directory / "12" / "789").mkdir(parents=True)
+    (directory / "12" / "789" / "1606.png").write_bytes(pixel)
+    (directory / "secret.png").write_bytes(b"not a tile")
+    (directory / "metadata.json").write_text(json.dumps({
+        "name": "Fixture area", "attribution": "Synthetic fixture", "format": "png",
+        "minzoom": 10, "maxzoom": 14, "bounds": [-110.02, 34.98, -109.97, 35.02],
+    }))
+    return pixel
+
+
+def check_basemap_api(scenario, pixel):
+    snapshot = scenario.tracks("observer", [])
+    assert snapshot["tiles"] is None
+    assert snapshot["basemap"]["tiles"] == "/map/basemap/{z}/{x}/{y}.png", snapshot
+    tile = "/map/basemap/12/789/1606.png"
+    assert scenario.get("observer", tile) == pixel
+    scenario.get(None, tile, 401)
+    scenario.get("unregistered", tile, 403)
+    for path in ("/map/basemap/12/789/1607.png", "/map/basemap/16/1/1.png",
+                 "/map/basemap/12/789/../../secret.png", "/map/basemap/metadata.json",
+                 "/map/basemap/12/789/1606.jpg"):
+        scenario.get("observer", path, 404)
 
 
 def browser_page(browser, scenario, name):
@@ -220,6 +262,14 @@ def main():
             if args.browser_channel:
                 basemap_check(scenario, args.browser_channel)
                 print("Browser: requested configured tiles and toggled imagery")
+        finally:
+            scenario.stop()
+        basemap = directory / "basemap"
+        pixel = write_basemap(basemap)
+        scenario.start(basemap=basemap)
+        try:
+            check_basemap_api(scenario, pixel)
+            print("Operator basemap: authenticated same-origin tiles, bounded paths")
         finally:
             scenario.stop()
 
