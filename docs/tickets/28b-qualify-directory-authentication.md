@@ -20,3 +20,5 @@ Local implementation and synthetic qualification are recorded in [RT-28b evidenc
 The [LDAPS trust rerun](../evidence/rt-28b/ldaps-trust-rerun.md) confirms Rusty TAK fresh admission denied an untrusted LDAP CA. The official fixture rejected directory TLS with an unrelated CA but still relayed certificate-authenticated CoT from a test outsider. OTS 1.7.0 reproduced the group-name mapping failure. The reference comparison criterion remains open.
 
 [Directory enrollment and renewal](../evidence/rt-28b/directory-enrollment.md) passed through the Rusty TAK HTTPS and CoT listeners with live LDAPS. This closes the local enrollment gap. The cross-reference acceptance criterion remains open.
+
+The [OTS schema and streaming-path comparison](../evidence/rt-28b/ots-group-routing.md) distinguishes group-name decoding from directional CoT membership. The bundled Active Directory schema produced a scalar group name. A live named-channel delivery path remains unverified on OTS 1.7.0.

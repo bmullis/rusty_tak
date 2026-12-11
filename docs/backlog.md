@@ -6,6 +6,8 @@
 
 - [x] Replace the directional-channel test's audit polling and registration sleep with a session heartbeat barrier; preserve all routing assertions and pass a delayed-registration probe plus repeated macOS/Linux runs. [Synchronization validation](ci.md#directional-channel-test-synchronization).
 
+- [x] Run hosted device-access tests with RAM-backed SQLite fixtures and report the failing sender and session state on a routing timeout. [CI evidence](ci.md#hosted-device-store-fixtures).
+
 - [x] Install Matt Pocock’s published skill set and document its [local repository configuration](../AGENTS.md#agent-skills).
 
 - [x] Create the [delivery roadmap](roadmap.md) and a dependency-linked local ticket for every planned work item.
@@ -61,7 +63,7 @@ See the [roadmap](roadmap.md) for execution order, external prerequisites and co
 - [x] [RT-27a · Verify official federation wire compatibility](tickets/27a-verify-official-federation-wire-compatibility.md) · [Live wire evidence](evidence/rt-27a/README.md)
 - [x] [RT-28 · Inventory remaining server capabilities](tickets/28-inventory-remaining-server-capabilities.md) · [Capability inventory](rt-28-capability-inventory.md)
 - [x] [RT-28a · Negotiate TAK XML and protobuf encodings](tickets/28a-negotiate-tak-encodings.md) · [Live encoding comparison](evidence/rt-28a-live/README.md). The pinned ATAK map update passed. Negotiation lifecycle differences remain documented.
-- [ ] [RT-28b · Qualify directory authentication and group mapping](tickets/28b-qualify-directory-authentication.md) · [Official and OTS directory evidence](evidence/rt-28b/official-directory.md). [LDAPS trust rerun](evidence/rt-28b/ldaps-trust-rerun.md). [Directory enrollment and renewal verified](evidence/rt-28b/directory-enrollment.md). Equivalent OTS group delivery and remaining reference policy qualification are open.
+- [ ] [RT-28b · Qualify directory authentication and group mapping](tickets/28b-qualify-directory-authentication.md) · [Official and OTS directory evidence](evidence/rt-28b/official-directory.md). [LDAPS trust rerun](evidence/rt-28b/ldaps-trust-rerun.md). [Directory enrollment and renewal verified](evidence/rt-28b/directory-enrollment.md). The [OTS group-routing comparison](evidence/rt-28b/ots-group-routing.md) traces directional membership. Equivalent OTS group delivery and remaining reference policy qualification are open.
 - [x] [RT-28c · Administer local users in a browser](tickets/28c-administer-local-users-in-a-browser.md) · [Verification evidence](evidence/rt-28c-browser-admin.md)
 - [x] [RT-28d · Qualify ATAK plugin distribution](tickets/28d-qualify-atak-plugin-distribution.md) · [Native verification evidence](evidence/rt-28d/native/README.md)
 - [x] RT-28e prototype · Show the sandbox's three moving tracks on a browser map with track search and selection. [Prototype and verification](evidence/rt-28e-browser-map.md)
