@@ -35,3 +35,13 @@ native `secago` query in the baseline run. The
 [RT-19c rerun](../evidence/rt-19c/README.md) verified that the fixed Rusty TAK
 binary refreshed both the feed history and the Map Items list. The original
 ATAK-CIV 5.5.1.8 client still lacks a verified Data Sync companion.
+
+## Native marker download fix
+
+The [RT-19d comparison](../evidence/rt-19d/README.md) fixes the per-item XML 404
+and verifies native BEFORE/AFTER map rendering on both OTS 1.7.0 and Rust with
+ATAK 5.6.0.12 / Data Sync 3.7.4. Reconnect recovers membership and history;
+AFTER still requires explicit Download. Removed BEFORE persists locally on both
+maps. Rust restricts future downloads to active mission items with current
+certificate, subscription and channel authorization. The AVD was fully restored.
+Other workflows, continuous reconnect and older builds remain open.

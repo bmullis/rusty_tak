@@ -199,34 +199,33 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
             )
             .unwrap();
         clients.push((id, Arc::new(config)));
-        if index < 2 {
-            rusty_tak::channel::command(
-                &[
-                    "create",
-                    "--store",
-                    path.join("devices").to_str().unwrap(),
-                    "--name",
-                    "alpha",
-                ]
-                .map(String::from),
-            )
-            .unwrap();
-            rusty_tak::channel::command(
-                &[
-                    "set",
-                    "--store",
-                    path.join("devices").to_str().unwrap(),
-                    "--name",
-                    "alpha",
-                    "--id",
-                    &clients[index].0,
-                    "--mode",
-                    if index == 0 { "both" } else { "receive" },
-                ]
-                .map(String::from),
-            )
-            .unwrap();
-        }
+        let channel = if index < 2 { "alpha" } else { "outside" };
+        rusty_tak::channel::command(
+            &[
+                "create",
+                "--store",
+                path.join("devices").to_str().unwrap(),
+                "--name",
+                channel,
+            ]
+            .map(String::from),
+        )
+        .unwrap();
+        rusty_tak::channel::command(
+            &[
+                "set",
+                "--store",
+                path.join("devices").to_str().unwrap(),
+                "--name",
+                channel,
+                "--id",
+                &clients[index].0,
+                "--mode",
+                if index == 1 { "receive" } else { "both" },
+            ]
+            .map(String::from),
+        )
+        .unwrap();
     }
     let profile_archive = include_bytes!("fixtures/profile-alpha.zip");
     profiles
@@ -526,10 +525,6 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
     assert_eq!(request(3, "GET", native_item).0, 401);
     assert_eq!(request(2, "GET", native_item).0, 404);
     assert_eq!(request(1, "GET", "/Marti/api/cot/xml/unknown").0, 404);
-    *request_body.borrow_mut() = serde_json::json!({"uids":["rt13-keep","rt13-remove"]})
-        .to_string()
-        .into_bytes();
-    request_body.borrow_mut().clear();
     *authorization.borrow_mut() = "Authorization: Bearer invalid\r\n".into();
     assert_eq!(request(1, "GET", native_item).0, 401);
     *authorization.borrow_mut() = format!("Authorization: Bearer {token}\r\n");

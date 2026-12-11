@@ -48,6 +48,7 @@ See the [roadmap](roadmap.md) for execution order, external prerequisites and co
 - [x] [RT-19a · Support native ATAK package discovery](tickets/19a-support-native-atak-package-discovery.md) · [Native download evidence](evidence/rt-19/followup/README.md)
 - [x] [RT-19b · Accept native ATAK enrollment requests](tickets/19b-accept-native-atak-enrollment.md) · [Native enrollment and reconnect evidence](evidence/rt-19b-native/README.md)
 - [x] [RT-19c · Support native mission reconnect history](tickets/19c-support-native-mission-reconnect-history.md) · [Passing native rerun and reference evidence](evidence/rt-19c/README.md).
+- [x] RT-19d · Authorize native per-item marker XML downloads and verify BEFORE/AFTER map rendering across offline mission changes on the pinned emulator pair, with denied unauthorized retrieval and complete restoration. [Fix, comparison, and restoration](evidence/rt-19d/README.md). RT-19 remains open.
 - [ ] [RT-20 · Verify WinTAK workflows](tickets/20-verify-wintak-workflows.md)
 - [ ] [RT-21 · Verify iTAK workflows](tickets/21-verify-itak-workflows.md)
 - [ ] [RT-22 · Select the open-source license](tickets/22-select-the-open-source-license.md)

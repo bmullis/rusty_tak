@@ -1,0 +1,149 @@
+[
+  {
+    "server": "ots",
+    "identity": "rustytak-sender",
+    "method": "PUT",
+    "path": "/Marti/api/missions/RT19D-OTS?creatorUid=rt19d-owner&group=__ANON__",
+    "status": 400
+  },
+  {
+    "server": "ots",
+    "identity": "rustytak-sender",
+    "method": "PUT",
+    "path": "/Marti/api/missions/RT19D-OTS?creatorUid=rt19d-owner&group=__ANON__",
+    "status": 201
+  },
+  {
+    "server": "ots",
+    "identity": "rustytak-sender",
+    "method": "PUT",
+    "path": "/Marti/api/missions/RT19D-OTS/contents?creatorUid=rt19d-owner",
+    "status": 200
+  },
+  {
+    "server": "ots",
+    "identity": "rustytak-sender",
+    "method": "PUT",
+    "path": "/Marti/api/missions/RT19D-OTS/contents?creatorUid=rt19d-owner",
+    "status": 200
+  },
+  {
+    "server": "ots",
+    "identity": "rustytak-sender",
+    "method": "DELETE",
+    "path": "/Marti/api/missions/RT19D-OTS/contents?creatorUid=rt19d-owner&uid=rt19d-ots-before",
+    "status": 401
+  },
+  {
+    "server": "ots",
+    "identity": "rustytak-sender",
+    "method": "PUT",
+    "path": "/Marti/api/missions/RT19D-OTS/subscription?uid=rt19d-owner",
+    "status": 201
+  },
+  {
+    "server": "ots",
+    "identity": "rustytak-sender",
+    "method": "DELETE",
+    "path": "/Marti/api/missions/RT19D-OTS/contents?creatorUid=rt19d-owner&uid=rt19d-ots-before",
+    "status": 200
+  },
+  {
+    "server": "ots",
+    "identity": "rustytak-recipient",
+    "method": "GET",
+    "path": "/Marti/api/cot/xml/rt19d-ots-before",
+    "status": 200
+  },
+  {
+    "server": "ots",
+    "identity": "rustytak-recipient",
+    "method": "GET",
+    "path": "/Marti/api/cot/xml/rt19d-ots-after",
+    "status": 200
+  },
+  {
+    "server": "ots",
+    "identity": "rustytak-recipient",
+    "method": "GET",
+    "path": "/Marti/api/cot/xml/rt19d-unknown",
+    "status": 404
+  },
+  {
+    "server": "ots",
+    "identity": null,
+    "method": "GET",
+    "path": "/Marti/api/cot/xml/rt19d-ots-after",
+    "status": 200
+  },
+  {
+    "server": "rust",
+    "identity": "rustytak-sender",
+    "method": "PUT",
+    "path": "/Marti/api/missions/RT19D-RUST?creatorUid=rt19d-owner&group=__ANON__",
+    "status": 201
+  },
+  {
+    "server": "rust",
+    "identity": "rustytak-sender",
+    "method": "PUT",
+    "path": "/Marti/api/missions/RT19D-RUST/contents?creatorUid=rt19d-owner",
+    "status": 200
+  },
+  {
+    "server": "ots",
+    "identity": "rustytak-recipient",
+    "method": "GET",
+    "path": "/Marti/api/cot/xml/rt19d-ots-after",
+    "status": 200
+  },
+  {
+    "server": "rust",
+    "identity": "rustytak-sender",
+    "method": "PUT",
+    "path": "/Marti/api/missions/RT19D-RUST/contents?creatorUid=rt19d-owner",
+    "status": 200
+  },
+  {
+    "server": "rust",
+    "identity": "rustytak-sender",
+    "method": "DELETE",
+    "path": "/Marti/api/missions/RT19D-RUST/contents?creatorUid=rt19d-owner&uid=rt19d-rust-before",
+    "status": 200
+  },
+  {
+    "server": "rust",
+    "identity": "rustytak-recipient",
+    "method": "GET",
+    "path": "/Marti/api/cot/xml/rt19d-rust-before",
+    "status": 404
+  },
+  {
+    "server": "rust",
+    "identity": "rustytak-recipient",
+    "method": "GET",
+    "path": "/Marti/api/cot/xml/rt19d-rust-after",
+    "status": 200
+  },
+  {
+    "server": "rust",
+    "identity": "rustytak-recipient",
+    "method": "GET",
+    "path": "/Marti/api/cot/xml/rt19d-unknown",
+    "status": 404
+  },
+  {
+    "server": "rust",
+    "identity": null,
+    "method": "GET",
+    "path": "/Marti/api/cot/xml/rt19d-rust-after",
+    "status": 401
+  },
+  {
+    "server": "rust",
+    "identity": "rustytak-recipient",
+    "method": "GET",
+    "path": "/Marti/api/cot/xml/rt19d-rust-after",
+    "status": 404
+  }
+]

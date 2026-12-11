@@ -118,6 +118,14 @@ originally returned HTTP 400 for the native `secago` history query. The
 client displayed both missed changes and listed only the replacement marker.
 The ATAK-CIV 5.5.1.8 mission workflow remains unqualified.
 
+The [RT-19d native marker comparison](evidence/rt-19d/README.md) verifies
+`GET /Marti/api/cot/xml/<uid>` and actual BEFORE/AFTER map rendering on
+ATAK 5.6.0.12 / Data Sync 3.7.4 after fixing Rust's missing route. Both servers
+recover mission membership/history after an app restart; explicit item Download
+is needed, and removed BEFORE remains on the local map. Rust deliberately denies
+unauthenticated, removed-item and channel-revoked downloads that OTS 1.7.0 served
+in the isolated probes. This does not close the other RT-19 workflows.
+
 ## TAK version-1 encoding comparison (RT-28a)
 
 The [live synthetic comparison](evidence/rt-28a-live/README.md) exercised the

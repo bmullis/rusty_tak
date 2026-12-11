@@ -1,0 +1,23 @@
+[
+  {
+    "package": "com.atakmap.app.civ",
+    "versions": [
+      "versionCode=1769863102 minSdk=21 targetSdk=35",
+      "versionName=5.6.0.12 (9c9a5897)[playstore]"
+    ],
+    "sha256": [
+      "4d5e6a8010d24e4c42c4ef6bb3028479bd7e0c0d107c768be0c85798228f2114"
+    ]
+  },
+  {
+    "package": "com.atakmap.android.datasync.plugin",
+    "versions": [
+      "versionCode=1769093904 minSdk=21 targetSdk=35",
+      "versionName=3.7.4 (58746181) - [5.6.0]"
+    ],
+    "sha256": [
+      "4339a7a52e32b1b6632fb5b6c7cae944af61b6f735e7a97c895b1d8d0738ab9b",
+      "ef68c16fda796f49c1af0e5c2fe5c859097169eab67e44351f6aa119b4f4eef8"
+    ]
+  }
+]
