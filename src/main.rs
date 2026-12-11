@@ -390,7 +390,10 @@ fn run() -> Result<(), String> {
         std::thread::spawn(move || {
             if rusty_tak::https::serve(listener, config, move |request| {
                 let path = request.target.split('?').next().unwrap_or(&request.target);
-                if path == "/Marti/api/missions" || path.starts_with("/Marti/api/missions/") {
+                if path == "/Marti/api/missions"
+                    || path.starts_with("/Marti/api/missions/")
+                    || path.starts_with("/Marti/api/cot/xml/")
+                {
                     return match &missions {
                         Some(missions) => missions.handle(request),
                         None => rusty_tak::https::Response::empty(404),

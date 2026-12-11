@@ -149,6 +149,21 @@ impl Missions {
         if !enabled {
             return Err(403);
         }
+        if let Some(uid) = path.strip_prefix("/Marti/api/cot/xml/") {
+            if request.method != "GET" {
+                return Err(405);
+            }
+            if !args.is_empty()
+                || uid.is_empty()
+                || uid.len() > 255
+                || uid.contains('/')
+                || uid.chars().any(char::is_control)
+            {
+                return Err(400);
+            }
+            return sync::item_xml(&tx, &identity, uid, request.header("Authorization"))
+                .map(|xml| (200, Value::String(xml)));
+        }
         let access = |channel: &str, write: bool| -> Result<bool, u16> {
             tx.query_row("SELECT EXISTS(SELECT 1 FROM memberships WHERE device=?1 AND channel=?2 AND receive=1 AND (?3=0 OR send=1))",params![identity,channel,write],|r|r.get(0)).map_err(|_|503)
         };

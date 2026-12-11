@@ -89,6 +89,45 @@ fn subscribed(tx: &Transaction<'_>, name: &str, identity: &str) -> Result<bool, 
     .map_err(|_| 503)
 }
 
+/// Native Data Sync downloads by UID without a mission name. Resolve only
+/// attached snapshots visible through a current subscription and channel grant,
+/// never the author-scoped staging table. Removal revokes this download grant.
+pub(super) fn item_xml(
+    tx: &Transaction<'_>,
+    identity: &str,
+    uid: &str,
+    authorization: Option<&str>,
+) -> Result<String, u16> {
+    let token = authorization
+        .map(|value| value.strip_prefix("Bearer ").ok_or(401u16))
+        .transpose()?;
+    let mut statement = tx
+        .prepare(
+            "SELECT i.xml,t.token FROM mission_items i
+         JOIN missions m ON m.name=i.mission
+         JOIN mission_subscriptions s ON s.mission=m.name AND s.identity=?1
+         JOIN memberships g ON g.channel=m.channel AND g.device=s.identity AND g.receive=1
+         LEFT JOIN mission_tokens t ON t.mission=s.mission AND t.identity=s.identity
+         WHERE i.kind='uid' AND i.key=?2 AND i.active=1 AND i.xml IS NOT NULL
+         ORDER BY m.name",
+        )
+        .map_err(|_| 503u16)?;
+    let rows = statement
+        .query_map(params![identity, uid], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?))
+        })
+        .map_err(|_| 503u16)?;
+    let mut visible = false;
+    for row in rows {
+        let (xml, stored_token) = row.map_err(|_| 503u16)?;
+        visible = true;
+        if token.is_none() || token == stored_token.as_deref() {
+            return Ok(xml);
+        }
+    }
+    Err(if visible && token.is_some() { 401 } else { 404 })
+}
+
 /// Discovery remains available to channel peers. Protected contents and history
 /// are included only for a currently subscribed identity.
 pub(super) fn project(

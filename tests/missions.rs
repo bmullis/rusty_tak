@@ -248,6 +248,7 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
     let request_body = std::cell::RefCell::new(Vec::<u8>::new());
     let content_type = std::cell::RefCell::new(String::from("application/json"));
     let response_body = std::cell::RefCell::new(Vec::<u8>::new());
+    let response_headers = std::cell::RefCell::new(String::new());
     let request = |client: usize, method: &str, target: &str| {
         let socket = TcpStream::connect(address.get()).unwrap();
         socket
@@ -278,6 +279,7 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
         }
         let split = data.windows(4).position(|b| b == b"\r\n\r\n").unwrap();
         let head = std::str::from_utf8(&data[..split]).unwrap();
+        *response_headers.borrow_mut() = head.to_owned();
         let body = &data[split + 4..];
         *response_body.borrow_mut() = body.to_vec();
         (
@@ -495,6 +497,8 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
             })
             .collect(),
     );
+    request_body.borrow_mut().clear();
+    assert_eq!(request(1, "GET", "/Marti/api/cot/xml/rt13-keep").0, 404);
     *request_body.borrow_mut() = serde_json::json!({"uids":["rt13-keep","rt13-remove"]})
         .to_string()
         .into_bytes();
@@ -507,6 +511,34 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
         .0,
         200
     );
+    request_body.borrow_mut().clear();
+    let native_item = "/Marti/api/cot/xml/rt13-keep";
+    assert_eq!(request(1, "GET", native_item).0, 200);
+    assert_eq!(
+        response_body.borrow().as_slice(),
+        event_fixtures[0]["xml"].as_str().unwrap().as_bytes()
+    );
+    assert!(
+        response_headers
+            .borrow()
+            .contains("Content-Type: application/xml")
+    );
+    assert_eq!(request(3, "GET", native_item).0, 401);
+    assert_eq!(request(2, "GET", native_item).0, 404);
+    assert_eq!(request(1, "GET", "/Marti/api/cot/xml/unknown").0, 404);
+    *request_body.borrow_mut() = serde_json::json!({"uids":["rt13-keep","rt13-remove"]})
+        .to_string()
+        .into_bytes();
+    request_body.borrow_mut().clear();
+    *authorization.borrow_mut() = "Authorization: Bearer invalid\r\n".into();
+    assert_eq!(request(1, "GET", native_item).0, 401);
+    *authorization.borrow_mut() = format!("Authorization: Bearer {token}\r\n");
+    assert_eq!(request(1, "GET", native_item).0, 200);
+    assert_eq!(request(0, "GET", native_item).0, 401);
+    authorization.borrow_mut().clear();
+    *request_body.borrow_mut() = serde_json::json!({"uids":["rt13-keep","rt13-remove"]})
+        .to_string()
+        .into_bytes();
     // Retry the same UID update too; it must not create additional changes.
     assert_eq!(
         request(
@@ -562,6 +594,7 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
         200
     );
     request_body.borrow_mut().clear();
+    assert_eq!(request(1, "GET", "/Marti/api/cot/xml/rt13-remove").0, 404);
     // RT-17: capture client-visible state before quiescing every writer.
     let saved_mission = request(1, "GET", "/Marti/api/missions/RT12").1;
     let saved_changes = request(1, "GET", "/Marti/api/missions/RT12/changes").1;
@@ -574,6 +607,7 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
     assert_eq!(device::identity(&response_body.borrow()), hash);
     // An otherwise authorized certificate proves disabled policy survives restore.
     devices.disable(&clients[0].0).unwrap();
+    assert_eq!(request(0, "GET", native_item).0, 403);
     assert_eq!(request(0, "GET", root).0, 403);
     assert_eq!(request(0, "GET", "/api/connection").0, 403);
     assert_eq!(
@@ -664,6 +698,7 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
         request(1, "GET", "/Marti/api/missions/RT12").1,
         saved_mission
     );
+    assert_eq!(request(0, "GET", native_item).0, 403);
     assert_eq!(request(0, "GET", root).0, 403);
     drop(previous);
     let path = restored.as_path();
@@ -681,6 +716,7 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
     );
     assert_eq!(request(1, "GET", "/api/connection").0, 200);
     assert_eq!(&*response_body.borrow(), profile_archive);
+    assert_eq!(request(0, "GET", native_item).0, 403);
     assert_eq!(request(0, "GET", root).0, 403);
     assert_eq!(request(0, "GET", "/api/connection").0, 403);
     assert_eq!(
@@ -861,6 +897,7 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
     authorization.borrow_mut().clear();
     assert_eq!(request(1, "GET", "/Marti/api/missions/RT12/changes").0, 404);
     assert_eq!(request(1, "GET", "/Marti/api/missions/RT12/cot").0, 404);
+    assert_eq!(request(1, "GET", native_item).0, 404);
     assert_eq!(
         request(1, "GET", &format!("/Marti/sync/content?hash={hash}")).0,
         404
@@ -928,6 +965,7 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
     );
     db.execute("DELETE FROM memberships WHERE device=?1", [&clients[1].0])
         .unwrap();
+    assert_eq!(request(1, "GET", native_item).0, 404);
     assert_eq!(request(1, "GET", &format!("{root}/guid/{guid}")).0, 404);
     assert_eq!(request(1, "GET", "/Marti/api/missions/RT12/changes").0, 404);
     assert_eq!(
@@ -952,6 +990,7 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
         .unwrap();
     devices.disable(&clients[0].0).unwrap();
     assert_eq!(request(0, "GET", "/Marti/api/missions/RT12/cot").0, 403);
+    assert_eq!(request(0, "GET", native_item).0, 403);
     assert_eq!(request(0, "GET", root).0, 403);
     assert_eq!(request(0, "GET", "/Marti/api/missions/RT12/changes").0, 403);
     assert_eq!(
