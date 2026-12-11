@@ -1,6 +1,6 @@
 use std::{collections::HashMap, env, net::SocketAddr, path::Path, process::ExitCode};
 
-const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--directory-admission cached | --directory-admission fresh --directory-config PATH] [--encoding xml|tak-v1] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH] [--missions enabled]] [--map-bind 127.0.0.1:8444 --map-assets DIST [--map-tiles URL]] [--plugin-store PATH] [--package-store PATH --package-origin https://localhost:8443] (or: device init|create|disable|list --store PATH; channel create|set|list --store PATH; package init --store PATH; profile ...; directory ...; mission init|bind --store PATH ...; enrollment grant|grant-directory|disable --store PATH --name NAME ...)";
+const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--directory-admission cached | --directory-admission fresh --directory-config PATH] [--encoding xml|tak-v1] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH] [--missions enabled]] [--map-bind IP:8444 --map-assets DIST [--map-tiles URL | --map-basemap DIR]] [--plugin-store PATH] [--package-store PATH --package-origin https://localhost:8443] (or: device init|create|disable|list --store PATH; channel create|set|list --store PATH; package init --store PATH; profile ...; directory ...; mission init|bind --store PATH ...; enrollment grant|grant-directory|disable --store PATH --name NAME ...)";
 
 fn run() -> Result<(), String> {
     let mut args = env::args().skip(1).peekable();
@@ -79,6 +79,7 @@ fn run() -> Result<(), String> {
             "--map-bind",
             "--map-assets",
             "--map-tiles",
+            "--map-basemap",
             "--package-store",
             "--plugin-store",
             "--package-origin",
@@ -273,7 +274,11 @@ fn run() -> Result<(), String> {
         None
     };
     let browser_map = match (options.get("--map-bind"), options.get("--map-assets")) {
-        (None, None) if !options.contains_key("--map-tiles") => None,
+        (None, None)
+            if !options.contains_key("--map-tiles") && !options.contains_key("--map-basemap") =>
+        {
+            None
+        }
         (Some(address), Some(assets)) => {
             let devices = policy
                 .clone()
@@ -282,9 +287,12 @@ fn run() -> Result<(), String> {
                 devices,
                 Path::new(assets),
                 options.get("--map-tiles").map(String::as_str),
+                options.get("--map-basemap").map(Path::new),
             )
             .map_err(|e| e.to_string())?;
-            let (listener, tls) = rusty_tak::https::bind(
+            // Every map route requires an admitted client certificate, so the
+            // operator may expose it to the local network.
+            let (listener, tls) = rusty_tak::https::bind_network(
                 address.parse().map_err(|_| "invalid --map-bind")?,
                 Path::new(&options["--cert"]),
                 Path::new(&options["--key"]),
@@ -374,6 +382,10 @@ fn run() -> Result<(), String> {
     if let Some(address) = options.get("--map-bind") {
         configuration.extend(b"browser_map:");
         configuration.extend(address.as_bytes());
+        if let Some(basemap) = options.get("--map-basemap") {
+            configuration.extend(b"basemap:");
+            configuration.extend(basemap.as_bytes());
+        }
     }
     rusty_tak::audit::configuration(&configuration);
     println!(

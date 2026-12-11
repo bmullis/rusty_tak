@@ -66,6 +66,17 @@ pub fn bind(
     if !address.ip().is_loopback() {
         return Err(io::Error::other("HTTPS requires a loopback address"));
     }
+    bind_network(address, cert, key, client_ca)
+}
+
+/// Binds any local address. Use only for listeners whose every route requires
+/// an admitted, verified client certificate, such as the browser map.
+pub fn bind_network(
+    address: SocketAddr,
+    cert: &Path,
+    key: &Path,
+    client_ca: &Path,
+) -> io::Result<(TcpListener, Arc<ServerConfig>)> {
     let certs = rustls_pemfile::certs(&mut io::BufReader::new(std::fs::File::open(cert)?))
         .collect::<io::Result<Vec<_>>>()?;
     let key = rustls_pemfile::private_key(&mut io::BufReader::new(std::fs::File::open(key)?))?
