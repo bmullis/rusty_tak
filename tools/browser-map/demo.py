@@ -20,6 +20,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
+from xml.sax.saxutils import escape
 import time
 
 from local_map import LocalMap
@@ -32,10 +33,10 @@ ASSET = re.compile(r"/map/assets/[a-zA-Z0-9._-]+\.(?:css|m?js)\Z")
 def build():
     for tool in ("node", "pnpm", "cargo"):
         if not shutil.which(tool):
-            raise RuntimeError(f"Install {tool} before running the demo. See tools/browser-map/README.md.")
-    subprocess.run(["pnpm", "install", "--frozen-lockfile", "--ignore-scripts"], cwd=HERE, check=True)
-    subprocess.run(["pnpm", "build"], cwd=HERE, check=True)
-    subprocess.run(["cargo", "build", "--locked", "--bin", "rusty-tak"], cwd=ROOT, check=True)
+            raise RuntimeError(f"Install {tool} before starting Rusty TAK. See tools/browser-map/README.md.")
+    subprocess.run(["pnpm", "install", "--frozen-lockfile", "--ignore-scripts"], cwd=HERE, check=True, stdout=sys.stderr)
+    subprocess.run(["pnpm", "build"], cwd=HERE, check=True, stdout=sys.stderr)
+    subprocess.run(["cargo", "build", "--locked", "--bin", "rusty-tak"], cwd=ROOT, check=True, stdout=sys.stderr)
     result = subprocess.run(
         ["cargo", "metadata", "--no-deps", "--format-version", "1"],
         cwd=ROOT, check=True, capture_output=True, text=True,
@@ -53,43 +54,80 @@ def openssl_command():
     raise RuntimeError("Install OpenSSL 3 or pass --openssl /path/to/openssl.")
 
 
+def marker(uid, label, latitude, longitude, *, ttl):
+    now = datetime.now(timezone.utc)
+    stale = now + timedelta(seconds=ttl)
+    uid = escape(uid, {'"': "&quot;"})
+    label = escape(label, {'"': "&quot;"})
+    return (
+        f'<event version="2.0" uid="{uid}" type="a-f-G" '
+        f'time="{now.isoformat()}" start="{now.isoformat()}" stale="{stale.isoformat()}" how="m-g">'
+        f'<point lat="{latitude:.6f}" lon="{longitude:.6f}" hae="0" ce="0" le="0"/>'
+        f'<detail><contact callsign="{label}"/></detail></event>'
+    )
+
+
+def publish(context, cot_port, events):
+    # Wait for the session-local heartbeat after the events so the relay has
+    # processed them before the sender closes its connection.
+    heartbeat = events[0].replace('type="a-f-G"', 'type="t-x-c-t"', 1).encode()
+    with socket.create_connection(("127.0.0.1", cot_port), timeout=3) as raw:
+        with context.wrap_socket(raw, server_hostname="localhost") as tls:
+            tls.sendall("".join(events).encode() + heartbeat)
+            with tls.makefile("rb") as echo:
+                if echo.read(len(heartbeat)) != heartbeat:
+                    raise OSError("Rusty TAK closed before confirming the update")
+
+
 def move_tracks(session, stop):
     context = session.client("sender")
     start = time.monotonic()
     while not stop.is_set():
-        now = datetime.now(timezone.utc)
-        stale = now + timedelta(seconds=12)
         events = []
         for index, name in enumerate(("ALPHA", "BRAVO", "CHARLIE")):
             angle = (time.monotonic() - start) * tau / 60 + index * tau / 3
             latitude = 35.002 + sin(angle) * .005
             longitude = -109.994 + cos(angle) * .007
-            events.append(
-                f'<event version="2.0" uid="demo-{name.lower()}" type="a-f-G" '
-                f'time="{now.isoformat()}" start="{now.isoformat()}" stale="{stale.isoformat()}" how="m-g">'
-                f'<point lat="{latitude:.6f}" lon="{longitude:.6f}" hae="0" ce="0" le="0"/>'
-                f'<detail><contact callsign="DEMO-{name}"/></detail></event>'
-            )
+            events.append(marker(f"demo-{name.lower()}", f"DEMO-{name}", latitude, longitude, ttl=12))
         try:
-            with socket.create_connection(("127.0.0.1", session.cot_port), timeout=3) as raw:
-                with context.wrap_socket(raw, server_hostname="localhost") as tls:
-                    heartbeat = events[0].replace('type="a-f-G"', 'type="t-x-c-t"').encode()
-                    tls.sendall("".join(events).encode() + heartbeat)
-                    echo = tls.makefile("rb")
-                    with echo:
-                        if echo.read(len(heartbeat)) != heartbeat:
-                            raise OSError("Rusty TAK closed before confirming the update")
+            publish(context, session.cot_port, events)
         except OSError as error:
             print(f"Demo publisher reconnecting: {error}", file=sys.stderr)
         stop.wait(2)
 
 
-def preview(session):
+def preview(session, control=None):
     token = secrets.token_urlsafe(32)
     context = session.client("viewer")
 
     class Handler(BaseHTTPRequestHandler):
+        def handle_control(self, action):
+            if control is None:
+                self.send_error(404)
+                return
+            expected, stop = control
+            key = self.headers.get("Authorization", "")
+            if (self.headers.get("Host") != f"127.0.0.1:{self.server.server_port}"
+                    or not key.isascii() or not compare_digest(key, f"Bearer {expected}")):
+                self.send_error(403)
+                return
+            status = 204 if session.server.poll() is None else 503
+            self.send_response(status)
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            if action == "down":
+                stop.set()
+
+        def do_POST(self):
+            if self.path == "/__tak/down":
+                self.handle_control("down")
+            else:
+                self.send_error(404)
+
         def do_GET(self):
+            if self.path == "/__tak/status":
+                self.handle_control("status")
+                return
             if self.headers.get("Host") != f"127.0.0.1:{self.server.server_port}":
                 self.send_error(403)
                 return
@@ -147,6 +185,18 @@ def preview(session):
     return ThreadingHTTPServer(("127.0.0.1", 0), Handler), token
 
 
+USGS_TILES = ("https://basemap.nationalmap.gov/arcgis/rest/services/"
+              "USGSImageryOnly/MapServer/tile/{z}/{y}/{x}")
+
+
+def provision(session):
+    session.setup()
+    session.operator("channel", "create", "--name", "local")
+    for name, mode in (("viewer", "receive"), ("sender", "send")):
+        session.device(name)
+        session.grant(name, "local", mode)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--openssl", help="Path to OpenSSL (default: discover it)")
@@ -157,14 +207,8 @@ def main():
         binary = build()
         with TemporaryDirectory(prefix="rusty-tak-demo-") as directory:
             session = LocalMap(Path(directory), binary, openssl, HERE / "dist")
-            session.setup()
-            session.operator("channel", "create", "--name", "demo")
-            for name, mode in (("viewer", "receive"), ("sender", "send")):
-                session.device(name)
-                session.grant(name, "demo", mode)
-            tiles = ("https://basemap.nationalmap.gov/arcgis/rest/services/"
-                     "USGSImageryOnly/MapServer/tile/{z}/{y}/{x}") if args.imagery else None
-            session.start(tiles)
+            provision(session)
+            session.start(USGS_TILES if args.imagery else None)
             try:
                 server, token = preview(session)
                 with server:

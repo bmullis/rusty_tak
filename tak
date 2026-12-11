@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+"""Rusty TAK local development CLI."""
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "tools" / "browser-map"))
+from tak_cli import main
+
+sys.exit(main())
