@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Rust checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Load the repository Rust toolchain
+        run: rustup show
+      - name: Check formatting
+        run: cargo fmt --all --check
+      - name: Test locked dependencies
+        run: cargo test --locked
+      - name: Strict Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+  integration:
+    name: Browser map and CLI integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      # Match Ubuntu 24.04's Python version for the disposable TLS fixtures.
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.12'
+      - name: Install pnpm and MCP test client
+        run: |
+          npm install --global pnpm@12.5.1
+          python -m pip install 'mcp==1.26.0'
+      - name: Build frozen frontend dependencies
+        working-directory: tools/browser-map
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm build
+      - name: Build the locked server with the repository toolchain
+        run: cargo build --locked
+      - name: Check compiled HTTPS channel isolation
+        run: python tools/browser-map/check_isolation.py target/debug/rusty-tak
+      - name: Check CLI and stdio MCP lifecycle
+        run: python tools/browser-map/check_cli.py
