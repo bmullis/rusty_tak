@@ -351,7 +351,13 @@ fn directional_channels_persist_and_live_changes_cover_duplicate_sessions() {
             for sender in 0..streams.len() {
                 streams[sender].write_all(event).unwrap();
                 streams[sender].flush().unwrap();
-                server.accepted();
+                assert_eq!(
+                    server.output.recv_timeout(Duration::from_secs(3)).unwrap_or_else(|error| {
+                        panic!("sender {sender}, restart {restart}, removed {removed}: {error}\n{}",
+                            fs::read_to_string(fixture.dir.path().join("audit.log")).unwrap())
+                    }),
+                    "Accepted CoT event (21 bytes)"
+                );
                 for recipient in 0..streams.len() {
                     let allowed = sender != recipient
                         && matches!(owners[sender], 0 | 2)
