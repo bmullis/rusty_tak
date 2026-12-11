@@ -37,6 +37,16 @@ Register the checkout’s executable as a local stdio MCP server. Use an absolut
 
 An agent can call `tak_doctor`, `tak_up`, `tak_status`, `tak_send`, and `tak_down`. To isolate the agent’s instance, set the arguments to `["--workspace", "/absolute/path/to/private/workspace", "mcp"]`. The tools act on that workspace. Use `tak_up` with `{"demo":true}`, then `tak_send` with `{"name":"CAMP ALPHA","lat":35.003,"lon":-109.992,"uid":"camp-alpha"}`. The first build may need a longer tool timeout while Cargo and pnpm download dependencies.
 
+## Connect Orca agents
+
+In Orca, open **Settings → MCP servers → Add a server → Custom server** and paste the stdio configuration above. To keep agent-run demos separate from your interactive CLI workspace, use these arguments:
+
+```json
+["--workspace", "/absolute/path/to/private/orca-workspace", "mcp"]
+```
+
+In the server's workspace settings, enable the Rusty TAK project. Use **Check connection**, then start a fresh Codex session in that project. Set the server’s PATH to include Python, Cargo, Node and pnpm if Orca starts without your shell environment. If a version-manager shim needs shell activation, give Orca the installed tool’s bin directory instead. On this macOS test host, Orca found the Node shim but the frontend build failed until the MCP PATH pointed directly at Node 24.21.0.
+
 ## Verification
 
 ```sh
@@ -44,3 +54,5 @@ uv run --no-project --with 'mcp==1.26.0' python tools/browser-map/check_cli.py
 ```
 
 On macOS arm64, the Python MCP SDK 1.26.0 connected over stdio, listed five tools, and started a workspace. The CLI then discovered the same running server, returned the same map URL on a repeated `up`, and sent a marker. MCP updated that marker under the same UID and the map API returned the new position and callsign. Invalid coordinates were rejected. A browser request trying to stop the workspace without the separate control token returned HTTP 403. MCP stopped the server, removed the temporary credentials, and the CLI reported it stopped.
+
+A fresh Codex worker launched by Orca exercised the registry-injected tools. It started an isolated server, sent `orca-mcp-check` at 35.003 / −109.992 and updated it to 35.005 / −109.990. The compiled server’s map API returned one marker for that UID at the updated coordinates. The worker stopped its workspace through MCP and verified it was stopped. Orca scoped the server to the Rusty TAK project.
