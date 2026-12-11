@@ -115,6 +115,11 @@ pub fn command(args: &[String]) -> io::Result<()> {
             if !exists {
                 return Err(error("unknown channel or absent/disabled device"));
             }
+            if crate::enrollment::is_directory_enrolled(&tx, id).map_err(error)? {
+                return Err(error(
+                    "channel membership is managed by directory enrollment",
+                ));
+            }
             if send || receive {
                 tx.execute("INSERT INTO memberships(channel, device, send, receive) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(channel, device) DO UPDATE SET send = excluded.send, receive = excluded.receive", params![name, id, send, receive]).map_err(error)?;
             } else {

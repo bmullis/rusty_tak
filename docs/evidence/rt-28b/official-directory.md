@@ -1,5 +1,7 @@
 # RT-28b: official directory authentication and supported OTS configuration
 
+The [LDAPS trust rerun](ldaps-trust-rerun.md) records application behavior with an unrelated LDAP CA in the official fixture.
+
 This evidence-only continuation uses the [working RT-26 official runtime recipe](../rt-26/official-5.7-continuation/README.md), without rebuilding or editing its source, original runtime, images or certificates. Rust's verified LDAPS and [fresh admission implementation](fresh-admission-and-ots.md) are unchanged. No enrollment functionality was added.
 
 Final uninterrupted run: 2026-12-10 UTC (December 9 in Phoenix), host directory port `127.0.0.1:32769`. Evidence: [observations and received events](official-observations.json), [redacted CoreConfig](official-CoreConfig.xml), [LDAP bind/search exchanges](official-ldap-exchanges.txt), [official authentication log excerpt](official-messaging-excerpt.txt), and [94-update schema initialization](official-schema.txt). Fourteen initial connection-refused probes preceded readiness; they are startup observations only. All ten post-startup cases completed.

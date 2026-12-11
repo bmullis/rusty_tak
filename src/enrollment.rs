@@ -1,6 +1,7 @@
 //! Scoped enrollment credentials and atomic certificate authorization.
 use crate::{
     device::{self, Store},
+    directory,
     https::{Request, Response},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -12,7 +13,7 @@ use ring::{
     pbkdf2,
     rand::{SecureRandom, SystemRandom},
 };
-use rusqlite::{OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use std::{io, num::NonZeroU32, path::Path};
 use time::{Duration, OffsetDateTime};
 
@@ -35,13 +36,14 @@ fn initialize(store: &Store) -> io::Result<()> {
     store.connect(true)?.execute_batch("BEGIN IMMEDIATE;
         CREATE TABLE IF NOT EXISTS enrollment_scopes (name TEXT PRIMARY KEY, uid TEXT NOT NULL UNIQUE, salt BLOB NOT NULL, verifier BLOB NOT NULL, expires INTEGER NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)));
         CREATE TABLE IF NOT EXISTS enrolled_certificates (id TEXT PRIMARY KEY, scope TEXT NOT NULL REFERENCES enrollment_scopes(name));
+        CREATE TABLE IF NOT EXISTS enrollment_directory_scopes (scope TEXT PRIMARY KEY REFERENCES enrollment_scopes(name), dn TEXT NOT NULL);
         COMMIT;").map_err(error)
 }
 
 pub fn command(args: &[String]) -> io::Result<()> {
     let usage = || {
         io::Error::other(
-            "Usage: enrollment grant --store PATH --name NAME --uid UID --secret-file PATH; enrollment disable --store PATH --name NAME",
+            "Usage: enrollment grant --store PATH --name NAME --uid UID --secret-file PATH; enrollment grant-directory --store PATH --name NAME --uid UID --dn DN; enrollment disable --store PATH --name NAME",
         )
     };
     if args.len() < 5 || args[1] != "--store" || args[3] != "--name" || !valid(&args[4]) {
@@ -94,19 +96,68 @@ pub fn command(args: &[String]) -> io::Result<()> {
             tx.execute("UPDATE devices SET enabled=0 WHERE id IN (SELECT id FROM enrolled_certificates WHERE scope=?1)", [&args[4]]).map_err(error)?;
             tx.commit().map_err(error)?;
         }
+        "grant-directory"
+            if args.len() == 9 && args[5] == "--uid" && valid(&args[6]) && args[7] == "--dn" =>
+        {
+            let dn = &args[8];
+            if dn.trim().is_empty() || dn.len() > 1024 || dn.chars().any(char::is_control) {
+                return Err(io::Error::other("invalid enrollment directory DN"));
+            }
+            let mut db = store.connect(true)?;
+            let tx = db
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(error)?;
+            tx.execute("INSERT INTO enrollment_scopes(name,uid,salt,verifier,expires,enabled) VALUES (?1,?2,X'',X'',?3,1)", params![args[4],args[6],(OffsetDateTime::now_utc()+Duration::days(90)).unix_timestamp()]).map_err(error)?;
+            tx.execute(
+                "INSERT INTO enrollment_directory_scopes(scope,dn) VALUES (?1,?2)",
+                params![args[4], dn],
+            )
+            .map_err(error)?;
+            tx.commit().map_err(error)?;
+        }
         _ => return Err(usage()),
     }
     crate::audit::record(
         "enrollment_scope",
-        if args[0] == "grant" {
-            "granted"
-        } else {
+        if args[0] == "disable" {
             "disabled"
+        } else {
+            "granted"
         },
         Some(&device::identity(args[4].as_bytes())),
         None,
     );
     Ok(())
+}
+
+pub(crate) fn is_directory_enrolled(db: &Connection, id: &str) -> rusqlite::Result<bool> {
+    let configured: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='enrollment_directory_scopes')",
+        [],
+        |r| r.get(0),
+    )?;
+    if !configured {
+        return Ok(false);
+    }
+    db.query_row("SELECT EXISTS(SELECT 1 FROM enrolled_certificates c JOIN enrollment_directory_scopes s ON c.scope=s.scope WHERE c.id=?1)", [id], |r| r.get(0))
+}
+
+#[derive(PartialEq)]
+struct Scope {
+    uid: String,
+    salt: Vec<u8>,
+    verifier: Vec<u8>,
+    expires: i64,
+}
+
+impl Scope {
+    fn load(db: &Connection, name: &str) -> Result<Self, u16> {
+        db.query_row(
+            "SELECT uid,salt,verifier,expires FROM enrollment_scopes WHERE name=?1 AND enabled=1 AND expires>unixepoch()",
+            [name],
+            |r| Ok(Self { uid: r.get(0)?, salt: r.get(1)?, verifier: r.get(2)?, expires: r.get(3)? }),
+        ).optional().map_err(|_| 500u16)?.ok_or(401)
+    }
 }
 
 pub struct Enrollment {
@@ -208,37 +259,37 @@ impl Enrollment {
         let decoded = STANDARD.decode(authorization).map_err(|_| 401u16)?;
         let credentials = std::str::from_utf8(&decoded).map_err(|_| 401u16)?;
         let (name, secret) = credentials.split_once(':').ok_or(401u16)?;
-        if !valid(name) || secret.len() != 64 {
+        if !valid(name) || secret.is_empty() || secret.len() > 1024 {
             return Err(401);
         }
         let mut db = self.store.connect(true).map_err(|_| 500u16)?;
-        // Serialize issuance against disable: no new enabled fingerprint can escape a disable.
-        let tx = db
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(|_| 500u16)?;
-        type Scope = (String, Vec<u8>, Vec<u8>, i64, bool);
-        let scope: Option<Scope> = tx
-            .query_row(
-                "SELECT uid,salt,verifier,expires,enabled FROM enrollment_scopes WHERE name=?1",
-                [name],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
-            )
-            .optional()
-            .map_err(|_| 500u16)?;
-        let (uid, salt, verifier, expires, enabled) = scope.ok_or(401u16)?;
-        if !enabled
-            || expires <= OffsetDateTime::now_utc().unix_timestamp()
-            || pbkdf2::verify(
-                pbkdf2::PBKDF2_HMAC_SHA256,
-                iterations(),
-                &salt,
-                secret.as_bytes(),
-                &verifier,
-            )
-            .is_err()
-        {
-            return Err(401);
-        }
+        let scope = Scope::load(&db, name)?;
+        let directory_grant = if scope.verifier.is_empty() {
+            let config = self.store.directory_config().ok_or(401u16)?;
+            let dn: String = db
+                .query_row(
+                    "SELECT dn FROM enrollment_directory_scopes WHERE scope=?1",
+                    [name],
+                    |r| r.get(0),
+                )
+                .map_err(|_| 500u16)?;
+            let grants = directory::authenticate(config, &dn, secret).map_err(|_| 401u16)?;
+            Some((dn, grants))
+        } else {
+            if secret.len() != 64
+                || pbkdf2::verify(
+                    pbkdf2::PBKDF2_HMAC_SHA256,
+                    iterations(),
+                    &scope.salt,
+                    secret.as_bytes(),
+                    &scope.verifier,
+                )
+                .is_err()
+            {
+                return Err(401);
+            }
+            None
+        };
         let mut requested_uid = None;
         for pair in query.split('&') {
             let (key, value) = pair.split_once('=').ok_or(400u16)?;
@@ -246,8 +297,16 @@ impl Enrollment {
                 return Err(400);
             }
         }
-        if requested_uid != Some(uid.as_str()) {
+        if requested_uid != Some(scope.uid.as_str()) {
             return Err(403);
+        }
+        // LDAP I/O happens outside the write lock. Re-read the scope while
+        // serializing issuance against operator disable and competing renewals.
+        let tx = db
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|_| 500u16)?;
+        if Scope::load(&tx, name)? != scope {
+            return Err(401);
         }
         let disabled: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM enrolled_certificates c LEFT JOIN devices d ON c.id=d.id WHERE c.scope=?1 AND (d.enabled IS NULL OR d.enabled=0))", [name], |r| r.get(0)).map_err(|_| 500u16)?;
         if disabled {
@@ -292,12 +351,15 @@ impl Enrollment {
         let id = device::identity(certificate.der());
         tx.execute("INSERT INTO devices(id,enabled) VALUES (?1,1)", [&id])
             .map_err(|_| 500u16)?;
-        // First enrollment has no grants. Renewal inherits only grants shared by
-        // every existing leaf in the scope; inconsistent state fails restrictive.
-        tx.execute("INSERT INTO memberships(channel,device,send,receive)
+        if let Some((dn, grants)) = directory_grant {
+            directory::assign_enrolled(&tx, &id, &dn, grants).map_err(|_| 500u16)?;
+        } else {
+            // Local renewal inherits only grants shared by all leaves in the scope.
+            tx.execute("INSERT INTO memberships(channel,device,send,receive)
             SELECT m.channel,?1,min(m.send),min(m.receive) FROM memberships m
             JOIN enrolled_certificates c ON c.id=m.device WHERE c.scope=?2
             GROUP BY m.channel HAVING count(*)=(SELECT count(*) FROM enrolled_certificates WHERE scope=?2)", params![id, name]).map_err(|_| 500u16)?;
+        }
         tx.execute(
             "INSERT INTO enrolled_certificates(id,scope) VALUES (?1,?2)",
             params![id, name],

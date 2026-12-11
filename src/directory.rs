@@ -2,7 +2,7 @@
 //! Local operator selection binds the certificate to a DN; CoT never supplies identity.
 use crate::device::Store;
 use ldap3::{LdapConn, LdapConnSettings, Scope, SearchEntry};
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{OptionalExtension, Transaction, params};
 use std::{fs, io, path::Path, sync::Arc, time::Duration};
 
 fn denied() -> io::Error {
@@ -30,7 +30,11 @@ pub(crate) fn authorize(store: &Store, id: &str) -> io::Result<()> {
             )
             .optional()
             .map_err(error)?;
-        if valid == Some(false) {
+        if valid == Some(false)
+            || (valid.is_some()
+                && store.directory_config().is_none()
+                && crate::enrollment::is_directory_enrolled(&db, id).map_err(error)?)
+        {
             return Err(denied());
         }
     }
@@ -80,14 +84,44 @@ fn bind(ldap: &mut LdapConn, dn: &str, password: &str) -> io::Result<()> {
     Ok(())
 }
 
-fn eligible(
-    config: &serde_json::Value,
+pub(crate) fn authenticate(
+    config_path: &Path,
     dn: &str,
     password: &str,
 ) -> io::Result<Vec<(String, bool, bool)>> {
-    let mut ldap = connect(config)?;
+    let config = serde_json::from_slice(&fs::read(config_path)?).map_err(error)?;
+    let mut ldap = connect(&config)?;
     bind(&mut ldap, dn, password)?;
-    lookup(&mut ldap, config, dn)
+    lookup(&mut ldap, &config, dn)
+}
+
+fn initialize(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    tx.execute_batch("CREATE TABLE IF NOT EXISTS directory_leases(device TEXT PRIMARY KEY REFERENCES devices(id), dn TEXT NOT NULL, expires INTEGER NOT NULL, generation INTEGER NOT NULL)")
+}
+
+pub(crate) fn assign_enrolled(
+    tx: &Transaction<'_>,
+    id: &str,
+    dn: &str,
+    grants: Vec<(String, bool, bool)>,
+) -> rusqlite::Result<()> {
+    initialize(tx)?;
+    tx.execute(
+        "INSERT INTO directory_leases VALUES (?1,?2,unixepoch()+60,1)",
+        params![id, dn],
+    )?;
+    insert_grants(tx, id, grants)
+}
+
+fn insert_grants(
+    tx: &Transaction<'_>,
+    id: &str,
+    grants: Vec<(String, bool, bool)>,
+) -> rusqlite::Result<()> {
+    for (channel, send, receive) in grants {
+        tx.execute("INSERT INTO memberships(channel,device,send,receive) VALUES (?1,?2,?3,?4) ON CONFLICT(channel,device) DO UPDATE SET send=MAX(send,excluded.send),receive=MAX(receive,excluded.receive)", params![channel,id,send,receive])?;
+    }
+    Ok(())
 }
 
 fn lookup(
@@ -216,9 +250,7 @@ pub(crate) fn admit(store: &Store, id: &str, config_path: &Path) -> io::Result<(
         .map_err(error)?;
     let granted = result.is_ok();
     if let Ok(grants) = result {
-        for (channel, send, receive) in grants {
-            tx.execute("INSERT INTO memberships(channel,device,send,receive) VALUES (?1,?2,?3,?4) ON CONFLICT(channel,device) DO UPDATE SET send=MAX(send,excluded.send),receive=MAX(receive,excluded.receive)", params![channel,id,send,receive]).map_err(error)?;
-        }
+        insert_grants(&tx, id, grants).map_err(error)?;
     } else {
         tx.execute(
             "UPDATE directory_leases SET expires=0 WHERE device=?1",
@@ -259,7 +291,7 @@ pub fn command(args: &[String]) -> io::Result<()> {
     let tx = db
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
         .map_err(error)?;
-    tx.execute_batch("CREATE TABLE IF NOT EXISTS directory_leases(device TEXT PRIMARY KEY REFERENCES devices(id), dn TEXT NOT NULL, expires INTEGER NOT NULL, generation INTEGER NOT NULL)").map_err(error)?;
+    initialize(&tx).map_err(error)?;
     let enabled: bool = tx
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM devices WHERE id=?1 AND enabled=1)",
@@ -293,10 +325,12 @@ pub fn command(args: &[String]) -> io::Result<()> {
         .map_err(error)?;
     tx.commit().map_err(error)?;
     let result = (|| {
-        let config: serde_json::Value =
-            serde_json::from_slice(&fs::read(&args[3])?).map_err(error)?;
         let password = fs::read_to_string(&args[9])?;
-        let grants = eligible(&config, dn, password.trim_end_matches(['\r', '\n']))?;
+        let grants = authenticate(
+            Path::new(&args[3]),
+            dn,
+            password.trim_end_matches(['\r', '\n']),
+        )?;
         let tx = db
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(error)?;
@@ -306,9 +340,7 @@ pub fn command(args: &[String]) -> io::Result<()> {
         }
         tx.execute("DELETE FROM memberships WHERE device=?1", [id])
             .map_err(error)?;
-        for (channel, send, receive) in grants {
-            tx.execute("INSERT INTO memberships(channel,device,send,receive) VALUES (?1,?2,?3,?4) ON CONFLICT(channel,device) DO UPDATE SET send=MAX(send,excluded.send),receive=MAX(receive,excluded.receive)", params![channel,id,send,receive]).map_err(error)?;
-        }
+        insert_grants(&tx, id, grants).map_err(error)?;
         tx.commit().map_err(error)
     })();
     crate::audit::record(

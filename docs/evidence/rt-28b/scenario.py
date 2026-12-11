@@ -88,7 +88,11 @@ try:
     run('docker', 'exec', NAME, 'ldapmodify', '-Y', 'EXTERNAL', '-H', 'ldapi:///', '-f', '/tmp/acl.ldif')
     config = {'url': f'ldaps://127.0.0.1:{port}', 'ca': str(WORK/'ca.crt'), 'service_dn': service, 'service_password_file': str(WORK/'service.pass'), 'group_base': BASE, 'groups': {GROUP: {'channel': 'blue', 'mode': 'both'}}}
     write('config.json', json.dumps(config))
-    if '--official' in sys.argv:
+    if '--enrollment' in sys.argv:
+        from enrollment_live import exercise
+        exercise(globals())
+        raise SystemExit(0)
+    if '--official' in sys.argv or '--official-trust-check' in sys.argv:
         from official_live import exercise
         exercise(globals())
         raise SystemExit(0)

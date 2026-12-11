@@ -1,5 +1,5 @@
 """Independent official 5.7 runtime; never mounts the RT-26 cache writable."""
-import hashlib, json, pathlib, secrets, shutil, time, xml.etree.ElementTree as ET
+import hashlib, json, pathlib, secrets, shutil, sys, time, xml.etree.ElementTree as ET
 
 JAVA = 'eclipse-temurin@sha256:8fa8154a51eb54bcc7d2579576ed1003beeb81e1efd6b9b2e2bee92d3e42ece3'
 DB = 'postgis/postgis@sha256:a2fc46b52819d25add4ed93d3da83e106e17ea3ace6883cce3791631c9820bb2'
@@ -33,6 +33,13 @@ def exercise(f):
         if result.returncode: raise RuntimeError('Java command failed; private official-java-last.log retained')
         return result
     java('keytool', '-importcert', '-noprompt', '-alias', 'root', '-file', '/fixture/ca.crt', '-keystore', '/opt/tak/trust.jks', '-storetype', 'JKS', '-storepass:env', 'PASS')
+    trust_check = '--official-trust-check' in sys.argv
+    if trust_check:
+        run('openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', 'other-ca.key', '-out', 'other-ca.crt', '-days', '1', '-subj', '/CN=Unrelated synthetic CA')
+        java('keytool', '-importcert', '-noprompt', '-alias', 'unrelated-root', '-file', '/fixture/other-ca.crt', '-keystore', '/opt/tak/unrelated-ldap-trust.jks', '-storetype', 'JKS', '-storepass:env', 'PASS')
+        exported = java('keytool', '-exportcert', '-rfc', '-alias', 'unrelated-root', '-keystore', '/opt/tak/unrelated-ldap-trust.jks', '-storetype', 'JKS', '-storepass:env', 'PASS')
+        assert exported.stdout.strip() == (work/'other-ca.crt').read_text().strip()
+        assert exported.stdout.strip() != (work/'ca.crt').read_text().strip()
     ns = 'http://bbn.com/marti/xml/config'
     ET.register_namespace('', ns)
     tree = ET.parse(f['ROOT']/'docs/evidence/rt-26/official-5.7-continuation/a-CoreConfig.xml')
@@ -47,7 +54,7 @@ def exercise(f):
     auth = cfg.find(q('auth'))
     auth.set('default', 'ldap')
     for element in list(auth): auth.remove(element)
-    ET.SubElement(auth, q('ldap'), {'url':'ldaps://localhost:636','userstring':'uid={username},'+f['BASE'], 'style':'DS','nestedGroupLookup':'true','groupBaseRDN':f['BASE'],'groupNameExtractorRegex':'(?i)cn=(.*?)(?:,|$)','groupprefix':'cn=blue','updateinterval':'5','serviceAccountDN':f['service'],'serviceAccountCredential':f['reader_password'],'ldapsTruststore':'JKS','ldapsTruststoreFile':'trust.jks','ldapsTruststorePass':secret,'x509groups':'true','x509addAnonymous':'false'})
+    ldap = ET.SubElement(auth, q('ldap'), {'url':'ldaps://localhost:636','userstring':'uid={username},'+f['BASE'], 'style':'DS','nestedGroupLookup':'true','groupBaseRDN':f['BASE'],'groupNameExtractorRegex':'(?i)cn=(.*?)(?:,|$)','groupprefix':'cn=blue','updateinterval':'5','serviceAccountDN':f['service'],'serviceAccountCredential':f['reader_password'],'ldapsTruststore':'JKS','ldapsTruststoreFile':'unrelated-ldap-trust.jks' if trust_check else 'trust.jks','ldapsTruststorePass':secret,'x509groups':'true','x509addAnonymous':'false'})
     ET.SubElement(auth, q('File'), {'location':'UserAuthenticationFile.xml'})
     repository = cfg.find(q('repository'))
     repository.set('numDbConnections','10')
@@ -86,6 +93,45 @@ def exercise(f):
             report['cases'].append(value)
             write('official-progress.json', json.dumps(report, indent=2))
             return value
+        if trust_check:
+            # Keep the client-facing mTLS trust fixed. Change only the LDAP
+            # trust store between the isolated negative and positive rounds.
+            for attempt in range(90):
+                value = probe('wrong-ldap-ca-certificate', 28090, 'sender')
+                if value.get('tls'):
+                    break
+                if attempt == 89:
+                    raise RuntimeError('client-facing certificate listener did not become ready')
+                time.sleep(3)
+            probe('wrong-ldap-ca-password', 28089, 'sender')
+            probe('wrong-ldap-ca-outsider', 28090, 'outsider')
+            errors = run('docker', 'logs', containers[2])
+            logs = errors.stdout + errors.stderr
+            messaging_log = runtime/'logs/takserver-messaging.log'
+            if messaging_log.is_file():
+                logs += messaging_log.read_text(errors='replace')
+            write('official-wrong-ldap-ca.log', logs)
+            report['ldap_trust_failure_logged'] = 'PKIX path building failed' in logs
+            directory = run('docker', 'logs', name)
+            write('official-wrong-ldap-ca-directory.log', directory.stdout + directory.stderr)
+
+            run('docker', 'stop', *containers[1:])
+            ldap.set('ldapsTruststoreFile', 'trust.jks')
+            tree.write(runtime/'CoreConfig.xml', encoding='unicode')
+            for container in containers[1:]:
+                run('docker', 'start', container)
+                time.sleep(3)
+            for attempt in range(90):
+                if probe('restored-ldap-ca-certificate', 28090, 'sender')['delivered']:
+                    break
+                if attempt == 89:
+                    raise RuntimeError('trusted LDAP CA did not restore certificate delivery')
+                time.sleep(3)
+            assert probe('restored-ldap-ca-password', 28089, 'sender')['delivered']
+            outsider = probe('restored-ldap-ca-outsider', 28090, 'outsider')
+            assert outsider.get('tls') and not outsider['delivered'], outsider['case']
+            report['result'] = 'completed'
+            return
         for attempt in range(90):
             # No unverified connection is counted as readiness.
             value = probe('readiness',28090,'sender')

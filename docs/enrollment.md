@@ -52,7 +52,7 @@ HTTPS. Any certificate actually presented is TLS-validated, including expiry.
 Old valid leaves remain usable until expiry or scope disable; renewal does not
 extend their expiry. There is no automatic renewal scheduler.
 
-First enrollment grants no channel memberships. The operator uses `channel set`
+First enrollment with a local secret grants no channel memberships. The operator uses `channel set`
 to grant directions explicitly. Renewal inherits those grants. Changing or
 removing a channel grant on any leaf updates all leaves in that enrollment
 scope atomically, so an older certificate cannot restore stale permissions
@@ -85,6 +85,44 @@ CSR or ambiguous HTTP input returns empty 400; signing/store failures return
 empty 500; unknown routes return 404. No request bodies, headers or underlying
 enrollment errors are logged. Transport errors use a fixed message. Reference
 capture raw logs remain private and are deleted during teardown.
+
+## Directory-backed enrollment
+
+Use `grant-directory` to bind an enrollment scope and device UID to one LDAP
+distinguished name. The scope has the same 90-day lifetime as a local grant.
+Use a distinct scope name and UID for each device, and create the mapped
+channels in the device store before issuing certificates.
+
+```sh
+target/debug/rusty-tak enrollment grant-directory --store /private/operator/devices.sqlite \
+  --name field_device_ldap --uid field-device-1 --dn 'uid=alice,dc=example,dc=test'
+```
+
+Add `--directory-admission fresh --directory-config /private/operator/directory.json`
+to the HTTPS and CoT server invocation. Use the existing [LDAPS configuration](evidence/rt-28b/README.md#scope-and-selected-behavior)
+with a trusted CA, service reader and group-to-channel mappings. The client uses
+the same HTTPS CSR exchange with the scope name as the Basic username and the
+LDAP user's current password. Rusty TAK reads the LDAP DN from operator policy.
+It verifies the server name and certificate on LDAPS, binds as the user, then
+checks account eligibility and mapped groups via the configured service reader.
+Rusty TAK keeps the password out of the store, response and audit log.
+
+Issuance and renewal atomically save the new certificate fingerprint, the
+directory association, a 60-second password-authenticated admission lease and
+the current directional group grants. An explicit `channel set` cannot override
+those grants. Reconnecting checks eligibility and group mappings again, within
+the lease. Renewing with a fresh CSR requires the current LDAP password and
+creates a separate lease for the new certificate. A prior certificate is optional.
+The 30-day leaf validity still applies, and existing leaves retain their own
+short admission leases. New directory-enrolled certificates require fresh mode
+for application admission.
+
+Invalid passwords, disabled accounts, loss of all mapped groups, untrusted
+directory TLS and directory outages deny issuance or renewal with HTTP 401.
+Failed renewal leaves earlier leases subject to their original expiry and fresh
+admission checks. Scope disable revokes all issued leaves. The current LDAP
+policy uses the configured synthetic active-account marker and direct group
+memberships. See the [directory enrollment test evidence](evidence/rt-28b/directory-enrollment.md).
 
 ## Shared HTTPS interface and limits
 

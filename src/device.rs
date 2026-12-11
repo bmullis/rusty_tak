@@ -191,6 +191,10 @@ impl Store {
         self
     }
 
+    pub(crate) fn directory_config(&self) -> Option<&Path> {
+        self.directory_config.as_deref()
+    }
+
     pub fn admit(&self, id: &str) -> io::Result<()> {
         self.authorize(id)?;
         if let Some(config) = &self.directory_config {
