@@ -6,32 +6,27 @@ import "maplibre-gl/dist/maplibre-gl.css"
 import "./style.css"
 
 const Track = Schema.Struct({
-  uid: Schema.String, label: Schema.String,
+  id: Schema.String, uid: Schema.String, label: Schema.String,
   latitude: Schema.Number, longitude: Schema.Number,
-  updatedAt: Schema.Number, expiresAt: Schema.Number
+  updatedAt: Schema.Number
 })
-const Snapshot = Schema.Struct({ connected: Schema.Boolean, tracks: Schema.Array(Track) })
+const Snapshot = Schema.Struct({
+  tiles: Schema.NullOr(Schema.String), tracks: Schema.Array(Track)
+})
+const Feed = Schema.Struct({ ...Snapshot.fields, status: Schema.Literals(["live", "denied", "offline"]) })
 type Track = typeof Track.Type
 const readSnapshot = Schema.decodeUnknownSync(Snapshot)
-const empty = { connected: false, tracks: [] }
+const empty = { tiles: null, tracks: [] }
+const initial = { ...empty, status: "offline" as const }
 
 const map = new MapView({
-  container: "map", center: [-109.994, 35.002], zoom: 13, maxZoom: 17,
+  container: "map", center: [0, 20], zoom: 1.5, maxZoom: 19,
   renderWorldCopies: false,
   style: {
     version: 8,
-    sources: {
-      imagery: {
-        type: "raster", tileSize: 256, maxzoom: 16,
-        tiles: ["https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}"],
-        attribution: "Imagery © USGS The National Map"
-      }
-    },
+    sources: {},
     layers: [
-      { id: "background", type: "background", paint: { "background-color": "#24333a" } },
-      { id: "imagery", type: "raster", source: "imagery", paint: {
-        "raster-brightness-max": 0.76, "raster-saturation": -0.29, "raster-contrast": 0.1
-      } }
+      { id: "background", type: "background", paint: { "background-color": "#24333a" } }
     ]
   }
 })
@@ -40,6 +35,9 @@ map.addControl(new ScaleControl({ unit: "metric" }), "bottom-left")
 const markers = new globalThis.Map<string, Marker>()
 let tracks: readonly Track[] = []
 let imagery = true
+let loaded = false
+let requestedTiles: string | null = null
+let appliedTiles: string | null = null
 let fitted = false
 
 function fitTracks() {
@@ -49,20 +47,20 @@ function fitTracks() {
   map.fitBounds(bounds, { padding: 96, maxZoom: 14, duration: 400 })
 }
 
-function setSelected(uid: string) {
-  for (const [id, marker] of markers) marker.getElement().classList.toggle("selected", id === uid)
+function setSelected(selectedId: string) {
+  for (const [id, marker] of markers) marker.getElement().classList.toggle("selected", id === selectedId)
 }
 
 function renderTracks(next: readonly Track[], selection: string) {
   tracks = next
-  for (const [uid, marker] of markers) {
-    if (!next.some((track) => track.uid === uid)) {
+  for (const [id, marker] of markers) {
+    if (!next.some((track) => track.id === id)) {
       marker.remove()
-      markers.delete(uid)
+      markers.delete(id)
     }
   }
   for (const track of next) {
-    let marker = markers.get(track.uid)
+    let marker = markers.get(track.id)
     if (!marker) {
       const button = document.createElement("button")
       button.className = "track-marker"
@@ -75,14 +73,18 @@ function renderTracks(next: readonly Track[], selection: string) {
       label.textContent = track.label
       button.append(dot, label)
       button.addEventListener("click", () => window.dispatchEvent(
-        new CustomEvent("track-selected", { detail: track.uid })
+        new CustomEvent("track-selected", { detail: track.id })
       ))
       marker = new Marker({ element: button, anchor: "center" }).setLngLat([track.longitude, track.latitude]).addTo(map)
-      markers.set(track.uid, marker)
+      markers.set(track.id, marker)
     } else {
       marker.setLngLat([track.longitude, track.latitude])
+      marker.getElement().setAttribute("aria-label", `Select ${track.label} on map`)
+      const label = marker.getElement().querySelector(".marker-label")
+      if (label) label.textContent = track.label
     }
   }
+  if (!tracks.length) fitted = false
   setSelected(selection)
   if (tracks.length && !fitted) {
     fitted = true
@@ -90,21 +92,45 @@ function renderTracks(next: readonly Track[], selection: string) {
   }
 }
 
-const Draw = Command.make("map/Draw", { args: { tracks: Schema.Array(Track), selected: Schema.String }, mode: "switch" },
-  (value) => Effect.sync(() => { renderTracks(value.tracks, value.selected); return Component.noop }))
-const Focus = Command.make("map/Focus", { args: { uid: Schema.String } },
-  ({ uid }) => Effect.sync(() => {
-    setSelected(uid)
-    const track = tracks.find((t) => t.uid === uid)
+const Draw = Command.make("map/Draw", {
+  args: { ...Snapshot.fields, selected: Schema.String }, mode: "switch"
+}, (value) => Effect.sync(() => {
+  requestedTiles = value.tiles
+  updateImagery()
+  renderTracks(value.tracks, value.selected)
+  return Component.noop
+}))
+const Focus = Command.make("map/Focus", { args: { id: Schema.String } },
+  ({ id }) => Effect.sync(() => {
+    setSelected(id)
+    const track = tracks.find((t) => t.id === id)
     if (track) map.easeTo({ center: [track.longitude, track.latitude], duration: 340 })
     return Component.noop
   }))
 const Fit = Command.make("map/Fit", { args: {} },
   () => Effect.sync(() => { fitTracks(); return Component.noop }))
 function updateImagery() {
-  if (map.getLayer("imagery")) map.setLayoutProperty("imagery", "visibility", imagery ? "visible" : "none")
+  if (!loaded) return
+  if (appliedTiles !== requestedTiles) {
+    if (appliedTiles) {
+      map.removeLayer("imagery")
+      map.removeSource("imagery")
+    }
+    if (requestedTiles) {
+      map.addSource("imagery", {
+        type: "raster", tileSize: 256, maxzoom: 17,
+        tiles: [requestedTiles], attribution: "Server-configured imagery"
+      })
+      map.addLayer({
+        id: "imagery", type: "raster", source: "imagery",
+        paint: { "raster-brightness-max": 0.76, "raster-saturation": -0.29 }
+      })
+    }
+    appliedTiles = requestedTiles
+  }
+  if (appliedTiles) map.setLayoutProperty("imagery", "visibility", imagery ? "visible" : "none")
 }
-map.on("load", updateImagery)
+map.on("load", () => { loaded = true; updateImagery() })
 const LayerStyle = Command.make("map/Imagery", { args: { enabled: Schema.Boolean } },
   ({ enabled }) => Effect.sync(() => {
     imagery = enabled
@@ -113,25 +139,25 @@ const LayerStyle = Command.make("map/Imagery", { args: { enabled: Schema.Boolean
   }))
 
 const Message = UiSchema.TaggedEnum({
-  Received: Snapshot.fields, Searched: { query: Schema.String }, Selected: { uid: Schema.String },
+  Received: Feed.fields, Searched: { query: Schema.String }, Selected: { id: Schema.String },
   Fitted: {}, ToggledImagery: {}
 })
 
 const Interface = Html.component({
   name: "MapWorkspace",
-  model: Schema.Struct({ ...Snapshot.fields, query: Schema.String, selected: Schema.String, imagery: Schema.Boolean }),
+  model: Schema.Struct({ ...Feed.fields, query: Schema.String, selected: Schema.String, imagery: Schema.Boolean }),
   message: Message
 }).make({
-  init: () => ({ ...empty, query: "", selected: "", imagery: true }),
+  init: () => ({ ...initial, query: "", selected: "", imagery: true }),
   update: {
     Received: ($, value) => {
-      const selected = value.tracks.some((track) => track.uid === $.model.selected) ? $.model.selected : ""
-      return $.evolve({ connected: value.connected, tracks: value.tracks, selected }).run(
-        Draw.make({ tracks: value.tracks, selected })
+      const selected = value.tracks.some((track) => track.id === $.model.selected) ? $.model.selected : ""
+      return $.evolve({ tracks: value.tracks, tiles: value.tiles, status: value.status, selected }).run(
+        Draw.make({ tracks: value.tracks, tiles: value.tiles, selected })
       )
     },
     Searched: ($, { query }) => $.evolve({ query }),
-    Selected: ($, { uid }) => $.evolve({ selected: uid }).run(Focus.make({ uid })),
+    Selected: ($, { id }) => $.evolve({ selected: id }).run(Focus.make({ id })),
     Fitted: ($) => $.run(Fit.make({})),
     ToggledImagery: ($) => {
       const enabled = !$.model.imagery
@@ -142,26 +168,30 @@ const Interface = Html.component({
     Subscription.make("snapshot", null, () => Stream.tick("1 second").pipe(
       Stream.mapEffect(() => Effect.promise(async () => {
         try {
-          const response = await fetch("/api/tracks", { signal: AbortSignal.timeout(2000) })
-          return response.ok ? readSnapshot(await response.json()) : empty
+          const response = await fetch("/map/api/tracks", { signal: AbortSignal.timeout(2000) })
+          if (response.status === 401 || response.status === 403) {
+            return { ...empty, status: "denied" as const }
+          }
+          return response.ok ? { ...readSnapshot(await response.json()), status: "live" as const } : initial
         } catch {
-          return empty
+          return initial
         }
       })),
       Stream.map(Message.Received)
     )),
     Subscription.make("map-click", null, () => Stream.fromEventListener<CustomEvent<string>>(window, "track-selected")
-      .pipe(Stream.map(({ detail }) => Message.Selected({ uid: detail }))))
+      .pipe(Stream.map(({ detail }) => Message.Selected({ id: detail }))))
   ],
   view: (h, model) => {
     const filtered = model.tracks.filter((t) => t.label.toLowerCase().includes(model.query.trim().toLowerCase()))
-    const selection = model.tracks.find((t) => t.uid === model.selected)
+    const selection = model.tracks.find((t) => t.id === model.selected)
     return h.div.class("interface-frame").children(
       h.header.class("top-bar").children(
         h.div.class("brand").children(h.span.class("brand-icon").children("⌖"), h.span("Rusty TAK")),
         h.h1("Live map"),
-        h.div.class("link-status", model.connected && "live").children(
-          h.span.class("status-light"), model.connected ? "Sandbox connected" : "Reconnecting"
+        h.div.class("link-status", model.status === "live" && "live").attr("role", "status").children(
+          h.span.class("status-light"),
+          model.status === "live" ? "Connected" : model.status === "denied" ? "Access denied" : "Reconnecting"
         )
       ),
       h.aside.class("track-panel").children(
@@ -169,11 +199,11 @@ const Interface = Html.component({
         h.input.attr("type", "search").class("search").attr("placeholder", "Search tracks").attr("aria-label", "Search tracks")
           .value(model.query).on("input", ({ value }) => Message.Searched({ query: value })),
         h.div.class("track-list").children(
-          filtered.length === 0 && h.p.class("empty").children(model.tracks.length ? "No matching tracks" : "Waiting for sandbox events"),
+          filtered.length === 0 && h.p.class("empty").children(model.tracks.length ? "No matching tracks" : "No visible tracks"),
           ...filtered.map((track) => h.button
-            .class("track-row", track.uid === model.selected && "active")
-            .attr("aria-pressed", track.uid === model.selected ? "true" : "false")
-            .on("click", Message.Selected({ uid: track.uid }))
+            .class("track-row", track.id === model.selected && "active")
+            .attr("aria-pressed", track.id === model.selected ? "true" : "false")
+            .on("click", Message.Selected({ id: track.id }))
             .children(
               h.span.class("track-icon").children("◆"),
               h.span.class("track-body").children(h.strong(track.label),
@@ -192,7 +222,7 @@ const Interface = Html.component({
       ),
       h.div.class("map-actions").children(
         h.button.on("click", Message.Fitted()).children("Fit tracks"),
-        h.button.attr("aria-pressed", model.imagery ? "true" : "false").on("click", Message.ToggledImagery())
+        model.tiles && h.button.attr("aria-pressed", model.imagery ? "true" : "false").on("click", Message.ToggledImagery())
           .children(model.imagery ? "Hide imagery" : "Show imagery")
       )
     )

@@ -1,7 +1,11 @@
 //! Durable directional routing policy, keyed only by certificate identity.
 use crate::device::Store;
 use rusqlite::params;
-use std::{io, path::Path};
+use std::{
+    collections::{BTreeSet, HashMap, HashSet},
+    io,
+    path::Path,
+};
 
 fn error(e: impl std::fmt::Display) -> io::Error {
     io::Error::other(e.to_string())
@@ -40,6 +44,73 @@ impl Store {
                 |r| r.get(0),
             )
             .map_err(error)
+    }
+    /// Record the channels authorized at publication so old map data cannot
+    /// move into a newly granted channel.
+    pub(crate) fn publication_channels(&self, sender: &str) -> io::Result<BTreeSet<String>> {
+        self.authorize(sender)?;
+        let db = self.connect(false)?;
+        let mut query = db
+            .prepare(
+                "SELECT m.channel FROM memberships m JOIN devices d ON d.id=m.device
+             WHERE m.device=?1 AND m.send=1 AND d.enabled=1 LIMIT 129",
+            )
+            .map_err(error)?;
+        let channels = query
+            .query_map([sender], |row| row.get(0))
+            .map_err(error)?
+            .collect::<rusqlite::Result<BTreeSet<_>>>()
+            .map_err(error)?;
+        if channels.len() > 128 {
+            Ok(BTreeSet::new())
+        } else {
+            Ok(channels)
+        }
+    }
+
+    /// Current directional grants from one SQLite snapshot, followed by the
+    /// same directory lease check used by the managed relay.
+    pub(crate) fn map_publishers(
+        &self,
+        recipient: &str,
+        publishers: &HashSet<&str>,
+    ) -> io::Result<HashMap<String, BTreeSet<String>>> {
+        let db = self.connect(false)?;
+        let mut query = db
+            .prepare(
+                "SELECT s.device, s.channel FROM memberships r
+             JOIN memberships s ON s.channel=r.channel
+             JOIN devices sd ON sd.id=s.device
+             JOIN devices rd ON rd.id=r.device
+             WHERE r.device=?1 AND r.receive=1 AND s.send=1
+             AND sd.enabled=1 AND rd.enabled=1",
+            )
+            .map_err(error)?;
+        let rows = query
+            .query_map([recipient], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(error)?;
+        let mut result = HashMap::<String, BTreeSet<String>>::new();
+        for row in rows {
+            let (sender, channel) = row.map_err(error)?;
+            if publishers.contains(sender.as_str()) {
+                result.entry(sender).or_default().insert(channel);
+            }
+        }
+        let mut denied = Vec::new();
+        for sender in result.keys() {
+            match crate::directory::authorize(self, sender) {
+                Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
+                    denied.push(sender.clone())
+                }
+                other => other?,
+            }
+        }
+        for sender in denied {
+            result.remove(&sender);
+        }
+        Ok(result)
     }
 }
 

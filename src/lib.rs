@@ -1,6 +1,7 @@
 //! Framing for XML Cursor on Target streams.
 pub mod admin;
 pub mod audit;
+pub mod browser_map;
 pub mod channel;
 pub mod device;
 pub mod directory;

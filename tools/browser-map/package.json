@@ -1,8 +1,8 @@
 {
-  "name": "rusty-tak-browser-prototype",
+  "name": "rusty-tak-browser-map",
   "private": true,
   "type": "module",
-  "scripts": {"build": "tsc --noEmit && vite build"},
+  "scripts": {"build": "tsc --noEmit && vite build --base /map/"},
   "dependencies": {
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82",
     "effect": "4.1.6",

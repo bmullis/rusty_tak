@@ -1,6 +1,6 @@
 use std::{collections::HashMap, env, net::SocketAddr, path::Path, process::ExitCode};
 
-const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--directory-admission cached | --directory-admission fresh --directory-config PATH] [--encoding xml|tak-v1] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH] [--missions enabled]] [--plugin-store PATH] [--package-store PATH --package-origin https://localhost:8443] (or: device init|create|disable|list --store PATH; channel create|set|list --store PATH; package init --store PATH; profile ...; directory ...; mission init|bind --store PATH ...; enrollment grant|grant-directory|disable --store PATH --name NAME ...)";
+const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--directory-admission cached | --directory-admission fresh --directory-config PATH] [--encoding xml|tak-v1] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH] [--missions enabled]] [--map-bind 127.0.0.1:8444 --map-assets DIST [--map-tiles URL]] [--plugin-store PATH] [--package-store PATH --package-origin https://localhost:8443] (or: device init|create|disable|list --store PATH; channel create|set|list --store PATH; package init --store PATH; profile ...; directory ...; mission init|bind --store PATH ...; enrollment grant|grant-directory|disable --store PATH --name NAME ...)";
 
 fn run() -> Result<(), String> {
     let mut args = env::args().skip(1).peekable();
@@ -76,6 +76,9 @@ fn run() -> Result<(), String> {
             "--https-bind",
             "--enrollment-ca-key",
             "--profile-store",
+            "--map-bind",
+            "--map-assets",
+            "--map-tiles",
             "--package-store",
             "--plugin-store",
             "--package-origin",
@@ -269,6 +272,29 @@ fn run() -> Result<(), String> {
     } else {
         None
     };
+    let browser_map = match (options.get("--map-bind"), options.get("--map-assets")) {
+        (None, None) if !options.contains_key("--map-tiles") => None,
+        (Some(address), Some(assets)) => {
+            let devices = policy
+                .clone()
+                .ok_or("browser map requires --device-store")?;
+            let map = rusty_tak::browser_map::BrowserMap::open(
+                devices,
+                Path::new(assets),
+                options.get("--map-tiles").map(String::as_str),
+            )
+            .map_err(|e| e.to_string())?;
+            let (listener, tls) = rusty_tak::https::bind(
+                address.parse().map_err(|_| "invalid --map-bind")?,
+                Path::new(&options["--cert"]),
+                Path::new(&options["--key"]),
+                Path::new(&options["--client-ca"]),
+            )
+            .map_err(|e| e.to_string())?;
+            Some((listener, tls, std::sync::Arc::new(map)))
+        }
+        _ => return Err("--map-bind and --map-assets must be supplied together".into()),
+    };
     let (listener, config) = rusty_tak::listener::bind(
         address,
         Path::new(&options["--cert"]),
@@ -345,6 +371,10 @@ fn run() -> Result<(), String> {
         configuration
             .extend(std::fs::read(&options["--federation-cert"]).map_err(|e| e.to_string())?);
     }
+    if let Some(address) = options.get("--map-bind") {
+        configuration.extend(b"browser_map:");
+        configuration.extend(address.as_bytes());
+    }
     rusty_tak::audit::configuration(&configuration);
     println!(
         "Listening on {}",
@@ -411,6 +441,20 @@ fn run() -> Result<(), String> {
             }
         });
     }
+    let map_events = browser_map.as_ref().map(|(_, _, map)| map.clone());
+    if let Some((listener, config, map)) = browser_map {
+        println!(
+            "Browser map listening on {}",
+            listener.local_addr().map_err(|e| e.to_string())?
+        );
+        std::thread::spawn(move || {
+            if rusty_tak::https::serve(listener, config, move |request| map.handle(request))
+                .is_err()
+            {
+                eprintln!("Browser map listener stopped");
+            }
+        });
+    }
     let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let stopping = stop.clone();
     ctrlc::set_handler(move || stopping.store(true, std::sync::atomic::Ordering::Release))
@@ -431,6 +475,9 @@ fn run() -> Result<(), String> {
                 && missions.observe(leaf, event).is_err()
             {
                 eprintln!("Mission event snapshot failed");
+            }
+            if let Some(map) = &map_events {
+                let _ = map.observe(leaf, event);
             }
             println!("Accepted CoT event ({} bytes)", event.len());
         },
