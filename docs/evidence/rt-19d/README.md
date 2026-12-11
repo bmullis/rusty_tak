@@ -22,9 +22,11 @@ as `application/xml`. It does not search arbitrary author-staged events.
 The authenticated certificate must be enabled, currently subscribed to an
 active item's mission, and have current receive permission on its channel.
 Those checks and snapshot lookup share one database transaction. A supplied
-Bearer token must also match that identity and a granting mission. Multiple
-eligible missions are considered in name order; inaccessible snapshots cannot
-win the lookup. No schema or stream behavior changes are required.
+Bearer token must also match that identity and a granting mission. If a UID has
+different XML in multiple eligible missions, a request without a token returns
+409 Conflict. Identical eligible snapshots can be served without a token.
+The route decodes a single raw path segment once, preserving literal plus
+and accepting a percent-encoded slash. No schema or stream changes are required.
 
 Removal revokes future downloads through that mission; another active,
 authorized mission can still grant access. Unsubscription and channel/device
@@ -44,9 +46,13 @@ AFTER response was byte-for-byte equal to [the published event](rust-after.xml).
 
 ## Pins and isolation
 
-- Tested server implementation commit: `3af159f` (later changes add test/evidence
-  coverage only). Rust 1.94.1, debug binary SHA-256
+- Server implementation exercised on the emulator: `3af159f`. Rust 1.94.1,
+  debug binary SHA-256
   `6e620927c6922199f83cdee90c80b08314fc08f0734779d7ba23320a9196598c`.
+- Compiled HTTPS regression after review: `2d52306`, Rust 1.94.1, debug binary
+  SHA-256 `158a1658996f7e2becbce9d6a78bb3e2a2e66461fc6132391276716d358956ff`.
+  The revised binary was exercised in the integration tests after AVD restoration.
+  The native screenshots and app HTTP logs come from the earlier binary.
 - OTS installed version 1.7.0, image
   `ghcr.io/brian7704/opentakserver@sha256:03f0e19c9fc114ecce86407ec7e902f04464d2bb906c622d754e08be39b1c341`.
   RabbitMQ and Nginx use [fixture pins](../../../tools/reference/rebuild_ots.py)
@@ -140,6 +146,9 @@ and `git diff --check` passed. The client-facing mission regression covers origi
 XML preservation despite another author's same UID, staged-but-unattached and
 unknown UIDs, no certificate, outside-channel identity, invalid/wrong-identity
 tokens, removed membership, unsubscribe, revoked channel, and disabled device.
+The review regressions verify literal and encoded plus, encoded slash and space,
+single decoding, malformed escapes, identical and conflicting visible XML, token
+selection for both missions, and resolution after one snapshot is removed.
 All eight cropped screenshots were visually reviewed; PNG metadata was stripped,
 and crops exclude self-location and unrelated content. Local links and text
 artifacts were checked for credentials, native device identifiers and private URLs.
