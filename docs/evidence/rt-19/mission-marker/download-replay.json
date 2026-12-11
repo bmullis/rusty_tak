@@ -1,0 +1,38 @@
+[
+  {
+    "server": "ots",
+    "method": "GET",
+    "path": "/Marti/api/cot/xml/rt19-marker-ots-before",
+    "status": 200,
+    "response_bytes": 337,
+    "response_sha256": "ea4471627322ebb23f6a7ea660fe87e0445b2aaebec43ddc620a851ac04c3793",
+    "verified_chain_and_hostname": true
+  },
+  {
+    "server": "ots",
+    "method": "GET",
+    "path": "/Marti/api/cot/xml/rt19-marker-ots-after",
+    "status": 200,
+    "response_bytes": 335,
+    "response_sha256": "c6a78f77a1be5c576e39cde67bc5cff82e3d39e984b840b3076dcb97c676b645",
+    "verified_chain_and_hostname": true
+  },
+  {
+    "server": "rust",
+    "method": "GET",
+    "path": "/Marti/api/cot/xml/rt19-marker-rust-before",
+    "status": 404,
+    "response_bytes": 0,
+    "response_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "verified_chain_and_hostname": true
+  },
+  {
+    "server": "rust",
+    "method": "GET",
+    "path": "/Marti/api/cot/xml/rt19-marker-rust-after",
+    "status": 404,
+    "response_bytes": 0,
+    "response_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "verified_chain_and_hostname": true
+  }
+]

@@ -1,0 +1,24 @@
+Op: GET https://localhost:<device-api-port>/Marti/api/missions/RT19-MARKER-OTS/subscriptions/roles HTTP/1.1, response: 200
+Op: PUT https://localhost:<device-api-port>/Marti/api/missions/RT19-MARKER-OTS/subscription?uid=<disposable-client> HTTP/1.1, response: 201
+Op: GET https://localhost:<device-api-port>/Marti/api/missions/RT19-MARKER-OTS HTTP/1.1, response: 200
+Op: GET https://localhost:<device-api-port>/Marti/api/missions/RT19-MARKER-OTS/log HTTP/1.1, response: 200
+Op: GET https://localhost:<device-api-port>/Marti/api/missions/RT19-MARKER-OTS/changes?squashed=false HTTP/1.1, response: 200
+Op: GET https://localhost:<device-api-port>/Marti/api/cot/xml/rt19-marker-ots-before HTTP/1.1, response: 200
+Op: PUT https://localhost:<device-api-port>/Marti/api/missions/RT19-MARKER-OTS/subscription?uid=<disposable-client> HTTP/1.1, response: 201
+Op: GET https://localhost:<device-api-port>/Marti/api/missions/RT19-MARKER-OTS HTTP/1.1, response: 200
+Op: GET https://localhost:<device-api-port>/Marti/api/missions/RT19-MARKER-OTS/log HTTP/1.1, response: 200
+Op: GET https://localhost:<device-api-port>/Marti/api/missions/RT19-MARKER-OTS/changes?squashed=false&secago=72 HTTP/1.1, response: 200
+Op: GET https://localhost:<device-api-port>/Marti/api/cot/xml/rt19-marker-ots-after HTTP/1.1, response: 200
+Op: PUT https://localhost:<device-api-port>/Marti/api/missions/RT19-MARKER-OTS/subscription?uid=<disposable-client> HTTP/1.1, response: 404, Not Found
+Op: GET https://localhost:<device-api-port>/Marti/api/missions/RT19-MARKER-OTS HTTP/1.1, response: 404, Not Found
+Op: GET https://localhost:<device-api-port>/Marti/api/missions/RT19-MARKER-RUST/subscriptions HTTP/1.1, response: 400, Bad Request
+Op: PUT https://localhost:<device-api-port>/Marti/api/missions/RT19-MARKER-RUST/subscription?uid=<disposable-client> HTTP/1.1, response: 201
+Op: GET https://localhost:<device-api-port>/Marti/api/missions/RT19-MARKER-RUST HTTP/1.1, response: 200
+Op: GET https://localhost:<device-api-port>/Marti/api/missions/RT19-MARKER-RUST/log HTTP/1.1, response: 400, Bad Request
+Op: GET https://localhost:<device-api-port>/Marti/api/missions/RT19-MARKER-RUST/changes?squashed=false HTTP/1.1, response: 200
+Op: GET https://localhost:<device-api-port>/Marti/api/cot/xml/rt19-marker-rust-before HTTP/1.1, response: 404, Not Found
+Op: PUT https://localhost:<device-api-port>/Marti/api/missions/RT19-MARKER-RUST/subscription?uid=<disposable-client> HTTP/1.1, response: 201
+Op: GET https://localhost:<device-api-port>/Marti/api/missions/RT19-MARKER-RUST HTTP/1.1, response: 200
+Op: GET https://localhost:<device-api-port>/Marti/api/missions/RT19-MARKER-RUST/changes?squashed=false&secago=90 HTTP/1.1, response: 200
+Op: GET https://localhost:<device-api-port>/Marti/api/missions/RT19-MARKER-RUST/log HTTP/1.1, response: 400, Bad Request
+Op: GET https://localhost:<device-api-port>/Marti/api/cot/xml/rt19-marker-rust-after HTTP/1.1, response: 404, Not Found

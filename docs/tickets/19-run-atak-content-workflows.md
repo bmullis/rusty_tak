@@ -10,6 +10,7 @@ Exercise enrollment, authorized package retrieval, mission reconnect and profile
 
 - [ ] Compare each workflow with OTS and capture versioned, sanitized client observations. Report failures per capability.
 - [x] The parity tracker distinguishes visual evidence, downloaded data and server observations. Device unavailability leaves verification open. [RT-19 evidence](../evidence/rt-19/README.md)
+- [x] Run the controlled 5.6.0.12/Data Sync 3.7.4 mission-marker map comparison, recording native download/rendering, reconnect membership and removed-marker persistence separately. [Map evidence and Rust download blocker](../evidence/rt-19/mission-marker/README.md): OTS renders after explicit downloads and retains the removed marker; Rust's native per-item route returns 404. Rust map behavior remains unqualified.
 
 Record results against [the roadmap’s evidence rules](../roadmap.md#closing-a-ticket) and link them from the [backlog](../backlog.md).
 
