@@ -1,0 +1,17 @@
+{
+  "restored": true,
+  "regular_files": 23,
+  "sha256_and_modes_match": true,
+  "avd_ini_unchanged": true,
+  "initial_and_final_state": "stopped",
+  "reverse_routes_initial_and_final": [],
+  "physical_device_operated": false,
+  "test_ports_closed": {
+    "35489": true,
+    "35443": true,
+    "36489": true,
+    "36443": true
+  },
+  "reference_containers_retained": 4,
+  "test_services_stopped": true
+}

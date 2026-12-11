@@ -10,7 +10,7 @@ Exercise enrollment, authorized package retrieval, mission reconnect and profile
 
 - [ ] Compare each workflow with OTS and capture versioned, sanitized client observations. Report failures per capability.
 - [x] The parity tracker distinguishes visual evidence, downloaded data and server observations. Device unavailability leaves verification open. [RT-19 evidence](../evidence/rt-19/README.md)
-- [x] Run the controlled 5.6.0.12/Data Sync 3.7.4 mission-marker map comparison, recording native download/rendering, reconnect membership and removed-marker persistence separately. [Map evidence and Rust download blocker](../evidence/rt-19/mission-marker/README.md): OTS renders after explicit downloads and retains the removed marker; Rust's native per-item route returns 404. Rust map behavior remains unqualified.
+- [x] Run the controlled 5.6.0.12/Data Sync 3.7.4 mission-marker map comparison, recording native download/rendering, reconnect membership and removed-marker persistence separately. [Map evidence and Rust download blocker](../evidence/rt-19/mission-marker/README.md): OTS renders after explicit downloads and retains the removed marker; Rust returned 404 in the baseline run. The [RT-19d rerun](../evidence/rt-19d/README.md) verified rendering after the fix.
 
 Record results against [the roadmap’s evidence rules](../roadmap.md#closing-a-ticket) and link them from the [backlog](../backlog.md).
 
@@ -36,3 +36,13 @@ native `secago` query in the baseline run. The
 [RT-19c rerun](../evidence/rt-19c/README.md) verified that the fixed Rusty TAK
 binary refreshed both the feed history and the Map Items list. The original
 ATAK-CIV 5.5.1.8 client still lacks a verified Data Sync companion.
+
+## Native marker download fix
+
+The [RT-19d comparison](../evidence/rt-19d/README.md) fixes the per-item XML 404
+and verifies native BEFORE/AFTER map rendering on both OTS 1.7.0 and Rust with
+ATAK 5.6.0.12 / Data Sync 3.7.4. Reconnect recovers membership and history;
+AFTER still requires explicit Download. Removed BEFORE persists locally on both
+maps. Rust restricts future downloads to active mission items with current
+certificate, subscription and channel authorization. The AVD was fully restored.
+Other workflows, continuous reconnect and older builds remain open.

@@ -1,0 +1,22 @@
+[
+  {
+    "case": "removed-member",
+    "status": 404
+  },
+  {
+    "case": "current-member",
+    "status": 200
+  },
+  {
+    "case": "unknown",
+    "status": 404
+  },
+  {
+    "case": "unauthenticated",
+    "status": 401
+  },
+  {
+    "case": "channel-revoked",
+    "status": 404
+  }
+]
