@@ -99,3 +99,20 @@ The probe establishes a real registration race, but its expected-delivery
 failure differs from the hosted accepted-event timeout. A new hosted run is
 still needed to determine whether this synchronization fix resolves that
 failure as well.
+
+## Hosted device-store fixtures
+
+On PR #4 the directional-channel test timed out on sender 0 immediately after
+removing channel grants. The server audit recorded all six watchers closing
+their sessions during the update, including devices whose grants were untouched.
+The device store treats an unavailable authorization read as a reason to close
+the session. SQLite reads have a 100 ms lock budget, so a slow write commit can
+interrupt this routing test on a hosted disk. The audit records the closure
+reason collectively and does not identify a specific SQLite error.
+[Hosted diagnostic run](https://github.com/bmullis/rusty_tak/actions/runs/48810363459).
+
+The Ubuntu Rust job sets `DEVICE_TEST_TMPDIR=/dev/shm` for disposable
+device-access fixtures. Each test still creates its own on-disk-format SQLite
+database and exercises the server and CLI in separate processes. Local runs
+default to the system temporary directory. The store-removal test continues
+to exercise fail-closed behavior.

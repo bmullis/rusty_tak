@@ -49,7 +49,9 @@ impl Fixture {
     fn new() -> Self {
         let dir = tempfile::Builder::new()
             .prefix("rt-08-device-")
-            .tempdir()
+            .tempdir_in(
+                std::env::var_os("DEVICE_TEST_TMPDIR").map_or_else(std::env::temp_dir, Into::into),
+            )
             .unwrap();
         let (root, issuer) = ca();
         let (cert, key) = leaf(&issuer, true, false);

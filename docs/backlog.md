@@ -6,6 +6,8 @@
 
 - [x] Replace the directional-channel test's audit polling and registration sleep with a session heartbeat barrier; preserve all routing assertions and pass a delayed-registration probe plus repeated macOS/Linux runs. [Synchronization validation](ci.md#directional-channel-test-synchronization).
 
+- [x] Run hosted device-access tests with RAM-backed SQLite fixtures and report the failing sender and session state on a routing timeout. [CI evidence](ci.md#hosted-device-store-fixtures).
+
 - [x] Install Matt Pocock’s published skill set and document its [local repository configuration](../AGENTS.md#agent-skills).
 
 - [x] Create the [delivery roadmap](roadmap.md) and a dependency-linked local ticket for every planned work item.
