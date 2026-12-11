@@ -34,8 +34,11 @@ matched the [previous pins](../mission-client/README.md#emulator-sideload-on-dec
 
 A fresh disposable CA and distinct owner/subscriber certificates were used on
 both isolated servers. OTS used its default public `__ANON__` group; Rust bound
-both identities to `__ANON__` with `both` channel permission and bound the native
-subscriber UID privately. This is not an outside-channel denial test. The fixture
+both identities to `__ANON__` with `both` channel permission. Use
+[`mission bind`](../../../missions.md) to bind the owner's certificate identity to
+`rt19-marker-owner` before creating the mission. This UID must match the fixture's
+`creatorUid`. Bind the subscriber's certificate to its own native ATAK UID.
+This is not an outside-channel denial test. The fixture
 verified mutual TLS and missing-client-certificate rejection on OTS. Host replay
 verified CA and hostname; native app TLS policy was not separately qualified.
 
@@ -55,9 +58,9 @@ The owner published an archived CoT point with a one-day expiry to the **server*
 attached its UID to the mission. ATAK was disconnected during every target
 publication: initially no test routes existed; for each missed-change interval
 ATAK was force-stopped and all test reverse routes removed, with an empty route
-list verified. No target event was sent directly to ATAK or resent over its live
-stream. The sender disconnected before ATAK connected. This prevents ordinary
-live broadcast from fabricating the map result.
+list verified. The owner disconnected before ATAK connected and never resent a
+target event or sent it directly to ATAK. The retained HTTP log does not capture
+the CoT stream, so it cannot rule out server replay on reconnect.
 
 OTS used `rt19-marker-ots-before` / `MKR-BEFORE` at (35.0000, -110.0000) and
 `rt19-marker-ots-after` / `MKR-AFTER` at (35.0100, -110.0000).
@@ -68,8 +71,9 @@ equivalent; [before](rust-before.xml) and [after](rust-after.xml) retain the exa
 Rust synthetic frames. [Owner operations](owner-requests.log) record HTTP statuses.
 
 In Overlay Manager → Feeds, **Download & sync** subscribed to each mission.
-Map Items initially showed its marker as **Available**, without importing it onto
-the map. Selecting the row opened **Download '…' now?**; pressing **OK** performed
+The operator observed that Map Items initially showed the marker as **Available**
+and that it was absent from the map before the tap. Selecting the row opened
+**Download '…' now?**; pressing **OK** performed
 the native item request. On OTS, selecting the downloaded row then centered the
 map on the labeled marker. Screenshots were taken after map animation completed.
 
@@ -82,7 +86,7 @@ automatically (201), returned the snapshot (200), and refreshed history (200;
 | --- | --- | --- |
 | BEFORE native item download | 200; rendered after explicit download and row selection | 404; remains Available |
 | AFTER listed after reconnect | Only AFTER is a mission member | Only AFTER is a mission member |
-| AFTER automatic map import | Not observed; still Available until explicit download | Not observed; still Available |
+| AFTER automatic map import | Operator did not observe it before explicit download | Operator did not observe it; item still Available |
 | AFTER native item download | 200; rendered after explicit download and row selection | 404; remains Available |
 | Removed BEFORE on map | Persists after reconnect and AFTER download | Unverified: BEFORE never rendered |
 
@@ -120,7 +124,8 @@ event available through the mission endpoint does not satisfy this native
 per-item route. The source has a mission `/cot` handler but no `api/cot/xml`
 route. No feature fix was attempted.
 
-Minimal reproduction: create an authorized mission, publish
+Minimal reproduction: bind the owner and subscriber UIDs as described above,
+create the mission with `creatorUid=rt19-marker-owner`, then publish
 [rust-before.xml](rust-before.xml) over the owner's authenticated server stream
 while the native recipient is offline, attach its UID via
 `PUT /Marti/api/missions/RT19-MARKER-RUST/contents?creatorUid=rt19-marker-owner`
