@@ -149,6 +149,22 @@ impl Server {
             "Accepted CoT event (21 bytes)"
         );
     }
+    fn ready(&self, stream: &mut StreamOwned<ClientConnection, TcpStream>) {
+        // A session-open audit is emitted before relay registration. A local
+        // heartbeat echo proves registration and the session writer are ready,
+        // even for receive-only sessions or identities without channel grants.
+        let heartbeat = b"<event type=\"t-x-c-t\" uid=\"ready\"/>";
+        stream.write_all(heartbeat).unwrap();
+        stream.flush().unwrap();
+        let mut reply = vec![0; heartbeat.len()];
+        stream.read_exact(&mut reply).unwrap();
+        assert_eq!(reply, heartbeat);
+        // Consume this control frame's notification before data-frame checks.
+        assert_eq!(
+            self.output.recv_timeout(Duration::from_secs(3)).unwrap(),
+            format!("Accepted CoT event ({} bytes)", heartbeat.len())
+        );
+    }
 }
 impl Drop for Server {
     fn drop(&mut self) {
@@ -325,27 +341,16 @@ fn directional_channels_persist_and_live_changes_cover_duplicate_sessions() {
             .chain([&identities[0], &identities[1]])
             .map(|identity| server.connect(&fixture, identity))
             .collect();
-        // Complete handshakes and register every session without emitting a frame.
+        // Confirm every session is registered before publishing to any of them.
         for stream in &mut streams {
-            stream.write_all(b" ").unwrap();
-            stream.flush().unwrap();
+            server.ready(stream);
         }
-        let deadline = std::time::Instant::now() + Duration::from_secs(3);
-        loop {
-            let log = fs::read_to_string(fixture.dir.path().join("audit.log")).unwrap();
-            if log.matches("event=session outcome=opened").count() == 6 {
-                break;
-            }
-            assert!(std::time::Instant::now() < deadline);
-            thread::sleep(Duration::from_millis(10));
-        }
-        // The session-open audit precedes relay registration; settle registration.
-        thread::sleep(Duration::from_millis(50));
         let owners = [0, 1, 2, 3, 0, 1];
         let verify = |streams: &mut Vec<StreamOwned<ClientConnection, TcpStream>>,
                       removed: bool| {
             for sender in 0..streams.len() {
                 streams[sender].write_all(event).unwrap();
+                streams[sender].flush().unwrap();
                 server.accepted();
                 for recipient in 0..streams.len() {
                     let allowed = sender != recipient
@@ -402,7 +407,9 @@ fn directional_channels_persist_and_live_changes_cover_duplicate_sessions() {
 
             // A fresh duplicate does not recover removed access.
             let mut duplicate = server.connect(&fixture, &identities[0]);
+            server.ready(&mut duplicate);
             duplicate.write_all(event).unwrap();
+            duplicate.flush().unwrap();
             server.accepted();
             assert!(streams[2].read(&mut [0; 1]).is_err());
         }
