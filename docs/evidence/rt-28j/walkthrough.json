@@ -1,0 +1,242 @@
+{
+  "cases": {
+    "share": {
+      "channel_choices": [
+        "Choose one channel",
+        "logistics",
+        "ops"
+      ],
+      "points": {
+        "EXPIRE": {
+          "uid": "rt-point-0a059f17ac94013778d36bab3e22d90b",
+          "latitude": 34.995,
+          "longitude": -109.99,
+          "channel": "ops",
+          "createdAt": 1797010974.292,
+          "expiresAt": 1797011273.0
+        },
+        "RALLY": {
+          "uid": "rt-point-c5a822ba84af4603a30c87a29b5fffb1",
+          "latitude": 34.9895,
+          "longitude": -109.985,
+          "channel": "ops",
+          "createdAt": 1797010979.685,
+          "expiresAt": 1797097377.0
+        },
+        "WITHDRAW": {
+          "uid": "rt-point-94544ba2e402cbd305dcf34f5e78b929",
+          "latitude": 35.001,
+          "longitude": -109.975,
+          "channel": "ops",
+          "createdAt": 1797010980.726,
+          "expiresAt": 1797014579.0
+        }
+      },
+      "viewer_stream": {
+        "EXPIRE": {
+          "uid": "rt-point-0a059f17ac94013778d36bab3e22d90b",
+          "lat": 34.995,
+          "lon": -109.99,
+          "stale": "2026-12-11T17:47:53.000Z",
+          "received": "2026-12-11T17:42:54.324+00:00"
+        },
+        "RALLY": {
+          "uid": "rt-point-c5a822ba84af4603a30c87a29b5fffb1",
+          "lat": 34.9895,
+          "lon": -109.985,
+          "stale": "2026-12-12T17:42:57.000Z",
+          "received": "2026-12-11T17:42:59.706+00:00"
+        },
+        "WITHDRAW": {
+          "uid": "rt-point-94544ba2e402cbd305dcf34f5e78b929",
+          "lat": 35.001,
+          "lon": -109.975,
+          "stale": "2026-12-11T18:42:59.000Z",
+          "received": "2026-12-11T17:43:00.742+00:00"
+        }
+      },
+      "viewer_browser": [
+        "EXPIRE",
+        "RALLY",
+        "WITHDRAW"
+      ],
+      "outsider_browser": [],
+      "outsider_stream_events": 0
+    },
+    "denied": {
+      "receive_only_channel": {
+        "status": 403,
+        "body": {
+          "error": "You do not have send access to that channel."
+        }
+      },
+      "two_channels": {
+        "status": 400,
+        "body": {
+          "error": "Choose exactly one channel."
+        }
+      },
+      "no_channel": {
+        "status": 400,
+        "body": {
+          "error": "Choose exactly one channel."
+        }
+      },
+      "viewer_without_send": {
+        "status": 403,
+        "body": {
+          "error": "You do not have send access to that channel."
+        }
+      },
+      "expiry_too_short": {
+        "status": 400,
+        "body": {
+          "error": "Choose an expiry between one minute and seven days from now."
+        }
+      },
+      "cross_origin": {
+        "status": 403,
+        "body": {
+          "error": "Cross-origin request refused."
+        }
+      },
+      "form_content_type": {
+        "status": 403,
+        "body": {
+          "error": "Cross-origin request refused."
+        }
+      },
+      "unregistered": {
+        "status": 403,
+        "body": null
+      },
+      "withdraw_by_other_sender": {
+        "status": 403,
+        "body": {
+          "error": "Only the point's creator can withdraw it."
+        }
+      },
+      "withdraw_by_outsider": {
+        "status": 404,
+        "body": {
+          "error": "No such shared point."
+        }
+      }
+    },
+    "reconnect": {
+      "viewer_replayed": [
+        "EXPIRE",
+        "RALLY",
+        "WITHDRAW"
+      ],
+      "revoked_while_disconnected_events": 0,
+      "revoked_browser": []
+    },
+    "withdraw_denied_creator_without_send": {
+      "status": 403,
+      "body": {
+        "error": "You no longer have send access to the point's channel."
+      }
+    },
+    "withdraw": {
+      "withdrawn": "2026-12-11T17:43:17.496+00:00",
+      "repeat_status": 409,
+      "removal_received": [
+        "2026-12-11T17:43:17.277+00:00"
+      ]
+    },
+    "restart": {
+      "replayed": {
+        "EXPIRE": "2026-12-11T17:47:53.000Z",
+        "RALLY": "2026-12-12T17:42:57.000Z"
+      },
+      "removals_replayed": [
+        "rt-point-94544ba2e402cbd305dcf34f5e78b929"
+      ],
+      "browser": [
+        "EXPIRE",
+        "RALLY"
+      ]
+    },
+    "expire": {
+      "stated_expiry": "2026-12-11T17:47:53+00:00",
+      "removal_received": "2026-12-11T17:47:53.092+00:00",
+      "removal_delay_s": 0.092,
+      "browser_row_gone_by_s": 0.507
+    },
+    "late_join": {
+      "joined_after_publication_s": 311.1,
+      "points": [
+        "RALLY"
+      ],
+      "removals": [
+        "rt-point-0a059f17ac94013778d36bab3e22d90b",
+        "rt-point-94544ba2e402cbd305dcf34f5e78b929"
+      ]
+    },
+    "restart_after_end": {
+      "points": [
+        "RALLY"
+      ],
+      "removals": [
+        "rt-point-0a059f17ac94013778d36bab3e22d90b",
+        "rt-point-94544ba2e402cbd305dcf34f5e78b929"
+      ],
+      "store": [
+        "rt-point-0a059f17ac94013778d36bab3e22d90b ops expires=2026-12-11T17:47:53.000Z expired",
+        "rt-point-c5a822ba84af4603a30c87a29b5fffb1 ops expires=2026-12-12T17:42:57.000Z active",
+        "rt-point-94544ba2e402cbd305dcf34f5e78b929 ops expires=2026-12-11T18:42:59.000Z withdrawn"
+      ]
+    },
+    "console_errors": [],
+    "unavailable_responses": [
+      "2026-12-11T17:45:53.539+00:00 coordinator: /map/basemap/15/6373/12980.jpg",
+      "2026-12-11T17:45:54.218+00:00 outsider: /map/basemap/14/3186/6487.jpg",
+      "2026-12-11T17:45:54.222+00:00 coordinator: /map/basemap/15/6371/12978.jpg",
+      "2026-12-11T17:45:54.882+00:00 outsider: /map/basemap/14/3187/6489.jpg",
+      "2026-12-11T17:45:55.220+00:00 viewer: /map/basemap/15/6370/12981.jpg",
+      "2026-12-11T17:45:55.555+00:00 coordinator: /map/basemap/15/6374/12979.jpg",
+      "2026-12-11T17:45:55.556+00:00 coordinator: /map/basemap/15/6374/12980.jpg"
+    ],
+    "failed_track_polls": [
+      "2026-12-11T17:42:53.671+00:00 viewer: net::ERR_ABORTED",
+      "2026-12-11T17:42:53.671+00:00 outsider: net::ERR_ABORTED",
+      "2026-12-11T17:42:53.950+00:00 coordinator: net::ERR_ABORTED",
+      "2026-12-11T17:43:04.893+00:00 outsider: net::ERR_ABORTED",
+      "2026-12-11T17:43:05.224+00:00 viewer: net::ERR_ABORTED",
+      "2026-12-11T17:43:13.791+00:00 viewer: net::ERR_ABORTED",
+      "2026-12-11T17:45:50.870+00:00 viewer: net::ERR_NETWORK_CHANGED",
+      "2026-12-11T17:45:50.870+00:00 coordinator: net::ERR_NETWORK_CHANGED",
+      "2026-12-11T17:45:50.870+00:00 outsider: net::ERR_NETWORK_CHANGED",
+      "2026-12-11T17:45:55.514+00:00 viewer: net::ERR_ABORTED",
+      "2026-12-11T17:46:07.598+00:00 outsider: net::ERR_NETWORK_CHANGED",
+      "2026-12-11T17:47:53.150+00:00 outsider: net::ERR_ABORTED",
+      "2026-12-11T17:47:53.151+00:00 coordinator: net::ERR_ABORTED",
+      "2026-12-11T17:47:53.350+00:00 viewer: net::ERR_ABORTED",
+      "2026-12-11T17:47:58.002+00:00 viewer: net::ERR_ABORTED",
+      "2026-12-11T17:48:10.840+00:00 coordinator: net::ERR_ABORTED",
+      "2026-12-11T17:48:10.841+00:00 outsider: net::ERR_ABORTED",
+      "2026-12-11T17:48:10.841+00:00 viewer: net::ERR_ABORTED",
+      "2026-12-11T17:48:10.842+00:00 coordinator: net::ERR_ABORTED",
+      "2026-12-11T17:48:10.842+00:00 outsider: net::ERR_ABORTED",
+      "2026-12-11T17:48:10.842+00:00 viewer: net::ERR_ABORTED",
+      "2026-12-11T17:48:14.489+00:00 viewer: net::ERR_ABORTED",
+      "2026-12-11T17:48:14.490+00:00 coordinator: net::ERR_ABORTED"
+    ]
+  },
+  "browser": "chrome 158.0.8127.108",
+  "log": [
+    "2026-12-11T17:42:43.135+00:00 Rusty TAK on CoT 127.0.0.1:59452, map https://localhost:59453/map/",
+    "2026-12-11T17:42:55.714+00:00 Shared EXPIRE on ops from the browser; shown expiry Expires 10:47:53 local \u00b7 2026-12-11T17:47:53Z",
+    "2026-12-11T17:42:59.938+00:00 Shared RALLY on ops from the browser; shown expiry Expires 10:42:57 local \u00b7 2026-12-12T17:42:57Z",
+    "2026-12-11T17:43:00.970+00:00 Shared WITHDRAW on ops from the browser; shown expiry Expires 11:42:59 local \u00b7 2026-12-11T18:42:59Z",
+    "2026-12-11T17:43:11.608+00:00 Viewer received all three points in the browser and stream; outsider saw none",
+    "2026-12-11T17:43:11.636+00:00 Denied creates and withdrawals refused; still three points",
+    "2026-12-11T17:43:13.772+00:00 Reconnected viewer recovered all three; viewer revoked while disconnected got nothing",
+    "2026-12-11T17:43:19.522+00:00 Creator withdrew WITHDRAW; viewers received the removal",
+    "2026-12-11T17:43:19.667+00:00 After restart, EXPIRE and RALLY recovered with original expiry; WITHDRAW stayed withdrawn",
+    "2026-12-11T17:48:03.233+00:00 EXPIRE removal arrived 0.092 s after its stated expiry",
+    "2026-12-11T17:48:10.820+00:00 Late joiner received RALLY only",
+    "2026-12-11T17:48:19.937+00:00 After a second restart only RALLY is active"
+  ]
+}

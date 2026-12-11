@@ -52,6 +52,31 @@ python3 tools/browser-map/prepare_basemap.py --name 'Exercise area' \
 
 The default source is the public-domain USGS National Map topographic service, which labels roads and named features. The tool refuses more than 2,000 tiles. Start the server with `--map-basemap /private/tak/basemap` instead of `--map-tiles`. The browser then requests only same-origin `/map/basemap/{z}/{x}/{y}` tiles, authorized like the rest of the map, and needs no internet access. The directory holds `metadata.json` (name, attribution, bounds, zoom range and `png` or `jpg` format) and `{z}/{x}/{y}` tile files. The server rejects out-of-range tile paths and files that resolve outside the directory.
 
+## Shared points
+
+A coordinator can share a named point with exactly one channel. Initialize a point store once, then start the server with it alongside the map listener:
+
+```sh
+target/debug/rusty-tak point init --store /private/tak/points.sqlite
+target/debug/rusty-tak ... --map-bind 127.0.0.1:8444 --map-assets tools/browser-map/dist \
+  --point-store /private/tak/points.sqlite
+```
+
+In the browser, select **Share a point**, name it, then click the map or type coordinates. The channel list offers only channels where the browser's certificate currently has send access, and one must be chosen. The expiry choice shows the resulting local and UTC expiry before sharing. That exact time is sent and stored. The server accepts an expiry from one minute to seven days ahead and at most 256 active points.
+
+A shared point is delivered to native clients as a `b-m-p-s-m` spot marker. It uses the point's name as its callsign, the expiry as its CoT stale time, and no `archive` detail. The relay delivers it live to every connected session that currently has receive access on the channel. It is replayed to each session that joins or reconnects while the point is active. Every delivery and replay rechecks that receive grant, and the writer drops a replayed point that was withdrawn meanwhile. The browser lists active points the viewer can receive, plus the viewer's own.
+
+A point stops being active at its expiry or when withdrawn. Only its creator can withdraw it, and only while it still has send access to the channel. In either case the server sends a TAK delete (`t-x-d-d` with `__forcedelete`) to connected receivers. It repeats that delete for 24 hours to sessions that join, so a returning client drops its copy. The store keeps the original expiry and the withdrawal time, so a restart neither extends nor restores a point. `rusty-tak point list --store PATH` prints each point's state.
+
+Write requests must be same-origin JSON (`Origin` matching `Host`, `Content-Type: application/json`), because browsers also attach the client certificate to cross-site requests. [Walkthrough results](../../docs/evidence/rt-28j/README.md)
+
+```sh
+uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/shared_points.py \
+  target/debug/rusty-tak --evidence /tmp/rt-28j
+```
+
+The walkthrough takes about six minutes because it includes a five-minute expiry and a late join. Pass `--openssl` with OpenSSL 3 if the system CLI is LibreSSL, and `--basemap DIR` to load tiles. Map requests that return 503 and tracks polls that fail are recorded in `walkthrough.json` instead of failing the run. Any other console error fails it. To include ATAK, pass `--native-ca-dir`, `--native-client`, `--cot-port`, `--adb` and `--pause`. The harness then grants the device's certificate receive access, restarts ATAK at each case and waits for a `continue-NAME` file before moving on. That leaves time to navigate ATAK and capture its screen.
+
 ## Visibility and retention
 
 A track is visible if its authenticated publisher had send permission on a channel when it published and still has send permission on that same channel, and the viewer currently has receive permission there. New receive grants can show recent positions already published to that channel. A change to the publisher’s grants cannot transfer an older position into a different channel. CoT UIDs and client-supplied channel fields are event data. Different publishers can use the same UID without replacing one another’s tracks.

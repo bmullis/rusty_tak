@@ -230,6 +230,7 @@ pub struct BrowserMap {
     tracks: Mutex<BTreeMap<(String, String), Arc<Publication>>>,
     tiles: Option<String>,
     basemap: Option<Basemap>,
+    points: Option<Arc<crate::shared_point::Points>>,
     csp: String,
 }
 
@@ -296,8 +297,15 @@ impl BrowserMap {
             tracks: Mutex::default(),
             tiles: tiles.map(str::to_owned),
             basemap,
+            points: None,
             csp,
         })
+    }
+
+    /// Let admitted browsers create and withdraw single-channel shared points.
+    pub fn with_points(mut self, points: Option<Arc<crate::shared_point::Points>>) -> Self {
+        self.points = points;
+        self
     }
 
     pub fn observe(&self, leaf: &[u8], event: &[u8]) -> io::Result<()> {
@@ -350,10 +358,16 @@ impl BrowserMap {
     }
 
     fn route(&self, request: Request) -> Response {
-        if request.method != "GET" {
+        let target = request.target.split('?').next().unwrap_or_default();
+        let point_write = request.method == "POST"
+            && self.points.is_some()
+            && (target == "/map/api/points"
+                || target
+                    .strip_prefix("/map/api/points/")
+                    .is_some_and(|rest| rest.ends_with("/withdraw")));
+        if request.method != "GET" && !point_write {
             return Response::empty(405);
         }
-        let target = request.target.split('?').next().unwrap_or_default();
         let html = matches!(target, "/map" | "/map/");
         let recipient = match request.authorized_device(&self.devices) {
             Ok(id) => id,
@@ -375,6 +389,9 @@ impl BrowserMap {
                 return response;
             }
         };
+        if point_write {
+            return self.write_point(&request, target, &recipient);
+        }
         if target == "/map/api/tracks" {
             let tracks: Vec<_> = self
                 .tracks
@@ -407,16 +424,22 @@ impl BrowserMap {
                     event.json(&identity(format!("{sender}:{uid}").as_bytes()), now)
                 })
                 .collect();
+            let mut body = json!({
+                "tracks": tracks,
+                "tiles": self.tiles,
+                "basemap": self.basemap.as_ref().map(|b| &b.client),
+                "sharing": null,
+            });
+            if let Some(points) = &self.points {
+                match points.view(&recipient) {
+                    Ok(view) => body["sharing"] = view,
+                    Err(_) => return Response::empty(503),
+                }
+            }
             return Response {
                 status: 200,
                 content_type: "application/json",
-                body: json!({
-                    "tracks": tracks,
-                    "tiles": self.tiles,
-                    "basemap": self.basemap.as_ref().map(|b| &b.client),
-                })
-                .to_string()
-                .into_bytes(),
+                body: body.to_string().into_bytes(),
                 headers: vec![],
             };
         }
@@ -448,6 +471,58 @@ impl BrowserMap {
                 headers: vec![],
             },
             None => Response::empty(404),
+        }
+    }
+}
+
+impl BrowserMap {
+    /// Shared-point writes. A client certificate is sent with cross-site
+    /// requests too, so require a same-origin JSON request: a page elsewhere
+    /// cannot send this without a CORS preflight, which is never granted.
+    fn write_point(&self, request: &Request, target: &str, creator: &str) -> Response {
+        let json_response = |status: u16, body: Value| Response {
+            status,
+            content_type: "application/json",
+            body: body.to_string().into_bytes(),
+            headers: vec![],
+        };
+        let refused = |refusal: crate::shared_point::Refusal| {
+            json_response(refusal.status(), json!({ "error": refusal.message() }))
+        };
+        let same_origin = request
+            .header("host")
+            .zip(request.header("origin"))
+            .is_some_and(|(host, origin)| origin.strip_prefix("https://") == Some(host));
+        let json_body = request
+            .header("content-type")
+            .and_then(|t| t.split(';').next())
+            .is_some_and(|t| t.trim().eq_ignore_ascii_case("application/json"));
+        if !same_origin || !json_body {
+            return json_response(403, json!({ "error": "Cross-origin request refused." }));
+        }
+        let points = self.points.as_ref().expect("point routes need a store");
+        if target == "/map/api/points" {
+            let Ok(value) = serde_json::from_slice::<Value>(&request.body) else {
+                return refused(crate::shared_point::Refusal::Invalid("Send a JSON object."));
+            };
+            return match points.create(creator, &value) {
+                Ok(point) => json_response(
+                    201,
+                    json!({ "uid": point.uid, "expiresAt": point.expires_ms as f64 / 1e3 }),
+                ),
+                Err(refusal) => refused(refusal),
+            };
+        }
+        let uid = target
+            .strip_prefix("/map/api/points/")
+            .and_then(|rest| rest.strip_suffix("/withdraw"))
+            .unwrap_or_default();
+        match points.withdraw(uid, creator) {
+            Ok(point) => json_response(
+                200,
+                json!({ "uid": point.uid, "withdrawnAt": point.withdrawn_ms.map(|ms| ms as f64 / 1e3) }),
+            ),
+            Err(refusal) => refused(refusal),
         }
     }
 }

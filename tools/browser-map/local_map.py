@@ -55,17 +55,26 @@ class LocalMap:
             context.load_cert_chain(self.dir / f"{alias}.pem", self.dir / f"{alias}.key")
         return context
 
-    def start(self, tiles=None, *, basemap=None, map_host="127.0.0.1"):
-        map_bind = f"[{map_host}]:0" if ":" in map_host else f"{map_host}:0"
+    def start(self, tiles=None, *, basemap=None, map_host="127.0.0.1", points=None, cot_port=0,
+              map_port=0, server=("server.pem", "server.key"), client_ca="ca.pem"):
+        """Start Rusty TAK. `points` names a point store, initialized on first use."""
+        self.start_options = dict(tiles=tiles, basemap=basemap, map_host=map_host, points=points,
+                                  cot_port=cot_port, map_port=map_port, server=server,
+                                  client_ca=client_ca)
+        map_bind = f"[{map_host}]:{map_port}" if ":" in map_host else f"{map_host}:{map_port}"
         args = [
-            self.binary, "--bind", "127.0.0.1:0", "--map-bind", map_bind,
-            "--map-assets", str(self.assets), "--cert", "server.pem", "--key", "server.key",
-            "--client-ca", "ca.pem", "--device-store", "devices.sqlite",
+            self.binary, "--bind", f"127.0.0.1:{cot_port}", "--map-bind", map_bind,
+            "--map-assets", str(self.assets), "--cert", str(server[0]), "--key", str(server[1]),
+            "--client-ca", str(client_ca), "--device-store", "devices.sqlite",
         ]
         if tiles:
             args.extend(("--map-tiles", tiles))
         if basemap:
             args.extend(("--map-basemap", str(basemap)))
+        if points:
+            if not (self.dir / points).exists():
+                self.command(self.binary, "point", "init", "--store", points)
+            args.extend(("--point-store", points))
         stderr = (self.dir / "server.log").open("a")
         self.server = subprocess.Popen(args, cwd=self.dir, stdout=subprocess.PIPE,
                                        stderr=stderr, text=True)
@@ -83,6 +92,11 @@ class LocalMap:
     def drain(stdout):
         for _ in stdout:
             pass
+
+    def restart(self, **changes):
+        """Stop and start again with the same options, keeping every store."""
+        self.stop()
+        self.start(**{**self.start_options, **changes})
 
     def stop(self):
         self.server.terminate()

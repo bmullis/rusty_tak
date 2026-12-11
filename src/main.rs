@@ -1,6 +1,6 @@
 use std::{collections::HashMap, env, net::SocketAddr, path::Path, process::ExitCode};
 
-const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--directory-admission cached | --directory-admission fresh --directory-config PATH] [--encoding xml|tak-v1] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH] [--missions enabled]] [--map-bind IP:8444 --map-assets DIST [--map-tiles URL | --map-basemap DIR]] [--plugin-store PATH] [--package-store PATH --package-origin https://localhost:8443] (or: device init|create|disable|list --store PATH; channel create|set|list --store PATH; package init --store PATH; profile ...; directory ...; mission init|bind --store PATH ...; enrollment grant|grant-directory|disable --store PATH --name NAME ...)";
+const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--directory-admission cached | --directory-admission fresh --directory-config PATH] [--encoding xml|tak-v1] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH] [--missions enabled]] [--map-bind IP:8444 --map-assets DIST [--map-tiles URL | --map-basemap DIR] [--point-store PATH]] [--plugin-store PATH] [--package-store PATH --package-origin https://localhost:8443] (or: device init|create|disable|list --store PATH; channel create|set|list --store PATH; package init --store PATH; profile ...; directory ...; mission init|bind --store PATH ...; point init|list --store PATH; enrollment grant|grant-directory|disable --store PATH --name NAME ...)";
 
 fn run() -> Result<(), String> {
     let mut args = env::args().skip(1).peekable();
@@ -38,6 +38,11 @@ fn run() -> Result<(), String> {
     if args.peek().is_some_and(|arg| arg == "profile") {
         args.next();
         return rusty_tak::profile::command(&args.collect::<Vec<_>>()).map_err(|e| e.to_string());
+    }
+    if args.peek().is_some_and(|arg| arg == "point") {
+        args.next();
+        return rusty_tak::shared_point::command(&args.collect::<Vec<_>>())
+            .map_err(|e| e.to_string());
     }
     if args.peek().is_some_and(|arg| arg == "channel") {
         args.next();
@@ -80,6 +85,7 @@ fn run() -> Result<(), String> {
             "--map-assets",
             "--map-tiles",
             "--map-basemap",
+            "--point-store",
             "--package-store",
             "--plugin-store",
             "--package-origin",
@@ -273,6 +279,21 @@ fn run() -> Result<(), String> {
     } else {
         None
     };
+    let points = match options.get("--point-store") {
+        None => None,
+        Some(_) if !options.contains_key("--map-bind") => {
+            return Err("--point-store requires --map-bind".into());
+        }
+        Some(path) => Some(std::sync::Arc::new(
+            rusty_tak::shared_point::Points::open(
+                Path::new(path),
+                policy
+                    .clone()
+                    .ok_or("shared points require --device-store")?,
+            )
+            .map_err(|e| e.to_string())?,
+        )),
+    };
     let browser_map = match (options.get("--map-bind"), options.get("--map-assets")) {
         (None, None)
             if !options.contains_key("--map-tiles") && !options.contains_key("--map-basemap") =>
@@ -289,7 +310,8 @@ fn run() -> Result<(), String> {
                 options.get("--map-tiles").map(String::as_str),
                 options.get("--map-basemap").map(Path::new),
             )
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| e.to_string())?
+            .with_points(points.clone());
             // Every map route requires an admitted client certificate, so the
             // operator may expose it to the local network.
             let (listener, tls) = rusty_tak::https::bind_network(
@@ -385,6 +407,10 @@ fn run() -> Result<(), String> {
         if let Some(basemap) = options.get("--map-basemap") {
             configuration.extend(b"basemap:");
             configuration.extend(basemap.as_bytes());
+        }
+        if let Some(store) = options.get("--point-store") {
+            configuration.extend(b"points:");
+            configuration.extend(store.as_bytes());
         }
     }
     rusty_tak::audit::configuration(&configuration);
@@ -485,6 +511,7 @@ fn run() -> Result<(), String> {
         stop,
         rusty_tak::monitor::Monitor::default(),
         federation,
+        points,
         move |leaf, event| {
             if let Some(missions) = &mission_events
                 && missions.observe(leaf, event).is_err()
