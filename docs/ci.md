@@ -1,6 +1,6 @@
 # Repository CI
 
-[CI](workflows/ci.yml) runs for pull requests targeting `main` and pushes to
+[CI](../.github/workflows/ci.yml) runs for pull requests targeting `main` and pushes to
 `main`. Both jobs use Ubuntu 24.04, `contents: read`, and checkout without
 persisted credentials. They need no repository secrets, external TAK servers,
 or QA devices. New runs cancel older runs for the same PR or branch.
@@ -34,7 +34,7 @@ updates across both interfaces, shutdown authorization, and fixture cleanup.
 The CLI intentionally rebuilds the frontend and server as part of its normal
 startup path. Job timeouts are 15 minutes for Rust and 20 for integration.
 
-## Validation before publication
+## Local validation
 
 On 2026-12-11, equivalent commands passed on Apple silicon macOS and in a
 fresh Ubuntu 24.04 ARM64 container with Rust 1.94.1, Python 3.12.3, OpenSSL
@@ -54,7 +54,4 @@ repository's release tag with `git ls-remote`:
 | [actions/setup-node](https://github.com/actions/setup-node/tree/v6.5.0) | v6.5.0 | `249970729cb0ef3589644e2896645e5dc5ba9c38` |
 | [actions/setup-python](https://github.com/actions/setup-python/tree/v6.3.0) | v6.3.0 | `ece7cb06caefa5fff74198d8649806c4678c61a1` |
 
-The GitHub-hosted Ubuntu x64 runner and action orchestration still need their
-first published run. Local container checks establish Linux compatibility,
-not a hosted-run result. No push, PR, repository settings, or branch-protection
-changes are part of this implementation.
+See the pull request’s **Checks** tab for results from GitHub’s hosted runner.

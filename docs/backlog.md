@@ -2,7 +2,7 @@
 
 ## Foundation decisions
 
-- [x] Add repository CI for pull requests targeting main and pushes to main: locked Rust checks, a frozen frontend build, compiled HTTPS channel isolation, and CLI/MCP integration pass locally with disposable fixtures. [Workflow](../.github/workflows/ci.yml) · [Validation and hosted-run gap](../.github/README.md).
+- [x] Add repository CI for pull requests targeting main and pushes to main: locked Rust checks, a frozen frontend build, compiled HTTPS channel isolation, and CLI/MCP integration pass locally with disposable fixtures. [Workflow](../.github/workflows/ci.yml) · [Validation](ci.md).
 
 - [x] Install Matt Pocock’s published skill set and document its [local repository configuration](../AGENTS.md#agent-skills).
 
