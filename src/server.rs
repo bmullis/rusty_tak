@@ -90,7 +90,7 @@ pub fn serve_with_monitor(
     on_event: impl Fn(&[u8], &[u8]) + Send + Sync + 'static,
 ) -> io::Result<()> {
     serve_with_federation(
-        listener, config, policy, limits, stop, monitor, None, on_event,
+        listener, config, policy, limits, stop, monitor, None, None, on_event,
     )
 }
 
@@ -104,9 +104,13 @@ pub fn serve_with_federation(
     stop: Arc<AtomicBool>,
     monitor: crate::monitor::Monitor,
     federation: Option<crate::federation::Federation>,
+    points: Option<Arc<crate::shared_point::Points>>,
     on_event: impl Fn(&[u8], &[u8]) + Send + Sync + 'static,
 ) -> io::Result<()> {
     limits.validate()?;
+    if points.is_some() && policy.is_none() {
+        return Err(io::Error::other("shared points require device policy"));
+    }
     listener.set_nonblocking(true)?;
     if federation.is_some() && policy.is_none() {
         return Err(io::Error::other("federation requires device policy"));
@@ -117,6 +121,10 @@ pub fn serve_with_federation(
     let channel = match &federation {
         Some(f) => Channel::federated(monitor.clone(), f.peer.clone()),
         None => Channel::monitored(monitor.clone()),
+    };
+    let channel = match points {
+        Some(points) => channel.with_points(points),
+        None => channel,
     };
     let outgoing_socket = Arc::new(std::sync::Mutex::new(None::<std::net::TcpStream>));
     let connector = federation.as_ref().and_then(|f| {

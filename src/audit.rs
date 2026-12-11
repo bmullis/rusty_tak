@@ -39,9 +39,13 @@ pub(crate) fn record(
         timestamp(),
         event,
         outcome,
-        if event == "access" {
+        if event == "access" || (event == "shared_point" && outcome == "expired") {
             "server"
-        } else if session.is_some() || event == "enrollment" || event.starts_with("operator_") {
+        } else if session.is_some()
+            || event == "enrollment"
+            || event == "shared_point"
+            || event.starts_with("operator_")
+        {
             "peer"
         } else {
             "local_cli"

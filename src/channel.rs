@@ -45,6 +45,44 @@ impl Store {
             )
             .map_err(error)
     }
+    /// Current `(send, receive)` grant of one admitted device on one channel.
+    /// A disabled, absent or directory-denied device holds neither.
+    pub(crate) fn channel_grant(&self, id: &str, channel: &str) -> io::Result<(bool, bool)> {
+        match self.authorize(id) {
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => return Ok((false, false)),
+            other => other?,
+        }
+        self.connect(false)?
+            .query_row(
+                "SELECT COALESCE(MAX(m.send), 0), COALESCE(MAX(m.receive), 0) FROM memberships m
+             JOIN devices d ON d.id = m.device JOIN channels c ON c.name = m.channel
+             WHERE m.device = ?1 AND m.channel = ?2 AND d.enabled = 1",
+                params![id, channel],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .map_err(error)
+    }
+
+    /// Channels an admitted device can currently send on, in name order.
+    pub(crate) fn send_channels(&self, id: &str) -> io::Result<Vec<String>> {
+        match self.authorize(id) {
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => return Ok(Vec::new()),
+            other => other?,
+        }
+        let db = self.connect(false)?;
+        let mut query = db
+            .prepare(
+                "SELECT m.channel FROM memberships m JOIN devices d ON d.id = m.device
+             WHERE m.device = ?1 AND m.send = 1 AND d.enabled = 1 ORDER BY m.channel LIMIT 128",
+            )
+            .map_err(error)?;
+        query
+            .query_map([id], |row| row.get(0))
+            .map_err(error)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(error)
+    }
+
     /// Record the channels authorized at publication so old map data cannot
     /// move into a newly granted channel.
     pub(crate) fn publication_channels(&self, sender: &str) -> io::Result<BTreeSet<String>> {

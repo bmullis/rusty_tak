@@ -16,10 +16,23 @@ use std::{
 
 type Tls = Arc<Mutex<Stream>>;
 
+/// Which policy check the recipient's writer applies just before writing.
+pub(crate) enum Route {
+    /// A reply to this session only, such as a heartbeat echo.
+    Session,
+    /// Relayed from another authenticated sender: any common channel.
+    Relay(String),
+    /// A shared point or its removal: the recipient's current receive grant
+    /// on the point's channel and, for the point itself, that it is active.
+    Point(crate::shared_point::Delivery),
+}
+
+type Outgoing = mpsc::SyncSender<(Route, crate::monitor::Delivery)>;
+
 struct Peer {
     // Retain the authenticated identity independently of untrusted event UIDs.
     identity: Vec<u8>,
-    outgoing: mpsc::SyncSender<(Option<String>, crate::monitor::Delivery)>,
+    outgoing: Outgoing,
     socket: TcpStream,
 }
 
@@ -29,17 +42,86 @@ struct Members {
     peers: HashMap<u64, Peer>,
 }
 
-/// Shared by all connections to a listener. Events are never retained for replay.
+/// Shared by all connections to a listener. Relayed events are never retained
+/// for replay; only active shared points are replayed to a joining session.
 #[derive(Clone, Default)]
 pub struct Channel(
     Arc<Mutex<Members>>,
     crate::monitor::Monitor,
     Option<FederationPeer>,
+    Option<Arc<crate::shared_point::Points>>,
 );
+
+/// Server-originated delivery into the live sessions of one listener.
+#[derive(Clone)]
+pub(crate) struct Hub {
+    members: Arc<Mutex<Members>>,
+    monitor: crate::monitor::Monitor,
+    federation: Option<FederationPeer>,
+}
+
+impl Hub {
+    /// Queue an event for every session that can currently receive on the
+    /// point's channel. The writer checks again before writing.
+    pub(crate) fn publish(
+        &self,
+        store: &device::Store,
+        point: crate::shared_point::Delivery,
+        event: Arc<Vec<u8>>,
+    ) {
+        let mut members = self.members.lock().unwrap();
+        members.peers.retain(|_, peer| {
+            let recipient = device::identity(&peer.identity);
+            if !channel_allowed(store, self.federation.as_ref(), &recipient, &point.channel)
+                .unwrap_or(false)
+            {
+                return true;
+            }
+            if peer
+                .outgoing
+                .try_send((
+                    Route::Point(point.clone()),
+                    self.monitor.delivery(event.clone()),
+                ))
+                .is_ok()
+            {
+                true
+            } else {
+                let _ = peer.socket.shutdown(Shutdown::Both);
+                false
+            }
+        });
+    }
+}
+
+/// A federation peer receives server-originated events only for its own channel.
+fn channel_allowed(
+    store: &device::Store,
+    federation: Option<&FederationPeer>,
+    recipient: &str,
+    channel: &str,
+) -> io::Result<bool> {
+    if federation.is_some_and(|p| p.identity == recipient && p.channel != channel) {
+        return Ok(false);
+    }
+    Ok(store.channel_grant(recipient, channel)?.1)
+}
 
 impl Channel {
     pub(crate) fn monitored(monitor: crate::monitor::Monitor) -> Self {
-        Self(Arc::default(), monitor, None)
+        Self(Arc::default(), monitor, None, None)
+    }
+
+    /// Deliver shared points created in the browser and replay active ones to
+    /// each session as it joins.
+    pub(crate) fn with_points(mut self, points: Arc<crate::shared_point::Points>) -> Self {
+        points.attach(Hub {
+            members: self.0.clone(),
+            monitor: self.1.clone(),
+            federation: self.2.clone(),
+        });
+        self.3 = Some(points);
+        self
     }
 
     /// Join only after certificate verification; exclude the sending session,
@@ -93,7 +175,7 @@ impl Channel {
     }
 
     pub(crate) fn federated(monitor: crate::monitor::Monitor, peer: FederationPeer) -> Self {
-        Self(Arc::default(), monitor, Some(peer))
+        Self(Arc::default(), monitor, Some(peer), None)
     }
 
     pub(crate) fn receive_peer(
@@ -171,9 +253,8 @@ impl Channel {
             .set_read_timeout(Some(Duration::from_millis(25)))?;
         let socket = stream.socket().try_clone()?;
         let cleanup_socket = socket.try_clone()?;
-        let (outgoing, incoming) = mpsc::sync_channel::<(Option<String>, crate::monitor::Delivery)>(
-            limits.recipient_queue,
-        );
+        let (outgoing, incoming) =
+            mpsc::sync_channel::<(Route, crate::monitor::Delivery)>(limits.recipient_queue);
         let tls = Arc::new(Mutex::new(stream));
         let writer_tls = tls.clone();
         let writer_policy = policy.cloned().zip(device_id.clone());
@@ -181,8 +262,9 @@ impl Channel {
         let writer_protobuf = protobuf.clone();
         let frame_limit = limits.frame_bytes;
         let federation = self.2.clone();
+        let points = self.3.clone();
         let writer = std::thread::spawn(move || {
-            while let Ok((sender, mut delivery)) = incoming.recv() {
+            while let Ok((route, mut delivery)) = incoming.recv() {
                 let mut stream = writer_tls.lock().unwrap();
                 if writer_policy
                     .as_ref()
@@ -191,21 +273,35 @@ impl Channel {
                     let _ = stream.socket().shutdown(Shutdown::Both);
                     break;
                 }
-                if let (Some((store, recipient)), Some(sender)) = (&writer_policy, sender) {
-                    match store.can_relay_on(
-                        &sender,
+                let allowed = match (&writer_policy, &route) {
+                    (_, Route::Session) => Ok(true),
+                    (None, Route::Relay(_)) => Ok(true),
+                    // Shared points exist only with a device store.
+                    (None, Route::Point(_)) => Ok(false),
+                    (Some((store, recipient)), Route::Relay(sender)) => store.can_relay_on(
+                        sender,
                         recipient,
                         federation
                             .as_ref()
-                            .filter(|p| p.identity == sender || p.identity == *recipient)
+                            .filter(|p| p.identity == *sender || p.identity == *recipient)
                             .map(|p| p.channel.as_str()),
-                    ) {
-                        Ok(true) => (),
-                        Ok(false) => continue,
-                        Err(_) => {
-                            let _ = stream.socket().shutdown(Shutdown::Both);
-                            break;
-                        }
+                    ),
+                    (Some((store, recipient)), Route::Point(point)) => {
+                        channel_allowed(store, federation.as_ref(), recipient, &point.channel)
+                            .and_then(|allowed| match &points {
+                                Some(points) if allowed && !point.removal => {
+                                    points.is_active(&point.uid)
+                                }
+                                _ => Ok(allowed),
+                            })
+                    }
+                };
+                match allowed {
+                    Ok(true) => (),
+                    Ok(false) => continue,
+                    Err(_) => {
+                        let _ = stream.socket().shutdown(Shutdown::Both);
+                        break;
                     }
                 }
                 // Mode is checked under the same TLS lock as the XML response,
@@ -252,6 +348,7 @@ impl Channel {
             }
             let id = members.next_id;
             members.next_id += 1;
+            let replay = outgoing.clone();
             members.peers.insert(
                 id,
                 Peer {
@@ -260,8 +357,23 @@ impl Channel {
                     socket,
                 },
             );
-            id
+            (id, replay)
         };
+        let (id, replay) = id;
+        // Replay after joining, so a point created meanwhile is published to
+        // this session as well (clients replace a duplicate by UID). The
+        // writer drops a replayed point that was withdrawn in the meantime.
+        if let (Some(points), Some(recipient)) = (&self.3, &device_id) {
+            for (point, event) in points.join_events(recipient) {
+                if replay
+                    .send((Route::Point(point), self.1.delivery(Arc::new(event))))
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        }
+        drop(replay);
         let deadline = Arc::new(Mutex::new(None));
         let result = (|| {
             let mut reader = encoding::Reader::new(
@@ -317,7 +429,7 @@ impl Channel {
                     // same bounded, policy-checked writer as channel traffic.
                     sender
                         .outgoing
-                        .try_send((None, self.1.delivery(event)))
+                        .try_send((Route::Session, self.1.delivery(event)))
                         .map_err(|_| io::Error::other("heartbeat recipient queue unavailable"))?;
                     continue;
                 }
@@ -354,7 +466,10 @@ impl Channel {
                     if recipient == id
                         || peer
                             .outgoing
-                            .try_send((Some(sender_id.clone()), self.1.delivery(event.clone())))
+                            .try_send((
+                                Route::Relay(sender_id.clone()),
+                                self.1.delivery(event.clone()),
+                            ))
                             .is_ok()
                     {
                         true

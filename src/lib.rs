@@ -19,6 +19,7 @@ pub mod plugin;
 pub mod profile;
 pub mod relay;
 pub mod server;
+pub mod shared_point;
 mod tak_proto;
 use quick_xml::{Reader, events::Event};
 use std::io::{self, BufRead, BufReader, ErrorKind, Read};
