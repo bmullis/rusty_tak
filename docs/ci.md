@@ -55,3 +55,47 @@ repository's release tag with `git ls-remote`:
 | [actions/setup-python](https://github.com/actions/setup-python/tree/v6.3.0) | v6.3.0 | `ece7cb06caefa5fff74198d8649806c4678c61a1` |
 
 See the pull request’s **Checks** tab for results from GitHub’s hosted runner.
+
+## Directional-channel test synchronization
+
+The first [hosted run](https://github.com/bmullis/rusty_tak/actions/runs/48783109938)
+passed integration but failed the directional-channel test waiting for an
+accepted-event notification. Inspection found that `audit.open()` in
+`src/relay.rs` precedes insertion into the relay's peer map. Counting six
+session-open messages and sleeping 50 ms therefore did not establish that
+all six recipients were registered.
+
+`tests/device_access.rs` now waits for each session's local heartbeat echo
+before publishing channel traffic. The echo traverses the registered session's
+writer, works without channel grants, and cannot leak to other sessions. Its
+accepted-event notification is consumed before asserting data-frame acceptance.
+The fresh duplicate created after grant removal uses the same barrier. Data
+writes are explicitly flushed before waiting on server notifications, so a
+successful buffered write alone is not treated as transmission completion.
+All existing routing, denial, duplicate-session, revocation, and restart
+assertions and their timeouts remain in place; no retries were added.
+
+Validation on 2026-12-11 used Rust 1.94.1 on Apple silicon macOS and Ubuntu
+24.04 ARM64:
+
+- The original test passed 12 runs on each platform, with four processes in
+  parallel. The exact hosted accepted-event timeout was not reproduced.
+- A temporary 250 ms sleep immediately after `audit.open()` made the original
+  test fail its expected-delivery read on both platforms. With the heartbeat
+  barrier, the same delayed-registration probe passed. The injected sleep was
+  removed; production code is unchanged.
+- The revised test passed 12 runs on each platform with four processes in
+  parallel. Full `cargo test --locked`, `cargo fmt --all --check`, and
+  `cargo clippy --locked --all-targets -- -D warnings` passed on both platforms.
+
+The targeted command is:
+
+```sh
+cargo test --locked --test device_access \
+  directional_channels_persist_and_live_changes_cover_duplicate_sessions -- --exact
+```
+
+The probe establishes a real registration race, but its expected-delivery
+failure differs from the hosted accepted-event timeout. A new hosted run is
+still needed to determine whether this synchronization fix resolves that
+failure as well.
