@@ -1,0 +1,12 @@
+{
+  "name": "rusty-tak-browser-prototype",
+  "private": true,
+  "type": "module",
+  "scripts": {"build": "tsc --noEmit && vite build"},
+  "dependencies": {
+    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82",
+    "effect": "4.1.6",
+    "maplibre-gl": "6.22.0"
+  },
+  "devDependencies": {"typescript": "7.0.2", "vite": "8.4.2"}
+}

@@ -1,0 +1,59 @@
+:root {
+  color-scheme: dark;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #e9f1f4;
+  background: #121b22;
+  --panel: #17242d;
+  --border: #31424c;
+  --dim: #a9bbc5;
+  --accent: #8ed5ff;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input { font: inherit; }
+button { cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.workspace { height: 100dvh; position: relative; }
+#map { position: absolute; inset: 64px 0 0 304px; background: #24333a; }
+.interface-frame { pointer-events: none; position: absolute; inset: 0; }
+.top-bar, .track-panel, .map-actions { pointer-events: auto; }
+.top-bar {
+  position: absolute; inset: 0 0 auto; height: 64px; display: flex; align-items: center;
+  padding: 0 24px; gap: 28px; background: #101a21; border-bottom: 1px solid var(--border);
+}
+.brand { display: flex; gap: 11px; align-items: center; font-weight: 720; white-space: nowrap; }
+.brand-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 7px; color: #0d1c27; background: #8ed5ff; font-size: 25px; }
+.top-bar h1 { font-size: 15px; font-weight: 580; border-left: 1px solid var(--border); padding-left: 26px; color: var(--dim); margin: 0; }
+.link-status { display: flex; gap: 8px; align-items: center; margin-left: auto; color: var(--dim); font-size: 13px; white-space: nowrap; }
+.status-light { width: 7px; height: 7px; border-radius: 50%; background: #f2ae6c; }
+.link-status.live .status-light { background: #6fe0aa; }
+.track-panel { position: absolute; inset: 64px auto 0 0; width: 304px; padding: 19px 14px; background: var(--panel); border-right: 1px solid var(--border); overflow-y: auto; }
+.panel-heading { display: flex; align-items: center; justify-content: space-between; margin: 0 4px 13px; }
+.panel-heading h2, .track-details h3 { margin: 0; font-size: 16px; }
+.track-count { font: 12px ui-monospace, monospace; color: var(--accent); background: #253e50; padding: 4px 8px; border-radius: 5px; }
+.search { width: 100%; padding: 10px 11px; border: 1px solid var(--border); border-radius: 6px; background: #101a21; color: inherit; font-size: 13px; }
+.track-list { margin-top: 12px; }
+.track-row { width: 100%; display: flex; align-items: center; gap: 11px; border: 1px solid transparent; background: transparent; color: inherit; text-align: left; padding: 10px 8px; border-radius: 6px; }
+.track-row:hover, .track-row.active { background: #203542; border-color: #33566d; }
+.track-icon { flex: 0 0 30px; height: 28px; display: grid; place-items: center; color: var(--accent); background: #243e50; border-radius: 6px; }
+.track-body { display: grid; gap: 5px; min-width: 0; font-size: 13px; }
+.track-body small, .track-details dd, .empty { color: var(--dim); font: 12px ui-monospace, monospace; }
+.track-details { border-top: 1px solid var(--border); margin-top: 16px; padding: 16px 6px; }
+.track-details dl { margin-bottom: 0; display: grid; gap: 9px; }
+.track-details dl div { display: flex; justify-content: space-between; font-size: 12px; }
+.track-details dd { margin: 0; }
+.map-actions { display: flex; gap: 6px; position: absolute; top: 78px; left: 319px; }
+.map-actions button { color: #e9f1f4; border: 1px solid #435763; background: #15252eea; border-radius: 5px; padding: 8px 10px; font-size: 12px; }
+.map-actions button:hover { background: #264355; }
+.track-marker { position: relative; border: 0; padding: 0; background: none; display: grid; place-items: center; width: 26px; height: 26px; }
+.marker-dot { width: 16px; height: 16px; border: 2px solid #162b37; background: var(--accent); transform: rotate(45deg); border-radius: 3px; box-shadow: 0 1px 5px #000b; }
+.marker-label { position: absolute; top: 28px; left: 50%; transform: translateX(-50%); white-space: nowrap; color: #edf8ff; background: #15252ef2; border: 1px solid #55717f; border-radius: 4px; padding: 4px 6px; font: 600 10px ui-monospace, monospace; }
+.track-marker.selected .marker-dot { background: #ffd96e; }
+.track-marker.selected .marker-label { border-color: #ffd96e; }
+@media (max-width: 690px) {
+  #map { inset: 58px 0 38% 0; }
+  .top-bar { height: 58px; padding: 0 12px; gap: 12px; }
+  .top-bar h1 { padding-left: 12px; }
+  .track-panel { inset: 62% 0 0; width: auto; border-right: 0; border-top: 1px solid var(--border); padding: 12px; }
+  .map-actions { top: 68px; left: 10px; }
+}
