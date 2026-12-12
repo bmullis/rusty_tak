@@ -228,15 +228,33 @@ fn intersects(a: Vertex, b: Vertex, c: Vertex, d: Vertex) -> bool {
 /// Only the HTTP share service can originate UIDs in this namespace. In
 /// particular, incoming CoT must not update or delete a browser-owned item.
 pub(crate) fn reserved_event(frame: &[u8]) -> std::io::Result<bool> {
-    let xml = std::str::from_utf8(frame).map_err(std::io::Error::other)?;
-    let doc = roxmltree::Document::parse(xml).map_err(std::io::Error::other)?;
-    let event = doc.root_element();
-    let reserved = |node: roxmltree::Node<'_, '_>| {
-        node.attribute("uid")
-            .is_some_and(|uid| uid.starts_with(UID_PREFIX))
-    };
-    Ok(reserved(event)
-        || event
-            .descendants()
-            .any(|node| node.has_tag_name("link") && reserved(node)))
+    use quick_xml::{Reader, events::Event};
+    use std::io::Error;
+
+    let mut reader = Reader::from_reader(frame);
+    let mut root = true;
+    loop {
+        match reader.read_event().map_err(Error::other)? {
+            Event::Start(tag) | Event::Empty(tag) => {
+                if root || tag.local_name().as_ref() == b"link" {
+                    // Decode only routing-relevant attributes. Leave unknown
+                    // detail and the original relay frame untouched.
+                    for attribute in tag.attributes() {
+                        let attribute = attribute.map_err(Error::other)?;
+                        if attribute.key.as_ref() == b"uid"
+                            && attribute
+                                .decoded_and_normalized_value(Default::default(), reader.decoder())
+                                .map_err(Error::other)?
+                                .starts_with(UID_PREFIX)
+                        {
+                            return Ok(true);
+                        }
+                    }
+                }
+                root = false;
+            }
+            Event::Eof => return Ok(false),
+            _ => (),
+        }
+    }
 }

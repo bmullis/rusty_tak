@@ -56,4 +56,4 @@ For the manual native observations, add `--native-checkpoints` and use two newly
 - Frozen pnpm install and `pnpm --dir tools/browser-map build`
 - `shared_objects.py` authenticated Chrome, HTTPS and XML CoT lifecycle, including a preexisting version-1 point store
 - `check_isolation.py … --browser-channel chrome` track, authorization and imagery regression
-- `shared_points.py … --placement-only` desktop and handheld point picker regression
+- Full `shared_points.py` walkthrough passed with desktop and handheld placement, sharing, channel filtering, reconnect, restart, withdrawal, a five-minute expiry and late join. The raw point removal arrived 95 ms after its stated expiry.
