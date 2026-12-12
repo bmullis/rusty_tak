@@ -658,7 +658,7 @@ def walkthrough(scenario, args, evidence, log, native):
                 });
             };
         }""")
-        coordinator.wait_for_function("typeof window.releaseMapPoll === 'function'")
+        coordinator.wait_for_function("() => typeof window.releaseMapPoll === 'function'")
         pending = []
         coordinator.route("**/map/api/points/*/withdraw", lambda route: pending.append(route), times=1)
         with coordinator.expect_request("**/map/api/points/*/withdraw"):
