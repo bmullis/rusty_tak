@@ -16,6 +16,9 @@ use std::{
 
 type Tls = Arc<Mutex<Stream>>;
 
+// ATAK can connect before its StateSaver restores archived shapes and routes.
+const OBJECT_REMOVAL_RETRY_DELAY: Duration = Duration::from_secs(5);
+
 /// Which policy check the recipient's writer applies just before writing.
 pub(crate) enum Route {
     /// A reply to this session only, such as a heartbeat echo.
@@ -263,8 +266,37 @@ impl Channel {
         let frame_limit = limits.frame_bytes;
         let federation = self.2.clone();
         let points = self.3.clone();
+        let monitor = self.1.clone();
         let writer = std::thread::spawn(move || {
-            while let Ok((route, mut delivery)) = incoming.recv() {
+            let mut retry_at = points
+                .as_ref()
+                .zip(writer_policy.as_ref())
+                .map(|_| Instant::now() + OBJECT_REMOVAL_RETRY_DELAY);
+            let mut retries = Vec::new().into_iter();
+            let deliveries = std::iter::from_fn(|| {
+                loop {
+                    if let Some((route, event)) = retries.next() {
+                        return Some((Route::Point(route), monitor.delivery(Arc::new(event))));
+                    }
+                    let Some(deadline) = retry_at else {
+                        return incoming.recv().ok();
+                    };
+                    let wait = deadline.saturating_duration_since(Instant::now());
+                    if wait.is_zero() {
+                        retry_at = None;
+                        if let (Some(points), Some((_, recipient))) = (&points, &writer_policy) {
+                            retries = points.retry_object_removals(recipient).into_iter();
+                        }
+                        continue;
+                    }
+                    match incoming.recv_timeout(wait) {
+                        Ok(delivery) => return Some(delivery),
+                        Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                        Err(mpsc::RecvTimeoutError::Disconnected) => return None,
+                    }
+                }
+            });
+            for (route, mut delivery) in deliveries {
                 let mut stream = writer_tls.lock().unwrap();
                 if writer_policy
                     .as_ref()

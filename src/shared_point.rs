@@ -438,17 +438,8 @@ impl Points {
         ) else {
             return Vec::new();
         };
-        let mut grants = std::collections::HashMap::new();
-        let (active, ended): (Vec<_>, Vec<_>) = points
-            .into_iter()
-            .filter(|p| {
-                *grants.entry(p.channel.clone()).or_insert_with(|| {
-                    self.devices
-                        .channel_grant(recipient, &p.channel)
-                        .map(|(_, receive)| receive)
-                        .unwrap_or(false)
-                })
-            })
+        let (active, ended): (Vec<_>, Vec<_>) = self
+            .receivable(recipient, points)
             .partition(|p| p.active(now));
         active
             .iter()
@@ -460,6 +451,42 @@ impl Points {
                     .map(|p| (p.delivery(true), p.removal(now))),
             )
             .collect()
+    }
+
+    /// Retry recently ended objects once after native map restoration has had
+    /// time to load its local archive. Spot Map replay stays on the join path.
+    pub(crate) fn retry_object_removals(&self, recipient: &str) -> Vec<(Delivery, Vec<u8>)> {
+        let now = now_ms();
+        let Ok(ended) = self.select(
+            "uid LIKE ?2 AND COALESCE(withdrawn_ms, expires_ms) > ?1
+             AND COALESCE(withdrawn_ms, expires_ms) <= ?3",
+            params![
+                now - REMOVAL_REPLAY.as_millis() as i64,
+                format!("{UID_PREFIX}%"),
+                now
+            ],
+        ) else {
+            return Vec::new();
+        };
+        self.receivable(recipient, ended)
+            .map(|point| (point.delivery(true), point.removal(now)))
+            .collect()
+    }
+
+    fn receivable<'a>(
+        &'a self,
+        recipient: &'a str,
+        points: Vec<Point>,
+    ) -> impl Iterator<Item = Point> + 'a {
+        let mut grants = std::collections::HashMap::new();
+        points.into_iter().filter(move |point| {
+            *grants.entry(point.channel.clone()).or_insert_with(|| {
+                self.devices
+                    .channel_grant(recipient, &point.channel)
+                    .map(|(_, receive)| receive)
+                    .unwrap_or(false)
+            })
+        })
     }
 
     /// Active points this viewer can currently receive, plus the viewer's own

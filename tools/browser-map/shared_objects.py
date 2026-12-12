@@ -40,6 +40,10 @@ class ObjectStream(CotStream):
         with self.lock:
             return next((e for e in self.events if e.get("uid") == uid), None)
 
+    def frames(self, uid):
+        with self.lock:
+            return [event for event in self.events if event.get("uid") == uid]
+
     def object_ids(self):
         with self.lock:
             return [e.get("uid") for e in self.events if e.get("uid").startswith("rt-map-object-")]
@@ -205,10 +209,14 @@ def verify_submission(scenario, fixtures, created, streams):
     # The encoded UID check covers decoded XML attributes as well.
     encoded = ET.tostring(forged).replace(b'uid="rt-map-object-', b'uid="&#114;t-map-object-', 1)
     send_cot(scenario, "other_sender", [encoded])
-    probe = b"atlas-positive-control"
-    send_cot(scenario, "other_sender", [ET.tostring(reference_frame(fixture, probe.decode()))])
+    probe_uid = "atlas-positive-control"
+    probe = reference_frame({**fixture, "name": "COT POSITIVE CONTROL"}, probe_uid)
+    send_cot(scenario, "other_sender", [ET.tostring(probe)])
     viewer = streams["viewer"]
-    viewer.wait(lambda stream: stream.frame(probe.decode()) is not None, what="post-denial positive control")
+    viewer.wait(lambda stream: stream.frame(probe_uid) is not None, what="post-denial positive control")
+    send_cot(scenario, "other_sender", [ET.tostring(delete_frame(
+        probe_uid, fixture["cotType"], "atlas-positive-control-delete",
+    ))])
     assert viewer.object_ids().count(target["uid"]) == 1
     for missing in (forged_uid, delete.get("uid"), child.get("uid")):
         assert viewer.frame(missing) is None, missing
@@ -306,14 +314,27 @@ def lifecycle(scenario, fixtures, created, streams, pages):
     assert view(scenario, "outsider") == []
     expect(outsider.locator(".object-row")).to_have_count(0)
     scenario.restart()
+    ended = [withdrawn["uid"], *expiring]
+    scenario.grant("revoked", "ops", "receive")
+    revoked = ObjectStream(scenario, "revoked")
     joined = ObjectStream(scenario, "viewer")
     try:
-        assert_replay(joined, active, [], [withdrawn["uid"], *expiring])
+        assert_replay(joined, active, [], ended)
+        assert_replay(revoked, active, [], ended)
+        scenario.grant("revoked", "ops", "none")
+        for uid in ended:
+            delete_uid = f"{uid}-delete"
+            joined.wait(lambda stream: len(stream.frames(delete_uid)) == 2, what=f"delayed removal of {uid}")
+            original, retry = joined.frames(delete_uid)
+            assert epoch(retry.get("stale")) > epoch(original.get("stale"))
+        assert all(len(revoked.frames(f"{uid}-delete")) == 1 for uid in ended)
     finally:
         joined.close()
+        revoked.close()
     return {"withdrawalRefusals": withdrawals, "withdrawn": withdrawn["uid"], "expiring": expiring,
             "sharedExpiry": expires_at, "reconnectAndRestart": "original expiry and authorized active items replayed",
-            "revokedReplay": [], "outage": "remote items hidden and private draft recovered", "endedReplay": "forced deletes only"}
+            "revokedReplay": [], "outage": "remote items hidden and private draft recovered", "endedReplay": "forced deletes only",
+            "delayedRemovals": "one fresh retry on join, suppressed after receive revocation"}
 
 
 def assert_replay(stream, active, expiring, ended):
@@ -515,6 +536,16 @@ def verify_legacy_point(scenario):
     return {"type": event.get("type"), "name": point["name"], "color": point["color"], "expiresAt": point["expiresAt"]}
 
 
+def verify_object_audit(scenario):
+    records = [dict(field.split("=", 1) for field in line.split()[1:])
+               for line in (scenario.dir / "server.log").read_text().splitlines()
+               if line.startswith("audit_v1 ") and "event=shared_map_object " in line]
+    assert any(record["outcome"] == "created" and record["actor"] == "peer"
+               and record["identity"] == scenario.identities["coordinator"] for record in records)
+    assert any(record["outcome"] == "expired" and record["actor"] == "server" for record in records)
+    return {"creation": "authenticated peer", "expiry": "server"}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
@@ -553,6 +584,8 @@ def main():
             if not args.raw_only:
                 result.update(browser_run(scenario, fixtures, args, evidence))
                 result["installedPoint"] = verify_legacy_point(scenario)
+                if not args.share_only:
+                    result["audit"] = verify_object_audit(scenario)
         finally:
             scenario.stop()
     if evidence:
