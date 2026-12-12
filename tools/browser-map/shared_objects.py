@@ -8,12 +8,13 @@ from math import log, radians, tan, pi
 import os
 from pathlib import Path
 import socket
+import sqlite3
 from tempfile import TemporaryDirectory
 import time
 import xml.etree.ElementTree as ET
 
-from demo import marker, publish
-from shared_points import CotStream, Scenario, epoch, now, stamp
+from demo import marker
+from shared_points import CotStream, Scenario, epoch, free_port, now, stamp
 
 HERE = Path(__file__).resolve().parent
 FIXTURES = HERE.parents[1] / "docs/evidence/browser-map-sharing/fixtures.json"
@@ -25,9 +26,14 @@ REFERENCE_TRACKS = [
 
 
 class ObjectStream(CotStream):
+    def __init__(self, scenario, alias):
+        self.raw = {}
+        super().__init__(scenario, alias, None)
+
     def record(self, frame):
         root = ET.fromstring(frame)
         with self.lock:
+            self.raw[root.get("uid")] = frame
             self.events.append(root)
 
     def frame(self, uid):
@@ -106,9 +112,13 @@ def share(page, scenario, fixture, evidence):
     page.get_by_role("button", name=kind.capitalize(), exact=True).click()
     draft = page.get_by_role("region", name=f"Draft {kind}")
     click_vertices(page, vertices)
-    if kind == "polygon":
-        draft.get_by_role("button", name="Undo last vertex").click()
+    if kind != "location":
+        label = "vertex" if kind == "polygon" else "waypoint"
+        draft.get_by_role("button", name=f"Undo last {label}").click()
         click_vertices(page, vertices[-1:])
+    else:
+        click_vertices(page, [{"latitude": vertices[0]["latitude"] + 0.0004, "longitude": vertices[0]["longitude"]}])
+        click_vertices(page, vertices)
     draft.get_by_role("button", name="Rename").click()
     draft.get_by_label("Name").fill(name)
     channels = draft.get_by_label("Channel")
@@ -139,17 +149,197 @@ def view(scenario, alias):
     return scenario.view(alias)["objects"]
 
 
+def object_request(fixture, **changes):
+    return {
+        "kind": fixture["kind"], "name": fixture["name"], "vertices": fixture["vertices"],
+        "expiresAt": time.time() + 3600, "channel": "ops", **changes,
+    }
+
+
+def verify_submission(scenario, fixtures, created, streams):
+    fixture = fixtures[0]
+    vertices = fixture["vertices"]
+    expected = [("receive only", "viewer", object_request(fixture), {}, 403),
+                ("other channel viewer", "outsider", object_request(fixture), {}, 403),
+                ("unregistered", "unregistered", object_request(fixture), {}, 403),
+                ("no certificate", None, object_request(fixture), {}, 401),
+                ("cross origin", "coordinator", object_request(fixture), {"origin": "https://example.invalid"}, 403),
+                ("no origin", "coordinator", object_request(fixture), {"origin": False}, 403),
+                ("form content type", "coordinator", object_request(fixture), {"content_type": "text/plain"}, 403),
+                ("multiple channels", "coordinator", object_request(fixture, channel=["ops", "logistics"]), {}, 400),
+                ("origin override", "coordinator", object_request(fixture, creator="another-device"), {}, 400),
+                ("unsupported type", "coordinator", object_request(fixture, kind="unknown"), {}, 400),
+                ("too many vertices", "coordinator", object_request(fixture, vertices=vertices * 33), {}, 400),
+                ("no vertices", "coordinator", object_request(fixture, vertices=[]), {}, 400),
+                ("invalid latitude", "coordinator", object_request(fixture, vertices=[
+                    {**vertices[0], "latitude": 100}, *vertices[1:],
+                ]), {}, 400)]
+    if polygon := next((item for item in fixtures if item["kind"] == "polygon"), None):
+        a, b, c, d = polygon["vertices"]
+        expected += [
+            ("self intersection", "coordinator", object_request(polygon, vertices=[a, c, b, d]), {}, 400),
+            ("already closed polygon", "coordinator", object_request(polygon, vertices=[a, b, c, d, a]), {}, 400),
+        ]
+    if route := next((item for item in fixtures if item["kind"] == "route"), None):
+        a, b, c = route["vertices"]
+        expected += [
+            ("adjacent duplicate", "coordinator", object_request(route, vertices=[a, b, b, c]), {}, 400),
+            ("date line crossing", "coordinator", object_request(route, vertices=[a, {**b, "longitude": 179}]), {}, 400),
+        ]
+    observed = {}
+    for case, alias, body, headers, status in expected:
+        actual, _ = scenario.request(alias, "POST", OBJECTS, body, **headers)
+        assert actual == status, (case, actual, status)
+        observed[case] = actual
+
+    forged_uid = "atlas-no-send"
+    send_cot(scenario, "viewer", [ET.tostring(reference_frame(fixture, forged_uid))])
+    # Another sender has legitimate ops send access. Even that sender may
+    # neither replace a browser object's event nor delete it by UID.
+    target = created[fixture["kind"]]
+    forged = reference_frame(fixture, target["uid"])
+    forged.find("detail/contact").set("callsign", "ATLAS FORGERY")
+    delete = delete_frame(target["uid"], fixture["cotType"], uid="atlas-untrusted-delete")
+    child = reference_frame(fixture, target["uid"] + ".1")
+    send_cot(scenario, "other_sender", [ET.tostring(node) for node in (forged, delete, child)])
+    # The encoded UID check covers decoded XML attributes as well.
+    encoded = ET.tostring(forged).replace(b'uid="rt-map-object-', b'uid="&#114;t-map-object-', 1)
+    send_cot(scenario, "other_sender", [encoded])
+    probe = b"atlas-positive-control"
+    send_cot(scenario, "other_sender", [ET.tostring(reference_frame(fixture, probe.decode()))])
+    viewer = streams["viewer"]
+    viewer.wait(lambda stream: stream.frame(probe.decode()) is not None, what="post-denial positive control")
+    assert viewer.object_ids().count(target["uid"]) == 1
+    for missing in (forged_uid, delete.get("uid"), child.get("uid")):
+        assert viewer.frame(missing) is None, missing
+    assert {item["uid"] for item in view(scenario, "viewer")} == {item["uid"] for item in created.values()}
+    return {"httpsRefusals": observed, "cotSubmissions": {
+        "receiveOnly": "no delivery", "reservedUid": "no update", "reservedChildUid": "no delivery",
+        "encodedReservedUid": "no update", "forcedDeleteTarget": "no delivery",
+        "ordinaryOpsFrameAfterRefusals": "delivered",
+    }}
+
+
+def delete_frame(target, cot_type, uid):
+    event = reference_frame({"kind": "location", "cotType": "t-x-d-d", "name": "ATLAS DELETE",
+                             "vertices": [{"latitude": 0, "longitude": 0}]}, uid)
+    detail = event.find("detail")
+    detail.clear()
+    ET.SubElement(detail, "link", uid=target, relation="none", type=cot_type)
+    ET.SubElement(detail, "__forcedelete")
+    return event
+
+
+def lifecycle(scenario, fixtures, created, streams, pages):
+    from playwright.sync_api import expect
+
+    author, viewer, outsider = (pages[key] for key in ("coordinator", "viewer", "outsider"))
+    withdrawn = dict(next(iter(created.values())))
+    withdraw_path = f"{OBJECTS}/{withdrawn['uid']}/withdraw"
+    name = withdrawn["name"]
+    withdrawals = {}
+    for alias, expected in (("other_sender", 403), ("outsider", 404)):
+        status, _ = scenario.request(alias, "POST", withdraw_path, {})
+        assert status == expected, (alias, status)
+        withdrawals[alias] = status
+    scenario.grant("coordinator", "ops", "receive")
+    status, _ = scenario.request("coordinator", "POST", withdraw_path, {})
+    assert status == 403
+    withdrawals["creator without send"] = status
+    row(author, name).click()
+    expect(author.get_by_text("Send access to ops is needed to withdraw")).to_be_visible()
+    scenario.grant("coordinator", "ops", "both")
+    author.get_by_role("button", name=f"Withdraw {name}").click()
+    author.get_by_role("button", name=f"Confirm withdrawal of {name}").click()
+    expect(row(author, name)).to_have_count(0)
+    expect(row(viewer, name)).to_have_count(0)
+    active = {item["uid"]: item for item in created.values() if item["uid"] != withdrawn["uid"]}
+    expires_at = round(time.time() + 60)
+    expiring = {}
+    for fixture in fixtures:
+        name = "EXPIRING " + fixture["kind"].upper()
+        status, reply = scenario.request("coordinator", "POST", OBJECTS, object_request(
+            fixture, name=name, expiresAt=expires_at,
+        ))
+        assert status == 201, reply
+        expiring[reply["uid"]] = name
+        expect(row(viewer, name)).to_be_visible()
+
+    # Reconnect while active, including a receiver revoked while disconnected.
+    for alias in ("viewer", "revoked"):
+        streams[alias].close()
+    scenario.grant("revoked", "ops", "none")
+    for alias in ("viewer", "revoked"):
+        streams[alias] = ObjectStream(scenario, alias)
+    assert view(scenario, "revoked") == []
+    assert_replay(streams["viewer"], active, expiring, [withdrawn["uid"]])
+
+    # Take the HTTPS feed down with a private draft still open. The next
+    # successful snapshot should recover visibility and leave this draft intact.
+    author.get_by_role("button", name="Share an object").click()
+    author.get_by_role("button", name="Polygon", exact=True).click()
+    draft = author.get_by_role("region", name="Draft polygon")
+    author.locator(".maplibregl-canvas").press("Enter")
+    expect(draft.get_by_text("1 of 32 vertices", exact=False)).to_be_visible()
+    scenario.stop()
+    expect(viewer.locator(".link-status")).to_have_text("Reconnecting")
+    expect(viewer.locator(".object-row")).to_have_count(0)
+    expect(viewer.locator(".point-marker[data-geometry]")).to_have_count(0)
+    expect(draft.get_by_text("1 of 32 vertices", exact=False)).to_be_visible()
+    scenario.start(**scenario.start_options)
+    expect(viewer.locator(".link-status")).to_have_text("Connected")
+    expect(draft.get_by_text("1 of 32 vertices", exact=False)).to_be_visible()
+    draft.get_by_role("button", name="Discard").click()
+    late = ObjectStream(scenario, "late")
+    try:
+        assert_replay(late, active, expiring, [withdrawn["uid"]])
+        for uid, name in expiring.items():
+            late.wait(lambda stream: stream.frame(f"{uid}-delete") is not None,
+                      timeout=max(15, expires_at - time.time() + 10), what=f"expiry of {name}")
+            expect(row(viewer, name)).to_have_count(0)
+        assert {item["uid"] for item in view(scenario, "viewer")} == set(active)
+    finally:
+        late.close()
+
+    assert not streams["outsider"].object_ids()
+    assert not streams["revoked"].object_ids()
+    assert view(scenario, "outsider") == []
+    expect(outsider.locator(".object-row")).to_have_count(0)
+    scenario.restart()
+    joined = ObjectStream(scenario, "viewer")
+    try:
+        assert_replay(joined, active, [], [withdrawn["uid"], *expiring])
+    finally:
+        joined.close()
+    return {"withdrawalRefusals": withdrawals, "withdrawn": withdrawn["uid"], "expiring": expiring,
+            "sharedExpiry": expires_at, "reconnectAndRestart": "original expiry and authorized active items replayed",
+            "revokedReplay": [], "outage": "remote items hidden and private draft recovered", "endedReplay": "forced deletes only"}
+
+
+def assert_replay(stream, active, expiring, ended):
+    for uid in [*active, *expiring]:
+        stream.wait(lambda session: session.frame(uid) is not None, what=f"replay of {uid}")
+        if uid in active:
+            assert epoch(stream.frame(uid).get("stale")) == active[uid]["expiresAt"]
+    for uid in ended:
+        stream.wait(lambda session: session.frame(f"{uid}-delete") is not None, what=f"removal of {uid}")
+        removal = stream.frame(f"{uid}-delete")
+        assert removal.find("detail/link").get("uid") == uid
+        assert removal.find("detail/__forcedelete") is not None
+        assert stream.frame(uid) is None
+
+
 def browser_run(scenario, fixtures, args, evidence):
     from playwright.sync_api import expect, sync_playwright
 
     map_port = scenario.map_port
     origin = f"https://localhost:{map_port}"
     os.environ["NODE_EXTRA_CA_CERTS"] = str(scenario.dir / "ca.pem")
-    streams = {alias: ObjectStream(scenario, alias, None) for alias in ("viewer", "outsider", "revoked")}
+    streams = {alias: ObjectStream(scenario, alias) for alias in ("viewer", "outsider", "revoked")}
     errors = []
     try:
-        publish(scenario.client("other_sender"), scenario.cot_port, [
-            marker(uid, name, lat, lon, ttl=300) for uid, name, lat, lon in REFERENCE_TRACKS
+        send_cot(scenario, "other_sender", [
+            marker(uid, name, lat, lon, ttl=300).encode() for uid, name, lat, lon in REFERENCE_TRACKS
         ])
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(channel=args.browser_channel)
@@ -205,14 +395,27 @@ def browser_run(scenario, fixtures, args, evidence):
                 frames[kind] = ET.tostring(event, encoding="unicode")
             assert view(scenario, "outsider") == []
             expect(outsider.get_by_text("No active shared objects")).to_be_visible()
+            expect(outsider.locator(".point-marker[data-geometry]")).to_have_count(0)
+            browser_denial = outsider.evaluate("""async ({path, body}) => (await fetch(path, {
+                method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+            })).status""", {"path": OBJECTS, "body": object_request(fixtures[0])})
+            assert browser_denial == 403
             if evidence:
                 viewer.get_by_role("button", name="Fit to map items").click()
                 viewer.wait_for_timeout(500)
                 viewer.screenshot(path=evidence / "browser-authorized.png")
                 outsider.screenshot(path=evidence / "browser-outsider.png")
             assert not streams["outsider"].object_ids()
+            results = {"browser": f"{args.browser_channel} {browser.version}", "objects": created, "wire": frames,
+                       "outsider": {"rows": 0, "markers": 0, "cotFrames": 0, "browserCreateStatus": browser_denial}}
+            if args.native_checkpoints:
+                input("ATAK browser shares: inspect the three ATLAS objects and save captures, then press Enter. ")
+            if not args.share_only:
+                results.update(verify_submission(scenario, fixtures, created, streams))
+                results["lifecycle"] = lifecycle(scenario, fixtures, created, streams, pages)
+                if args.native_checkpoints:
+                    input("ATAK after expiry and withdrawal: inspect the remaining objects, then press Enter. ")
             assert not errors, errors
-            results = {"browser": f"{args.browser_channel} {browser.version}", "objects": created, "wire": frames}
             browser.close()
             return results
     finally:
@@ -225,26 +428,91 @@ def send_cot(scenario, alias, frames):
     with socket.create_connection(("127.0.0.1", scenario.cot_port), timeout=5) as raw:
         with scenario.client(alias).wrap_socket(raw, server_hostname="localhost") as tls:
             tls.sendall(b"".join(frames) + heartbeat)
-            with tls.makefile("rb") as echo:
-                assert echo.read(len(heartbeat)) == heartbeat
+            pending = b""
+            while data := tls.recv(65536):
+                pending += data
+                if heartbeat in pending:
+                    return
+                pending = pending[-len(heartbeat):]
+            raise AssertionError("CoT session closed before its heartbeat echo")
 
 
 def raw_run(scenario, fixtures):
-    viewer = ObjectStream(scenario, "viewer", None)
-    outsider = ObjectStream(scenario, "outsider", None)
+    viewer = ObjectStream(scenario, "viewer")
+    outsider = ObjectStream(scenario, "outsider")
     try:
         frames = [ET.tostring(reference_frame(fixture), encoding="utf-8") for fixture in fixtures]
         roots = list(map(ET.fromstring, frames))
         send_cot(scenario, "other_sender", frames)
-        for root in roots:
+        for root, frame in zip(roots, frames):
             uid = root.get("uid")
             viewer.wait(lambda stream: stream.frame(uid) is not None, what=uid)
-            assert ET.tostring(viewer.frame(uid)) == ET.tostring(root)
+            assert viewer.raw[uid] == frame
             assert outsider.frame(uid) is None
         return {"referenceFramesThroughRustyTAK": [frame.decode() for frame in frames]}
     finally:
         viewer.close()
         outsider.close()
+
+
+def provision_native(scenario):
+    """Create test-only bundles for a fresh ATAK stream configured by the operator."""
+    scenario.device("native_receiver")
+    scenario.grant("native_receiver", "ops", "receive")
+    scenario.device("native_outsider")
+    scenario.grant("native_outsider", "logistics", "receive")
+    scenario.command(scenario.openssl, "pkcs12", "-export", "-jdktrust", "anyExtendedKeyUsage",
+                     "-in", "ca.pem", "-nokeys", "-name", "atlas-local-ca",
+                     "-passout", "pass:atlastest", "-out", "atlas-local-ca.p12")
+    for alias in ("native_receiver", "native_outsider"):
+        scenario.command(scenario.openssl, "pkcs12", "-export", "-in", f"{alias}.pem",
+                         "-inkey", f"{alias}.key", "-name", alias,
+                         "-passout", "pass:atlastest", "-out", f"{alias}.p12")
+
+
+def prepare_native_clients(scenario):
+    print(f"Disposable credentials in {scenario.dir}: atlas-local-ca.p12, native_receiver.p12, native_outsider.p12")
+    print("Bundle password: atlastest")
+    print(f"Use 'adb -s EMULATOR reverse tcp:28089 tcp:{scenario.cot_port}' on each disposable emulator.")
+    input("Connect the ATAK streams to localhost:28089:ssl with separate identities, then press Enter. ")
+
+
+def install_legacy_point(scenario):
+    """Seed the pre-objects version-1 point store without the new binary."""
+    created = round(time.time() * 1000)
+    path = scenario.dir / "points.sqlite"
+    with sqlite3.connect(path) as db:
+        db.executescript("""
+            CREATE TABLE point_schema(version INTEGER PRIMARY KEY CHECK(version=1));
+            INSERT INTO point_schema VALUES(1);
+            CREATE TABLE points(uid TEXT PRIMARY KEY, name TEXT NOT NULL, latitude REAL NOT NULL,
+              longitude REAL NOT NULL, channel TEXT NOT NULL, creator TEXT NOT NULL, created_ms INTEGER NOT NULL,
+              expires_ms INTEGER NOT NULL, withdrawn_ms INTEGER, color INTEGER NOT NULL DEFAULT -65536,
+              CHECK(expires_ms > created_ms));
+            CREATE INDEX points_expiry ON points(expires_ms);
+        """)
+        db.execute("INSERT INTO points VALUES(?, 'INSTALLED POINT', 35.001, -110.008, 'ops', ?, ?, ?, NULL, -16776961)",
+                   ("rt-point-atlas-installed", scenario.identities["coordinator"], created, created + 3600000))
+
+
+def verify_legacy_point(scenario):
+    sharing = scenario.view("viewer")
+    point, = sharing["points"]
+    assert point["name"] == "INSTALLED POINT" and point["color"] == -16776961
+    assert "geometry" not in point
+    assert scenario.view("outsider")["points"] == []
+    viewer = ObjectStream(scenario, "viewer")
+    try:
+        viewer.wait(lambda stream: stream.frame(point["uid"]) is not None, what="installed point replay")
+        event = viewer.frame(point["uid"])
+        assert event.get("type") == "b-m-p-s-m"
+        assert event.find("detail/usericon").get("iconsetpath") == "COT_MAPPING_SPOTMAP/b-m-p-s-m/-16776961"
+        assert epoch(event.get("stale")) == point["expiresAt"]
+    finally:
+        viewer.close()
+    cli = scenario.command(scenario.binary, "point", "list", "--store", "points.sqlite")
+    assert len(cli.splitlines()) == 1 and cli.startswith(point["uid"])
+    return {"type": event.get("type"), "name": point["name"], "color": point["color"], "expiresAt": point["expiresAt"]}
 
 
 def main():
@@ -254,7 +522,10 @@ def main():
     parser.add_argument("--browser-channel", default="chrome")
     parser.add_argument("--evidence", type=Path)
     parser.add_argument("--raw-only", action="store_true")
+    parser.add_argument("--share-only", action="store_true", help="Skip denial, durability and expiry checks")
     parser.add_argument("--kind", action="append", choices=["polygon", "route", "location"])
+    parser.add_argument("--native-checkpoints", action="store_true",
+                        help="Prepare fresh PKCS#12 bundles and pause for manual observations on disposable ATAK runtimes")
     args = parser.parse_args()
     fixtures = [f for f in json.loads(FIXTURES.read_text()) if not args.kind or f["kind"] in args.kind]
     evidence = args.evidence and args.evidence.resolve()
@@ -263,11 +534,25 @@ def main():
     with TemporaryDirectory(prefix="rustytak-map-shares-") as directory:
         scenario = Scenario(Path(directory), args.binary.resolve(), args.openssl, HERE / "dist", log=print)
         scenario.provision()
-        scenario.start(points=None if args.raw_only else "points.sqlite")
+        if args.native_checkpoints:
+            provision_native(scenario)
+        if not args.raw_only:
+            install_legacy_point(scenario)
+        scenario.start(points=None if args.raw_only else "points.sqlite",
+                       cot_port=free_port(), map_port=free_port())
         try:
+            if args.native_checkpoints:
+                prepare_native_clients(scenario)
             result = raw_run(scenario, fixtures)
+            if args.native_checkpoints:
+                input("ATAK source CoT fixtures: inspect the map and save captures, then press Enter. ")
+                send_cot(scenario, "other_sender", [
+                    ET.tostring(delete_frame(f"atlas-reference-{fixture['kind']}", fixture["cotType"],
+                                             uid=f"atlas-reference-delete-{fixture['kind']}"))
+                    for fixture in fixtures])
             if not args.raw_only:
                 result.update(browser_run(scenario, fixtures, args, evidence))
+                result["installedPoint"] = verify_legacy_point(scenario)
         finally:
             scenario.stop()
     if evidence:

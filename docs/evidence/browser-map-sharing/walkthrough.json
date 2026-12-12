@@ -1,0 +1,152 @@
+{
+  "referenceFramesThroughRustyTAK": [
+    "<event version=\"2.0\" uid=\"atlas-reference-polygon\" type=\"u-d-f\" time=\"2026-12-12T16:18:17.201Z\" start=\"2026-12-12T16:18:17.201Z\" stale=\"2026-12-12T16:23:17.201Z\" how=\"h-e\"><point lat=\"35.0015\" lon=\"-110.00075\" hae=\"9999999.0\" ce=\"9999999.0\" le=\"9999999.0\" /><detail><contact callsign=\"ATLAS POLYGON\" /><link point=\"35.003000,-110.003000\" /><link point=\"35.003000,-109.998000\" /><link point=\"35.000000,-109.999000\" /><link point=\"35.000000,-110.003000\" /><link point=\"35.003000,-110.003000\" /><strokeColor value=\"-13447937\" /><fillColor value=\"1077079295\" /><strokeWeight value=\"3.0\" /></detail></event>",
+    "<event version=\"2.0\" uid=\"atlas-reference-route\" type=\"b-m-r\" time=\"2026-12-12T16:18:17.201Z\" start=\"2026-12-12T16:18:17.201Z\" stale=\"2026-12-12T16:23:17.201Z\" how=\"h-e\"><point lat=\"34.998\" lon=\"-110.003\" hae=\"9999999.0\" ce=\"9999999.0\" le=\"9999999.0\" /><detail><contact callsign=\"ATLAS ROUTE\" /><link point=\"34.998000,-110.003000\" type=\"b-m-p-w\" uid=\"atlas-reference-route.1\" callsign=\"WP 1\" remarks=\"\" relation=\"c\" /><link point=\"34.998000,-109.999000\" type=\"b-m-p-w\" uid=\"atlas-reference-route.2\" callsign=\"WP 2\" remarks=\"\" relation=\"c\" /><link point=\"34.996000,-109.997000\" type=\"b-m-p-w\" uid=\"atlas-reference-route.3\" callsign=\"WP 3\" remarks=\"\" relation=\"c\" /><link_attr color=\"-12090369\" type=\"On Foot\" method=\"Walking\" stroke=\"3\" prefix=\"WP\" /></detail></event>",
+    "<event version=\"2.0\" uid=\"atlas-reference-location\" type=\"b-m-p-s-p-loc\" time=\"2026-12-12T16:18:17.201Z\" start=\"2026-12-12T16:18:17.201Z\" stale=\"2026-12-12T16:23:17.201Z\" how=\"h-e\"><point lat=\"34.996\" lon=\"-110.004\" hae=\"9999999.0\" ce=\"9999999.0\" le=\"9999999.0\" /><detail><contact callsign=\"ATLAS LOCATION\" /></detail></event>"
+  ],
+  "browser": "chrome 158.0.8127.108",
+  "objects": {
+    "polygon": {
+      "canWithdraw": false,
+      "channel": "ops",
+      "createdAt": 1797092306.363,
+      "expiresAt": 1797095905.0,
+      "geometry": {
+        "kind": "polygon",
+        "vertices": [
+          {
+            "latitude": 35.003016,
+            "longitude": -110.003004
+          },
+          {
+            "latitude": 35.003016,
+            "longitude": -109.998026
+          },
+          {
+            "latitude": 35.000028,
+            "longitude": -109.999013
+          },
+          {
+            "latitude": 35.000028,
+            "longitude": -110.003004
+          }
+        ]
+      },
+      "latitude": 35.001522,
+      "longitude": -110.00076175000001,
+      "mine": false,
+      "name": "ATLAS POLYGON",
+      "uid": "rt-map-object-6f42e64d5df15c8afc6e5b3e5c33f95d"
+    },
+    "route": {
+      "canWithdraw": false,
+      "channel": "ops",
+      "createdAt": 1797092309.54,
+      "expiresAt": 1797095908.0,
+      "geometry": {
+        "kind": "route",
+        "vertices": [
+          {
+            "latitude": 34.998024,
+            "longitude": -110.003004
+          },
+          {
+            "latitude": 34.998024,
+            "longitude": -109.999013
+          },
+          {
+            "latitude": 34.99602,
+            "longitude": -109.997039
+          }
+        ]
+      },
+      "latitude": 34.998024,
+      "longitude": -110.003004,
+      "mine": false,
+      "name": "ATLAS ROUTE",
+      "uid": "rt-map-object-437695d2284db75e975b0c472190c86c"
+    },
+    "location": {
+      "canWithdraw": false,
+      "channel": "ops",
+      "createdAt": 1797092312.687,
+      "expiresAt": 1797095911.0,
+      "geometry": {
+        "kind": "location",
+        "vertices": [
+          {
+            "latitude": 34.99602,
+            "longitude": -110.004034
+          }
+        ]
+      },
+      "latitude": 34.99602,
+      "longitude": -110.004034,
+      "mine": false,
+      "name": "ATLAS LOCATION",
+      "uid": "rt-map-object-f80f8732663ba994f825c45737741730"
+    }
+  },
+  "wire": {
+    "polygon": "<event version=\"2.0\" uid=\"rt-map-object-6f42e64d5df15c8afc6e5b3e5c33f95d\" type=\"u-d-f\" time=\"2026-12-12T16:18:26.363Z\" start=\"2026-12-12T16:18:26.363Z\" stale=\"2026-12-12T17:18:25.000Z\" how=\"h-g-i-g-o\"><point lat=\"35.001522\" lon=\"-110.000762\" hae=\"9999999.0\" ce=\"9999999.0\" le=\"9999999.0\" /><detail><contact callsign=\"ATLAS POLYGON\" /><remarks>Shared on ops until 2026-12-12T17:18:25.000Z</remarks><link point=\"35.003016,-110.003004\" /><link point=\"35.003016,-109.998026\" /><link point=\"35.000028,-109.999013\" /><link point=\"35.000028,-110.003004\" /><link point=\"35.003016,-110.003004\" /><strokeColor value=\"-13447937\" /><fillColor value=\"1077079295\" /><strokeWeight value=\"3.0\" /><__shapeExtras editable=\"false\" cpvis=\"true\" /></detail></event>",
+    "route": "<event version=\"2.0\" uid=\"rt-map-object-437695d2284db75e975b0c472190c86c\" type=\"b-m-r\" time=\"2026-12-12T16:18:29.540Z\" start=\"2026-12-12T16:18:29.540Z\" stale=\"2026-12-12T17:18:28.000Z\" how=\"h-g-i-g-o\"><point lat=\"34.998024\" lon=\"-110.003004\" hae=\"9999999.0\" ce=\"9999999.0\" le=\"9999999.0\" /><detail><contact callsign=\"ATLAS ROUTE\" /><remarks>Shared on ops until 2026-12-12T17:18:28.000Z</remarks><link point=\"34.998024,-110.003004\" uid=\"rt-map-object-437695d2284db75e975b0c472190c86c.1\" type=\"b-m-p-w\" relation=\"c\" callsign=\"WP 1\" remarks=\"\" /><link point=\"34.998024,-109.999013\" uid=\"rt-map-object-437695d2284db75e975b0c472190c86c.2\" type=\"b-m-p-w\" relation=\"c\" callsign=\"WP 2\" remarks=\"\" /><link point=\"34.996020,-109.997039\" uid=\"rt-map-object-437695d2284db75e975b0c472190c86c.3\" type=\"b-m-p-w\" relation=\"c\" callsign=\"WP 3\" remarks=\"\" /><link_attr color=\"-12090369\" type=\"On Foot\" method=\"Walking\" stroke=\"3\" prefix=\"WP\" /></detail></event>",
+    "location": "<event version=\"2.0\" uid=\"rt-map-object-f80f8732663ba994f825c45737741730\" type=\"b-m-p-s-p-loc\" time=\"2026-12-12T16:18:32.687Z\" start=\"2026-12-12T16:18:32.687Z\" stale=\"2026-12-12T17:18:31.000Z\" how=\"h-g-i-g-o\"><point lat=\"34.996020\" lon=\"-110.004034\" hae=\"9999999.0\" ce=\"9999999.0\" le=\"9999999.0\" /><detail><contact callsign=\"ATLAS LOCATION\" /><remarks>Shared on ops until 2026-12-12T17:18:31.000Z</remarks><precisionlocation altsrc=\"???\" /></detail></event>"
+  },
+  "outsider": {
+    "rows": 0,
+    "markers": 0,
+    "cotFrames": 0,
+    "browserCreateStatus": 403
+  },
+  "httpsRefusals": {
+    "receive only": 403,
+    "other channel viewer": 403,
+    "unregistered": 403,
+    "no certificate": 401,
+    "cross origin": 403,
+    "no origin": 403,
+    "form content type": 403,
+    "multiple channels": 400,
+    "origin override": 400,
+    "unsupported type": 400,
+    "too many vertices": 400,
+    "no vertices": 400,
+    "invalid latitude": 400,
+    "self intersection": 400,
+    "already closed polygon": 400,
+    "adjacent duplicate": 400,
+    "date line crossing": 400
+  },
+  "cotSubmissions": {
+    "receiveOnly": "no delivery",
+    "reservedUid": "no update",
+    "reservedChildUid": "no delivery",
+    "encodedReservedUid": "no update",
+    "forcedDeleteTarget": "no delivery",
+    "ordinaryOpsFrameAfterRefusals": "delivered"
+  },
+  "lifecycle": {
+    "withdrawalRefusals": {
+      "other_sender": 403,
+      "outsider": 404,
+      "creator without send": 403
+    },
+    "withdrawn": "rt-map-object-6f42e64d5df15c8afc6e5b3e5c33f95d",
+    "expiring": {
+      "rt-map-object-ebe8137a61ad49293c3dbb31e2034d17": "EXPIRING POLYGON",
+      "rt-map-object-b5ec1b2dbd70c5bb7bf0b70482666354": "EXPIRING ROUTE",
+      "rt-map-object-5d50682d045036a14f36286f55de0b04": "EXPIRING LOCATION"
+    },
+    "sharedExpiry": 1797092381,
+    "reconnectAndRestart": "original expiry and authorized active items replayed",
+    "revokedReplay": [],
+    "outage": "remote items hidden and private draft recovered",
+    "endedReplay": "forced deletes only"
+  },
+  "installedPoint": {
+    "type": "b-m-p-s-m",
+    "name": "INSTALLED POINT",
+    "color": -16776961,
+    "expiresAt": 1797095897.176
+  }
+}

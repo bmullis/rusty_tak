@@ -64,7 +64,7 @@ Pass the resulting directory to `--map-basemap`. [Low-light design](../../docs/b
 
 ## Map workspace
 
-Use the **Tracks** and **Shared points** views to browse map items. Selecting a row or its marker opens the same inspector. **Layers** shows the server’s configured basemap, and **Fit** frames visible map items. Times are formatted in the browser’s locale, with UTC available in the inspector.
+Use **Tracks**, **Shared points**, and **Shared objects** to browse map items. Selecting a row or its map representation opens the same inspector. **Layers** shows the server’s configured basemap, and **Fit** frames visible map items. Times are formatted in the browser’s locale, with UTC available in the inspector.
 
 ## Shared points
 
@@ -90,6 +90,14 @@ uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/shared_
 ```
 
 The full walkthrough takes about six minutes because it includes a five-minute expiry and a late join. Use `--placement-only` for the short Chrome check of point placement, dragging and live resize with three authenticated tracks. Pass `--openssl` with OpenSSL 3 if the system CLI is LibreSSL, and `--basemap DIR` to load tiles. The full walkthrough records 503 responses and failed tracks polls in `walkthrough.json` and fails on other console errors. To include ATAK, pass `--native-ca-dir`, `--native-client`, `--cot-port`, `--adb` and `--pause`. The harness then grants the device's certificate receive access, restarts ATAK at each case and waits for a `continue-NAME` file before moving on. That leaves time to navigate ATAK and capture its screen.
+
+## Shared objects
+
+With the same `--point-store`, use **Share an object** to choose Polygon, Route, or Location. Click or tap to add vertices or waypoints in order. With focus on the map, Enter uses the center. Undo removes the last vertex or waypoint. For a Location, select another position to move it. Rename the draft if needed, choose one channel, and review the local and UTC expiry before sharing. Open **Shared objects** or select an object on the map to inspect its coordinates, channel, expiry and any withdrawal action. A temporary loss of the map feed hides shared content and preserves the draft.
+
+Polygons take 3–32 distinct vertices and close automatically. Routes take 2–32 ordered waypoints with distinct adjacent positions and different start and end positions. A Location takes one coordinate. Object coordinates use six decimal places within the browser's Web Mercator extent, and edges crossing the date line are refused. The server allows up to 256 active objects in addition to the point limit. On startup it adds a separate table inside an installed point store.
+
+The browser reads objects in `sharing.objects` from `GET /map/api/tracks`. To share, send same-origin JSON to `POST /map/api/objects` with `kind` (`polygon`, `route`, or `location`), `name`, `vertices` (ordered objects with `latitude` and `longitude`), `channel`, and `expiresAt` (Unix seconds). The creator can send `POST /map/api/objects/{uid}/withdraw` while they have send access. Active object replay, expiry and forced-delete replay follow the point workflow. An ordinary CoT sender cannot replace these objects or send a deletion targeting their server-assigned UIDs. Native display qualification is tracked in the walkthrough. [Results and reproduction](../../docs/evidence/browser-map-sharing/README.md)
 
 ## Visibility and retention
 
