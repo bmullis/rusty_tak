@@ -19,6 +19,7 @@ pub mod plugin;
 pub mod profile;
 pub mod relay;
 pub mod server;
+mod shared_geometry;
 pub mod shared_point;
 mod tak_proto;
 use quick_xml::{Reader, events::Event};

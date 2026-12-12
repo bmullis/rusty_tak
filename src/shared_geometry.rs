@@ -1,0 +1,166 @@
+//! Geometry accepted from the browser and its native CoT representation.
+use crate::shared_point::Refusal;
+use serde_json::{Value, json};
+use std::fmt::Write;
+
+pub(crate) const UID_PREFIX: &str = "rt-map-object-";
+const MAX_VERTICES: usize = 32;
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Geometry {
+    vertices: Vec<Vertex>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Vertex {
+    latitude: f64,
+    longitude: f64,
+}
+
+impl Vertex {
+    fn parse(value: &Value) -> Option<Self> {
+        let fields = value.as_object()?;
+        if fields.len() != 2 {
+            return None;
+        }
+        let coordinate = |key: &str, limit: f64| {
+            let value = fields.get(key)?.as_f64()?;
+            (value.is_finite() && value.abs() <= limit)
+                .then(|| (value * 1_000_000.0).round() / 1_000_000.0)
+        };
+        Some(Self {
+            latitude: coordinate("latitude", 85.051_129)?,
+            longitude: coordinate("longitude", 180.0)?,
+        })
+    }
+
+    fn json(self) -> Value {
+        json!({ "latitude": self.latitude, "longitude": self.longitude })
+    }
+}
+
+impl Geometry {
+    pub(crate) fn parse(value: &Value) -> Result<Self, Refusal> {
+        if value.get("kind").and_then(Value::as_str) != Some("polygon") {
+            return Err(Refusal::Invalid("Choose a supported map item type."));
+        }
+        let vertices = value
+            .get("vertices")
+            .and_then(Value::as_array)
+            .filter(|vertices| (3..=MAX_VERTICES).contains(&vertices.len()))
+            .ok_or(Refusal::Invalid("A polygon needs 3 to 32 vertices."))?
+            .iter()
+            .map(Vertex::parse)
+            .collect::<Option<Vec<_>>>()
+            .ok_or(Refusal::Invalid(
+                "Give valid map coordinates for every vertex.",
+            ))?;
+        if vertices
+            .iter()
+            .enumerate()
+            .any(|(index, vertex)| vertices[..index].contains(vertex))
+        {
+            return Err(Refusal::Invalid("Polygon vertices must be distinct."));
+        }
+        let geometry = Self { vertices };
+        geometry.check_polygon()?;
+        Ok(geometry)
+    }
+
+    fn check_polygon(&self) -> Result<(), Refusal> {
+        let edges: Vec<_> = self
+            .vertices
+            .iter()
+            .copied()
+            .zip(self.vertices.iter().copied().cycle().skip(1))
+            .collect();
+        if edges
+            .iter()
+            .any(|(a, b)| (a.longitude - b.longitude).abs() >= 180.0)
+        {
+            return Err(Refusal::Invalid(
+                "Map item edges must stay on one side of the date line.",
+            ));
+        }
+        let first = self.vertices[0];
+        let area: f64 = edges.iter().map(|&(a, b)| turn(first, a, b)).sum();
+        if area.abs() < 1e-13
+            || edges.iter().enumerate().any(|(index, &(a, b))| {
+                edges
+                    .iter()
+                    .skip(index + 2)
+                    .any(|&(c, d)| a != d && intersects(a, b, c, d))
+            })
+        {
+            return Err(Refusal::Invalid(
+                "Draw a polygon with an interior and no crossing edges.",
+            ));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn anchor(&self) -> (f64, f64) {
+        let count = self.vertices.len() as f64;
+        (
+            self.vertices.iter().map(|v| v.latitude).sum::<f64>() / count,
+            self.vertices.iter().map(|v| v.longitude).sum::<f64>() / count,
+        )
+    }
+
+    pub(crate) fn cot_type(&self) -> &'static str {
+        "u-d-f"
+    }
+
+    pub(crate) fn json(&self) -> Value {
+        json!({
+            "kind": "polygon",
+            "vertices": self.vertices.iter().copied().map(Vertex::json).collect::<Vec<_>>()
+        })
+    }
+
+    pub(crate) fn append_cot_detail(&self, detail: &mut String, _uid: &str) {
+        // ATAK's EditablePolyline importer closes the ring when the first
+        // and last CoT links carry the same point.
+        for vertex in self.vertices.iter().chain(self.vertices.first()) {
+            write!(
+                detail,
+                r#"<link point="{:.6},{:.6}"/>"#,
+                vertex.latitude, vertex.longitude
+            )
+            .expect("writing to String");
+        }
+        detail.push_str(concat!(
+            r#"<strokeColor value="-13447937"/><fillColor value="1077079295"/>"#,
+            r#"<strokeWeight value="3.0"/><__shapeExtras editable="false" cpvis="true"/>"#,
+        ));
+    }
+}
+
+fn turn(a: Vertex, b: Vertex, c: Vertex) -> f64 {
+    (b.longitude - a.longitude) * (c.latitude - a.latitude)
+        - (b.latitude - a.latitude) * (c.longitude - a.longitude)
+}
+
+fn intersects(a: Vertex, b: Vertex, c: Vertex, d: Vertex) -> bool {
+    let overlaps = |a: f64, b: f64, c: f64, d: f64| a.min(b) <= c.max(d) && c.min(d) <= a.max(b);
+    overlaps(a.longitude, b.longitude, c.longitude, d.longitude)
+        && overlaps(a.latitude, b.latitude, c.latitude, d.latitude)
+        && turn(a, b, c) * turn(a, b, d) <= 0.0
+        && turn(c, d, a) * turn(c, d, b) <= 0.0
+}
+
+/// Only the HTTP share service can originate UIDs in this namespace. In
+/// particular, incoming CoT must not update or delete a browser-owned item.
+pub(crate) fn reserved_event(frame: &[u8]) -> std::io::Result<bool> {
+    let xml = std::str::from_utf8(frame).map_err(std::io::Error::other)?;
+    let doc = roxmltree::Document::parse(xml).map_err(std::io::Error::other)?;
+    let event = doc.root_element();
+    let reserved = |node: roxmltree::Node<'_, '_>| {
+        node.attribute("uid")
+            .is_some_and(|uid| uid.starts_with(UID_PREFIX))
+    };
+    Ok(reserved(event)
+        || event
+            .descendants()
+            .any(|node| node.has_tag_name("link") && reserved(node)))
+}

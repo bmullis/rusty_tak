@@ -408,6 +408,10 @@ impl Channel {
                     }
                     continue;
                 }
+                if self.3.is_some() && crate::shared_geometry::reserved_event(&event)? {
+                    audit.record("shared_map_object", "reserved_uid");
+                    continue;
+                }
                 let event = Arc::new(event);
                 let heartbeat = is_heartbeat(&event)?;
                 let mut members = self.0.lock().unwrap();

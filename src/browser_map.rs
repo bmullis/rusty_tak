@@ -361,10 +361,12 @@ impl BrowserMap {
         let target = request.target.split('?').next().unwrap_or_default();
         let point_write = request.method == "POST"
             && self.points.is_some()
-            && (target == "/map/api/points"
-                || target
-                    .strip_prefix("/map/api/points/")
-                    .is_some_and(|rest| rest.ends_with("/withdraw")));
+            && ["/map/api/points", "/map/api/objects"].iter().any(|path| {
+                target == *path
+                    || target
+                        .strip_prefix(path)
+                        .is_some_and(|rest| rest.starts_with('/') && rest.ends_with("/withdraw"))
+            });
         if request.method != "GET" && !point_write {
             return Response::empty(405);
         }
@@ -501,11 +503,22 @@ impl BrowserMap {
             return json_response(403, json!({ "error": "Cross-origin request refused." }));
         }
         let points = self.points.as_ref().expect("point routes need a store");
-        if target == "/map/api/points" {
+        let object = target.starts_with("/map/api/objects");
+        let path = if object {
+            "/map/api/objects"
+        } else {
+            "/map/api/points"
+        };
+        if target == path {
             let Ok(value) = serde_json::from_slice::<Value>(&request.body) else {
                 return refused(crate::shared_point::Refusal::Invalid("Send a JSON object."));
             };
-            return match points.create(creator, &value) {
+            let created = if object {
+                points.create_object(creator, &value)
+            } else {
+                points.create(creator, &value)
+            };
+            return match created {
                 Ok(point) => json_response(
                     201,
                     json!({ "uid": point.uid, "expiresAt": point.expires_ms as f64 / 1e3 }),
@@ -514,10 +527,16 @@ impl BrowserMap {
             };
         }
         let uid = target
-            .strip_prefix("/map/api/points/")
+            .strip_prefix(path)
+            .and_then(|rest| rest.strip_prefix('/'))
             .and_then(|rest| rest.strip_suffix("/withdraw"))
             .unwrap_or_default();
-        match points.withdraw(uid, creator) {
+        let withdrawn = if object {
+            points.withdraw_object(uid, creator)
+        } else {
+            points.withdraw(uid, creator)
+        };
+        match withdrawn {
             Ok(point) => json_response(
                 200,
                 json!({ "uid": point.uid, "withdrawnAt": point.withdrawn_ms.map(|ms| ms as f64 / 1e3) }),
