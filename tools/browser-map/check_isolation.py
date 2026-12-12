@@ -190,7 +190,10 @@ def browser_check(scenario, channel):
             expect(page.get_by_role("button", name=f"Select {own} on map")).to_be_visible()
             expect(page.get_by_role("button", name=f"Select {other} on map")).to_have_count(0)
             expect(page.locator(".track-row")).to_have_count(1)
-        assert atlas.get_by_role("button", name="Hide imagery").count() == 0
+        atlas.get_by_role("button", name="Layers", exact=True).click()
+        expect(atlas.get_by_role("region", name="Map layers")).to_contain_text("No basemap configured")
+        atlas.keyboard.press("Escape")
+        expect(atlas.get_by_role("region", name="Map layers")).to_have_count(0)
         scenario.grant("atlas-viewer", "atlas", "none")
         expect(atlas.get_by_text("No visible tracks")).to_be_visible()
         expect(atlas.get_by_role("button", name="Select ATLAS-ONE on map")).to_have_count(0)
@@ -201,7 +204,7 @@ def browser_check(scenario, channel):
         scenario.publish("atlas-sender", "ATLAS-NEW")
         expect(atlas.get_by_role("button", name="Select ATLAS-NEW on map")).to_be_visible()
         scenario.operator("device", "disable", "--id", scenario.identities["atlas-viewer"])
-        expect(atlas.get_by_role("status")).to_have_text("Access denied")
+        expect(atlas.locator(".link-status")).to_have_text("Access denied")
         expect(atlas.locator(".track-marker")).to_have_count(0)
         browser.close()
 
@@ -223,8 +226,19 @@ def basemap_check(scenario, channel):
         with page.expect_response(lambda response: response.url.startswith(
                 "https://tiles.example.test/") and response.ok):
             assert page.goto(url).status == 200
-        page.get_by_role("button", name="Hide imagery").click()
-        expect(page.get_by_role("button", name="Show imagery")).to_be_visible()
+        page.set_viewport_size({"width": 393, "height": 650})
+        for selector in (".maplibregl-ctrl-zoom-in", ".maplibregl-ctrl-attrib-button"):
+            control = page.locator(selector)
+            expect(control).to_be_visible()
+            expect(control).to_have_css("width", "44px")
+            expect(control).to_have_css("height", "44px")
+        page.get_by_role("button", name="Layers", exact=True).click()
+        imagery = page.get_by_role("checkbox", name="Server imagery")
+        expect(imagery).to_be_checked()
+        imagery.uncheck()
+        expect(imagery).not_to_be_checked()
+        imagery.check()
+        expect(imagery).to_be_checked()
         browser.close()
 
 

@@ -1,0 +1,424 @@
+{
+  "cases": {
+    "placement": {
+      "desktop": {
+        "canvas": {
+          "x": 330,
+          "y": 60,
+          "width": 870,
+          "height": 700
+        },
+        "framebuffer": [
+          870,
+          700
+        ],
+        "pixel_ratio": 1,
+        "tip": [
+          830,
+          389.9705505371094
+        ],
+        "anchor": [
+          830,
+          390
+        ],
+        "tracks": {
+          "Select ASH on map": [
+            660,
+            338
+          ],
+          "Select BIRCH on map": [
+            870,
+            451
+          ],
+          "Select CEDAR on map": [
+            730,
+            508
+          ]
+        }
+      },
+      "resized": {
+        "canvas": {
+          "x": 0,
+          "y": 54,
+          "width": 600,
+          "height": 323
+        },
+        "framebuffer": [
+          600,
+          323
+        ],
+        "pixel_ratio": 1,
+        "tip": [
+          365,
+          194.97056579589844
+        ],
+        "anchor": [
+          365,
+          195
+        ],
+        "tracks": {
+          "Select ASH on map": [
+            195,
+            143
+          ],
+          "Select BIRCH on map": [
+            405,
+            257
+          ],
+          "Select CEDAR on map": [
+            265,
+            314
+          ]
+        }
+      },
+      "dragged": {
+        "canvas": {
+          "x": 0,
+          "y": 54,
+          "width": 600,
+          "height": 323
+        },
+        "framebuffer": [
+          600,
+          323
+        ],
+        "pixel_ratio": 1,
+        "tip": [
+          315,
+          224.97056579589844
+        ],
+        "anchor": [
+          315,
+          225
+        ],
+        "tracks": {
+          "Select ASH on map": [
+            195,
+            143
+          ],
+          "Select BIRCH on map": [
+            405,
+            257
+          ],
+          "Select CEDAR on map": [
+            265,
+            314
+          ]
+        }
+      },
+      "handheld": {
+        "canvas": {
+          "x": 0,
+          "y": 54,
+          "width": 393,
+          "height": 323
+        },
+        "framebuffer": [
+          393,
+          323
+        ],
+        "pixel_ratio": 1,
+        "tip": [
+          269.99999237060547,
+          224.97056579589844
+        ],
+        "anchor": [
+          270,
+          225
+        ],
+        "tracks": {
+          "Select ASH on map": [
+            92,
+            143
+          ],
+          "Select BIRCH on map": [
+            301,
+            257
+          ],
+          "Select CEDAR on map": [
+            162,
+            314
+          ]
+        }
+      },
+      "restored": {
+        "canvas": {
+          "x": 330,
+          "y": 60,
+          "width": 870,
+          "height": 700
+        },
+        "framebuffer": [
+          870,
+          700
+        ],
+        "pixel_ratio": 1,
+        "tip": [
+          830,
+          389.9705505371094
+        ],
+        "anchor": [
+          830,
+          390
+        ],
+        "tracks": {
+          "Select ASH on map": [
+            660,
+            338
+          ],
+          "Select BIRCH on map": [
+            870,
+            451
+          ],
+          "Select CEDAR on map": [
+            730,
+            508
+          ]
+        }
+      }
+    },
+    "share": {
+      "channel_choices": [
+        "Choose one channel",
+        "logistics",
+        "ops"
+      ],
+      "points": {
+        "EXPIRE": {
+          "uid": "rt-point-749cb095b6c404090134658a5c029ce6",
+          "latitude": 35.00016014928113,
+          "longitude": -109.99171050262456,
+          "channel": "ops",
+          "color": -256,
+          "createdAt": 1797087125.309,
+          "expiresAt": 1797087424.0
+        },
+        "RALLY": {
+          "uid": "rt-point-8107f978476abba83c4386c776b6b3b6",
+          "latitude": 34.99896490036413,
+          "longitude": -109.99020846557625,
+          "channel": "ops",
+          "color": -16776961,
+          "createdAt": 1797087127.484,
+          "expiresAt": 1797173525.0
+        },
+        "WITHDRAW": {
+          "uid": "rt-point-439ae820026f146e195fe2bdea329256",
+          "latitude": 34.99776963398851,
+          "longitude": -109.98870642852792,
+          "channel": "ops",
+          "color": -16711936,
+          "createdAt": 1797087128.529,
+          "expiresAt": 1797090727.0
+        }
+      },
+      "viewer_stream": {
+        "EXPIRE": {
+          "uid": "rt-point-749cb095b6c404090134658a5c029ce6",
+          "lat": 35.00016,
+          "lon": -109.991711,
+          "color": -256,
+          "icon": "COT_MAPPING_SPOTMAP/b-m-p-s-m/-256",
+          "stale": "2026-12-12T14:57:04.000Z",
+          "received": "2026-12-12T14:52:05.318+00:00"
+        },
+        "RALLY": {
+          "uid": "rt-point-8107f978476abba83c4386c776b6b3b6",
+          "lat": 34.998965,
+          "lon": -109.990208,
+          "color": -16776961,
+          "icon": "COT_MAPPING_SPOTMAP/b-m-p-s-m/-16776961",
+          "stale": "2026-12-13T14:52:05.000Z",
+          "received": "2026-12-12T14:52:07.512+00:00"
+        },
+        "WITHDRAW": {
+          "uid": "rt-point-439ae820026f146e195fe2bdea329256",
+          "lat": 34.99777,
+          "lon": -109.988706,
+          "color": -16711936,
+          "icon": "COT_MAPPING_SPOTMAP/b-m-p-s-m/-16711936",
+          "stale": "2026-12-12T15:52:07.000Z",
+          "received": "2026-12-12T14:52:08.541+00:00"
+        }
+      },
+      "viewer_browser": [
+        "EXPIRE",
+        "RALLY",
+        "WITHDRAW"
+      ],
+      "outsider_browser": [],
+      "outsider_stream_events": 0
+    },
+    "denied": {
+      "receive_only_channel": {
+        "status": 403,
+        "body": {
+          "error": "You do not have send access to that channel."
+        }
+      },
+      "two_channels": {
+        "status": 400,
+        "body": {
+          "error": "Choose exactly one channel."
+        }
+      },
+      "unsupported_color": {
+        "status": 400,
+        "body": {
+          "error": "Choose a Spot Map color."
+        }
+      },
+      "no_channel": {
+        "status": 400,
+        "body": {
+          "error": "Choose exactly one channel."
+        }
+      },
+      "viewer_without_send": {
+        "status": 403,
+        "body": {
+          "error": "You do not have send access to that channel."
+        }
+      },
+      "expiry_too_short": {
+        "status": 400,
+        "body": {
+          "error": "Choose an expiry between one minute and seven days from now."
+        }
+      },
+      "cross_origin": {
+        "status": 403,
+        "body": {
+          "error": "Cross-origin request refused."
+        }
+      },
+      "form_content_type": {
+        "status": 403,
+        "body": {
+          "error": "Cross-origin request refused."
+        }
+      },
+      "unregistered": {
+        "status": 403,
+        "body": null
+      },
+      "withdraw_by_other_sender": {
+        "status": 403,
+        "body": {
+          "error": "Only the point's creator can withdraw it."
+        }
+      },
+      "withdraw_by_outsider": {
+        "status": 404,
+        "body": {
+          "error": "No such shared point."
+        }
+      }
+    },
+    "reconnect": {
+      "viewer_replayed": [
+        "EXPIRE",
+        "RALLY",
+        "WITHDRAW"
+      ],
+      "revoked_while_disconnected_events": 0,
+      "revoked_browser": []
+    },
+    "withdraw_denied_creator_without_send": {
+      "status": 403,
+      "body": {
+        "error": "You no longer have send access to the point's channel."
+      }
+    },
+    "withdraw": {
+      "withdrawn": "2026-12-12T14:52:23.515+00:00",
+      "repeat_status": 409,
+      "removal_received": [
+        "2026-12-12T14:52:23.300+00:00"
+      ]
+    },
+    "restart": {
+      "replayed": {
+        "EXPIRE": "2026-12-12T14:57:04.000Z",
+        "RALLY": "2026-12-13T14:52:05.000Z"
+      },
+      "removals_replayed": [
+        "rt-point-439ae820026f146e195fe2bdea329256"
+      ],
+      "browser": [
+        "EXPIRE",
+        "RALLY"
+      ]
+    },
+    "expire": {
+      "stated_expiry": "2026-12-12T14:57:04+00:00",
+      "removal_received": "2026-12-12T14:57:04.115+00:00",
+      "removal_delay_s": 0.115,
+      "browser_row_gone_by_s": 0.484
+    },
+    "late_join": {
+      "joined_after_publication_s": 311.1,
+      "points": [
+        "RALLY"
+      ],
+      "removals": [
+        "rt-point-749cb095b6c404090134658a5c029ce6",
+        "rt-point-439ae820026f146e195fe2bdea329256"
+      ]
+    },
+    "restart_after_end": {
+      "points": [
+        "RALLY"
+      ],
+      "removals": [
+        "rt-point-749cb095b6c404090134658a5c029ce6",
+        "rt-point-439ae820026f146e195fe2bdea329256"
+      ],
+      "store": [
+        "rt-point-749cb095b6c404090134658a5c029ce6 ops expires=2026-12-12T14:57:04.000Z expired",
+        "rt-point-8107f978476abba83c4386c776b6b3b6 ops expires=2026-12-13T14:52:05.000Z active",
+        "rt-point-439ae820026f146e195fe2bdea329256 ops expires=2026-12-12T15:52:07.000Z withdrawn"
+      ]
+    },
+    "console_errors": [],
+    "unavailable_responses": [],
+    "failed_track_polls": [
+      "2026-12-12T14:52:02.662+00:00 viewer: net::ERR_ABORTED",
+      "2026-12-12T14:52:02.663+00:00 outsider: net::ERR_ABORTED",
+      "2026-12-12T14:52:02.663+00:00 coordinator: net::ERR_ABORTED",
+      "2026-12-12T14:52:13.455+00:00 outsider: net::ERR_ABORTED",
+      "2026-12-12T14:52:19.249+00:00 outsider: net::ERR_ABORTED",
+      "2026-12-12T14:52:19.803+00:00 coordinator: net::ERR_ABORTED",
+      "2026-12-12T14:52:19.804+00:00 viewer: net::ERR_ABORTED",
+      "2026-12-12T14:57:04.124+00:00 outsider: net::ERR_ABORTED",
+      "2026-12-12T14:57:04.367+00:00 coordinator: net::ERR_ABORTED",
+      "2026-12-12T14:57:04.370+00:00 viewer: net::ERR_ABORTED",
+      "2026-12-12T14:57:18.650+00:00 outsider: net::ERR_ABORTED",
+      "2026-12-12T14:57:18.650+00:00 coordinator: net::ERR_ABORTED",
+      "2026-12-12T14:57:18.651+00:00 viewer: net::ERR_ABORTED",
+      "2026-12-12T14:57:18.652+00:00 outsider: net::ERR_ABORTED",
+      "2026-12-12T14:57:18.652+00:00 coordinator: net::ERR_ABORTED",
+      "2026-12-12T14:57:18.653+00:00 viewer: net::ERR_ABORTED",
+      "2026-12-12T14:57:18.655+00:00 outsider: net::ERR_ABORTED",
+      "2026-12-12T14:57:18.655+00:00 coordinator: net::ERR_ABORTED",
+      "2026-12-12T14:57:18.656+00:00 viewer: net::ERR_ABORTED",
+      "2026-12-12T14:57:18.657+00:00 outsider: net::ERR_ABORTED"
+    ]
+  },
+  "browser": "chrome 158.0.8127.108",
+  "log": [
+    "2026-12-12T14:51:47.111+00:00 Rusty TAK on CoT 127.0.0.1:60088, map https://localhost:60091/map/",
+    "2026-12-12T14:51:59.623+00:00 Draft and three track markers followed the resized map; drag and a fresh narrow click landed on pixel",
+    "2026-12-12T14:52:05.564+00:00 Shared EXPIRE on ops from the browser; shown expiry Dec 12, 2026, 2:57:04 PM UTC",
+    "2026-12-12T14:52:07.724+00:00 Shared RALLY on ops from the browser; shown expiry Dec 13, 2026, 2:52:05 PM UTC",
+    "2026-12-12T14:52:08.778+00:00 Shared WITHDRAW on ops from the browser; shown expiry Dec 12, 2026, 3:52:07 PM UTC",
+    "2026-12-12T14:52:17.075+00:00 Viewer received all three points in the browser and stream; outsider saw none",
+    "2026-12-12T14:52:17.115+00:00 Denied creates and withdrawals refused; still three points",
+    "2026-12-12T14:52:19.245+00:00 Reconnected viewer recovered all three; viewer revoked while disconnected got nothing",
+    "2026-12-12T14:52:25.494+00:00 Creator withdrew WITHDRAW; viewers received the removal",
+    "2026-12-12T14:52:25.645+00:00 After restart, EXPIRE and RALLY recovered with original expiry; WITHDRAW stayed withdrawn",
+    "2026-12-12T14:57:07.427+00:00 EXPIRE removal arrived 0.115 s after its stated expiry",
+    "2026-12-12T14:57:18.605+00:00 Late joiner received RALLY only",
+    "2026-12-12T14:57:21.695+00:00 After a second restart only RALLY is active"
+  ]
+}

@@ -27,6 +27,8 @@ const MAX_ACTIVE: i64 = 256;
 /// Ended points whose removal is repeated to a session that joins later.
 const REMOVAL_REPLAY: Duration = Duration::from_secs(24 * 60 * 60);
 const MAX_NAME_CHARS: usize = 64;
+const RED_SPOT: i32 = -65_536;
+const SPOT_COLORS: [i32; 5] = [RED_SPOT, -16_776_961, -16_711_936, -256, -1];
 /// CoT type for an ATAK/WinTAK spot map marker.
 pub const POINT_TYPE: &str = "b-m-p-s-m";
 
@@ -72,6 +74,7 @@ pub(crate) struct Delivery {
 pub struct Point {
     pub uid: String,
     pub name: String,
+    pub color: i32,
     pub latitude: f64,
     pub longitude: f64,
     pub channel: String,
@@ -102,7 +105,7 @@ impl Point {
                 r#"<point lat="{lat:.6}" lon="{lon:.6}" hae="9999999.0" ce="9999999.0" le="9999999.0"/>"#,
                 r#"<detail><contact callsign="{name}"/>"#,
                 r#"<remarks>Shared on {channel} until {stale}</remarks>"#,
-                r#"<usericon iconsetpath="COT_MAPPING_SPOTMAP/b-m-p-s-m/-65536"/><color argb="-65536"/>"#,
+                r#"<usericon iconsetpath="COT_MAPPING_SPOTMAP/b-m-p-s-m/{color}"/><color argb="{color}"/>"#,
                 r#"<precisionlocation altsrc="???"/></detail></event>"#
             ),
             uid = escape(&self.uid),
@@ -113,6 +116,7 @@ impl Point {
             lat = self.latitude,
             lon = self.longitude,
             name = escape(&self.name),
+            color = self.color,
             channel = escape(&self.channel),
         )
         .into_bytes()
@@ -146,6 +150,7 @@ impl Point {
         json!({
             "uid": self.uid,
             "name": self.name,
+            "color": self.color,
             "latitude": self.latitude,
             "longitude": self.longitude,
             "channel": self.channel,
@@ -209,7 +214,7 @@ impl Points {
              CREATE TABLE IF NOT EXISTS points(uid TEXT PRIMARY KEY, name TEXT NOT NULL,
                  latitude REAL NOT NULL, longitude REAL NOT NULL, channel TEXT NOT NULL,
                  creator TEXT NOT NULL, created_ms INTEGER NOT NULL, expires_ms INTEGER NOT NULL,
-                 withdrawn_ms INTEGER, CHECK(expires_ms > created_ms));
+                 withdrawn_ms INTEGER, color INTEGER NOT NULL DEFAULT -65536, CHECK(expires_ms > created_ms));
              CREATE INDEX IF NOT EXISTS points_expiry ON points(expires_ms);
              COMMIT;",
         )
@@ -231,7 +236,28 @@ impl Points {
         if version != 1 {
             return Err(error("unsupported point store version"));
         }
-        db.prepare("SELECT uid,name,latitude,longitude,channel,creator,created_ms,expires_ms,withdrawn_ms FROM points")
+        let has_color = |db: &Connection| {
+            db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM pragma_table_info('points') WHERE name='color')",
+                [],
+                |row| row.get::<_, bool>(0),
+            )
+        };
+        if !has_color(&db).map_err(error)? {
+            let mut writer = points.connect(true)?;
+            let tx = writer
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                .map_err(error)?;
+            if !has_color(&tx).map_err(error)? {
+                tx.execute(
+                    "ALTER TABLE points ADD COLUMN color INTEGER NOT NULL DEFAULT -65536",
+                    [],
+                )
+                .map_err(error)?;
+            }
+            tx.commit().map_err(error)?;
+        }
+        db.prepare("SELECT uid,name,latitude,longitude,channel,creator,created_ms,expires_ms,withdrawn_ms,color FROM points")
             .map_err(error)?;
         Ok(points)
     }
@@ -251,7 +277,7 @@ impl Points {
         let db = self.connect(false)?;
         let mut query = db
             .prepare(&format!(
-                "SELECT uid,name,latitude,longitude,channel,creator,created_ms,expires_ms,withdrawn_ms FROM points WHERE {filter} ORDER BY created_ms, uid"
+                "SELECT uid,name,latitude,longitude,channel,creator,created_ms,expires_ms,withdrawn_ms,color FROM points WHERE {filter} ORDER BY created_ms, uid"
             ))
             .map_err(error)?;
         query
@@ -266,6 +292,7 @@ impl Points {
                     created_ms: r.get(6)?,
                     expires_ms: r.get(7)?,
                     withdrawn_ms: r.get(8)?,
+                    color: r.get(9)?,
                 })
             })
             .map_err(error)?
@@ -392,17 +419,26 @@ impl Points {
         if fields.keys().any(|k| {
             !matches!(
                 k.as_str(),
-                "name" | "latitude" | "longitude" | "channel" | "expiresAt"
+                "name" | "latitude" | "longitude" | "channel" | "expiresAt" | "color"
             )
         }) {
             return Err(Refusal::Invalid("Unexpected field."));
         }
-        let name = fields["name"]
-            .as_str()
+        let name = fields
+            .get("name")
+            .and_then(Value::as_str)
             .map(str::trim)
             .filter(|n| !n.is_empty() && n.chars().count() <= MAX_NAME_CHARS)
             .filter(|n| !n.chars().any(char::is_control))
             .ok_or(Refusal::Invalid("Name the point in 1 to 64 characters."))?;
+        let color = match fields.get("color") {
+            None => RED_SPOT,
+            Some(value) => value
+                .as_i64()
+                .and_then(|color| i32::try_from(color).ok())
+                .filter(|color| SPOT_COLORS.contains(color))
+                .ok_or(Refusal::Invalid("Choose a Spot Map color."))?,
+        };
         let coordinate = |key: &str, limit: f64| {
             request
                 .get(key)
@@ -451,6 +487,7 @@ impl Points {
                     .collect::<String>()
             ),
             name: name.into(),
+            color,
             latitude,
             longitude,
             channel: channel.into(),
@@ -474,8 +511,8 @@ impl Points {
             return Err(Refusal::Conflict("Too many active shared points."));
         }
         tx.execute(
-            "INSERT INTO points(uid,name,latitude,longitude,channel,creator,created_ms,expires_ms) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
-            params![point.uid, point.name, latitude, longitude, point.channel, creator, now, expires_ms],
+            "INSERT INTO points(uid,name,latitude,longitude,channel,creator,created_ms,expires_ms,color) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+            params![point.uid, point.name, latitude, longitude, point.channel, creator, now, expires_ms, color],
         )
         .map_err(error)?;
         tx.commit().map_err(error)?;
@@ -577,6 +614,7 @@ mod tests {
         Point {
             uid: "rt-point-1".into(),
             name: "Rally <A> & \"B\"".into(),
+            color: RED_SPOT,
             latitude: 34.9895,
             longitude: -109.985,
             channel: "team".into(),

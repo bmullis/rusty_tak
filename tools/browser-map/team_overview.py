@@ -176,10 +176,12 @@ def walkthrough(scenario, args, evidence, log):
 
         # Step 1: shared basemap and a named road near BIRCH.
         assert page.goto(origin + "/map/").status == 200
-        expect(page.get_by_role("status")).to_have_text("Connected")
+        expect(page.locator(".link-status")).to_have_text("Connected")
         for name in TEAM:
             expect(page.get_by_role("button", name=f"Select {name.upper()} on map", exact=True)).to_be_visible()
-        expect(page.get_by_role("button", name="Hide basemap")).to_be_visible()
+        page.get_by_role("button", name="Layers", exact=True).click()
+        expect(page.get_by_role("region", name="Map layers").get_by_role("checkbox")).to_be_checked()
+        page.keyboard.press("Escape")
         page.wait_for_function("() => document.querySelectorAll('.track-marker').length === 3")
         page.wait_for_timeout(1500)
         page.screenshot(path=evidence / "1-overview.png")
@@ -211,7 +213,10 @@ def walkthrough(scenario, args, evidence, log):
         page.locator(".track-row").first.click()
         details = page.get_by_role("region", name="Selected track")
         expect(details).to_contain_text("No current report")
-        expect(details).to_contain_text(last["time"].strftime("%Y-%m-%dT%H:%M:%S"))
+        reported = details.locator("time").nth(1)
+        exact_time = reported.get_attribute("datetime")
+        assert exact_time[:19] == last["time"].strftime("%Y-%m-%dT%H:%M:%S")
+        assert reported.inner_text().endswith(" UTC") and exact_time not in reported.inner_text()
         page.wait_for_timeout(1500)
         page.screenshot(path=evidence / "2-birch-selected.png")
         results["birch_selected_details"] = details.inner_text()
