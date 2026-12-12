@@ -15,6 +15,8 @@ Rust formatting, locked tests and strict Clippy passed. The frontend built from 
 
 Merge review also checked a 64-character channel at 1200 × 760 and 393 × 650. The full share label wraps inside the rail and Discard stays in view. Chrome measured 44 × 44 px targets for zoom and compact attribution. Renamed points retain a text color label in the draft, list and inspector. The browser uses the source tile palette, with low-light rendering applied by the optional tile preparation step.
 
+The placement walkthrough selected a Spot Map color with Enter, verified focus moved to the canvas, placed the pin at its center with Enter and moved the focused draft eight CSS pixels with Arrow Right.
+
 ## Reproduce
 
 Run these with the compiled frontend and server. The paths are relative to the repository root.

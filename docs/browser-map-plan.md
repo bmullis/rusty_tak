@@ -36,7 +36,7 @@ The [workspace architecture decision](adr/0001-browser-map-workspace.md) defines
 
 ### Interaction and visual rules
 
-- **Share a point** opens the supported Spot Map colors. After choosing a color, a map click or tap places a draft with a default name. Drag adjusts the location. Rename is optional. The channel and exact expiry are visible before the coordinator selects **Share to** that channel.
+- **Share a point** opens the supported Spot Map colors. After choosing a color, a map click or tap places a draft with a default name. With the map focused, Enter places it at the center. Drag the draft or use the arrow keys when the draft is focused to adjust its location. Rename is optional. The channel and exact expiry are visible before the coordinator selects **Share to** that channel.
 - Give controls a consistent size, keyboard focus indication and accessible name. The map commands use one control family, and map items use one row family. Use color together with text, shape or selection state so the interface communicates under different lighting and color perception.
 - Show calendar dates, seconds and time zones in the user’s locale. Put the UTC reference in detail views. Keep the exact timestamp available through the underlying time element and the existing CoT and HTTPS interfaces.
 - Let layout determine the map canvas size and let MapLibre project the markers. A selected resource or a draft keeps its geographic location when the window changes. Use a distinct list or panel for information that needs its own navigation. Open a menu for related secondary choices instead of adding a permanent toolbar button for each option.

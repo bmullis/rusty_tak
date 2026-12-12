@@ -416,7 +416,26 @@ def check_placement(page, scenario, evidence):
     expect(channels.locator("option", has_text=long_channel)).to_have_count(0)
     draft.get_by_role("button", name="Discard").click()
     resize_map(page, 1200, 760)
-    return {"desktop": before, "resized": narrow, "dragged": moved, "handheld": handheld, "restored": restored}
+
+    page.get_by_role("button", name="Share a point").press("Enter")
+    page.get_by_role("region", name="Spot Map colors").get_by_role("button", name="Red").press("Enter")
+    expect(page.locator(".maplibregl-canvas")).to_be_focused()
+    page.keyboard.press("Enter")
+    pin = page.locator(".point-marker.draft")
+    expect(pin).to_be_focused()
+    keyboard_placement = geometry(page)
+    canvas = keyboard_placement["canvas"]
+    center = (canvas["x"] + canvas["width"] / 2, canvas["y"] + canvas["height"] / 2)
+    assert_pixel(keyboard_placement["tip"], center)
+    coordinates = draft.locator(".pin-coordinates")
+    before_nudge = coordinates.text_content()
+    page.keyboard.press("ArrowRight")
+    expect(coordinates).not_to_have_text(before_nudge)
+    keyboard_nudge = geometry(page)
+    assert_pixel(keyboard_nudge["tip"], (center[0] + 8, center[1]))
+    draft.get_by_role("button", name="Discard").click()
+    return {"desktop": before, "resized": narrow, "dragged": moved, "handheld": handheld, "restored": restored,
+            "keyboard_placement": keyboard_placement, "keyboard_nudge": keyboard_nudge}
 
 
 def share_via_ui(page, name, color, x, y, lifetime, channel="ops", screenshot=None):

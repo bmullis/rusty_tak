@@ -121,9 +121,15 @@ const markers = new globalThis.Map<string, Marker>()
 const pointMarkers = new globalThis.Map<string, Marker>()
 let draftMarker: Marker | null = null
 let draftDragging = false
-map.on("click", (event) => window.dispatchEvent(new CustomEvent("map-picked", {
-  detail: { latitude: event.lngLat.lat, longitude: event.lngLat.lng }
-})))
+function pickLocation(latitude: number, longitude: number) {
+  window.dispatchEvent(new CustomEvent("map-picked", { detail: { latitude, longitude } }))
+}
+map.on("click", ({ lngLat }) => pickLocation(lngLat.lat, lngLat.lng))
+map.getCanvas().addEventListener("keydown", (event) => {
+  if (event.key !== "Enter") return
+  const { lat, lng } = map.getCenter().wrap()
+  pickLocation(lat, lng)
+})
 
 function selectOnMap(button: HTMLButtonElement, selection: Selection) {
   button.type = "button"
@@ -182,20 +188,35 @@ function renderDraft(draft: typeof DraftMarker.Type | null) {
   if (!draftMarker) {
     const element = makePointMarker(document.createElement("div"))
     element.classList.add("draft")
-    element.setAttribute("role", "img")
+    element.setAttribute("role", "group")
+    element.tabIndex = 0
     draftMarker = new Marker({ element, draggable: true, anchor: "bottom" })
       .setLngLat([draft.longitude, draft.latitude]).addTo(map)
+    if (document.activeElement === map.getCanvas()) element.focus()
     document.querySelector(".rail-content")?.scrollTo({ top: 0 })
     const marker = draftMarker
+    function moveDraft(latitude: number, longitude: number) {
+      window.dispatchEvent(new CustomEvent("draft-moved", { detail: { latitude, longitude } }))
+    }
     marker.on("dragstart", () => { draftDragging = true })
     marker.on("dragend", () => {
       draftDragging = false
       const { lat, lng } = marker.getLngLat().wrap()
-      window.dispatchEvent(new CustomEvent("draft-moved", { detail: { latitude: lat, longitude: lng } }))
+      moveDraft(lat, lng)
+    })
+    element.addEventListener("keydown", (event) => {
+      const offsets = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -8], ArrowDown: [0, 8] } as const
+      if (!Object.hasOwn(offsets, event.key)) return
+      event.preventDefault()
+      event.stopPropagation()
+      const [dx, dy] = offsets[event.key as keyof typeof offsets]
+      const { x, y } = map.project(marker.getLngLat())
+      const { lat, lng } = map.unproject([x + dx, y + dy]).wrap()
+      moveDraft(lat, lng)
     })
   }
   if (!draftDragging) draftMarker.setLngLat([draft.longitude, draft.latitude])
-  stylePointMarker(draftMarker, draft, `Draft point ${draft.name}. Drag to adjust.`)
+  stylePointMarker(draftMarker, draft, `Draft point ${draft.name}. Drag or use the arrow keys to adjust.`)
 }
 let tracks: readonly Track[] = []
 let points: readonly SharedPoint[] = []
@@ -282,6 +303,8 @@ const Draw = Command.make("map/Draw", {
 }))
 const PreviewPoint = Command.make("map/PreviewPoint", { args: { draft: Schema.NullOr(DraftMarker) } },
   ({ draft }) => Effect.sync(() => { renderDraft(draft); return Component.noop }))
+const FocusCanvas = Command.make("map/FocusCanvas", { args: {} },
+  () => Effect.sync(() => { map.getCanvas().focus(); return Component.noop }))
 const Focus = Command.make("map/Focus", { args: { selection: Schema.NullOr(Selection) } },
   ({ selection }) => Effect.sync(() => {
     setSelected(selection)
@@ -403,7 +426,8 @@ function trackDetails(h: WorkspaceHtml, track: Track, now: number) {
       h.div.class("time-fact").children(h.dt("Last report"),
         h.dd(timestamp(h, track.updatedAt), h.small(timestamp(h, track.updatedAt, "utc")), h.small(relativeLabel(track.updatedAt, now)))
       ),
-      h.div.class("time-fact").children(h.dt("CoT stale"), h.dd(timestamp(h, track.staleAt, "utc")))
+      h.div.class("time-fact").children(h.dt("CoT stale"),
+        h.dd(timestamp(h, track.staleAt), h.small(timestamp(h, track.staleAt, "utc"))))
     )
   )
 }
@@ -482,7 +506,7 @@ const Interface = Html.component({
       return !keepDraft && $.model.draft ? update.run(PreviewPoint.make({ draft: null })) : update
     },
     ClickedSharePoint: ($) => $.evolve({ menu: $.model.menu === "spot" ? null : "spot", placement: null, actionError: "" }),
-    ChoseSpot: ($, { color }) => $.evolve({ menu: null, placement: color }),
+    ChoseSpot: ($, { color }) => $.evolve({ menu: null, placement: color }).run(FocusCanvas.make({})),
     ClickedCancelShare: ($) => $.evolve({ draft: null, menu: null, placement: null, renaming: false, actionError: "" })
       .run(PreviewPoint.make({ draft: null })),
     PickedMapLocation: ($, location) => {
@@ -551,7 +575,7 @@ const Interface = Html.component({
     }).run(Focus.make({ selection })),
     Fitted: ($) => $.evolve({ menu: null }).run(Fit.make({})),
     ClickedLayers: ($) => $.evolve({ menu: $.model.menu === "layers" ? null : "layers", placement: null }),
-    DismissedMenu: ($) => $.evolve({ menu: null }),
+    DismissedMenu: ($) => $.evolve({ menu: null, placement: null }),
     ToggledImagery: ($) => {
       const enabled = !$.model.imagery
       return $.evolve({ imagery: enabled }).run(LayerStyle.make({ enabled }))
@@ -736,10 +760,11 @@ const Interface = Html.component({
           )
         ),
         placement !== null && h.div.class("map-instruction").children(
-          h.span.attr("role", "status").children(`Click or tap the map to drop a ${spotName(placement).toLowerCase()} pin.`),
+          h.span.attr("role", "status").children(
+            `Click or tap the map to drop a ${spotName(placement).toLowerCase()} pin. Press Enter on the map to place it at the center.`),
           h.button.class("control", "quiet").on("click", Message.ClickedCancelShare()).children("Cancel")
         ),
-        draft && h.p.class("map-instruction").children("Drag pin to adjust")
+        draft && h.p.class("map-instruction").children("Drag the pin or use the arrow keys to adjust")
       ),
       h.div.class("workspace-toasts").attr("role", "status").attr("aria-atomic", "true").children(
         showPendingToast

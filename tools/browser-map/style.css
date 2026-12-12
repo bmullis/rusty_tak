@@ -294,6 +294,9 @@ time, .coordinates, .panel-count { font-variant-numeric: tabular-nums; }
 #map :is(.maplibregl-ctrl-group button, .maplibregl-ctrl-attrib-button):focus-visible {
   outline: 2px solid var(--accent); outline-offset: -2px;
 }
+#map :is(.maplibregl-canvas, .point-marker.draft):focus-visible {
+  outline: 2px solid var(--accent); outline-offset: -2px;
+}
 
 .spot-red, [data-spot="spot-red"] { --spot: var(--spot-red); }
 .spot-blue, [data-spot="spot-blue"] { --spot: var(--spot-blue); }
