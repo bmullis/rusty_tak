@@ -478,7 +478,7 @@ impl BrowserMap {
 }
 
 impl BrowserMap {
-    /// Shared-point writes. A client certificate is sent with cross-site
+    /// Shared-map writes. A client certificate is sent with cross-site
     /// requests too, so require a same-origin JSON request: a page elsewhere
     /// cannot send this without a CORS preflight, which is never granted.
     fn write_point(&self, request: &Request, target: &str, creator: &str) -> Response {
@@ -488,8 +488,16 @@ impl BrowserMap {
             body: body.to_string().into_bytes(),
             headers: vec![],
         };
+        let object = target.starts_with("/map/api/objects");
         let refused = |refusal: crate::shared_point::Refusal| {
-            json_response(refusal.status(), json!({ "error": refusal.message() }))
+            let message = match refusal {
+                crate::shared_point::Refusal::NotFound if object => "No such shared map item.",
+                crate::shared_point::Refusal::Unavailable if object => {
+                    "Shared map items are temporarily unavailable."
+                }
+                _ => refusal.message(),
+            };
+            json_response(refusal.status(), json!({ "error": message }))
         };
         let same_origin = request
             .header("host")
@@ -502,8 +510,10 @@ impl BrowserMap {
         if !same_origin || !json_body {
             return json_response(403, json!({ "error": "Cross-origin request refused." }));
         }
-        let points = self.points.as_ref().expect("point routes need a store");
-        let object = target.starts_with("/map/api/objects");
+        let points = self
+            .points
+            .as_ref()
+            .expect("shared map routes need a store");
         let path = if object {
             "/map/api/objects"
         } else {

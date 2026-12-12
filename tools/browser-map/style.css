@@ -345,10 +345,15 @@ time, .coordinates, .panel-count { font-variant-numeric: tabular-nums; }
 
 .point-position { display: contents; }
 .object-icon { color: #62dbea; }
+.point-marker[data-geometry] { --spot: #62dbea; }
+.point-marker[data-geometry] .marker-label { top: 34px; }
 .point-marker[data-geometry] .point-pin {
+  left: 50%;
+  top: 50%;
+  bottom: auto;
+  translate: -50% -50%;
   width: 12px;
   height: 12px;
-  background: #62dbea;
   border-radius: 2px;
   transform: none;
 }
@@ -368,7 +373,18 @@ time, .coordinates, .panel-count { font-variant-numeric: tabular-nums; }
 .inspector-facts .geometry-fact { display: grid; gap: 5px; }
 .geometry-fact dd { text-align: start; }
 .object-route { color: #ae91ff; }
+.point-marker[data-geometry="route"] { --spot: #ae91ff; }
 .point-marker[data-geometry="route"] .point-pin {
-  background: #ae91ff;
   border-radius: 50%;
+}
+.object-location { color: #a8db96; }
+.point-marker[data-geometry="location"] { --spot: #a8db96; }
+.point-marker[data-geometry="location"] .point-pin {
+  transform: rotate(45deg);
+}
+
+.object-picker-symbol { display: none; }
+@media (max-width: 520px) {
+  .object-picker .object-picker-label, .object-picker .chevron { display: none; }
+  .object-picker-symbol { display: inline; font-size: 18px; }
 }

@@ -10,6 +10,7 @@ const MAX_VERTICES: usize = 32;
 enum Kind {
     Polygon,
     Route,
+    Location,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -48,15 +49,31 @@ impl Vertex {
 
 impl Geometry {
     pub(crate) fn parse(value: &Value) -> Result<Self, Refusal> {
-        let (kind, minimum, size_error) = match value.get("kind").and_then(Value::as_str) {
-            Some("polygon") => (Kind::Polygon, 3, "A polygon needs 3 to 32 vertices."),
-            Some("route") => (Kind::Route, 2, "A route needs 2 to 32 waypoints."),
+        let (kind, minimum, maximum, size_error) = match value.get("kind").and_then(Value::as_str) {
+            Some("polygon") => (
+                Kind::Polygon,
+                3,
+                MAX_VERTICES,
+                "A polygon needs 3 to 32 vertices.",
+            ),
+            Some("route") => (
+                Kind::Route,
+                2,
+                MAX_VERTICES,
+                "A route needs 2 to 32 waypoints.",
+            ),
+            Some("location") => (
+                Kind::Location,
+                1,
+                1,
+                "A location needs exactly one coordinate.",
+            ),
             _ => return Err(Refusal::Invalid("Choose a supported map item type.")),
         };
         let vertices = value
             .get("vertices")
             .and_then(Value::as_array)
-            .filter(|vertices| (minimum..=MAX_VERTICES).contains(&vertices.len()))
+            .filter(|vertices| (minimum..=maximum).contains(&vertices.len()))
             .ok_or(Refusal::Invalid(size_error))?
             .iter()
             .map(Vertex::parse)
@@ -68,6 +85,7 @@ impl Geometry {
         match kind {
             Kind::Polygon => geometry.check_polygon()?,
             Kind::Route => geometry.check_route()?,
+            Kind::Location => (),
         }
         Ok(geometry)
     }
@@ -117,7 +135,7 @@ impl Geometry {
     }
 
     pub(crate) fn anchor(&self) -> (f64, f64) {
-        if self.kind == Kind::Route {
+        if self.kind != Kind::Polygon {
             let first = self.vertices[0];
             return (first.latitude, first.longitude);
         }
@@ -132,6 +150,7 @@ impl Geometry {
         match self.kind {
             Kind::Polygon => "u-d-f",
             Kind::Route => "b-m-r",
+            Kind::Location => "b-m-p-s-p-loc",
         }
     }
 
@@ -140,6 +159,7 @@ impl Geometry {
             "kind": match self.kind {
                 Kind::Polygon => "polygon",
                 Kind::Route => "route",
+                Kind::Location => "location",
             },
             "vertices": self.vertices.iter().copied().map(Vertex::json).collect::<Vec<_>>()
         })
@@ -149,6 +169,7 @@ impl Geometry {
         match self.kind {
             Kind::Polygon => self.append_polygon(detail),
             Kind::Route => self.append_route(detail, uid),
+            Kind::Location => detail.push_str(r#"<precisionlocation altsrc="???"/>"#),
         }
     }
 

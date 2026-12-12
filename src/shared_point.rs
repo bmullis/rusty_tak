@@ -188,7 +188,6 @@ impl Point {
         let mut value = json!({
             "uid": self.uid,
             "name": self.name,
-            "color": self.color,
             "latitude": self.latitude,
             "longitude": self.longitude,
             "channel": self.channel,
@@ -199,6 +198,8 @@ impl Point {
         });
         if let Some(geometry) = &self.geometry {
             value["geometry"] = geometry.json();
+        } else {
+            value["color"] = json!(self.color);
         }
         value
     }
@@ -523,6 +524,7 @@ impl Points {
             .map(str::trim)
             .filter(|n| !n.is_empty() && n.chars().count() <= MAX_NAME_CHARS)
             .filter(|n| !n.chars().any(char::is_control))
+            .filter(|n| !object || !n.contains(['\u{fffe}', '\u{ffff}']))
             .ok_or(Refusal::Invalid(if object {
                 "Name the map item in 1 to 64 characters."
             } else {

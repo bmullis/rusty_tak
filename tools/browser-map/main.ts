@@ -36,13 +36,14 @@ const Selection = Schema.Struct({ panel: Panel, id: Schema.String })
 type Selection = typeof Selection.Type
 const Location = Schema.Struct({ latitude: Schema.Number, longitude: Schema.Number })
 const DraftMarker = Schema.Struct({ ...Location.fields, name: Schema.String, color: SpotColor })
-const OBJECT_KINDS = ["polygon", "route"] as const
+const OBJECT_KINDS = ["polygon", "route", "location"] as const
 const ObjectKind = Schema.Literals(OBJECT_KINDS)
 const Geometry = Schema.Struct({ kind: ObjectKind, vertices: Schema.Array(Location) })
 const MAX_VERTICES = 32
 const OBJECT_TYPES = {
   polygon: { label: "Polygon", vertices: "vertices", singular: "vertex", symbol: "⬠", min: 3, max: MAX_VERTICES },
-  route: { label: "Route", vertices: "waypoints", singular: "waypoint", symbol: "↝", min: 2, max: MAX_VERTICES }
+  route: { label: "Route", vertices: "waypoints", singular: "waypoint", symbol: "↝", min: 2, max: MAX_VERTICES },
+  location: { label: "Location", vertices: "coordinates", singular: "location", symbol: "◇", min: 1, max: 1 }
 } as const
 const objectName = (kind: typeof ObjectKind.Type) => OBJECT_TYPES[kind].label
 const SharedPoint = Schema.Struct({
@@ -208,7 +209,7 @@ function renderPoints(next: readonly SharedPoint[]) {
     if (!marker) {
       const button = document.createElement("button")
       selectOnMap(button, { panel: pointsPanel(point), id: point.uid })
-      marker = new Marker({ element: makePointMarker(button), anchor: "bottom" })
+      marker = new Marker({ element: makePointMarker(button), anchor: point.geometry ? "center" : "bottom" })
         .setLngLat([point.longitude, point.latitude]).addTo(map)
       pointMarkers.set(point.uid, marker)
     }
@@ -417,7 +418,8 @@ const Focus = Command.make("map/Focus", { args: { selection: Schema.NullOr(Selec
       for (const vertex of vertices) bounds.extend(mapPosition(vertex))
       map.fitBounds(bounds, { padding: 70, maxZoom: 15, duration: 340 })
     } else if (marker) {
-      map.easeTo({ center: marker.getLngLat(), duration: 340 })
+      map.easeTo({ center: marker.getLngLat(), duration: 340,
+        ...(selection?.panel === "objects" ? { zoom: Math.max(map.getZoom(), 12) } : {}) })
     }
     document.querySelector(".rail-content")?.scrollTo({ top: 0 })
     return Component.noop
@@ -550,7 +552,8 @@ function pointDetails(h: WorkspaceHtml, point: SharedPoint, confirmWithdraw: boo
       geometry ? h.div(h.dt("Type"), h.dd(label))
         : h.div(h.dt("Spot Map color"), h.dd(spotName(point.color ?? SPOTS[0].color))),
       h.div(h.dt("Channel"), h.dd(point.channel)),
-      geometry ? h.div.class("geometry-fact").children(h.dt(geometry.kind === "route" ? "Waypoints" : "Vertices"), h.dd(coordinateList(h, geometry.vertices)))
+      geometry && geometry.kind !== "location"
+        ? h.div.class("geometry-fact").children(h.dt(geometry.kind === "route" ? "Waypoints" : "Vertices"), h.dd(coordinateList(h, geometry.vertices)))
         : h.div(h.dt("Position"), h.dd.class("coordinates").children(coordinates(point))),
       h.div.class("time-fact").children(h.dt("Expires"), h.dd(timestamp(h, point.expiresAt), h.small(timestamp(h, point.expiresAt, "utc"))))
     ),
@@ -655,8 +658,9 @@ const Interface = Html.component({
       const channels = sharing?.shareChannels
       if (current && current.kind !== "spot") {
         if (sending || Math.abs(location.latitude) > 85.051129 || Math.abs(location.longitude) > 180
-          || current.vertices.length >= OBJECT_TYPES[current.kind].max) return $.model
-        const draft = { ...current, vertices: [...current.vertices, location] }
+          || (current.kind !== "location" && current.vertices.length >= OBJECT_TYPES[current.kind].max)) return $.model
+        const vertices = current.kind === "location" ? [location] : [...current.vertices, location]
+        const draft = { ...current, vertices }
         return $.evolve({ draft, actionError: "" }).run(PreviewPoint.make({ draft }))
       }
       if (placement === null) return $.model.menu ? $.evolve({ menu: null }) : $.model
@@ -825,11 +829,16 @@ const Interface = Html.component({
                 h.small.class("spot-description").children(`Spot Map · ${spotName(draft.color)}`),
                 h.small.class("pin-coordinates", "coordinates").children(coordinates(draft))
               ) : h.div.class("geometry-fields").children(
-                h.small.class("spot-description").children(
-                  `${draft.vertices.length} of ${objectDraft?.max} ${objectDraft?.vertices} · at least ${objectDraft?.min}`),
-                draft.vertices.length > 0 && coordinateList(h, draft.vertices),
+                draft.kind === "location"
+                  ? h.small.class("pin-coordinates", "coordinates").children(
+                    draft.vertices[0] ? coordinates(draft.vertices[0]) : "Choose a location on the map")
+                  : h.div.class("geometry-fields").children(
+                    h.small.class("spot-description").children(
+                      `${draft.vertices.length} of ${objectDraft?.max} ${objectDraft?.vertices} · at least ${objectDraft?.min}`),
+                    draft.vertices.length > 0 && coordinateList(h, draft.vertices)
+                  ),
                 h.button.class("control", "quiet").disabled(model.sending || !draft.vertices.length)
-                  .on("click", Message.UndoVertex()).children(`Undo last ${objectDraft?.singular}`)
+                  .on("click", Message.UndoVertex()).children(draft.kind === "location" ? "Clear location" : `Undo last ${objectDraft?.singular}`)
               ),
               h.div.class("share-options").children(
                 h.label.children("Channel",
@@ -916,8 +925,13 @@ const Interface = Html.component({
             )
           ),
           sharing?.objects && channels.length > 0 && !draft && h.div.class("toolbar-group").children(
-            h.button.class("control").attr("aria-expanded", `${objectPickerOpen}`)
-              .on("click", Message.ClickedShareObject()).children("Share an object", h.span.class("chevron").attr("aria-hidden", "true")),
+            h.button.class("control", "object-picker").attr("aria-expanded", `${objectPickerOpen}`)
+              .attr("aria-label", "Share an object").attr("title", "Share an object")
+              .on("click", Message.ClickedShareObject()).children(
+                h.span.class("object-picker-label").children("Share an object"),
+                h.span.class("object-picker-symbol").attr("aria-hidden", "true").children("⬠"),
+                h.span.class("chevron").attr("aria-hidden", "true")
+              ),
             objectPickerOpen && h.section.class("toolbar-popover").attr("aria-label", "Object types").children(
               h.div.class("spot-choices").children(
                 ...OBJECT_KINDS.map((kind) => h.button.class("control").on("click", Message.ChoseObject({ kind })).children(objectName(kind)))
@@ -948,7 +962,9 @@ const Interface = Html.component({
         ),
         draft && h.p.class("map-instruction").children(draft.kind === "spot"
           ? "Drag the pin or use the arrow keys to adjust"
-          : `Click or tap to add ${objectDraft?.vertices}. Press Enter on the map to add one at the center.`)
+          : draft.kind === "location"
+            ? "Click or tap to set the location. Press Enter on the map to use its center."
+            : `Click or tap to add ${objectDraft?.vertices}. Press Enter on the map to add one at the center.`)
       ),
       h.div.class("workspace-toasts").attr("role", "status").attr("aria-atomic", "true").children(
         showPendingToast
