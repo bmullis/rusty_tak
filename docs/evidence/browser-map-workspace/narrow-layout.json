@@ -1,0 +1,49 @@
+{
+  "chrome": "158.0.8127.108",
+  "viewport": {
+    "width": 393,
+    "height": 650
+  },
+  "display_expiry_utc": "Dec 12, 2026, 3:54:33 PM UTC",
+  "withdraw_button": {
+    "x": 27,
+    "y": 605.984375,
+    "width": 86.984375,
+    "height": 44
+  },
+  "narrow_draft": {
+    "canvas": {
+      "x": 0,
+      "y": 54,
+      "width": 393,
+      "height": 310
+    },
+    "framebuffer": [
+      393,
+      310
+    ],
+    "pixel_ratio": 1,
+    "tip": [
+      269.99999237060547,
+      224.97056579589844
+    ],
+    "anchor": [
+      270,
+      225
+    ],
+    "tracks": {
+      "Select ASH on map": [
+        27,
+        157
+      ],
+      "Select BIRCH on map": [
+        236,
+        270
+      ],
+      "Select CEDAR on map": [
+        97,
+        327
+      ]
+    }
+  }
+}

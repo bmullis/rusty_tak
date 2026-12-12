@@ -1,0 +1,83 @@
+{
+  "origin_kind": "local-network address",
+  "map_bind": "127.0.0.1:63239",
+  "browser": "chrome 158.0.8127.108",
+  "birch_last_sent": "2026-12-12T14:53:21.063817+00:00",
+  "birch_last_position": [
+    34.9895,
+    -109.985
+  ],
+  "birch_lapsed_seen": "2026-12-12T14:53:42.264012+00:00",
+  "moving_while_birch_lapsed": {
+    "before": {
+      "BIRCH": [
+        34.9895,
+        -109.985,
+        false
+      ],
+      "CEDAR": [
+        35.004208,
+        -109.968092,
+        true
+      ],
+      "ASH": [
+        35.007296,
+        -109.994894,
+        true
+      ]
+    },
+    "after": {
+      "BIRCH": [
+        34.9895,
+        -109.985,
+        false
+      ],
+      "CEDAR": [
+        35.00473,
+        -109.966545,
+        true
+      ],
+      "ASH": [
+        35.006777,
+        -109.996441,
+        true
+      ]
+    }
+  },
+  "birch_selected_details": "BIRCH\nClose\nStatus\nNo current report\nPosition\n34.989500, -109.985000\nLast report\nDec 12, 2026, 7:53:21 AM MST\nDec 12, 2026, 2:53:21 PM UTC\n27 sec. ago\nCoT stale\nDec 12, 2026, 2:53:41 PM UTC",
+  "cedar_selected_details": "CEDAR\nClose\nStatus\nCurrent\nPosition\n35.005525, -109.965286\nLast report\nDec 12, 2026, 7:53:50 AM MST\nDec 12, 2026, 2:53:50 PM UTC\n2 sec. ago\nCoT stale\nDec 12, 2026, 2:54:10 PM UTC",
+  "cedar_api": {
+    "current": true,
+    "id": "b6d8d690b85c6241a941842b4bde1a7d39faccc9acdcbe356448ca883d0bb506",
+    "label": "CEDAR",
+    "latitude": 35.006006,
+    "longitude": -109.964798,
+    "receivedAt": 1797087232.241073,
+    "staleAt": 1797087252.233,
+    "uid": "rt28i-cedar",
+    "updatedAt": 1797087232.233
+  },
+  "requests_total": 55,
+  "basemap_tile_requests": 15,
+  "blocked_external_requests": [],
+  "basemap_tile_statuses": {
+    "200": 15
+  },
+  "basemap_tile_examples": {
+    "200": [
+      "/map/basemap/14/3186/6489.jpg",
+      "/map/basemap/14/3185/6489.jpg",
+      "/map/basemap/14/3186/6490.jpg"
+    ]
+  },
+  "console_errors": [],
+  "tile_without_certificate": 401,
+  "tile_unregistered_certificate": 403,
+  "log": [
+    "2026-12-12T14:53:22.356+00:00 Overview: three teammates on the operator basemap",
+    "2026-12-12T14:53:22.356+00:00 BIRCH stopped after report at 2026-12-12T14:53:21.063817+00:00",
+    "2026-12-12T14:53:48.439+00:00 BIRCH selected once from the overview",
+    "2026-12-12T14:53:53.555+00:00 CEDAR found by search and selected",
+    "2026-12-12T14:53:56.193+00:00 Last report hidden after viewer revocation and after publisher revocation"
+  ]
+}

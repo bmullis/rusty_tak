@@ -8,6 +8,7 @@ USGS National Map topographic service, which labels roads and named features.
 
 import argparse
 from datetime import datetime, timezone
+from io import BytesIO
 import json
 import math
 from pathlib import Path
@@ -41,6 +42,27 @@ def image_format(data):
     return next((name for magic, name in FORMATS.items() if data.startswith(magic)), None)
 
 
+def darken_topo(data, kind):
+    from PIL import Image, ImageOps
+
+    with Image.open(BytesIO(data)) as original:
+        rgb = original.convert("RGB")
+        has_alpha = "A" in original.getbands() or "transparency" in original.info
+        alpha = original.convert("RGBA").getchannel("A") if has_alpha else None
+    # Reverse the paper and ink luminance. Blend in a little of the source
+    # color so water and major roads retain a subtle distinction.
+    dark = ImageOps.colorize(ImageOps.grayscale(rgb), "#dedee3", "#111114", mid="#77777e")
+    tile = Image.blend(dark, rgb, 0.09)
+    if alpha is not None:
+        tile.putalpha(alpha)
+    output = BytesIO()
+    if kind == "jpg":
+        tile.save(output, format="JPEG", quality=90)
+    else:
+        tile.save(output, format="PNG")
+    return output.getvalue()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--bounds", required=True,
@@ -52,6 +74,7 @@ def main():
     parser.add_argument("--attribution", help="Required with a non-default --source")
     parser.add_argument("--out", required=True, type=Path, help="New directory to create")
     parser.add_argument("--delay", type=float, default=0.1, help="Seconds between requests")
+    parser.add_argument("--dark", action="store_true", help="Render light topographic tiles for low light (requires Pillow)")
     args = parser.parse_args()
 
     try:
@@ -69,6 +92,11 @@ def main():
         parser.error("--attribution is required with a custom --source")
     if args.out.exists():
         parser.error(f"{args.out} already exists; choose a new directory")
+    if args.dark:
+        try:
+            import PIL
+        except ImportError:
+            parser.error("--dark requires Pillow; run with uv run --no-project --with Pillow")
 
     plan = []
     for zoom in range(args.min_zoom, args.max_zoom + 1):
@@ -88,6 +116,10 @@ def main():
         if len(data) > MAX_TILE_BYTES or found is None or (kind and found != kind):
             raise SystemExit(f"Unexpected tile content from {url}; nothing was published")
         kind = found
+        if args.dark:
+            data = darken_topo(data, kind)
+            if len(data) > MAX_TILE_BYTES:
+                raise SystemExit(f"Dark tile exceeds the size limit at {url}; nothing was published")
         path = staging / str(zoom) / str(x) / f"{y}.{kind}"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
@@ -102,6 +134,7 @@ def main():
         "maxzoom": args.max_zoom,
         "format": kind,
         "source": args.source,
+        "tone": "dark" if args.dark else "source",
         "prepared": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "tiles": len(plan),
     }, indent=2) + "\n")

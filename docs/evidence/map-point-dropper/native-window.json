@@ -1,0 +1,108 @@
+{
+  "chrome": "158.0.8127.108",
+  "desktop": {
+    "canvas": {
+      "x": 0,
+      "y": 64,
+      "width": 1200,
+      "height": 699
+    },
+    "framebuffer": [
+      1200,
+      699
+    ],
+    "pixel_ratio": 1,
+    "tip": [
+      830,
+      389.9705505371094
+    ],
+    "anchor": [
+      830,
+      390
+    ],
+    "tracks": {
+      "Select ASH on map": [
+        623,
+        333
+      ],
+      "Select BIRCH on map": [
+        833,
+        447
+      ],
+      "Select CEDAR on map": [
+        693,
+        504
+      ]
+    }
+  },
+  "resized": {
+    "canvas": {
+      "x": 0,
+      "y": 58,
+      "width": 600,
+      "height": 347
+    },
+    "framebuffer": [
+      600,
+      347
+    ],
+    "pixel_ratio": 1,
+    "tip": [
+      530,
+      207.97056579589844
+    ],
+    "anchor": [
+      530,
+      208
+    ],
+    "tracks": {
+      "Select ASH on map": [
+        323,
+        151
+      ],
+      "Select BIRCH on map": [
+        533,
+        265
+      ],
+      "Select CEDAR on map": [
+        393,
+        322
+      ]
+    }
+  },
+  "new_drop": {
+    "canvas": {
+      "x": 0,
+      "y": 58,
+      "width": 600,
+      "height": 347
+    },
+    "framebuffer": [
+      600,
+      347
+    ],
+    "pixel_ratio": 1,
+    "tip": [
+      390,
+      209.97056579589844
+    ],
+    "anchor": [
+      390,
+      210
+    ],
+    "tracks": {
+      "Select ASH on map": [
+        323,
+        151
+      ],
+      "Select BIRCH on map": [
+        533,
+        265
+      ],
+      "Select CEDAR on map": [
+        393,
+        322
+      ]
+    }
+  }
+}

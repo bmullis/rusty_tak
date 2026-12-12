@@ -1,0 +1,186 @@
+{
+  "cases": {
+    "placement": {
+      "desktop": {
+        "canvas": {
+          "x": 330,
+          "y": 60,
+          "width": 870,
+          "height": 700
+        },
+        "framebuffer": [
+          870,
+          700
+        ],
+        "pixel_ratio": 1,
+        "tip": [
+          830,
+          389.9705505371094
+        ],
+        "anchor": [
+          830,
+          390
+        ],
+        "tracks": {
+          "Select ASH on map": [
+            660,
+            338
+          ],
+          "Select BIRCH on map": [
+            870,
+            451
+          ],
+          "Select CEDAR on map": [
+            730,
+            508
+          ]
+        }
+      },
+      "resized": {
+        "canvas": {
+          "x": 0,
+          "y": 54,
+          "width": 600,
+          "height": 310
+        },
+        "framebuffer": [
+          600,
+          310
+        ],
+        "pixel_ratio": 1,
+        "tip": [
+          365,
+          188.97056579589844
+        ],
+        "anchor": [
+          365,
+          189
+        ],
+        "tracks": {
+          "Select ASH on map": [
+            195,
+            137
+          ],
+          "Select BIRCH on map": [
+            405,
+            250
+          ],
+          "Select CEDAR on map": [
+            265,
+            307
+          ]
+        }
+      },
+      "dragged": {
+        "canvas": {
+          "x": 0,
+          "y": 54,
+          "width": 600,
+          "height": 310
+        },
+        "framebuffer": [
+          600,
+          310
+        ],
+        "pixel_ratio": 1,
+        "tip": [
+          315,
+          218.97056579589844
+        ],
+        "anchor": [
+          315,
+          219
+        ],
+        "tracks": {
+          "Select ASH on map": [
+            195,
+            137
+          ],
+          "Select BIRCH on map": [
+            405,
+            250
+          ],
+          "Select CEDAR on map": [
+            265,
+            307
+          ]
+        }
+      },
+      "handheld": {
+        "canvas": {
+          "x": 0,
+          "y": 54,
+          "width": 393,
+          "height": 310
+        },
+        "framebuffer": [
+          393,
+          310
+        ],
+        "pixel_ratio": 1,
+        "tip": [
+          269.99999237060547,
+          224.97056579589844
+        ],
+        "anchor": [
+          270,
+          225
+        ],
+        "tracks": {
+          "Select ASH on map": [
+            92,
+            137
+          ],
+          "Select BIRCH on map": [
+            301,
+            250
+          ],
+          "Select CEDAR on map": [
+            162,
+            307
+          ]
+        }
+      },
+      "restored": {
+        "canvas": {
+          "x": 330,
+          "y": 60,
+          "width": 870,
+          "height": 700
+        },
+        "framebuffer": [
+          870,
+          700
+        ],
+        "pixel_ratio": 1,
+        "tip": [
+          830,
+          389.9705505371094
+        ],
+        "anchor": [
+          830,
+          390
+        ],
+        "tracks": {
+          "Select ASH on map": [
+            660,
+            338
+          ],
+          "Select BIRCH on map": [
+            870,
+            451
+          ],
+          "Select CEDAR on map": [
+            730,
+            508
+          ]
+        }
+      }
+    }
+  },
+  "browser": "chrome 158.0.8127.108",
+  "log": [
+    "2026-12-12T15:01:40.898+00:00 Rusty TAK on CoT 127.0.0.1:55997, map https://localhost:55998/map/",
+    "2026-12-12T15:01:53.315+00:00 Draft and three track markers followed the resized map; drag and a fresh narrow click landed on pixel"
+  ]
+}

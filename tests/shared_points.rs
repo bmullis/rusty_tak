@@ -226,6 +226,30 @@ fn set_expiry(path: &Path, uid: &str, expires_ms: i64) {
 const SHORT: Duration = Duration::from_millis(600);
 
 #[test]
+fn legacy_point_store_adds_red_to_existing_rows() {
+    let fixture = Fixture::new();
+    let path = fixture.dir.path().join("points.db");
+    {
+        let db = rusqlite::Connection::open(path).unwrap();
+        db.execute_batch(
+            "ALTER TABLE points DROP COLUMN color;
+             INSERT INTO points(uid,name,latitude,longitude,channel,creator,created_ms,expires_ms,withdrawn_ms)
+             VALUES ('old','Legacy point',34.9,-109.9,'ops','creator',1000,3000,2000);",
+        )
+        .unwrap();
+    }
+
+    // A second open also verifies the migration is idempotent.
+    for _ in 0..2 {
+        let point = fixture.points().get("old").unwrap().unwrap();
+        assert_eq!(point.color, -65536);
+        assert_eq!(point.name, "Legacy point");
+        assert_eq!(point.expires_ms, 3000);
+        assert_eq!(point.withdrawn_ms, Some(2000));
+    }
+}
+
+#[test]
 fn shared_point_follows_current_grants_through_join_restart_expiry_and_withdrawal() {
     let fixture = Fixture::new();
     let creator = fixture.identity();
@@ -269,6 +293,7 @@ fn shared_point_follows_current_grants_through_join_restart_expiry_and_withdrawa
         403
     );
     let rally = points.create(&creator.2, &request(json!("ops"))).unwrap();
+    assert_eq!(rally.color, -65536);
     let mut gone = points.create(&creator.2, &request(json!("ops"))).unwrap();
     let stale = rusty_tak::shared_point::zulu(rally.expires_ms);
     let delivered = events(&mut live, SHORT);

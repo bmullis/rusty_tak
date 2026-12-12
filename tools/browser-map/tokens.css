@@ -1,0 +1,48 @@
+:root {
+  color-scheme: dark;
+
+  /* Surfaces rise in small steps so the canvas and controls stay distinct in low light. */
+  --surface-base: #101012;
+  --surface: #18181b;
+  --surface-raised: #222225;
+  --surface-hover: #2d2d31;
+  --line: #3e3e44;
+  --line-strong: #686873;
+  --text: #e3e3e7;
+  --muted: #aaaab4;
+  --accent: #c9c9d1;
+  --accent-hover: #dedee4;
+  --accent-ink: #18181c;
+  --brand: #c69880;
+  --map-background: #242428;
+  --map-label: #161618f2;
+
+  /* Color signals state or a user-selected map symbol. */
+  --success: #96c6a9;
+  --warning: #e4c18b;
+  --warning-surface: #332a21;
+  --danger: #efb3aa;
+  --danger-surface: #342525;
+  --danger-hover: #472e2d;
+  --danger-line: #805756;
+  --danger-line-hover: #ad7772;
+  --spot-red: #ff746c;
+  --spot-blue: #67abf8;
+  --spot-green: #66d49a;
+  --spot-yellow: #ffdb70;
+  --spot-white: #f3f7f8;
+
+  --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SF Mono", Consolas, monospace;
+  --text-caption: 12px;
+  --text-body: 13px;
+  --text-label: 14px;
+  --text-heading: 16px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --radius: 0;
+  --control-height: 44px;
+  --shadow: 0 6px 18px #0008;
+}

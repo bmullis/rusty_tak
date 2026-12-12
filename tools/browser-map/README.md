@@ -52,6 +52,20 @@ python3 tools/browser-map/prepare_basemap.py --name 'Exercise area' \
 
 The default source is the public-domain USGS National Map topographic service, which labels roads and named features. The tool refuses more than 2,000 tiles. Start the server with `--map-basemap /private/tak/basemap` instead of `--map-tiles`. The browser then requests only same-origin `/map/basemap/{z}/{x}/{y}` tiles, authorized like the rest of the map, and needs no internet access. The directory holds `metadata.json` (name, attribution, bounds, zoom range and `png` or `jpg` format) and `{z}/{x}/{y}` tile files. The server rejects out-of-range tile paths and files that resolve outside the directory.
 
+For a low-light rendering of a light topographic source, add `--dark` and run the preparation tool with Pillow. The output keeps the same tile coordinates and source attribution.
+
+```sh
+uv run --no-project --with 'Pillow==13.0.0' python tools/browser-map/prepare_basemap.py \
+  --name 'USGS Topographic · Low light' --bounds=-110.035,34.975,-109.95,35.03 \
+  --min-zoom 11 --max-zoom 14 --dark --out /private/tak/basemap-low-light
+```
+
+Pass the resulting directory to `--map-basemap`. [Low-light design](../../docs/browser-map-design-system.md)
+
+## Map workspace
+
+Use the **Tracks** and **Shared points** views to browse map items. Selecting a row or its marker opens the same inspector. **Layers** shows the server’s configured basemap, and **Fit** frames visible map items. Times are formatted in the browser’s locale, with UTC available in the inspector.
+
 ## Shared points
 
 A coordinator can share a named point with exactly one channel. Initialize a point store once, then start the server with it alongside the map listener:
@@ -62,20 +76,20 @@ target/debug/rusty-tak ... --map-bind 127.0.0.1:8444 --map-assets tools/browser-
   --point-store /private/tak/points.sqlite
 ```
 
-In the browser, select **Share a point**, name it, then click the map or type coordinates. The channel list offers only channels where the browser's certificate currently has send access, and one must be chosen. The expiry choice shows the resulting local and UTC expiry before sharing. That exact time is sent and stored. The server accepts an expiry from one minute to seven days ahead and at most 256 active points.
+In the map toolbar, select **Share a point** and choose a Spot Map color. Click or tap the map to drop a draft pin with a default name. Drag the pin to adjust its location or select **Rename** to change its name. Choose an authorized channel and review the local and UTC expiry, then select **Share to** that channel. The server stores the expiry displayed at submission. It accepts an expiry from one minute to seven days ahead and at most 256 active points.
 
-A shared point is delivered to native clients as a `b-m-p-s-m` spot marker. It uses the point's name as its callsign, the expiry as its CoT stale time, and no `archive` detail. The relay delivers it live to every connected session that currently has receive access on the channel. It is replayed to each session that joins or reconnects while the point is active. Every delivery and replay rechecks that receive grant, and the writer drops a replayed point that was withdrawn meanwhile. The browser lists active points the viewer can receive, plus the viewer's own.
+A shared point is delivered to native clients as a non-archived `b-m-p-s-m` spot marker. It uses the point's name as its callsign, the expiry as its CoT stale time, and the selected Spot Map color for the icon path and ARGB detail. Points from existing stores default to red. The relay delivers the event live to every connected session that currently has receive access on the channel and replays it on join or reconnect while the point is active. Every delivery and replay rechecks that receive grant, and the writer drops a replayed point that was withdrawn meanwhile. The browser lists active points the viewer can receive, plus the viewer's own.
 
-A point stops being active at its expiry or when withdrawn. Only its creator can withdraw it, and only while it still has send access to the channel. In either case the server sends a TAK delete (`t-x-d-d` with `__forcedelete`) to connected receivers. It repeats that delete for 24 hours to sessions that join, so a returning client drops its copy. The store keeps the original expiry and the withdrawal time, so a restart neither extends nor restores a point. `rusty-tak point list --store PATH` prints each point's state.
+A point stops being active at its expiry or when withdrawn. To withdraw a point, its creator selects it in the list or on the map, chooses **Withdraw** in the inspector, then confirms. The creator needs send access to the channel. In either case the server sends a TAK delete (`t-x-d-d` with `__forcedelete`) to connected receivers. It repeats that delete for 24 hours to sessions that join, so a returning client drops its copy. The store keeps the original expiry and the withdrawal time, so a restart neither extends nor restores a point. `rusty-tak point list --store PATH` prints each point's state.
 
-Write requests must be same-origin JSON (`Origin` matching `Host`, `Content-Type: application/json`), because browsers also attach the client certificate to cross-site requests. [Walkthrough results](../../docs/evidence/rt-28j/README.md)
+Write requests must be same-origin JSON (`Origin` matching `Host`, `Content-Type: application/json`), because browsers also attach the client certificate to cross-site requests. [Map interaction walkthrough](../../docs/evidence/map-point-dropper/README.md) · [Original RT-28j results](../../docs/evidence/rt-28j/README.md)
 
 ```sh
 uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/shared_points.py \
   target/debug/rusty-tak --evidence /tmp/rt-28j
 ```
 
-The walkthrough takes about six minutes because it includes a five-minute expiry and a late join. Pass `--openssl` with OpenSSL 3 if the system CLI is LibreSSL, and `--basemap DIR` to load tiles. Map requests that return 503 and tracks polls that fail are recorded in `walkthrough.json` instead of failing the run. Any other console error fails it. To include ATAK, pass `--native-ca-dir`, `--native-client`, `--cot-port`, `--adb` and `--pause`. The harness then grants the device's certificate receive access, restarts ATAK at each case and waits for a `continue-NAME` file before moving on. That leaves time to navigate ATAK and capture its screen.
+The full walkthrough takes about six minutes because it includes a five-minute expiry and a late join. Use `--placement-only` for the short Chrome check of point placement, dragging and live resize with three authenticated tracks. Pass `--openssl` with OpenSSL 3 if the system CLI is LibreSSL, and `--basemap DIR` to load tiles. The full walkthrough records 503 responses and failed tracks polls in `walkthrough.json` and fails on other console errors. To include ATAK, pass `--native-ca-dir`, `--native-client`, `--cot-port`, `--adb` and `--pause`. The harness then grants the device's certificate receive access, restarts ATAK at each case and waits for a `continue-NAME` file before moving on. That leaves time to navigate ATAK and capture its screen.
 
 ## Visibility and retention
 

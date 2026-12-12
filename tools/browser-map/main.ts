@@ -4,6 +4,7 @@ import { Effect, Layer, Schema, Stream } from "effect"
 import { LngLatBounds, Map as MapView, Marker, NavigationControl, ScaleControl, setWorkerUrl } from "maplibre-gl"
 import "maplibre-gl/dist/maplibre-gl.css"
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url"
+import "./tokens.css"
 import "./style.css"
 
 const Track = Schema.Struct({
@@ -16,9 +17,25 @@ const Basemap = Schema.Struct({
   name: Schema.String, attribution: Schema.String, tiles: Schema.String,
   bounds: Schema.Array(Schema.Number), minzoom: Schema.Number, maxzoom: Schema.Number
 })
+const SPOTS = [
+  { color: -65536, name: "Red" },
+  { color: -16776961, name: "Blue" },
+  { color: -16711936, name: "Green" },
+  { color: -256, name: "Yellow" },
+  { color: -1, name: "White" }
+] as const
+const SpotColor = Schema.Literals(SPOTS.map((spot) => spot.color))
+const spotName = (color: number) => (SPOTS.find((spot) => spot.color === color) ?? SPOTS[0]).name
+const spotClass = (color: number) => `spot-${spotName(color).toLowerCase()}`
+const Panel = Schema.Literals(["tracks", "points"])
+const Selection = Schema.Struct({ panel: Panel, id: Schema.String })
+type Selection = typeof Selection.Type
+const Location = Schema.Struct({ latitude: Schema.Number, longitude: Schema.Number })
+const DraftMarker = Schema.Struct({ ...Location.fields, name: Schema.String, color: SpotColor })
 const SharedPoint = Schema.Struct({
   uid: Schema.String, name: Schema.String, latitude: Schema.Number, longitude: Schema.Number,
   channel: Schema.String, createdAt: Schema.Number, expiresAt: Schema.Number,
+  color: Schema.optional(SpotColor),
   mine: Schema.Boolean, canWithdraw: Schema.Boolean
 })
 const Sharing = Schema.Struct({
@@ -30,7 +47,7 @@ const Snapshot = Schema.Struct({
   sharing: Schema.optional(Schema.NullOr(Sharing))
 })
 const Draft = Schema.Struct({
-  name: Schema.String, latitude: Schema.String, longitude: Schema.String,
+  ...DraftMarker.fields,
   channel: Schema.String, lifetime: Schema.Number
 })
 const Feed = Schema.Struct({ ...Snapshot.fields, status: Schema.Literals(["live", "denied", "offline"]) })
@@ -45,23 +62,8 @@ const LIFETIMES = [
   [5 * 60, "5 minutes"], [15 * 60, "15 minutes"], [60 * 60, "1 hour"], [4 * 3600, "4 hours"],
   [12 * 3600, "12 hours"], [24 * 3600, "24 hours"], [7 * 86400, "7 days"]
 ] as const
-const emptyDraft: Draft = { name: "", latitude: "", longitude: "", channel: "", lifetime: 60 * 60 }
-// The expiry shown in the form is the one sent: whole seconds from the last poll's clock.
+// The displayed expiry and the request use the same clock sample.
 const draftExpiry = (now: number, draft: Draft) => Math.floor(now / 1000) + draft.lifetime
-function parseDraft(draft: Draft) {
-  const latitude = Number(draft.latitude), longitude = Number(draft.longitude)
-  if (!draft.name.trim()) return "Name the point."
-  if (draft.latitude.trim() === "" || !Number.isFinite(latitude) || Math.abs(latitude) > 90) return "Pick a location on the map or enter a latitude."
-  if (draft.longitude.trim() === "" || !Number.isFinite(longitude) || Math.abs(longitude) > 180) return "Enter a valid longitude."
-  if (!draft.channel) return "Choose one channel."
-  return { latitude, longitude }
-}
-function until(seconds: number) {
-  const remaining = Math.max(0, Math.round(seconds - Date.now() / 1000))
-  if (remaining < 90) return `in ${remaining} s`
-  if (remaining < 90 * 60) return `in ${Math.round(remaining / 60)} min`
-  return `in ${(remaining / 3600).toFixed(1)} h`
-}
 async function postJson(path: string, body: unknown) {
   try {
     const response = await fetch(path, {
@@ -79,13 +81,23 @@ async function postJson(path: string, body: unknown) {
 // Last reports sort first so a teammate who stopped reporting is visible without searching.
 const ordered = (list: readonly Track[]) => [...list].sort((a, b) =>
   Number(a.current) - Number(b.current) || a.label.localeCompare(b.label) || a.id.localeCompare(b.id))
-const clock = (seconds: number) => new Date(seconds * 1000).toLocaleTimeString([], { hour12: false })
-const utc = (seconds: number) => new Date(seconds * 1000).toISOString().replace(".000Z", "Z")
-function ago(seconds: number) {
-  const elapsed = Math.max(0, Math.round(Date.now() / 1000 - seconds))
-  if (elapsed < 90) return `${elapsed} s ago`
-  if (elapsed < 90 * 60) return `${Math.round(elapsed / 60)} min ago`
-  return `${(elapsed / 3600).toFixed(1)} h ago`
+const dateTimeOptions = {
+  year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit"
+} as const
+const localDateTime = new Intl.DateTimeFormat(undefined, { ...dateTimeOptions, timeZoneName: "short" })
+const utcDateTime = new Intl.DateTimeFormat(undefined, { ...dateTimeOptions, timeZone: "UTC" })
+const localTime = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" })
+const relativeTime = new Intl.RelativeTimeFormat(undefined, { style: "short", numeric: "auto" })
+const isoTime = (seconds: number) => new Date(seconds * 1000).toISOString()
+const localLabel = (seconds: number) => localDateTime.format(seconds * 1000)
+const utcLabel = (seconds: number) => `${utcDateTime.format(seconds * 1000)} UTC`
+function relativeLabel(seconds: number, now: number) {
+  const difference = seconds - now / 1000
+  const magnitude = Math.abs(difference)
+  if (magnitude < 60) return relativeTime.format(Math.round(difference), "second")
+  if (magnitude < 3600) return relativeTime.format(Math.round(difference / 60), "minute")
+  if (magnitude < 86400) return relativeTime.format(Math.round(difference / 3600), "hour")
+  return relativeTime.format(Math.round(difference / 86400), "day")
 }
 const markerName = (track: Track) =>
   `Select ${track.label} on map${track.current ? "" : ", no current report"}`
@@ -99,7 +111,7 @@ const map = new MapView({
     version: 8,
     sources: {},
     layers: [
-      { id: "background", type: "background", paint: { "background-color": "#24333a" } }
+      { id: "background", type: "background", paint: { "background-color": getComputedStyle(document.documentElement).getPropertyValue("--map-background").trim() } }
     ]
   }
 })
@@ -108,11 +120,43 @@ map.addControl(new ScaleControl({ unit: "metric" }), "bottom-left")
 const markers = new globalThis.Map<string, Marker>()
 const pointMarkers = new globalThis.Map<string, Marker>()
 let draftMarker: Marker | null = null
-map.on("click", (event) => window.dispatchEvent(new CustomEvent("map-picked", {
-  detail: { latitude: event.lngLat.lat, longitude: event.lngLat.lng }
-})))
+let draftDragging = false
+function pickLocation(latitude: number, longitude: number) {
+  window.dispatchEvent(new CustomEvent("map-picked", { detail: { latitude, longitude } }))
+}
+map.on("click", ({ lngLat }) => pickLocation(lngLat.lat, lngLat.lng))
+map.getCanvas().addEventListener("keydown", (event) => {
+  if (event.key !== "Enter") return
+  const { lat, lng } = map.getCenter().wrap()
+  pickLocation(lat, lng)
+})
 
-function renderPoints(next: readonly SharedPoint[], draft: { latitude: number, longitude: number } | null) {
+function selectOnMap(button: HTMLButtonElement, selection: Selection) {
+  button.type = "button"
+  button.addEventListener("click", (event) => {
+    event.stopPropagation()
+    window.dispatchEvent(new CustomEvent("map-selected", { detail: selection }))
+  })
+}
+
+function makePointMarker(element: HTMLElement) {
+  element.className = "point-marker"
+  const pin = document.createElement("span")
+  pin.className = "point-pin"
+  const label = document.createElement("span")
+  label.className = "marker-label"
+  element.append(pin, label)
+  return element
+}
+
+function stylePointMarker(marker: Marker, point: { name: string; color?: number | undefined }, description: string) {
+  const element = marker.getElement()
+  element.dataset.spot = spotClass(point.color ?? SPOTS[0].color)
+  element.setAttribute("aria-label", description)
+  element.querySelector(".marker-label")!.textContent = point.name
+}
+
+function renderPoints(next: readonly SharedPoint[]) {
   points = next
   for (const [uid, marker] of pointMarkers) {
     if (!next.some((point) => point.uid === uid)) {
@@ -123,35 +167,56 @@ function renderPoints(next: readonly SharedPoint[], draft: { latitude: number, l
   for (const point of next) {
     let marker = pointMarkers.get(point.uid)
     if (!marker) {
-      const element = document.createElement("div")
-      element.className = "point-marker"
-      element.setAttribute("role", "img")
-      const pin = document.createElement("span")
-      pin.className = "point-pin"
-      const label = document.createElement("span")
-      label.className = "marker-label"
-      element.append(pin, label)
-      marker = new Marker({ element, anchor: "bottom" }).setLngLat([point.longitude, point.latitude]).addTo(map)
+      const button = document.createElement("button")
+      selectOnMap(button, { panel: "points", id: point.uid })
+      marker = new Marker({ element: makePointMarker(button), anchor: "bottom" })
+        .setLngLat([point.longitude, point.latitude]).addTo(map)
       pointMarkers.set(point.uid, marker)
     }
     marker.setLngLat([point.longitude, point.latitude])
-    marker.getElement().setAttribute("aria-label", `Shared point ${point.name} on ${point.channel}`)
-    const label = marker.getElement().querySelector(".marker-label")
-    if (label) label.textContent = point.name
+    stylePointMarker(marker, point, `Shared point ${point.name} on ${point.channel}`)
   }
-  if (draft) {
-    if (!draftMarker) {
-      const element = document.createElement("div")
-      element.className = "point-marker draft"
-      element.setAttribute("aria-label", "New point location")
-      element.append(Object.assign(document.createElement("span"), { className: "point-pin" }))
-      draftMarker = new Marker({ element, anchor: "bottom" }).setLngLat([draft.longitude, draft.latitude]).addTo(map)
-    }
-    draftMarker.setLngLat([draft.longitude, draft.latitude])
-  } else if (draftMarker) {
-    draftMarker.remove()
+}
+
+function renderDraft(draft: typeof DraftMarker.Type | null) {
+  if (!draft) {
+    draftMarker?.remove()
     draftMarker = null
+    draftDragging = false
+    return
   }
+  if (!draftMarker) {
+    const element = makePointMarker(document.createElement("div"))
+    element.classList.add("draft")
+    element.setAttribute("role", "group")
+    element.tabIndex = 0
+    draftMarker = new Marker({ element, draggable: true, anchor: "bottom" })
+      .setLngLat([draft.longitude, draft.latitude]).addTo(map)
+    if (document.activeElement === map.getCanvas()) element.focus()
+    document.querySelector(".rail-content")?.scrollTo({ top: 0 })
+    const marker = draftMarker
+    function moveDraft(latitude: number, longitude: number) {
+      window.dispatchEvent(new CustomEvent("draft-moved", { detail: { latitude, longitude } }))
+    }
+    marker.on("dragstart", () => { draftDragging = true })
+    marker.on("dragend", () => {
+      draftDragging = false
+      const { lat, lng } = marker.getLngLat().wrap()
+      moveDraft(lat, lng)
+    })
+    element.addEventListener("keydown", (event) => {
+      const offsets = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -8], ArrowDown: [0, 8] } as const
+      if (!Object.hasOwn(offsets, event.key)) return
+      event.preventDefault()
+      event.stopPropagation()
+      const [dx, dy] = offsets[event.key as keyof typeof offsets]
+      const { x, y } = map.project(marker.getLngLat())
+      const { lat, lng } = map.unproject([x + dx, y + dy]).wrap()
+      moveDraft(lat, lng)
+    })
+  }
+  if (!draftDragging) draftMarker.setLngLat([draft.longitude, draft.latitude])
+  stylePointMarker(draftMarker, draft, `Draft point ${draft.name}. Drag or use the arrow keys to adjust.`)
 }
 let tracks: readonly Track[] = []
 let points: readonly SharedPoint[] = []
@@ -165,18 +230,25 @@ let fitted = false
 let framedBasemap = false
 
 function fitTracks() {
-  if (!tracks.length && !points.length) return
+  const draft = draftMarker?.getLngLat()
+  if (!tracks.length && !points.length && !draft) return
   const bounds = new LngLatBounds()
+  if (draft) bounds.extend(draft)
   for (const track of tracks) bounds.extend([track.longitude, track.latitude])
   for (const point of points) bounds.extend([point.longitude, point.latitude])
-  map.fitBounds(bounds, { padding: 96, maxZoom: 14, duration: 400 })
+  map.fitBounds(bounds, { padding: { top: 70, right: 48, bottom: 44, left: 48 }, maxZoom: 14, duration: 400 })
 }
 
-function setSelected(selectedId: string) {
-  for (const [id, marker] of markers) marker.getElement().classList.toggle("selected", id === selectedId)
+function setSelected(selection: Selection | null) {
+  for (const [id, marker] of markers) {
+    marker.getElement().setAttribute("aria-pressed", String(selection?.panel === "tracks" && selection.id === id))
+  }
+  for (const [id, marker] of pointMarkers) {
+    marker.getElement().setAttribute("aria-pressed", String(selection?.panel === "points" && selection.id === id))
+  }
 }
 
-function renderTracks(next: readonly Track[], selection: string) {
+function renderTracks(next: readonly Track[]) {
   tracks = next
   for (const [id, marker] of markers) {
     if (!next.some((track) => track.id === id)) {
@@ -190,16 +262,13 @@ function renderTracks(next: readonly Track[], selection: string) {
       const button = document.createElement("button")
       button.className = "track-marker"
       button.setAttribute("aria-label", markerName(track))
-      button.type = "button"
+      selectOnMap(button, { panel: "tracks", id: track.id })
       const dot = document.createElement("span")
       dot.className = "marker-dot"
       const label = document.createElement("span")
       label.className = "marker-label"
       label.textContent = track.label
       button.append(dot, label)
-      button.addEventListener("click", () => window.dispatchEvent(
-        new CustomEvent("track-selected", { detail: track.id })
-      ))
       marker = new Marker({ element: button, anchor: "center" }).setLngLat([track.longitude, track.latitude]).addTo(map)
       markers.set(track.id, marker)
     } else {
@@ -211,33 +280,37 @@ function renderTracks(next: readonly Track[], selection: string) {
     marker.getElement().classList.toggle("aged", !track.current)
   }
   if (!tracks.length && !points.length) fitted = false
-  setSelected(selection)
   if ((tracks.length || points.length) && !fitted) {
     fitted = true
     fitTracks()
   }
 }
 
-const Location = Schema.Struct({ latitude: Schema.Number, longitude: Schema.Number })
 const Draw = Command.make("map/Draw", {
   args: {
     tiles: Snapshot.fields.tiles, basemap: Snapshot.fields.basemap, tracks: Snapshot.fields.tracks,
-    points: Schema.Array(SharedPoint), draft: Schema.NullOr(Location), selected: Schema.String
+    points: Schema.Array(SharedPoint), selection: Schema.NullOr(Selection)
   },
   mode: "switch"
 }, (value) => Effect.sync(() => {
   requestedTiles = value.tiles
   requestedBasemap = value.basemap
   updateImagery()
-  renderPoints(value.points, value.draft)
-  renderTracks(value.tracks, value.selected)
+  renderPoints(value.points)
+  renderTracks(value.tracks)
+  setSelected(value.selection)
   return Component.noop
 }))
-const Focus = Command.make("map/Focus", { args: { id: Schema.String } },
-  ({ id }) => Effect.sync(() => {
-    setSelected(id)
-    const track = tracks.find((t) => t.id === id)
-    if (track) map.easeTo({ center: [track.longitude, track.latitude], duration: 340 })
+const PreviewPoint = Command.make("map/PreviewPoint", { args: { draft: Schema.NullOr(DraftMarker) } },
+  ({ draft }) => Effect.sync(() => { renderDraft(draft); return Component.noop }))
+const FocusCanvas = Command.make("map/FocusCanvas", { args: {} },
+  () => Effect.sync(() => { map.getCanvas().focus(); return Component.noop }))
+const Focus = Command.make("map/Focus", { args: { selection: Schema.NullOr(Selection) } },
+  ({ selection }) => Effect.sync(() => {
+    setSelected(selection)
+    const marker = selection?.panel === "tracks" ? markers.get(selection.id) : selection && pointMarkers.get(selection.id)
+    if (marker) map.easeTo({ center: marker.getLngLat(), duration: 340 })
+    document.querySelector(".rail-content")?.scrollTo({ top: 0 })
     return Component.noop
   }))
 const Fit = Command.make("map/Fit", { args: {} },
@@ -281,10 +354,7 @@ function updateImagery() {
         type: "raster", tileSize: 256, maxzoom: 17,
         tiles: [requestedTiles], attribution: "Server-configured imagery"
       })
-      map.addLayer({
-        id: "imagery", type: "raster", source: "imagery",
-        paint: { "raster-brightness-max": 0.76, "raster-saturation": -0.29 }
-      })
+      map.addLayer({ id: "imagery", type: "raster", source: "imagery" })
     }
     appliedTiles = requestedTiles
   }
@@ -299,21 +369,25 @@ const LayerStyle = Command.make("map/Imagery", { args: { enabled: Schema.Boolean
   }))
 
 const Message = UiSchema.TaggedEnum({
-  Received: Feed.fields, Searched: { query: Schema.String }, Selected: { id: Schema.String },
-  Fitted: {}, ToggledImagery: {},
-  ClickedSharePoint: {}, ClickedCancelShare: {}, PickedMapLocation: Location.fields,
-  UpdatedPointName: { value: Schema.String }, UpdatedLatitude: { value: Schema.String },
-  UpdatedLongitude: { value: Schema.String }, ChangedChannel: { value: Schema.String },
+  Received: Feed.fields, Searched: { query: Schema.String }, Selected: Selection.fields,
+  OpenedPanel: { panel: Panel }, ClosedInspector: {}, RequestedWithdraw: {}, CancelledWithdraw: {},
+  Fitted: {}, ClickedLayers: {}, ToggledImagery: {}, DismissedMenu: {},
+  ClickedSharePoint: {}, ChoseSpot: { color: SpotColor }, ClickedCancelShare: {}, PickedMapLocation: Location.fields,
+  MovedDraft: Location.fields, ClickedRename: {}, UpdatedPointName: { value: Schema.String },
+  ChangedChannel: { value: Schema.String },
   ChangedLifetime: { value: Schema.String }, SubmittedPoint: {},
   SucceededCreatePoint: { name: Schema.String, channel: Schema.String },
   FailedCreatePoint: { reason: Schema.String },
   ClickedWithdraw: { uid: Schema.String, name: Schema.String },
-  SucceededWithdrawPoint: { name: Schema.String }, FailedWithdrawPoint: { reason: Schema.String }
+  SucceededWithdrawPoint: { uid: Schema.String, name: Schema.String }, FailedWithdrawPoint: { reason: Schema.String },
+  DismissedToast: {}
 })
+const DismissToast = Command.make("workspace/DismissToast", { args: {}, mode: "switch" },
+  () => Effect.sleep("5 seconds").pipe(Effect.as(Message.DismissedToast())))
+
 const CreatePoint = Command.make("map/CreatePoint", {
   args: {
-    name: Schema.String, latitude: Schema.Number, longitude: Schema.Number,
-    channel: Schema.String, expiresAt: Schema.Number
+    ...DraftMarker.fields, channel: Schema.String, expiresAt: Schema.Number
   }
 }, (point) => Effect.promise(() => postJson("/map/api/points", point)).pipe(Effect.map((reason) =>
   reason === null
@@ -323,62 +397,185 @@ const WithdrawPoint = Command.make("map/WithdrawPoint", {
   args: { uid: Schema.String, name: Schema.String }
 }, ({ uid, name }) => Effect.promise(() => postJson(`/map/api/points/${encodeURIComponent(uid)}/withdraw`, {}))
   .pipe(Effect.map((reason) => reason === null
-    ? Message.SucceededWithdrawPoint({ name })
+    ? Message.SucceededWithdrawPoint({ uid, name })
     : Message.FailedWithdrawPoint({ reason }))))
-const draftLocation = (draft: Draft | null) => {
-  if (!draft) return null
-  const latitude = Number(draft.latitude), longitude = Number(draft.longitude)
-  return draft.latitude.trim() && draft.longitude.trim() && Number.isFinite(latitude) && Number.isFinite(longitude)
-    && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 ? { latitude, longitude } : null
+type WorkspaceHtml = Html.H<typeof Message.Type>
+
+function pendingLabel(h: WorkspaceHtml, label: string) {
+  return [h.span.class("loading-indicator").attr("aria-hidden", "true"), label]
+}
+
+function timestamp(h: WorkspaceHtml, seconds: number, zone: "local" | "utc" = "local") {
+  return h.time.attr("datetime", isoTime(seconds)).attr("title", utcLabel(seconds))
+    .children(zone === "utc" ? utcLabel(seconds) : localLabel(seconds))
+}
+
+function inspectorHeading(h: WorkspaceHtml, title: string) {
+  return h.div.class("inspector-heading").children(
+    h.h2(title),
+    h.button.class("control", "quiet").on("click", Message.ClosedInspector()).children("Close")
+  )
+}
+
+function trackDetails(h: WorkspaceHtml, track: Track, now: number) {
+  return h.section.class("inspector").attr("aria-label", "Selected track").children(
+    inspectorHeading(h, track.label),
+    h.dl.class("inspector-facts").children(
+      h.div(h.dt("Status"), h.dd(track.current ? "Current" : "No current report")),
+      h.div(h.dt("Position"), h.dd.class("coordinates").children(`${track.latitude.toFixed(6)}, ${track.longitude.toFixed(6)}`)),
+      h.div.class("time-fact").children(h.dt("Last report"),
+        h.dd(timestamp(h, track.updatedAt), h.small(timestamp(h, track.updatedAt, "utc")), h.small(relativeLabel(track.updatedAt, now)))
+      ),
+      h.div.class("time-fact").children(h.dt("CoT stale"),
+        h.dd(timestamp(h, track.staleAt), h.small(timestamp(h, track.staleAt, "utc"))))
+    )
+  )
+}
+
+function pointDetails(h: WorkspaceHtml, point: SharedPoint, confirmWithdraw: boolean, pendingWithdrawal: string | null) {
+  const withdrawing = pendingWithdrawal === point.uid
+  return h.section.class("inspector").attr("aria-label", "Selected shared point").children(
+    inspectorHeading(h, point.name),
+    h.dl.class("inspector-facts").children(
+      h.div(h.dt("Spot Map color"), h.dd(spotName(point.color ?? SPOTS[0].color))),
+      h.div(h.dt("Channel"), h.dd(point.channel)),
+      h.div(h.dt("Position"), h.dd.class("coordinates").children(`${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}`)),
+      h.div.class("time-fact").children(h.dt("Expires"), h.dd(timestamp(h, point.expiresAt), h.small(timestamp(h, point.expiresAt, "utc"))))
+    ),
+    point.mine && !point.canWithdraw && h.p.class("point-locked").children(`Send access to ${point.channel} is needed to withdraw`),
+    (point.canWithdraw || withdrawing) && (confirmWithdraw || withdrawing
+      ? h.div.class("inspector-confirm").children(
+        h.p(`Withdraw this point from ${point.channel}?`),
+        h.div.class("inspector-actions").children(
+          h.button.class("control", "danger", withdrawing && "is-pending").disabled(pendingWithdrawal !== null)
+            .attr("aria-busy", `${withdrawing}`)
+            .attr("aria-label", withdrawing ? `Withdrawing ${point.name}` : `Confirm withdrawal of ${point.name}`)
+            .on("click", Message.ClickedWithdraw({ uid: point.uid, name: point.name }))
+            .children(...(withdrawing ? pendingLabel(h, "Withdrawing…") : ["Withdraw"])),
+          h.button.class("control").disabled(withdrawing).on("click", Message.CancelledWithdraw()).children("Cancel")
+        )
+      )
+      : h.button.class("control", "danger").disabled(pendingWithdrawal !== null).attr("aria-label", `Withdraw ${point.name}`)
+        .on("click", Message.RequestedWithdraw()).children("Withdraw"))
+  )
 }
 
 const Interface = Html.component({
   name: "MapWorkspace",
   model: Schema.Struct({
-    ...Feed.fields, query: Schema.String, selected: Schema.String, imagery: Schema.Boolean,
-    now: Schema.Number, draft: Schema.NullOr(Draft), sending: Schema.Boolean, notice: Schema.String
+    ...Feed.fields, query: Schema.String, panel: Panel, selection: Schema.NullOr(Selection), imagery: Schema.Boolean,
+    menu: Schema.NullOr(Schema.Literals(["spot", "layers"])), placement: Schema.NullOr(SpotColor), renaming: Schema.Boolean,
+    now: Schema.Number, draft: Schema.NullOr(Draft), sending: Schema.Boolean,
+    confirmWithdraw: Schema.Boolean, withdrawing: Schema.NullOr(Schema.String),
+    awaitingWithdrawalSnapshot: Schema.Array(Schema.String), actionError: Schema.String, toast: Schema.String
   }),
   message: Message
 }).make({
-  init: () => ({ ...initial, query: "", selected: "", imagery: true, now: Date.now(), draft: null, sending: false, notice: "" }),
+  init: () => ({
+    ...initial, query: "", panel: "tracks", selection: null, imagery: true, now: Date.now(),
+    menu: null, placement: null, draft: null, renaming: false, sending: false,
+    confirmWithdraw: false, withdrawing: null, awaitingWithdrawalSnapshot: [], actionError: "", toast: ""
+  }),
   update: {
     Received: ($, value) => {
-      const selected = value.tracks.some((track) => track.id === $.model.selected) ? $.model.selected : ""
-      const sharing = value.sharing ?? null
-      return $.evolve({ tracks: value.tracks, tiles: value.tiles, basemap: value.basemap, sharing, status: value.status, selected, now: Date.now() }).run(
-        Draw.make({
-          tracks: value.tracks, tiles: value.tiles, basemap: value.basemap, selected,
-          points: sharing?.points ?? [], draft: draftLocation($.model.draft)
-        })
-      )
+      const snapshot = value.sharing ?? null
+      // A poll can start before withdrawal commits and finish after the response.
+      const awaitingWithdrawalSnapshot = snapshot
+        ? $.model.awaitingWithdrawalSnapshot.filter((uid) => snapshot.points.some((point) => point.uid === uid))
+        : $.model.awaitingWithdrawalSnapshot
+      const sharing = snapshot && {
+        ...snapshot, points: snapshot.points.filter(({ uid }) => !awaitingWithdrawalSnapshot.includes(uid))
+      }
+      const previous = $.model.selection
+      const point = previous?.panel === "points" ? sharing?.points.find(({ uid }) => uid === previous.id) : null
+      const selectionVisible = previous?.panel === "tracks"
+        ? value.tracks.some(({ id }) => id === previous.id)
+        : Boolean(point)
+      const selection = value.status === "offline" || selectionVisible ? previous : null
+      // A failed poll hides channel grants, but the private draft can survive a reconnect.
+      const keepDraft = value.status === "offline" || Boolean(sharing?.shareChannels.length)
+      const update = $.evolve({
+        tracks: value.tracks, tiles: value.tiles, basemap: value.basemap, sharing, selection, awaitingWithdrawalSnapshot,
+        panel: value.status === "live" && !sharing ? "tracks" : $.model.panel,
+        status: value.status, now: Date.now(),
+        draft: keepDraft ? $.model.draft : null, placement: keepDraft ? $.model.placement : null,
+        menu: !keepDraft && $.model.menu === "spot" ? null : $.model.menu,
+        renaming: keepDraft && $.model.renaming,
+        confirmWithdraw: Boolean(point?.canWithdraw && $.model.confirmWithdraw)
+      }).run(Draw.make({ tracks: value.tracks, tiles: value.tiles, basemap: value.basemap, selection, points: sharing?.points ?? [] }))
+      return !keepDraft && $.model.draft ? update.run(PreviewPoint.make({ draft: null })) : update
     },
-    ClickedSharePoint: ($) => $.evolve({ draft: emptyDraft, notice: "", now: Date.now() }),
-    ClickedCancelShare: ($) => $.evolve({ draft: null }),
-    PickedMapLocation: ($, { latitude, longitude }) => $.model.draft === null ? $.model : $.evolve({
-      draft: { ...$.model.draft, latitude: latitude.toFixed(6), longitude: longitude.toFixed(6) }
-    }),
-    UpdatedPointName: ($, { value }) => $.model.draft === null ? $.model : $.evolve({ draft: { ...$.model.draft, name: value } }),
-    UpdatedLatitude: ($, { value }) => $.model.draft === null ? $.model : $.evolve({ draft: { ...$.model.draft, latitude: value } }),
-    UpdatedLongitude: ($, { value }) => $.model.draft === null ? $.model : $.evolve({ draft: { ...$.model.draft, longitude: value } }),
+    ClickedSharePoint: ($) => $.evolve({ menu: $.model.menu === "spot" ? null : "spot", placement: null, actionError: "" }),
+    ChoseSpot: ($, { color }) => $.evolve({ menu: null, placement: color }).run(FocusCanvas.make({})),
+    ClickedCancelShare: ($) => $.evolve({ draft: null, menu: null, placement: null, renaming: false, actionError: "" })
+      .run(PreviewPoint.make({ draft: null })),
+    PickedMapLocation: ($, location) => {
+      const { placement, sharing } = $.model
+      const channels = sharing?.shareChannels
+      if (placement === null) return $.model.menu ? $.evolve({ menu: null }) : $.model
+      if (!channels?.length || Math.abs(location.longitude) > 180) return $.model
+      const now = Date.now()
+      const draft = {
+        ...location, name: `${spotName(placement)} point · ${localTime.format(now)}`, color: placement,
+        channel: channels.length === 1 ? channels[0] : "", lifetime: 60 * 60
+      }
+      return $.evolve({ draft, placement: null, now }).run(PreviewPoint.make({ draft }))
+    },
+    MovedDraft: ($, location) => {
+      if (!$.model.draft || $.model.sending) return $.model
+      const draft = { ...$.model.draft, ...location }
+      return $.evolve({ draft }).run(PreviewPoint.make({ draft }))
+    },
+    ClickedRename: ($) => $.evolve({ renaming: true }),
+    UpdatedPointName: ($, { value }) => {
+      if (!$.model.draft) return $.model
+      const draft = { ...$.model.draft, name: value }
+      return $.evolve({ draft }).run(PreviewPoint.make({ draft }))
+    },
     ChangedChannel: ($, { value }) => $.model.draft === null ? $.model : $.evolve({ draft: { ...$.model.draft, channel: value } }),
     ChangedLifetime: ($, { value }) => $.model.draft === null ? $.model : $.evolve({ draft: { ...$.model.draft, lifetime: Number(value) } }),
     SubmittedPoint: ($) => {
-      const draft = $.model.draft
-      if (draft === null || $.model.sending) return $.model
-      const parsed = parseDraft(draft)
-      if (typeof parsed === "string") return $.evolve({ notice: parsed })
-      return $.evolve({ sending: true, notice: "" }).run(CreatePoint.make({
-        name: draft.name.trim(), channel: draft.channel, ...parsed, expiresAt: draftExpiry($.model.now, draft)
+      const { draft, sharing, sending, now } = $.model
+      if (!draft?.name.trim() || sending || !sharing?.shareChannels.includes(draft.channel)) return $.model
+      const { name, color, latitude, longitude, channel } = draft
+      return $.evolve({ sending: true, actionError: "", toast: "" }).run(CreatePoint.make({
+        name: name.trim(), color, latitude, longitude, channel, expiresAt: draftExpiry(now, draft)
       }))
     },
-    SucceededCreatePoint: ($, { name, channel }) => $.evolve({ sending: false, draft: null, notice: `Shared ${name} on ${channel}.` }),
-    FailedCreatePoint: ($, { reason }) => $.evolve({ sending: false, notice: reason }),
-    ClickedWithdraw: ($, { uid, name }) => $.evolve({ notice: "" }).run(WithdrawPoint.make({ uid, name })),
-    SucceededWithdrawPoint: ($, { name }) => $.evolve({ notice: `Withdrew ${name}.` }),
-    FailedWithdrawPoint: ($, { reason }) => $.evolve({ notice: reason }),
-    Searched: ($, { query }) => $.evolve({ query }),
-    Selected: ($, { id }) => $.evolve({ selected: id }).run(Focus.make({ id })),
-    Fitted: ($) => $.run(Fit.make({})),
+    SucceededCreatePoint: ($, { name, channel }) => $.evolve({
+      sending: false, draft: null, renaming: false, panel: "points", selection: null, confirmWithdraw: false,
+      toast: `Shared ${name} on ${channel}.`
+    }).run(DismissToast.make({})).run(PreviewPoint.make({ draft: null })).run(Focus.make({ selection: null })),
+    FailedCreatePoint: ($, { reason }) => $.evolve({ sending: false, actionError: reason }),
+    RequestedWithdraw: ($) => $.evolve({ confirmWithdraw: true }),
+    CancelledWithdraw: ($) => $.evolve({ confirmWithdraw: false }),
+    ClickedWithdraw: ($, { uid, name }) => {
+      const point = $.model.sharing?.points.find((item) => item.uid === uid)
+      if (!$.model.confirmWithdraw || $.model.withdrawing !== null || !point?.canWithdraw) return $.model
+      return $.evolve({ actionError: "", toast: "", withdrawing: uid }).run(WithdrawPoint.make({ uid, name }))
+    },
+    SucceededWithdrawPoint: ($, { uid, name }) => {
+      const { tracks, tiles, basemap, sharing, selection, awaitingWithdrawalSnapshot } = $.model
+      const remaining = sharing && { ...sharing, points: sharing.points.filter((point) => point.uid !== uid) }
+      const selected = selection?.panel === "points" && selection.id === uid ? null : selection
+      return $.evolve({
+        sharing: remaining, selection: selected, withdrawing: null, confirmWithdraw: false,
+        awaitingWithdrawalSnapshot: [...awaitingWithdrawalSnapshot, uid], toast: `Withdrew ${name}.`
+      }).run(Draw.make({ tracks, tiles, basemap, selection: selected, points: remaining?.points ?? [] }))
+        .run(DismissToast.make({}))
+    },
+    FailedWithdrawPoint: ($, { reason }) => $.evolve({ withdrawing: null, confirmWithdraw: false, actionError: reason }),
+    DismissedToast: ($) => $.evolve({ toast: "" }),
+    Searched: ($, { query }) => $.evolve({ query, selection: null }).run(Focus.make({ selection: null })),
+    OpenedPanel: ($, { panel }) => $.evolve({ panel, selection: null, confirmWithdraw: false, actionError: "" })
+      .run(Focus.make({ selection: null })),
+    ClosedInspector: ($) => $.evolve({ selection: null, confirmWithdraw: false, actionError: "" }).run(Focus.make({ selection: null })),
+    Selected: ($, selection) => $.model.draft ? $.model : $.evolve({
+      panel: selection.panel, selection, menu: null, confirmWithdraw: false, actionError: ""
+    }).run(Focus.make({ selection })),
+    Fitted: ($) => $.evolve({ menu: null }).run(Fit.make({})),
+    ClickedLayers: ($) => $.evolve({ menu: $.model.menu === "layers" ? null : "layers", placement: null }),
+    DismissedMenu: ($) => $.evolve({ menu: null, placement: null }),
     ToggledImagery: ($) => {
       const enabled = !$.model.imagery
       return $.evolve({ imagery: enabled }).run(LayerStyle.make({ enabled }))
@@ -399,118 +596,182 @@ const Interface = Html.component({
       })),
       Stream.map(Message.Received)
     )),
-    Subscription.make("map-click", null, () => Stream.fromEventListener<CustomEvent<string>>(window, "track-selected")
-      .pipe(Stream.map(({ detail }) => Message.Selected({ id: detail })))),
+    Subscription.make("map-selected", null, () => Stream.fromEventListener<CustomEvent<Selection>>(window, "map-selected")
+      .pipe(Stream.map(({ detail }) => Message.Selected(detail)))),
+    Subscription.make("dismiss-menu", null, () => Stream.fromEventListener<KeyboardEvent>(window, "keydown")
+      .pipe(Stream.filter(({ key }) => key === "Escape"), Stream.map(() => Message.DismissedMenu()))),
     Subscription.make("map-picked", null, () => Stream.fromEventListener<CustomEvent<{ latitude: number, longitude: number }>>(window, "map-picked")
-      .pipe(Stream.map(({ detail }) => Message.PickedMapLocation(detail))))
+      .pipe(Stream.map(({ detail }) => Message.PickedMapLocation(detail)))),
+    Subscription.make("draft-moved", null, () => Stream.fromEventListener<CustomEvent<typeof Location.Type>>(window, "draft-moved")
+      .pipe(Stream.map(({ detail }) => Message.MovedDraft(detail))))
   ],
   view: (h, model) => {
-    const filtered = ordered(model.tracks.filter((t) => t.label.toLowerCase().includes(model.query.trim().toLowerCase())))
-    const selection = model.tracks.find((t) => t.id === model.selected)
+    const { sharing, selection, draft, panel } = model
+    const visibleTracks = ordered(model.tracks.filter((t) => t.label.toLowerCase().includes(model.query.trim().toLowerCase())))
+    const sharedPoints = [...(sharing?.points ?? [])].sort((a, b) => a.expiresAt - b.expiresAt)
+    const track = selection?.panel === "tracks" && model.tracks.find(({ id }) => id === selection.id)
+    const point = selection?.panel === "points" && sharedPoints.find(({ uid }) => uid === selection.id)
     const lapsed = model.tracks.filter((t) => !t.current).length
-    const sharing = model.sharing ?? null
-    const draft = model.draft
+    const channels = sharing?.shareChannels ?? []
     const expiry = draft && draftExpiry(model.now, draft)
+    const canShare = draft !== null && channels.includes(draft.channel)
+    const placement = channels.length > 0 ? model.placement : null
+    const pickerOpen = channels.length > 0 && model.menu === "spot"
+    const layersOpen = model.menu === "layers"
+    const layerName = model.basemap?.name ?? (model.tiles ? "Server imagery" : null)
+    const withdrawing = model.withdrawing !== null
+    const pending = model.sending ? "Sharing point…" : withdrawing ? "Withdrawing point…" : null
+    const showPendingToast = pending && (model.sending ? !draft : !point || point.uid !== model.withdrawing)
+
     return h.div.class("interface-frame").children(
       h.header.class("top-bar").children(
-        h.div.class("brand").children(h.span.class("brand-icon").children("⌖"), h.span("Rusty TAK")),
+        h.div.class("brand").children(h.span.class("brand-mark").attr("aria-hidden", "true").children(h.span()), h.span("Rusty TAK")),
         h.h1("Live map"),
-        h.div.class("link-status", model.status === "live" && "live").attr("role", "status").children(
+        h.div.class("link-status", model.status).attr("role", "status").children(
           h.span.class("status-light"),
           model.status === "live" ? "Connected" : model.status === "denied" ? "Access denied" : "Reconnecting"
         )
       ),
-      h.aside.class("track-panel").children(
-        h.div.class("panel-heading").children(h.h2("Tracks"), h.span.class("track-count").children(String(model.tracks.length))),
-        lapsed > 0 && h.p.class("lapsed-summary").children(
-          `${lapsed} without a current report`),
-        h.input.attr("type", "search").class("search").attr("placeholder", "Search tracks").attr("aria-label", "Search tracks")
-          .value(model.query).on("input", ({ value }) => Message.Searched({ query: value })),
-        h.div.class("track-list").children(
-          filtered.length === 0 && h.p.class("empty").children(model.tracks.length ? "No matching tracks" : "No visible tracks"),
-          ...filtered.map((track) => h.button
-            .class("track-row", track.id === model.selected && "active", !track.current && "aged")
-            .attr("aria-pressed", track.id === model.selected ? "true" : "false")
-            .on("click", Message.Selected({ id: track.id }))
-            .children(
-              h.span.class("track-icon").children(track.current ? "◆" : "◇"),
-              h.span.class("track-body").children(h.strong(track.label),
-                h.small(track.current
-                  ? `${track.latitude.toFixed(4)}, ${track.longitude.toFixed(4)}`
-                  : `No current report · last ${clock(track.updatedAt)} (${ago(track.updatedAt)})`))
-            ))
+      h.aside.class("workspace-rail", draft !== null && "draft-active").attr("aria-label", "Map items").children(
+        !draft && h.nav.class("workspace-panels").attr("aria-label", "Browse map items").children(
+          h.button.attr("aria-pressed", `${panel === "tracks"}`).on("click", Message.OpenedPanel({ panel: "tracks" }))
+            .children("Tracks", h.span.class("panel-count").attr("aria-hidden", "true").children(String(model.tracks.length))),
+          (sharing || panel === "points") && h.button.attr("aria-pressed", `${panel === "points"}`)
+            .on("click", Message.OpenedPanel({ panel: "points" }))
+            .children("Shared points", h.span.class("panel-count").attr("aria-hidden", "true").children(String(sharedPoints.length)))
         ),
-        selection && h.section.class("track-details").attr("aria-label", "Selected track").children(
-          h.h3(selection.label),
-          h.dl(
-            h.div(h.dt("Status"), h.dd(selection.current ? "Current" : "No current report")),
-            h.div(h.dt("Last report"), h.dd(`${clock(selection.updatedAt)} local (${ago(selection.updatedAt)})`)),
-            h.div(h.dt("Reported (UTC)"), h.dd(utc(selection.updatedAt))),
-            h.div(h.dt("CoT stale (UTC)"), h.dd(utc(selection.staleAt))),
-            h.div(h.dt("Latitude"), h.dd(selection.latitude.toFixed(6))),
-            h.div(h.dt("Longitude"), h.dd(selection.longitude.toFixed(6)))
-          )
+        !draft && panel === "tracks" && h.div.class("rail-search").children(
+          h.input.attr("type", "search").class("field").attr("placeholder", "Search tracks").attr("aria-label", "Search tracks")
+            .value(model.query).on("input", ({ value }) => Message.Searched({ query: value }))
         ),
-        sharing && h.section.class("shared-points").attr("aria-label", "Shared points").children(
-          h.div.class("panel-heading").children(h.h2("Shared points"),
-            h.span.class("track-count").children(String(sharing.points.length))),
-          model.notice && h.p.class("point-notice").attr("role", "status").children(model.notice),
-          ...[...sharing.points].sort((a, b) => a.expiresAt - b.expiresAt).map((point) =>
-            h.div.class("point-row").attr("data-uid", point.uid).children(
-              h.span.class("point-icon").children("▼"),
-              h.span.class("track-body").children(
-                h.strong(point.name),
-                h.small(`${point.latitude.toFixed(5)}, ${point.longitude.toFixed(5)} · ${point.channel}`),
-                h.small(`Expires ${clock(point.expiresAt)} (${until(point.expiresAt)}) · ${utc(point.expiresAt)}`),
-                point.mine && !point.canWithdraw && h.small.class("point-locked")
-                  .children(`Send access to ${point.channel} is needed to withdraw`)
+        h.div.class("rail-content").children(
+          model.actionError && h.p.class("action-error").attr("role", "alert").children(model.actionError),
+          draft && expiry !== null && h.section.class("inspector", "pin-inspector").attr("aria-label", "Selected map point")
+            .attr("aria-busy", `${model.sending}`).children(
+            h.div.class("draft-fields").children(
+              h.div.class("inspector-heading").children(
+                h.h2.children(h.span.class("spot-swatch", spotClass(draft.color)).attr("aria-hidden", "true"), h.strong(draft.name)),
+                !model.renaming && h.button.class("control", "quiet").disabled(model.sending)
+                  .on("click", Message.ClickedRename()).children("Rename")
               ),
-              point.canWithdraw && h.button.class("withdraw").attr("type", "button")
-                .attr("aria-label", `Withdraw ${point.name}`)
-                .on("click", Message.ClickedWithdraw({ uid: point.uid, name: point.name })).children("Withdraw")
-            )),
-          sharing.points.length === 0 && h.p.class("empty").children("No active shared points"),
-          draft === null
-            ? h.button.class("share-open").attr("type", "button").on("click", Message.ClickedSharePoint())
-              .children("Share a point")
-            : h.form.class("share-form").attr("aria-label", "Share a point").on("submit", Message.SubmittedPoint()).children(
-              h.p.class("share-hint").children("Click the map to place the point, or enter coordinates."),
-              h.label.children("Name", h.input.attr("name", "name").attr("maxlength", "64").value(draft.name)
-                .on("input", ({ value }) => Message.UpdatedPointName({ value }))),
-              h.div.class("share-coordinates").children(
-                h.label.children("Latitude", h.input.attr("name", "latitude").attr("inputmode", "decimal").value(draft.latitude)
-                  .on("input", ({ value }) => Message.UpdatedLatitude({ value }))),
-                h.label.children("Longitude", h.input.attr("name", "longitude").attr("inputmode", "decimal").value(draft.longitude)
-                  .on("input", ({ value }) => Message.UpdatedLongitude({ value })))
+              model.renaming && h.label.children("Name",
+                h.input.class("field").attr("maxlength", "64").value(draft.name).disabled(model.sending)
+                  .on("input", ({ value }) => Message.UpdatedPointName({ value }))),
+              h.small.class("spot-description").children(`Spot Map · ${spotName(draft.color)}`),
+              h.small.class("pin-coordinates", "coordinates").children(`${draft.latitude.toFixed(6)}, ${draft.longitude.toFixed(6)}`),
+              h.div.class("share-options").children(
+                h.label.children("Channel",
+                  h.select.class("field").disabled(model.sending || !channels.length)
+                    .on("change", ({ value }) => Message.ChangedChannel({ value })).children(
+                      h.option.attr("value", "").selected(!canShare).children(channels.length ? "Choose one channel" : "No send access"),
+                      ...channels.map(channel => h.option.attr("value", channel).selected(channel === draft.channel).children(channel))
+                    )),
+                h.label.children("Expires after",
+                  h.select.class("field").disabled(model.sending).on("change", ({ value }) => Message.ChangedLifetime({ value })).children(
+                    ...LIFETIMES.map(([seconds, label]) =>
+                      h.option.attr("value", String(seconds)).selected(draft.lifetime === seconds).children(label))
+                  ))
+              )
+            ),
+            h.div.class("draft-footer").children(
+              h.div.class("share-expiry").attr("aria-label", "Expiry").children(
+                h.span("Expires ", timestamp(h, expiry)),
+                h.time.class("expiry-utc").attr("datetime", isoTime(expiry)).children(utcLabel(expiry))
               ),
-              h.label.children("Channel",
-                h.select.attr("name", "channel").on("change", ({ value }) => Message.ChangedChannel({ value })).children(
-                  h.option.attr("value", "").selected(draft.channel === "").children(
-                    sharing.shareChannels.length ? "Choose one channel" : "No channel with send access"),
-                  ...sharing.shareChannels.map((channel) =>
-                    h.option.attr("value", channel).selected(draft.channel === channel).children(channel))
-                )),
-              h.label.children("Expires after",
-                h.select.attr("name", "lifetime").on("change", ({ value }) => Message.ChangedLifetime({ value })).children(
-                  ...LIFETIMES.map(([seconds, label]) =>
-                    h.option.attr("value", String(seconds)).selected(draft.lifetime === seconds).children(label))
-                )),
-              expiry !== null && h.p.class("share-expiry").attr("aria-label", "Expiry").children(
-                `Expires ${clock(expiry)} local · ${utc(expiry)}`),
-              h.div.class("share-actions").children(
-                h.button.attr("type", "submit").class("share-submit").disabled(model.sending || !draft.channel)
-                  .children(draft.channel ? `Share to ${draft.channel}` : "Share"),
-                h.button.attr("type", "button").on("click", Message.ClickedCancelShare()).children("Cancel")
+              h.div.class("inspector-actions").children(
+                h.button.class("control", "primary", "share-submit", model.sending && "is-pending")
+                  .attr("aria-busy", `${model.sending}`).disabled(model.sending || !canShare || !draft.name.trim())
+                  .on("click", Message.SubmittedPoint())
+                  .children(...(model.sending ? pendingLabel(h, "Sharing…") : [canShare ? `Share to ${draft.channel}` : "Share"])),
+                h.button.class("control").disabled(model.sending).on("click", Message.ClickedCancelShare()).children("Discard")
               )
             )
+          ),
+          !draft && panel === "tracks" && h.section.attr("aria-label", "Tracks").children(
+            track && trackDetails(h, track, model.now),
+            lapsed > 0 && h.p.class("lapsed-summary").children(`${lapsed} without a current report`),
+            h.div.class("item-list").children(
+              visibleTracks.length === 0 && h.p.class("empty").children(model.tracks.length ? "No matching tracks" : "No visible tracks"),
+              ...visibleTracks.map((track) => h.button
+                .class("item-row", "track-row", !track.current && "aged")
+                .attr("aria-pressed", `${selection?.panel === "tracks" && selection.id === track.id}`)
+                .on("click", Message.Selected({ panel: "tracks", id: track.id }))
+                .children(
+                  h.span.class("item-symbol", "track-icon").attr("aria-hidden", "true").children(track.current ? "◆" : "◇"),
+                  h.span.class("item-body").children(
+                    h.strong(track.label),
+                    track.current
+                      ? h.small.class("coordinates").children(`${track.latitude.toFixed(4)}, ${track.longitude.toFixed(4)}`)
+                      : h.small.class("last-report").children(h.span("No current report"), timestamp(h, track.updatedAt))
+                  )
+                ))
+            )
+          ),
+          !draft && panel === "points" && h.section.attr("aria-label", "Shared points").children(
+            point && pointDetails(h, point, model.confirmWithdraw, model.withdrawing),
+            h.div.class("item-list").children(
+              ...sharedPoints.map((point) => h.button.class("item-row", "point-row").attr("data-uid", point.uid)
+                .attr("aria-pressed", `${selection?.panel === "points" && selection.id === point.uid}`)
+                .on("click", Message.Selected({ panel: "points", id: point.uid }))
+                .children(
+                  h.span.class("item-symbol", "point-icon", spotClass(point.color ?? SPOTS[0].color))
+                    .attr("aria-hidden", "true").children("▼"),
+                  h.span.class("item-body").children(
+                    h.strong(point.name),
+                    h.small(spotName(point.color ?? SPOTS[0].color), " · ", point.channel),
+                    h.small("Expires ", timestamp(h, point.expiresAt))
+                  )
+                )),
+              sharedPoints.length === 0 && h.p.class("empty").children("No active shared points")
+            )
+          )
         )
       ),
-      h.div.class("map-actions").children(
-        h.button.on("click", Message.Fitted()).children("Fit to map items"),
-        (model.tiles || model.basemap) && h.button.attr("aria-pressed", model.imagery ? "true" : "false").on("click", Message.ToggledImagery())
-          .children(model.basemap
-            ? (model.imagery ? "Hide basemap" : "Show basemap")
-            : (model.imagery ? "Hide imagery" : "Show imagery"))
+      h.div.class("map-tools", placement !== null && "placing").children(
+        h.div.class("map-toolbar").attr("role", "group").attr("aria-label", "Map tools").children(
+          channels.length > 0 && !draft && h.div.class("toolbar-group").children(
+            h.button.class("control", "primary").attr("aria-expanded", `${pickerOpen}`)
+              .on("click", Message.ClickedSharePoint())
+              .children(h.span.class("control-symbol").attr("aria-hidden", "true").children("+"), "Share a point"),
+            pickerOpen && h.section.class("toolbar-popover").attr("aria-label", "Spot Map colors").children(
+              h.h2("Spot Map"),
+              h.div.class("spot-choices").children(
+                ...SPOTS.map(({ color, name }) => h.button.class("control").on("click", Message.ChoseSpot({ color })).children(
+                  h.span.class("spot-swatch", spotClass(color)).attr("aria-hidden", "true"), name
+                ))
+              )
+            )
+          ),
+          h.button.class("control").attr("aria-label", "Fit to map items").on("click", Message.Fitted()).children(
+            h.span.class("control-symbol").attr("aria-hidden", "true").children("⤢"), "Fit"
+          ),
+          h.div.class("toolbar-group").children(
+            h.button.class("control").attr("aria-expanded", `${layersOpen}`)
+              .on("click", Message.ClickedLayers()).children("Layers", h.span.class("chevron").attr("aria-hidden", "true")),
+            layersOpen && h.section.class("toolbar-popover").attr("aria-label", "Map layers").children(
+              h.h2("Basemap"),
+              layerName
+                ? h.label.class("layer-option").children(
+                  h.input.attr("type", "checkbox").checked(model.imagery).on("change", Message.ToggledImagery()),
+                  layerName
+                )
+                : h.p.class("empty").children("No basemap configured")
+            )
+          )
+        ),
+        placement !== null && h.div.class("map-instruction").children(
+          h.span.attr("role", "status").children(
+            `Click or tap the map to drop a ${spotName(placement).toLowerCase()} pin. Press Enter on the map to place it at the center.`),
+          h.button.class("control", "quiet").on("click", Message.ClickedCancelShare()).children("Cancel")
+        ),
+        draft && h.p.class("map-instruction").children("Drag the pin or use the arrow keys to adjust")
+      ),
+      h.div.class("workspace-toasts").attr("role", "status").attr("aria-atomic", "true").children(
+        showPendingToast
+          ? h.p.class("toast", "toast-pending").children(...pendingLabel(h, pending))
+          : (model.toast
+            ? h.p.class("toast").children(model.toast)
+            : pending && h.span.class("visually-hidden").children(pending))
       )
     )
   }
