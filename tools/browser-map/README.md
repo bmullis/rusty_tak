@@ -14,6 +14,18 @@ On the first run, the launcher downloads dependencies and builds the app. Open t
 
 The demo uses a temporary CA and an isolated device store. A private loopback link gives the browser a read-only session without installing any certificates. The demo forwards map requests to Rusty TAK using its own receive-only certificate and publishes only generated tracks. Press Ctrl+C to stop the server and delete its temporary credentials. Build outputs remain cached locally.
 
+## Open the dark map in Orca
+
+In the Rusty TAK workspace, run **Open Dark Map** from the tab bar’s Quick Commands. It opens an authenticated Chrome window with the dark USGS topo layer and three synthetic shares in **Shared objects**. The preview lets you create and withdraw shares using the disposable coordinator identity. Close Chrome’s preview window or press Ctrl+C in the command’s terminal to stop it.
+
+The first run prepares 64 topo tiles around the synthetic exercise area, then caches them under `$XDG_CACHE_HOME/rusty-tak` or `~/.cache/rusty-tak`. Later launches read those tiles from disk. The command needs Chrome and `uv`, along with the demo build prerequisites above. To install the project-scoped Quick Command on another Orca instance, use this terminal command and enable **Append Enter**.
+
+```sh
+uv run --no-project --with 'Pillow==13.0.0' --with 'playwright==1.58.0' python tools/browser-map/preview_map.py
+```
+
+Running the saved command opened the preview in Chrome. The launcher verified that a same-origin basemap tile loaded and all three shared-object rows were present. Append `--check` to verify startup headlessly.
+
 ## Run it with your own devices
 
 Build the browser assets and server from the repository root.
