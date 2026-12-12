@@ -367,3 +367,8 @@ time, .coordinates, .panel-count { font-variant-numeric: tabular-nums; }
 .workspace-panels:has(button:nth-child(3)) .panel-count { padding-inline: 3px; }
 .inspector-facts .geometry-fact { display: grid; gap: 5px; }
 .geometry-fact dd { text-align: start; }
+.object-route { color: #ae91ff; }
+.point-marker[data-geometry="route"] .point-pin {
+  background: #ae91ff;
+  border-radius: 50%;
+}

@@ -36,10 +36,15 @@ const Selection = Schema.Struct({ panel: Panel, id: Schema.String })
 type Selection = typeof Selection.Type
 const Location = Schema.Struct({ latitude: Schema.Number, longitude: Schema.Number })
 const DraftMarker = Schema.Struct({ ...Location.fields, name: Schema.String, color: SpotColor })
-const ObjectKind = Schema.Literals(["polygon"])
+const OBJECT_KINDS = ["polygon", "route"] as const
+const ObjectKind = Schema.Literals(OBJECT_KINDS)
 const Geometry = Schema.Struct({ kind: ObjectKind, vertices: Schema.Array(Location) })
 const MAX_VERTICES = 32
-const objectName = (kind: typeof ObjectKind.Type) => ({ polygon: "Polygon" })[kind]
+const OBJECT_TYPES = {
+  polygon: { label: "Polygon", vertices: "vertices", singular: "vertex", symbol: "⬠", min: 3, max: MAX_VERTICES },
+  route: { label: "Route", vertices: "waypoints", singular: "waypoint", symbol: "↝", min: 2, max: MAX_VERTICES }
+} as const
+const objectName = (kind: typeof ObjectKind.Type) => OBJECT_TYPES[kind].label
 const SharedPoint = Schema.Struct({
   uid: Schema.String, name: Schema.String, latitude: Schema.Number, longitude: Schema.Number,
   channel: Schema.String, createdAt: Schema.Number, expiresAt: Schema.Number,
@@ -149,7 +154,7 @@ map.on("click", ({ lngLat, point }) => {
   if (!placingPoint && !geometryDraft && map.getLayer("objects-edge")) {
     const uid = map.queryRenderedFeatures(
       [[point.x - 5, point.y - 5], [point.x + 5, point.y + 5]],
-      { layers: ["objects-edge", "objects-fill"] }
+      { layers: ["objects-edge", "objects-fill", "objects-vertex"] }
     )[0]?.properties.uid
     if (uid) {
       window.dispatchEvent(new CustomEvent("map-selected", { detail: { panel: "objects", id: uid } }))
@@ -274,17 +279,17 @@ function drawObjects() {
   const features: Feature[] = []
   function add(geometry: typeof Geometry.Type, uid: string, draft: boolean) {
     const coordinates = geometry.vertices.map(mapPosition)
-    const properties = { uid, draft, selected: uid === selectedObject }
-    if (coordinates.length >= 3) {
+    const properties = { uid, draft, kind: geometry.kind, selected: uid === selectedObject }
+    if (geometry.kind === "polygon" && coordinates.length >= 3) {
       features.push({ type: "Feature", properties, geometry: {
         type: "Polygon", coordinates: [[...coordinates, coordinates[0]]]
       } })
-    } else if (coordinates.length === 2) {
+    } else if (coordinates.length >= 2) {
       features.push({ type: "Feature", properties, geometry: { type: "LineString", coordinates } })
     }
-    if (draft) {
-      for (const coordinates of geometry.vertices.map(mapPosition)) {
-        features.push({ type: "Feature", properties, geometry: { type: "Point", coordinates } })
+    if (draft || geometry.kind === "route") {
+      for (const coordinate of coordinates) {
+        features.push({ type: "Feature", properties, geometry: { type: "Point", coordinates: coordinate } })
       }
     }
   }
@@ -301,7 +306,9 @@ function drawObjects() {
 
 function installObjectLayers() {
   map.addSource("map-objects", { type: "geojson", data: { type: "FeatureCollection", features: [] } })
-  const color: ExpressionSpecification = ["case", ["boolean", ["get", "draft"], false], "#ffd285", "#62dbea"]
+  const color: ExpressionSpecification = ["case",
+    ["boolean", ["get", "draft"], false], "#ffd285",
+    ["==", ["get", "kind"], "route"], "#ae91ff", "#62dbea"]
   map.addLayer({ id: "objects-fill", type: "fill", source: "map-objects",
     filter: ["==", ["geometry-type"], "Polygon"],
     paint: { "fill-color": [...color], "fill-opacity": 0.22 } })
@@ -543,7 +550,7 @@ function pointDetails(h: WorkspaceHtml, point: SharedPoint, confirmWithdraw: boo
       geometry ? h.div(h.dt("Type"), h.dd(label))
         : h.div(h.dt("Spot Map color"), h.dd(spotName(point.color ?? SPOTS[0].color))),
       h.div(h.dt("Channel"), h.dd(point.channel)),
-      geometry ? h.div.class("geometry-fact").children(h.dt("Vertices"), h.dd(coordinateList(h, geometry.vertices)))
+      geometry ? h.div.class("geometry-fact").children(h.dt(geometry.kind === "route" ? "Waypoints" : "Vertices"), h.dd(coordinateList(h, geometry.vertices)))
         : h.div(h.dt("Position"), h.dd.class("coordinates").children(coordinates(point))),
       h.div.class("time-fact").children(h.dt("Expires"), h.dd(timestamp(h, point.expiresAt), h.small(timestamp(h, point.expiresAt, "utc"))))
     ),
@@ -648,7 +655,7 @@ const Interface = Html.component({
       const channels = sharing?.shareChannels
       if (current && current.kind !== "spot") {
         if (sending || Math.abs(location.latitude) > 85.051129 || Math.abs(location.longitude) > 180
-          || current.vertices.length >= MAX_VERTICES) return $.model
+          || current.vertices.length >= OBJECT_TYPES[current.kind].max) return $.model
         const draft = { ...current, vertices: [...current.vertices, location] }
         return $.evolve({ draft, actionError: "" }).run(PreviewPoint.make({ draft }))
       }
@@ -679,7 +686,7 @@ const Interface = Html.component({
       if (!draft?.name.trim() || sending || !sharing?.shareChannels.includes(draft.channel)) return $.model
       const { name, channel } = draft
       const expiresAt = draftExpiry(now, draft)
-      if (draft.kind !== "spot" && draft.vertices.length < 3) return $.model
+      if (draft.kind !== "spot" && draft.vertices.length < OBJECT_TYPES[draft.kind].min) return $.model
       const item = draft.kind === "spot"
         ? { name: name.trim(), channel, expiresAt, color: draft.color, latitude: draft.latitude, longitude: draft.longitude }
         : { name: name.trim(), channel, expiresAt, kind: draft.kind, vertices: draft.vertices }
@@ -764,6 +771,7 @@ const Interface = Html.component({
     const sharedLabel = panel === "objects" ? "Shared objects" : "Shared points"
     const lapsed = model.tracks.filter((t) => !t.current).length
     const channels = sharing?.shareChannels ?? []
+    const objectDraft = draft && draft.kind !== "spot" ? OBJECT_TYPES[draft.kind] : null
     const expiry = draft && draftExpiry(model.now, draft)
     const canShare = draft !== null && channels.includes(draft.channel)
     const placement = channels.length > 0 ? model.placement : null
@@ -817,10 +825,11 @@ const Interface = Html.component({
                 h.small.class("spot-description").children(`Spot Map · ${spotName(draft.color)}`),
                 h.small.class("pin-coordinates", "coordinates").children(coordinates(draft))
               ) : h.div.class("geometry-fields").children(
-                h.small.class("spot-description").children(`${draft.vertices.length} of ${MAX_VERTICES} vertices · at least 3`),
+                h.small.class("spot-description").children(
+                  `${draft.vertices.length} of ${objectDraft?.max} ${objectDraft?.vertices} · at least ${objectDraft?.min}`),
                 draft.vertices.length > 0 && coordinateList(h, draft.vertices),
                 h.button.class("control", "quiet").disabled(model.sending || !draft.vertices.length)
-                  .on("click", Message.UndoVertex()).children("Undo last vertex")
+                  .on("click", Message.UndoVertex()).children(`Undo last ${objectDraft?.singular}`)
               ),
               h.div.class("share-options").children(
                 h.label.children("Channel",
@@ -843,7 +852,7 @@ const Interface = Html.component({
               ),
               h.div.class("inspector-actions").children(
                 h.button.class("control", "primary", "share-submit", model.sending && "is-pending")
-                  .attr("aria-busy", `${model.sending}`).disabled(model.sending || !canShare || !draft.name.trim() || (draft.kind !== "spot" && draft.vertices.length < 3))
+                  .attr("aria-busy", `${model.sending}`).disabled(model.sending || !canShare || !draft.name.trim() || (draft.kind !== "spot" && draft.vertices.length < OBJECT_TYPES[draft.kind].min))
                   .on("click", Message.SubmittedPoint())
                   .children(...(model.sending ? pendingLabel(h, "Sharing…") : [canShare ? `Share to ${draft.channel}` : "Share"])),
                 h.button.class("control").disabled(model.sending).on("click", Message.ClickedCancelShare()).children("Discard")
@@ -878,8 +887,8 @@ const Interface = Html.component({
                 .on("click", Message.Selected({ panel, id: point.uid }))
                 .children(
                   h.span.class("item-symbol", point.geometry ? "object-icon" : "point-icon",
-                    !point.geometry && spotClass(point.color ?? SPOTS[0].color))
-                    .attr("aria-hidden", "true").children(point.geometry ? "⬠" : "▼"),
+                    point.geometry ? `object-${point.geometry.kind}` : spotClass(point.color ?? SPOTS[0].color))
+                    .attr("aria-hidden", "true").children(point.geometry ? OBJECT_TYPES[point.geometry.kind].symbol : "▼"),
                   h.span.class("item-body").children(
                     h.strong(point.name),
                     h.small(point.geometry ? objectName(point.geometry.kind) : spotName(point.color ?? SPOTS[0].color), " · ", point.channel),
@@ -911,7 +920,7 @@ const Interface = Html.component({
               .on("click", Message.ClickedShareObject()).children("Share an object", h.span.class("chevron").attr("aria-hidden", "true")),
             objectPickerOpen && h.section.class("toolbar-popover").attr("aria-label", "Object types").children(
               h.div.class("spot-choices").children(
-                h.button.class("control").on("click", Message.ChoseObject({ kind: "polygon" })).children("Polygon")
+                ...OBJECT_KINDS.map((kind) => h.button.class("control").on("click", Message.ChoseObject({ kind })).children(objectName(kind)))
               )
             )
           ),
@@ -939,7 +948,7 @@ const Interface = Html.component({
         ),
         draft && h.p.class("map-instruction").children(draft.kind === "spot"
           ? "Drag the pin or use the arrow keys to adjust"
-          : "Click or tap to add vertices. Press Enter on the map to add one at the center.")
+          : `Click or tap to add ${objectDraft?.vertices}. Press Enter on the map to add one at the center.`)
       ),
       h.div.class("workspace-toasts").attr("role", "status").attr("aria-atomic", "true").children(
         showPendingToast
