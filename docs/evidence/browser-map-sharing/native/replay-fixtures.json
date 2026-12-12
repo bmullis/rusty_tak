@@ -1,0 +1,23 @@
+{
+  "replay": [
+    {
+      "kind": "polygon",
+      "expiresAt": 1797096959.808,
+      "uid": "rt-map-object-fde4dc70ab647f079a085dcfe02263ed"
+    },
+    {
+      "kind": "route",
+      "expiresAt": 1797096959.812,
+      "uid": "rt-map-object-8f4a6be6a0ca8c0d3c813d2c2d075048"
+    },
+    {
+      "kind": "location",
+      "expiresAt": 1797096959.816,
+      "uid": "rt-map-object-6a7c6134542ebb3b22feb7bfe7a0215c"
+    }
+  ],
+  "logisticsControl": {
+    "expiresAt": 1797096959.819,
+    "uid": "rt-map-object-79f27b46c18e73fe4f3ce2a5c6629d01"
+  }
+}

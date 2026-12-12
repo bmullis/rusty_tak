@@ -30,7 +30,7 @@ The primary user is a coordinator at a laptop in a higher-echelon tactical opera
 
 ## Milestone 3 · Shared polygons, routes and locations
 
-Create a polygon, a multi-waypoint route and a generic Location from the map toolbar. Keep the draft geometry and its name, channel and expiry in the rail. An authorized viewer can select an object from the map or the shared objects list and inspect its geometry and delivery channel. The server uses the shared-point rules for origin, visibility, expiry and creator withdrawal. Check native map rendering and delete handling separately from the CoT relay. [Verification and open native checks](evidence/browser-map-sharing/README.md)
+Create a polygon, a multi-waypoint route and a generic Location from the map toolbar. Keep the draft geometry and its name, channel and expiry in the rail. An authorized viewer can select an object from the map or the shared objects list and inspect its geometry and delivery channel. The server uses the shared-point rules for origin, visibility, expiry and creator withdrawal. Check native map rendering and delete handling separately from the CoT relay. [Browser and ATAK verification](evidence/browser-map-sharing/README.md)
 
 ## Map interaction design
 

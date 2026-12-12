@@ -1,0 +1,25 @@
+12-12 09:30:23.296  4176  4533 I CotStreamListener: TAKServerListener:updateStream set connected: true
+12-12 09:33:36.118  4176  4540 D CotDeleteImporter: received task forcedelete for: rt-map-object-9b66440adad8183179093baefa2ac7a6 of type: u-d-f
+12-12 09:33:36.120  4176  4540 D MapGroupHierarchyListItem: onItemRemoved(ATLAS POLYGON, com.atakmap.android.maps.DefaultMapGroup@5ebe400)
+12-12 09:34:38.010  4176  4540 D CotDeleteImporter: received task forcedelete for: rt-map-object-d9a2fecb64b9ded08e74648c6625510e of type: u-d-f
+12-12 09:34:38.011  4176  4540 D MapGroupHierarchyListItem: onItemRemoved(EXPIRING POLYGON, com.atakmap.android.maps.DefaultMapGroup@5ebe400)
+12-12 09:34:38.012  4176  4540 D CotDeleteImporter: received task forcedelete for: rt-map-object-a80bbbc216364602aa81dc6ceb1862f7 of type: b-m-r
+12-12 09:34:38.018  4176  4540 D CotDeleteImporter: received task forcedelete for: rt-map-object-fbe4f367defa3bfa9ec2f123e4d683aa of type: b-m-p-s-p-loc
+12-12 09:34:38.019  4176  4540 D MapGroupHierarchyListItem: onItemRemoved(EXPIRING LOCATION, com.atakmap.android.maps.DefaultMapGroup@14f4b73)
+12-12 09:35:52.905  6398  6698 I CotStreamListener: TAKServerListener:updateStream set connected: true
+12-12 09:37:39.284  7409  7705 I CotStreamListener: TAKServerListener:updateStream set connected: true
+12-12 09:38:41.206  8113  8411 I CotStreamListener: TAKServerListener:updateStream set connected: true
+12-12 09:39:18.384  8660  8958 I CotStreamListener: TAKServerListener:updateStream set connected: true
+12-12 09:39:18.645  8660  8964 D CotDeleteImporter: received task forcedelete for: rt-map-object-8f4a6be6a0ca8c0d3c813d2c2d075048 of type: b-m-r
+12-12 09:39:18.645  8660  8964 D CotDeleteImporter: received task stale for: rt-map-object-8f4a6be6a0ca8c0d3c813d2c2d075048 of type: b-m-r
+12-12 09:39:18.645  8660  8964 D CotDeleteImporter: received task forcedelete for: rt-map-object-fde4dc70ab647f079a085dcfe02263ed of type: u-d-f
+12-12 09:39:18.646  8660  8964 D CotDeleteImporter: received task stale for: rt-map-object-fde4dc70ab647f079a085dcfe02263ed of type: u-d-f
+12-12 09:39:18.732  8660  8965 D StateSaverPublisher: Took 43ms to finish.
+12-12 09:42:37.469  9331  9646 I CotStreamListener: TAKServerListener:updateStream set connected: true
+12-12 09:42:37.675  9331  9649 D CotDeleteImporter: received task forcedelete for: rt-map-object-8f4a6be6a0ca8c0d3c813d2c2d075048 of type: b-m-r
+12-12 09:42:37.675  9331  9649 D CotDeleteImporter: received task stale for: rt-map-object-8f4a6be6a0ca8c0d3c813d2c2d075048 of type: b-m-r
+12-12 09:42:37.675  9331  9649 D CotDeleteImporter: received task forcedelete for: rt-map-object-fde4dc70ab647f079a085dcfe02263ed of type: u-d-f
+12-12 09:42:37.675  9331  9649 D CotDeleteImporter: received task stale for: rt-map-object-fde4dc70ab647f079a085dcfe02263ed of type: u-d-f
+12-12 09:42:37.787  9331  9653 D StateSaverPublisher: Took 77ms to finish.
+12-12 09:42:39.479  9331  9649 D CotDeleteImporter: received task forcedelete for: rt-map-object-8f4a6be6a0ca8c0d3c813d2c2d075048 of type: b-m-r
+12-12 09:42:39.488  9331  9649 D CotDeleteImporter: received task forcedelete for: rt-map-object-fde4dc70ab647f079a085dcfe02263ed of type: u-d-f
