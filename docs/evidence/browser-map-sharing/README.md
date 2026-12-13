@@ -41,6 +41,20 @@ Chrome 158.0.8127.108 ran through Playwright 1.58.0 on macOS 27.0.1 arm64. A dis
 
 Native caches can retain content already delivered to a previously authorized device. Rusty TAK checks current receive access on both deletion passes and cannot retract a recipient's copy during revocation. The retry was observed on the pinned emulator. Other TAK builds and startup timings remain unverified. The OTS 1.7.0 comparison remains open because neither local Docker context had a reachable daemon.
 
+## Review follow-up
+
+The follow-up to `a1b6d8a` used Rust 1.94.1, Chrome 158.0.8127.108, Playwright 1.58.0 and disposable SQLite stores and loopback mTLS listeners.
+
+| Finding | Check and result |
+| --- | --- |
+| Bounded reconnect deletes | Both passes read at most 16 rows per SQLite page. A deterministic fixture traversed 35 early withdrawals across page boundaries. The writer test kept replay pending while filling a one-slot live queue and received live traffic first at every step. The browser/CoT walkthrough received the delayed deletes with fresh timestamps and verified that revocation after the initial pass suppressed the retry. |
+| CoT UID authority | An ordinary client frame with a reference to a managed object arrived byte for byte. Two Rust XML servers with separate point stores and pinned peer certificates forwarded a managed route and its forced delete unchanged. The runner verified the pinned sender's current grant on the configured channel, denied a receiver on the peer's other channel, and rejected local object, waypoint and delete identities from the pinned peer. |
+| Geometry colors | MapLibre paint and CSS marker and row colors use the same semantic palette in `tokens.css`. The Chrome walkthrough rendered the three shapes with the existing colors. |
+| Withdrawal horizon | A clocked fixture verified that an early withdrawal still replayed on both object passes after 24 hours and through the original seven-day expiry. It also verified the separate 24-hour post-expiry window and the historical Spot Map cutoff. |
+| Draft recovery | Chrome kept the polygon vertices, name, lifetime and selected channel through a reconnect with no send grants. Share stayed disabled after a different send grant returned and enabled after the selected grant returned. The Spot Map placement walkthrough also verified that its revoked selection stays visible and disabled. |
+
+[Review browser and CoT results](review-walkthrough.json). The existing native screenshots show the earlier ATAK session. The longer eligibility window was exercised with a fixed server-side clock fixture. This follow-up did not rerun ATAK, OTS or official TAK federation v2.
+
 ## Reproduction
 
 From the checkout root on macOS with Rust 1.94.1, Python 3.14.7, Node 24.21.0, pnpm 12.5.1, Chrome and OpenSSL 3:
