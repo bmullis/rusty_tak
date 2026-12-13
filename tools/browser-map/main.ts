@@ -306,10 +306,13 @@ function drawObjects() {
 }
 
 function installObjectLayers() {
+  const tokens = getComputedStyle(document.documentElement)
+  const colorToken = (name: string) => tokens.getPropertyValue(name).trim()
   map.addSource("map-objects", { type: "geojson", data: { type: "FeatureCollection", features: [] } })
   const color: ExpressionSpecification = ["case",
-    ["boolean", ["get", "draft"], false], "#ffd285",
-    ["==", ["get", "kind"], "route"], "#ae91ff", "#62dbea"]
+    ["boolean", ["get", "draft"], false], colorToken("--geometry-draft"),
+    ["==", ["get", "kind"], "route"], colorToken("--geometry-route"),
+    colorToken("--geometry-polygon")]
   map.addLayer({ id: "objects-fill", type: "fill", source: "map-objects",
     filter: ["==", ["geometry-type"], "Polygon"],
     paint: { "fill-color": [...color], "fill-opacity": 0.22 } })
@@ -317,7 +320,7 @@ function installObjectLayers() {
     paint: { "line-color": [...color], "line-width": ["case", ["boolean", ["get", "selected"], false], 5, 3] } })
   map.addLayer({ id: "objects-vertex", type: "circle", source: "map-objects",
     filter: ["==", ["geometry-type"], "Point"],
-    paint: { "circle-color": [...color], "circle-radius": 5, "circle-stroke-color": "#17232b", "circle-stroke-width": 2 } })
+    paint: { "circle-color": [...color], "circle-radius": 5, "circle-stroke-color": colorToken("--geometry-vertex-outline"), "circle-stroke-width": 2 } })
   drawObjects()
 }
 let framedBasemap = false
@@ -616,18 +619,21 @@ const Interface = Html.component({
         ? value.tracks.some(({ id }) => id === previous.id)
         : Boolean(point)
       const selection = value.status === "offline" || selectionVisible ? previous : null
-      // A failed poll hides channel grants, but the private draft can survive a reconnect.
-      const keepDraft = value.status === "offline" || Boolean(sharing?.shareChannels.length)
+      // A draft is private. Losing a channel grant gates submission without
+      // clearing the selected channel or discarding work.
+      const keepDraft = value.status !== "denied"
+      const canPlace = value.status === "offline" || Boolean(sharing?.shareChannels.length)
       const update = $.evolve({
         tracks: value.tracks, tiles: value.tiles, basemap: value.basemap, sharing, selection, awaitingWithdrawalSnapshot,
         panel: value.status === "live" && !sharing ? "tracks" : $.model.panel,
         status: value.status, now: Date.now(),
-        draft: keepDraft ? $.model.draft : null, placement: keepDraft ? $.model.placement : null,
-        menu: !keepDraft && $.model.menu !== "layers" ? null : $.model.menu,
+        draft: keepDraft ? $.model.draft : null, placement: canPlace ? $.model.placement : null,
+        menu: !canPlace && $.model.menu !== "layers" ? null : $.model.menu,
         renaming: keepDraft && $.model.renaming,
         confirmWithdraw: Boolean(point?.canWithdraw && $.model.confirmWithdraw)
       }).run(Draw.make({ tracks: value.tracks, tiles: value.tiles, basemap: value.basemap, selection, points: sharedItems(sharing) }))
-      return !keepDraft && ($.model.draft || $.model.placement !== null) ? update.run(PreviewPoint.make({ draft: null })) : update
+      return (!keepDraft && $.model.draft) || (!canPlace && $.model.placement !== null)
+        ? update.run(PreviewPoint.make({ draft: null })) : update
     },
     ClickedSharePoint: ($) => $.evolve({ menu: $.model.menu === "spot" ? null : "spot", placement: null, actionError: "" })
       .run(PreviewPoint.make({ draft: null })),
@@ -844,7 +850,9 @@ const Interface = Html.component({
                 h.label.children("Channel",
                   h.select.class("field").disabled(model.sending || !channels.length)
                     .on("change", ({ value }) => Message.ChangedChannel({ value })).children(
-                      h.option.attr("value", "").selected(!canShare).children(channels.length ? "Choose one channel" : "No send access"),
+                      h.option.attr("value", "").selected(!draft.channel).children(channels.length ? "Choose one channel" : "No send access"),
+                      Boolean(draft.channel && !canShare) && h.option.attr("value", draft.channel)
+                        .selected(true).disabled(true).children(`${draft.channel} · No send access`),
                       ...channels.map(channel => h.option.attr("value", channel).selected(channel === draft.channel).children(channel))
                     )),
                 h.label.children("Expires after",

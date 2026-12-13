@@ -413,7 +413,9 @@ def check_placement(page, scenario, evidence):
         assert rail["x"] <= bounds["x"] and bounds["x"] + bounds["width"] <= rail["x"] + rail["width"]
         assert rail["y"] <= bounds["y"] and bounds["y"] + bounds["height"] <= rail["y"] + rail["height"]
     scenario.grant("coordinator", long_channel, "none")
-    expect(channels.locator("option", has_text=long_channel)).to_have_count(0)
+    expect(channels.locator("option:disabled", has_text=f"{long_channel} · No send access")).to_have_count(1)
+    expect(channels).to_have_value(long_channel)
+    expect(draft.get_by_role("button", name="Share", exact=True)).to_be_disabled()
     draft.get_by_role("button", name="Discard").click()
     resize_map(page, 1200, 760)
 

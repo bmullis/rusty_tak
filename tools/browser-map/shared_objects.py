@@ -209,6 +209,16 @@ def verify_submission(scenario, fixtures, created, streams):
     # The encoded UID check covers decoded XML attributes as well.
     encoded = ET.tostring(forged).replace(b'uid="rt-map-object-', b'uid="&#114;t-map-object-', 1)
     send_cot(scenario, "other_sender", [encoded])
+    reference_uid = "atlas-managed-object-reference"
+    reference = ET.fromstring(marker(reference_uid, "ATLAS REFERENCE", 35, -110, ttl=60))
+    ET.SubElement(reference.find("detail"), "link", uid=target["uid"], relation="p-p",
+                  type=fixture["cotType"])
+    reference_bytes = ET.tostring(reference)
+    send_cot(scenario, "other_sender", [reference_bytes])
+    viewer = streams["viewer"]
+    viewer.wait(lambda stream: stream.frame(reference_uid) is not None, what="ordinary managed-object reference")
+    assert viewer.raw[reference_uid] == reference_bytes
+
     probe_uid = "atlas-positive-control"
     probe = reference_frame({**fixture, "name": "COT POSITIVE CONTROL"}, probe_uid)
     send_cot(scenario, "other_sender", [ET.tostring(probe)])
@@ -224,7 +234,7 @@ def verify_submission(scenario, fixtures, created, streams):
     return {"httpsRefusals": observed, "cotSubmissions": {
         "receiveOnly": "no delivery", "reservedUid": "no update", "reservedChildUid": "no delivery",
         "encodedReservedUid": "no update", "forcedDeleteTarget": "no delivery",
-        "ordinaryOpsFrameAfterRefusals": "delivered",
+        "ordinaryOpsFrameAfterRefusals": "delivered", "ordinaryManagedObjectReference": "preserved byte for byte",
     }}
 
 
@@ -282,21 +292,52 @@ def lifecycle(scenario, fixtures, created, streams, pages):
     assert view(scenario, "revoked") == []
     assert_replay(streams["viewer"], active, expiring, [withdrawn["uid"]])
 
-    # Take the HTTPS feed down with a private draft still open. The next
-    # successful snapshot should recover visibility and leave this draft intact.
+    # Keep a complete private draft while offline, then reconnect as an
+    # admitted viewer with no send grants. Only the selected grant may enable Share.
+    author.get_by_role("button", name="Fit to map items").click()
+    author.wait_for_timeout(500)
     author.get_by_role("button", name="Share an object").click()
     author.get_by_role("button", name="Polygon", exact=True).click()
     draft = author.get_by_role("region", name="Draft polygon")
-    author.locator(".maplibregl-canvas").press("Enter")
-    expect(draft.get_by_text("1 of 32 vertices", exact=False)).to_be_visible()
+    polygon = next(item for item in json.loads(FIXTURES.read_text()) if item["kind"] == "polygon")
+    click_vertices(author, polygon["vertices"])
+    draft.get_by_role("button", name="Rename").click()
+    draft.get_by_label("Name").fill("PRIVATE DRAFT")
+    draft.get_by_label("Channel").select_option("ops")
+    draft.get_by_label("Expires after").select_option(label="15 minutes")
+    saved_vertices = draft.locator(".geometry-coordinates li").all_text_contents()
+    assert len(saved_vertices) == len(polygon["vertices"])
+
+    def expect_draft():
+        expect(draft.get_by_label("Name")).to_have_value("PRIVATE DRAFT")
+        expect(draft.get_by_label("Channel")).to_have_value("ops")
+        expect(draft.get_by_label("Expires after")).to_have_value("900")
+        expect(draft.locator(".geometry-coordinates li")).to_have_text(saved_vertices)
+
+    expect(draft.get_by_role("button", name="Share to ops")).to_be_enabled()
     scenario.stop()
     expect(viewer.locator(".link-status")).to_have_text("Reconnecting")
+    expect(author.locator(".link-status")).to_have_text("Reconnecting")
     expect(viewer.locator(".object-row")).to_have_count(0)
     expect(viewer.locator(".point-marker[data-geometry]")).to_have_count(0)
-    expect(draft.get_by_text("1 of 32 vertices", exact=False)).to_be_visible()
+    expect_draft()
+
+    scenario.grant("coordinator", "ops", "receive")
+    scenario.grant("coordinator", "logistics", "none")
     scenario.start(**scenario.start_options)
-    expect(viewer.locator(".link-status")).to_have_text("Connected")
-    expect(draft.get_by_text("1 of 32 vertices", exact=False)).to_be_visible()
+    expect(author.locator(".link-status")).to_have_text("Connected")
+    expect(draft.get_by_label("Channel")).to_be_disabled()
+    expect_draft()
+    expect(draft.get_by_role("button", name="Share", exact=True)).to_be_disabled()
+
+    scenario.grant("coordinator", "logistics", "send")
+    expect(draft.get_by_label("Channel")).to_be_enabled()
+    expect_draft()
+    expect(draft.get_by_role("button", name="Share", exact=True)).to_be_disabled()
+
+    scenario.grant("coordinator", "ops", "both")
+    expect(draft.get_by_role("button", name="Share to ops")).to_be_enabled()
+    expect_draft()
     draft.get_by_role("button", name="Discard").click()
     late = ObjectStream(scenario, "late")
     try:
@@ -333,7 +374,7 @@ def lifecycle(scenario, fixtures, created, streams, pages):
         revoked.close()
     return {"withdrawalRefusals": withdrawals, "withdrawn": withdrawn["uid"], "expiring": expiring,
             "sharedExpiry": expires_at, "reconnectAndRestart": "original expiry and authorized active items replayed",
-            "revokedReplay": [], "outage": "remote items hidden and private draft recovered", "endedReplay": "forced deletes only",
+            "revokedReplay": [], "outage": "remote items hidden; draft contents survived zero send grants, and Share required the selected grant", "endedReplay": "forced deletes only",
             "delayedRemovals": "one fresh retry on join, suppressed after receive revocation"}
 
 
