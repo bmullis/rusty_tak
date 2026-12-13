@@ -33,17 +33,18 @@ pub(crate) fn record(
 ) {
     // A closed collector must not panic a session thread. Retention and delivery
     // guarantees belong to the operator's stderr collector.
+    let shared_resource = matches!(event, "shared_point" | "shared_map_object");
     let _ = writeln!(
         io::stderr().lock(),
         "audit_v1 timestamp_ms={} event={} outcome={} actor={} identity={} session={}",
         timestamp(),
         event,
         outcome,
-        if event == "access" || (event == "shared_point" && outcome == "expired") {
+        if event == "access" || (shared_resource && outcome == "expired") {
             "server"
         } else if session.is_some()
             || event == "enrollment"
-            || event == "shared_point"
+            || shared_resource
             || event.starts_with("operator_")
         {
             "peer"

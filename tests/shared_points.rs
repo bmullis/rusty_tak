@@ -1,4 +1,4 @@
-//! RT-28j: single-channel shared points through the CoT listener.
+//! Single-channel map shares through disposable CoT listeners.
 use rcgen::{
     BasicConstraints, Certificate, CertificateParams, ExtendedKeyUsagePurpose, IsCa, Issuer,
     KeyPair, KeyUsagePurpose,
@@ -9,12 +9,13 @@ use rustls::{
 };
 use rusty_tak::{
     device,
+    federation::{Federation, Peer},
     shared_point::{Points, Refusal},
 };
 use serde_json::json;
 use std::{
     fs,
-    io::Read,
+    io::{Read, Write},
     net::TcpStream,
     path::Path,
     sync::{Arc, atomic::AtomicBool},
@@ -89,6 +90,10 @@ impl Fixture {
     }
 
     fn serve(&self, points: Arc<Points>) -> Server {
+        self.serve_with_peer(points, None)
+    }
+
+    fn serve_with_peer(&self, points: Arc<Points>, federation: Option<Federation>) -> Server {
         let (listener, config) = rusty_tak::listener::bind(
             "127.0.0.1:0".parse().unwrap(),
             &self.dir.path().join("server.pem"),
@@ -108,7 +113,7 @@ impl Fixture {
                 Default::default(),
                 stopping,
                 Default::default(),
-                None,
+                federation,
                 Some(points),
                 |_, _| {},
             )
@@ -121,6 +126,14 @@ impl Fixture {
     }
 
     fn connect(&self, server: &Server, identity: &(Certificate, KeyPair, String)) -> Client {
+        self.connect_on(server.address, identity)
+    }
+
+    fn connect_on(
+        &self,
+        address: std::net::SocketAddr,
+        identity: &(Certificate, KeyPair, String),
+    ) -> Client {
         let mut roots = RootCertStore::empty();
         roots.add(self.root.der().clone()).unwrap();
         let config = ClientConfig::builder()
@@ -130,7 +143,7 @@ impl Fixture {
                 PrivatePkcs8KeyDer::from(identity.1.serialize_der()).into(),
             )
             .unwrap();
-        let socket = TcpStream::connect(server.address).unwrap();
+        let socket = TcpStream::connect(address).unwrap();
         socket
             .set_read_timeout(Some(Duration::from_millis(100)))
             .unwrap();
@@ -166,8 +179,7 @@ impl Drop for Server {
     }
 }
 
-/// `(type, uid or linked uid, stale)` for every event read within `wait`.
-fn events(client: &mut Client, wait: Duration) -> Vec<(String, String, String)> {
+fn frames(client: &mut Client, wait: Duration) -> Vec<String> {
     let deadline = Instant::now() + wait;
     let mut bytes = Vec::new();
     let mut buffer = [0u8; 8192];
@@ -185,7 +197,15 @@ fn events(client: &mut Client, wait: Duration) -> Vec<(String, String, String)> 
     }
     let text = String::from_utf8(bytes).unwrap();
     text.split_inclusive("</event>")
-        .filter(|frame| frame.contains("</event>"))
+        .filter(|frame| frame.ends_with("</event>"))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// `(type, uid or linked uid, stale)` for every event read within `wait`.
+fn events(client: &mut Client, wait: Duration) -> Vec<(String, String, String)> {
+    frames(client, wait)
+        .iter()
         .map(|frame| {
             let doc = roxmltree::Document::parse(frame.trim()).unwrap();
             let event = doc.root_element();
@@ -378,4 +398,150 @@ fn shared_point_follows_current_grants_through_join_restart_expiry_and_withdrawa
     let after = events(&mut live, SHORT);
     assert!(after.iter().all(|e| e.0 == "t-x-d-d"), "{after:?}");
     assert_eq!(after.len(), 2);
+}
+
+#[test]
+fn pinned_federation_relays_remote_objects_and_preserves_local_authority() {
+    let origin = Fixture::new();
+    let destination = Fixture::new();
+    let peer_ca = destination.dir.path().join("ca.pem");
+
+    // The TLS pins use distinct dual-use federation leaves. The two listeners
+    // have separate device and point stores, with a common test peer CA.
+    let issue_peer = |name: &str, recipient: &Fixture| {
+        let key = KeyPair::generate().unwrap();
+        let mut params = CertificateParams::new(vec!["localhost".into()]).unwrap();
+        params.extended_key_usages = vec![
+            ExtendedKeyUsagePurpose::ClientAuth,
+            ExtendedKeyUsagePurpose::ServerAuth,
+        ];
+        let cert = params.signed_by(&key, &destination.issuer).unwrap();
+        let path = destination.dir.path().join(format!("{name}.pem"));
+        fs::write(&path, cert.pem()).unwrap();
+        fs::write(path.with_extension("key"), key.serialize_pem()).unwrap();
+        let id = recipient.store.create(&path).unwrap();
+        (cert, key, id)
+    };
+    let peer_a = issue_peer("peer-a", &destination);
+    let peer_b = issue_peer("peer-b", &origin);
+    let federation = |name: &str, remote: &str, connect| {
+        let cert = destination.dir.path().join(format!("{name}.pem"));
+        Federation::bind(
+            "127.0.0.1:0".parse().unwrap(),
+            &cert,
+            &cert.with_extension("key"),
+            &peer_ca,
+            Peer::new(remote.into(), "ops".into()).unwrap(),
+            connect,
+            "localhost".into(),
+        )
+        .unwrap()
+    };
+    origin.grant(&peer_b.2, "ops", "receive");
+    destination.grant(&peer_a.2, "ops", "send");
+    destination.grant(&peer_a.2, "other", "send");
+    let viewer = destination.identity();
+    let outsider = destination.identity();
+    destination.grant(&viewer.2, "ops", "receive");
+    destination.grant(&outsider.2, "other", "receive");
+
+    let seed_route = |fixture: &Fixture, uid: &str| {
+        let points = fixture.points();
+        let now = (now() * 1000.0) as i64;
+        let geometry = json!({"kind":"route", "vertices":[
+            {"latitude":35,"longitude":-110},{"latitude":35.01,"longitude":-110}]});
+        rusqlite::Connection::open(fixture.dir.path().join("points.db")).unwrap().execute(
+            "INSERT INTO map_objects VALUES (?1,'Federation route',35,-110,'ops','author',?2,?3,NULL,?4)",
+            rusqlite::params![uid, now - 1000, now + 3_600_000, geometry.to_string()],
+        ).unwrap();
+        points
+    };
+    let local_uid = "rt-map-object-00000000000000000000000000000001";
+    let remote_uid = "rt-map-object-00000000000000000000000000000002";
+    let local_points = seed_route(&destination, local_uid);
+    let remote_points = seed_route(&origin, remote_uid);
+    let local = local_points.get(local_uid).unwrap().unwrap();
+    let remote = remote_points.get(remote_uid).unwrap().unwrap();
+
+    let destination_peer = federation("peer-b", &peer_a.2, None);
+    let peer_address = destination_peer.local_addr().unwrap();
+    let destination_server = destination.serve_with_peer(local_points, Some(destination_peer));
+    let mut receiver = destination.connect(&destination_server, &viewer);
+    let mut outside = destination.connect(&destination_server, &outsider);
+    assert_eq!(frames(&mut receiver, SHORT).len(), 1);
+
+    let origin_peer = federation("peer-a", &peer_b.2, Some(peer_address));
+    let origin_server = origin.serve_with_peer(remote_points, Some(origin_peer));
+    let received = frames(&mut receiver, Duration::from_secs(2));
+    let [event] = received.as_slice() else {
+        panic!("{received:?}")
+    };
+    let event_time = |frame: &str| {
+        let doc = roxmltree::Document::parse(frame).unwrap();
+        let time = doc.root_element().attribute("time").unwrap();
+        (time::OffsetDateTime::parse(time, &time::format_description::well_known::Rfc3339)
+            .unwrap()
+            .unix_timestamp_nanos()
+            / 1_000_000) as i64
+    };
+    assert_eq!(event.as_bytes(), remote.event(event_time(event)));
+    assert!(frames(&mut outside, SHORT).is_empty());
+
+    // Let the issuing server emit the normal live forced delete.
+    let expiry = (now() * 1000.0) as i64 + 250;
+    rusqlite::Connection::open(origin.dir.path().join("points.db"))
+        .unwrap()
+        .execute(
+            "UPDATE map_objects SET expires_ms=?2 WHERE uid=?1",
+            rusqlite::params![remote_uid, expiry],
+        )
+        .unwrap();
+    let deleted = frames(&mut receiver, Duration::from_secs(4));
+    assert!((1..=2).contains(&deleted.len()), "{deleted:?}");
+    for delete in deleted {
+        assert_eq!(delete.as_bytes(), remote.removal(event_time(&delete)));
+    }
+    assert!(frames(&mut outside, SHORT).is_empty());
+    drop(origin_server);
+
+    // An authenticated test peer can forward a new object, while the local
+    // object's UID, waypoint and delete identities remain locally owned.
+    let mut peer = destination.connect_on(peer_address, &peer_a);
+    let time = (now() * 1000.0) as i64;
+    let local_event = String::from_utf8(local.event(time)).unwrap();
+    let local_delete = String::from_utf8(local.removal(time)).unwrap();
+    let remote_event = String::from_utf8(remote.event(time)).unwrap();
+    let remote_delete = String::from_utf8(remote.removal(time)).unwrap();
+    for denied in [
+        local_event.clone(),
+        local_event.replacen(local_uid, &format!("{local_uid}.1"), 1),
+        remote_event.replace(&format!("{remote_uid}.1"), &format!("{local_uid}.1")),
+        local_delete.replacen(&format!("{local_uid}-delete"), "fixture-delete", 1),
+        remote_delete.replacen(
+            &format!("link uid=\"{remote_uid}\""),
+            &format!("link uid=\"{local_uid}.1\""),
+            1,
+        ),
+        remote_delete.replacen(
+            &format!("{remote_uid}-delete"),
+            &format!("{local_uid}-delete"),
+            1,
+        ),
+    ] {
+        peer.write_all(denied.as_bytes()).unwrap();
+    }
+    let reference = format!(
+        r#"<event uid="fixture-reference" type="a-f-G" time="2026-12-12T00:00:00Z" start="2026-12-12T00:00:00Z" stale="2026-12-13T00:00:00Z"><point lat="35" lon="-110" hae="0" ce="0" le="0"/><detail><link uid="{local_uid}" relation="p-p"/><fixture value="preserve"/></detail></event>"#
+    );
+    peer.write_all(reference.as_bytes()).unwrap();
+    peer.flush().unwrap();
+    assert_eq!(frames(&mut receiver, SHORT), [reference]);
+    assert!(frames(&mut outside, SHORT).is_empty());
+
+    // Even the pinned peer needs send access on the configured channel.
+    destination.grant(&peer_a.2, "ops", "none");
+    peer.write_all(remote_event.as_bytes()).unwrap();
+    peer.flush().unwrap();
+    assert!(frames(&mut receiver, SHORT).is_empty());
+    assert!(frames(&mut outside, SHORT).is_empty());
 }

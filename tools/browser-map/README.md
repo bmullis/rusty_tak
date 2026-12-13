@@ -14,6 +14,18 @@ On the first run, the launcher downloads dependencies and builds the app. Open t
 
 The demo uses a temporary CA and an isolated device store. A private loopback link gives the browser a read-only session without installing any certificates. The demo forwards map requests to Rusty TAK using its own receive-only certificate and publishes only generated tracks. Press Ctrl+C to stop the server and delete its temporary credentials. Build outputs remain cached locally.
 
+## Open the dark map in Orca
+
+In the Rusty TAK workspace, run **Open Dark Map** from the tab bar’s Quick Commands. It opens an authenticated Chrome window with the dark USGS topo layer and three synthetic shares in **Shared objects**. The preview lets you create and withdraw shares using the disposable coordinator identity. Close Chrome’s preview window or press Ctrl+C in the command’s terminal to stop it.
+
+The first run prepares 64 topo tiles around the synthetic exercise area, then caches them under `$XDG_CACHE_HOME/rusty-tak` or `~/.cache/rusty-tak`. Later launches read those tiles from disk. The command needs Chrome and `uv`, along with the demo build prerequisites above. To install the project-scoped Quick Command on another Orca instance, use this terminal command and enable **Append Enter**.
+
+```sh
+uv run --no-project --with 'Pillow==13.0.0' --with 'playwright==1.58.0' python tools/browser-map/preview_map.py
+```
+
+Running the saved command opened the preview in Chrome. The launcher verified that a same-origin basemap tile loaded and all three shared-object rows were present. Append `--check` to verify startup headlessly.
+
 ## Run it with your own devices
 
 Build the browser assets and server from the repository root.
@@ -64,7 +76,7 @@ Pass the resulting directory to `--map-basemap`. [Low-light design](../../docs/b
 
 ## Map workspace
 
-Use the **Tracks** and **Shared points** views to browse map items. Selecting a row or its marker opens the same inspector. **Layers** shows the server’s configured basemap, and **Fit** frames visible map items. Times are formatted in the browser’s locale, with UTC available in the inspector.
+Use **Tracks**, **Shared points**, and **Shared objects** to browse map items. Selecting a row or its map representation opens the same inspector. **Layers** shows the server’s configured basemap, and **Fit** frames visible map items. Times are formatted in the browser’s locale, with UTC available in the inspector.
 
 ## Shared points
 
@@ -90,6 +102,14 @@ uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/shared_
 ```
 
 The full walkthrough takes about six minutes because it includes a five-minute expiry and a late join. Use `--placement-only` for the short Chrome check of point placement, dragging and live resize with three authenticated tracks. Pass `--openssl` with OpenSSL 3 if the system CLI is LibreSSL, and `--basemap DIR` to load tiles. The full walkthrough records 503 responses and failed tracks polls in `walkthrough.json` and fails on other console errors. To include ATAK, pass `--native-ca-dir`, `--native-client`, `--cot-port`, `--adb` and `--pause`. The harness then grants the device's certificate receive access, restarts ATAK at each case and waits for a `continue-NAME` file before moving on. That leaves time to navigate ATAK and capture its screen.
+
+## Shared objects
+
+With the same `--point-store`, use **Share an object** to choose Polygon, Route, or Location. Click or tap to add vertices or waypoints in order. With focus on the map, Enter uses the center. Undo removes the last vertex or waypoint. For a Location, select another position to move it. Rename the draft if needed, choose one channel, and review the local and UTC expiry before sharing. Open **Shared objects** or select an object on the map to inspect its coordinates, channel, expiry and any withdrawal action. A temporary loss of the map feed hides shared content and preserves the draft. If the viewer reconnects with the selected send grant missing, the draft keeps its channel and Share stays disabled until that grant returns or the viewer chooses another authorized channel.
+
+Polygons take 3–32 distinct vertices and close automatically. Routes take 2–32 ordered waypoints with distinct adjacent positions and different start and end positions. A Location takes one coordinate. Object coordinates use six decimal places within the browser's Web Mercator extent, and edges crossing the date line are refused. The server allows up to 256 active objects in addition to the point limit. On startup it adds a separate table inside an installed point store.
+
+The browser reads objects in `sharing.objects` from `GET /map/api/tracks`. To share, send same-origin JSON to `POST /map/api/objects` with `kind` (`polygon`, `route`, or `location`), `name`, `vertices` (ordered objects with `latitude` and `longitude`), `channel`, and `expiresAt` (Unix seconds). The creator can send `POST /map/api/objects/{uid}/withdraw` while they have send access. Object deletes stay eligible through the original expiry or the 24-hour post-end window, whichever lasts longer. Spot Map deletes keep their existing 24-hour window. Object deletes are sent on join and retried once after five seconds so a still-authorized client has time to load its local archive. Both passes page through stored deletes and yield to queued live CoT. Ordinary CoT can reference a managed object. Writes targeting managed objects and waypoints require the issuing server, and pinned federation peers can forward objects and deletes from their own stores over the configured channel. ATAK 5.5.1.8 can keep previously delivered shapes and routes in its archive after receive access is revoked. [Results and reproduction](../../docs/evidence/browser-map-sharing/README.md)
 
 ## Visibility and retention
 

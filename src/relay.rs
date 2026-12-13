@@ -1,6 +1,10 @@
 //! Bounded relay sessions with durable directional channel authorization.
 use crate::federation::{Peer as FederationPeer, Stream};
-use crate::{device, encoding, listener, server::Limits};
+use crate::{
+    device, encoding, listener,
+    server::Limits,
+    shared_point::{RemovalReplay, now_ms},
+};
 use rustls::ServerConfig;
 use std::{
     collections::HashMap,
@@ -15,6 +19,56 @@ use std::{
 };
 
 type Tls = Arc<Mutex<Stream>>;
+
+// ATAK can connect before its StateSaver restores archived shapes and routes.
+const OBJECT_REMOVAL_RETRY_DELAY: Duration = Duration::from_secs(5);
+const LIVE_BURST: usize = 4;
+
+// Give replay one attempt after a burst of live frames, then check the live
+// queue again even if the replay attempt found an unauthorized item.
+fn next_outbound<T>(
+    incoming: &mpsc::Receiver<T>,
+    consecutive_live: &mut usize,
+    replay: &mut Option<impl FnMut() -> (Option<T>, Option<Instant>)>,
+    connected: impl Fn() -> bool,
+) -> Option<T> {
+    loop {
+        let Some(next_replay) = replay.as_mut() else {
+            return incoming.recv().ok();
+        };
+        if *consecutive_live < LIVE_BURST {
+            match incoming.try_recv() {
+                Ok(delivery) => {
+                    *consecutive_live += 1;
+                    return Some(delivery);
+                }
+                Err(mpsc::TryRecvError::Disconnected) => return None,
+                Err(mpsc::TryRecvError::Empty) => (),
+            }
+        } else if !connected() {
+            // On replay's turn we bypass try_recv, which normally detects
+            // when the session has been removed and its sender dropped.
+            return None;
+        }
+        *consecutive_live = 0;
+        let (delivery, wake_at) = next_replay();
+        if delivery.is_some() {
+            return delivery;
+        }
+        let Some(deadline) = wake_at else {
+            *replay = None;
+            return incoming.recv().ok();
+        };
+        match incoming.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Ok(delivery) => {
+                *consecutive_live = 1;
+                return Some(delivery);
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => (),
+            Err(mpsc::RecvTimeoutError::Disconnected) => return None,
+        }
+    }
+}
 
 /// Which policy check the recipient's writer applies just before writing.
 pub(crate) enum Route {
@@ -42,8 +96,8 @@ struct Members {
     peers: HashMap<u64, Peer>,
 }
 
-/// Shared by all connections to a listener. Relayed events are never retained
-/// for replay; only active shared points are replayed to a joining session.
+/// Shared by all connections to a listener. Reconnect replay comes from the
+/// local point store, while ordinary and federated events are relayed live.
 #[derive(Clone, Default)]
 pub struct Channel(
     Arc<Mutex<Members>>,
@@ -229,12 +283,13 @@ impl Channel {
         audit.open();
         let _session = self.1.session();
         let device_id = policy.map(|_| device::identity(&identity));
-        let mut limits = limits.clone();
-        if self
+        let pinned_peer = self
             .2
             .as_ref()
-            .is_some_and(|p| p.identity == device::identity(&identity))
-        {
+            .zip(device_id.as_ref())
+            .is_some_and(|(peer, id)| peer.identity == *id);
+        let mut limits = limits.clone();
+        if pinned_peer {
             limits.tak_v1 = false;
         }
         let mut random = [0u8; 16];
@@ -263,8 +318,67 @@ impl Channel {
         let frame_limit = limits.frame_bytes;
         let federation = self.2.clone();
         let points = self.3.clone();
+        let monitor = self.1.clone();
+        let id = {
+            let mut members = self.0.lock().unwrap();
+            if pinned_peer && members.peers.values().any(|p| p.identity == identity) {
+                audit.record("federation", "duplicate_connection");
+                return Err(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    "duplicate federation connection",
+                ));
+            }
+            let id = members.next_id;
+            members.next_id += 1;
+            members.peers.insert(
+                id,
+                Peer {
+                    identity,
+                    outgoing,
+                    socket,
+                },
+            );
+            id
+        };
+        let writer_members = self.0.clone();
         let writer = std::thread::spawn(move || {
-            while let Ok((route, mut delivery)) = incoming.recv() {
+            // Join before reading the store so concurrent creates reach this
+            // session even if they miss its initial snapshot.
+            let replay_context = points.as_deref().zip(writer_policy.as_ref());
+            let mut replay = replay_context.map(|(points, (store, recipient))| {
+                let mut retry_at = Some(Instant::now() + OBJECT_REMOVAL_RETRY_DELAY);
+                let mut removals = Some(RemovalReplay::new(now_ms(), false));
+                let mut active = points.join_events(recipient).into_iter();
+                let federation = federation.as_ref();
+                move || {
+                    let queued =
+                        |route, event| (Route::Point(route), monitor.delivery(Arc::new(event)));
+                    if let Some((route, event)) = active.next() {
+                        return (Some(queued(route, event)), None);
+                    }
+                    if removals.is_none() && retry_at.is_some_and(|at| at <= Instant::now()) {
+                        retry_at = None;
+                        removals = Some(RemovalReplay::new(now_ms(), true));
+                    }
+                    if let Some(pass) = removals.as_mut() {
+                        if let Ok(Some(point)) = pass.next(points) {
+                            let allowed =
+                                channel_allowed(store, federation, recipient, &point.channel)
+                                    .unwrap_or(false);
+                            let delivery = allowed
+                                .then(|| queued(point.delivery(true), point.removal(now_ms())));
+                            return (delivery, Some(Instant::now()));
+                        }
+                        removals = None;
+                    }
+                    (None, retry_at)
+                }
+            });
+            let mut consecutive_live = 0;
+            let connected = || writer_members.lock().unwrap().peers.contains_key(&id);
+            while let Some((route, mut delivery)) =
+                next_outbound(&incoming, &mut consecutive_live, &mut replay, connected)
+            {
                 let mut stream = writer_tls.lock().unwrap();
                 if writer_policy
                     .as_ref()
@@ -329,51 +443,6 @@ impl Channel {
                 delivery.complete();
             }
         });
-        let id = {
-            let mut members = self.0.lock().unwrap();
-            if self
-                .2
-                .as_ref()
-                .is_some_and(|p| p.identity == device::identity(&identity))
-                && members.peers.values().any(|p| p.identity == identity)
-            {
-                audit.record("federation", "duplicate_connection");
-                drop(outgoing);
-                let _ = cleanup_socket.shutdown(Shutdown::Both);
-                let _ = writer.join();
-                return Err(io::Error::new(
-                    io::ErrorKind::AlreadyExists,
-                    "duplicate federation connection",
-                ));
-            }
-            let id = members.next_id;
-            members.next_id += 1;
-            let replay = outgoing.clone();
-            members.peers.insert(
-                id,
-                Peer {
-                    identity,
-                    outgoing,
-                    socket,
-                },
-            );
-            (id, replay)
-        };
-        let (id, replay) = id;
-        // Replay after joining, so a point created meanwhile is published to
-        // this session as well (clients replace a duplicate by UID). The
-        // writer drops a replayed point that was withdrawn in the meantime.
-        if let (Some(points), Some(recipient)) = (&self.3, &device_id) {
-            for (point, event) in points.join_events(recipient) {
-                if replay
-                    .send((Route::Point(point), self.1.delivery(Arc::new(event))))
-                    .is_err()
-                {
-                    break;
-                }
-            }
-        }
-        drop(replay);
         let deadline = Arc::new(Mutex::new(None));
         let result = (|| {
             let mut reader = encoding::Reader::new(
@@ -408,6 +477,12 @@ impl Channel {
                     }
                     continue;
                 }
+                if let Some(points) = &self.3
+                    && points.protects_event_uids(&event, pinned_peer)?
+                {
+                    audit.record("shared_map_object", "reserved_uid");
+                    continue;
+                }
                 let event = Arc::new(event);
                 let heartbeat = is_heartbeat(&event)?;
                 let mut members = self.0.lock().unwrap();
@@ -418,11 +493,7 @@ impl Channel {
                 if heartbeat {
                     // Client keepalives are local only. Echoing them on both
                     // ends of a peer stream would create an unbounded loop.
-                    if self
-                        .2
-                        .as_ref()
-                        .is_some_and(|p| p.identity == device::identity(&sender.identity))
-                    {
+                    if pinned_peer {
                         continue;
                     }
                     // OTS 1.7.0 echoes t-x-c-t to this session only. Use the
@@ -538,5 +609,48 @@ impl Read for SessionReader {
                 other => return other,
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reconnect_replay_and_live_deliveries_both_progress_with_a_ready_queue() {
+        let (sender, incoming) = mpsc::sync_channel(1);
+        let mut frames = ["active", "initial delete", "delayed delete"].into_iter();
+        let mut replay = Some(|| (frames.next(), None));
+        let mut consecutive_live = 0;
+
+        sender.try_send("live").unwrap();
+        for expected in ["active", "initial delete", "delayed delete"] {
+            for _ in 0..LIVE_BURST {
+                assert_eq!(
+                    next_outbound(&incoming, &mut consecutive_live, &mut replay, || true),
+                    Some("live")
+                );
+                sender.try_send("live").unwrap();
+            }
+            assert_eq!(
+                next_outbound(&incoming, &mut consecutive_live, &mut replay, || true),
+                Some(expected)
+            );
+        }
+    }
+
+    #[test]
+    fn reconnect_replay_stops_if_the_session_disconnects_at_its_turn() {
+        let (sender, incoming) = mpsc::sync_channel(1);
+        let mut consecutive_live = LIVE_BURST;
+        let mut replay = Some(|| -> (Option<()>, Option<Instant>) {
+            panic!("disconnected session attempted replay");
+        });
+
+        drop(sender);
+        assert_eq!(
+            next_outbound(&incoming, &mut consecutive_live, &mut replay, || false),
+            None
+        );
     }
 }

@@ -1,0 +1,29 @@
+[
+  {
+    "kind": "polygon",
+    "cotType": "u-d-f",
+    "name": "ATLAS POLYGON",
+    "vertices": [
+      {"latitude": 35.003, "longitude": -110.003},
+      {"latitude": 35.003, "longitude": -109.998},
+      {"latitude": 35.000, "longitude": -109.999},
+      {"latitude": 35.000, "longitude": -110.003}
+    ]
+  },
+  {
+    "kind": "route",
+    "cotType": "b-m-r",
+    "name": "ATLAS ROUTE",
+    "vertices": [
+      {"latitude": 34.998, "longitude": -110.003},
+      {"latitude": 34.998, "longitude": -109.999},
+      {"latitude": 34.996, "longitude": -109.997}
+    ]
+  },
+  {
+    "kind": "location",
+    "cotType": "b-m-p-s-p-loc",
+    "name": "ATLAS LOCATION",
+    "vertices": [{"latitude": 34.996, "longitude": -110.004}]
+  }
+]

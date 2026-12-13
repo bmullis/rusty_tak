@@ -342,3 +342,49 @@ time, .coordinates, .panel-count { font-variant-numeric: tabular-nums; }
   .map-tools { margin: 10px 0 0 10px; max-width: calc(100% - 58px); }
   .map-toolbar .control { padding-inline: 9px; }
 }
+
+.point-position { display: contents; }
+.object-icon { color: var(--geometry-polygon); }
+.point-marker[data-geometry] { --spot: var(--geometry-polygon); }
+.point-marker[data-geometry] .marker-label { top: 34px; }
+.point-marker[data-geometry] .point-pin {
+  left: 50%;
+  top: 50%;
+  bottom: auto;
+  translate: -50% -50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  transform: none;
+}
+.geometry-fields { display: grid; gap: 6px; }
+.geometry-fields .control { justify-self: start; }
+.geometry-coordinates {
+  margin: 0;
+  padding-inline-start: 2em;
+  max-height: 8em;
+  overflow: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.workspace-panels:has(button:nth-child(3)) { gap: 2px; padding-inline: 6px; }
+.workspace-panels:has(button:nth-child(3)) button { gap: 4px; padding-inline: 4px; font-size: var(--text-label); }
+.workspace-panels:has(button:nth-child(3)) .panel-count { padding-inline: 3px; }
+.inspector-facts .geometry-fact { display: grid; gap: 5px; }
+.geometry-fact dd { text-align: start; }
+.object-route { color: var(--geometry-route); }
+.point-marker[data-geometry="route"] { --spot: var(--geometry-route); }
+.point-marker[data-geometry="route"] .point-pin {
+  border-radius: 50%;
+}
+.object-location { color: var(--geometry-location); }
+.point-marker[data-geometry="location"] { --spot: var(--geometry-location); }
+.point-marker[data-geometry="location"] .point-pin {
+  transform: rotate(45deg);
+}
+
+.object-picker-symbol { display: none; }
+@media (max-width: 520px) {
+  .object-picker .object-picker-label, .object-picker .chevron { display: none; }
+  .object-picker-symbol { display: inline; font-size: 18px; }
+}

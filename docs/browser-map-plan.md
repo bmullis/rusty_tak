@@ -28,6 +28,10 @@ The primary user is a coordinator at a laptop in a higher-echelon tactical opera
 
 **Status after RT-28j.** With `--point-store`, a coordinator can share a named point from the browser. The form shows the expiry and requires exactly one channel where the coordinator has send access. The server stores each point with its original expiry and any withdrawal time. It delivers the point to native clients as a `b-m-p-s-m` spot marker whose CoT stale time is the expiry. Each live delivery and each replay on join or reconnect rechecks the recipient's current receive grant. Expiry and withdrawal send a TAK forced delete, which is repeated for 24 hours to sessions that join. The Chrome walkthrough and the pinned ATAK-CIV 5.5.1.8 run passed every case in the table. ATAK showed the name, coordinates and expiry remark, removed the point at expiry and on withdrawal, and did not show it after its receive grant was revoked while it was disconnected. Still open: the WinTAK comparison. [Evidence](evidence/rt-28j/README.md) · [Map guide](../tools/browser-map/README.md#shared-points) · [Channel permissions](channels.md)
 
+## Milestone 3 · Shared polygons, routes and locations
+
+Create a polygon, a multi-waypoint route and a generic Location from the map toolbar. Keep the draft geometry and its name, channel and expiry in the rail. An authorized viewer can select an object from the map or the shared objects list and inspect its geometry and delivery channel. The server uses the shared-point rules for origin, visibility, expiry and creator withdrawal. Check native map rendering and delete handling separately from the CoT relay. [Browser and ATAK verification](evidence/browser-map-sharing/README.md)
+
 ## Map interaction design
 
 Field atlas established a map-first workflow with a compact index. The browser workspace uses a fixed shell, an independent map canvas, and a rail that can show the operator’s current list or a draft. With a narrow window the rail moves below the map. The toolbar stays with the canvas and the draft’s expiry and actions stay visible while its fields scroll. [Workspace evidence](evidence/browser-map-workspace/README.md)
