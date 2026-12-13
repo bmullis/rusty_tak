@@ -10,7 +10,7 @@
 use crate::{
     device,
     relay::Hub,
-    shared_geometry::{Geometry, UID_PREFIX},
+    shared_geometry::{Geometry, UID_PREFIX, reserved_event},
 };
 use rusqlite::{Connection, OpenFlags, params};
 use serde_json::{Value, json};
@@ -36,8 +36,9 @@ const MAP_OBJECTS: &str = "CREATE TABLE IF NOT EXISTS map_objects(
     CREATE INDEX IF NOT EXISTS map_objects_expiry ON map_objects(expires_ms);";
 const ITEM_COLUMNS: &str =
     "uid,name,latitude,longitude,channel,creator,created_ms,expires_ms,withdrawn_ms";
-/// Ended points whose removal is repeated to a session that joins later.
+/// Post-end window for replaying deletes to an authorized returning session.
 const REMOVAL_REPLAY: Duration = Duration::from_secs(24 * 60 * 60);
+const REMOVAL_PAGE_SIZE: usize = 16;
 const MAX_NAME_CHARS: usize = 64;
 const RED_SPOT: i32 = -65_536;
 const SPOT_COLORS: [i32; 5] = [RED_SPOT, -16_776_961, -16_711_936, -256, -1];
@@ -110,13 +111,6 @@ impl Point {
         self.withdrawn_ms.is_none() && self.expires_ms > now
     }
 
-    /// When the point stopped being active, if it has.
-    fn ended_ms(&self) -> i64 {
-        self.withdrawn_ms
-            .unwrap_or(self.expires_ms)
-            .min(self.expires_ms)
-    }
-
     pub fn event(&self, now: i64) -> Vec<u8> {
         let stale = zulu(self.expires_ms);
         let mut event = format!(
@@ -176,7 +170,7 @@ impl Point {
         .into_bytes()
     }
 
-    fn delivery(&self, removal: bool) -> Delivery {
+    pub(crate) fn delivery(&self, removal: bool) -> Delivery {
         Delivery {
             uid: self.uid.clone(),
             channel: self.channel.clone(),
@@ -244,6 +238,38 @@ pub struct Points {
     path: PathBuf,
     devices: device::Store,
     hub: OnceLock<Hub>,
+}
+
+/// An ordered pass through ended items. Keyset pagination keeps a bounded
+/// working set and releases the database read before any socket write.
+pub(crate) struct RemovalReplay {
+    at: i64,
+    objects_only: bool,
+    after: String,
+    page: std::vec::IntoIter<Point>,
+}
+
+impl RemovalReplay {
+    pub(crate) fn new(at: i64, objects_only: bool) -> Self {
+        Self {
+            at,
+            objects_only,
+            after: String::new(),
+            page: Vec::new().into_iter(),
+        }
+    }
+
+    pub(crate) fn next(&mut self, points: &Points) -> io::Result<Option<Point>> {
+        if let Some(point) = self.page.next() {
+            return Ok(Some(point));
+        }
+        let page = points.removal_page(self.at, self.objects_only, &self.after)?;
+        if let Some(last) = page.last() {
+            self.after.clone_from(&last.uid);
+        }
+        self.page = page.into_iter();
+        Ok(self.page.next())
+    }
 }
 
 impl Points {
@@ -327,15 +353,20 @@ impl Points {
     }
 
     fn select(&self, filter: &str, args: impl rusqlite::Params) -> io::Result<Vec<Point>> {
-        let db = self.connect(false)?;
-        let mut query = db
-            .prepare(&format!(
+        self.query_items(
+            &format!(
                 "SELECT {ITEM_COLUMNS},color,NULL AS geometry FROM points WHERE {filter}
                  UNION ALL
                  SELECT {ITEM_COLUMNS},{RED_SPOT} AS color,geometry FROM map_objects WHERE {filter}
                  ORDER BY created_ms, uid"
-            ))
-            .map_err(error)?;
+            ),
+            args,
+        )
+    }
+
+    fn query_items(&self, sql: &str, args: impl rusqlite::Params) -> io::Result<Vec<Point>> {
+        let db = self.connect(false)?;
+        let mut query = db.prepare(sql).map_err(error)?;
         query
             .query_map(args, |r| {
                 Ok(Point {
@@ -372,6 +403,28 @@ impl Points {
 
     pub fn get(&self, uid: &str) -> io::Result<Option<Point>> {
         Ok(self.select("uid = ?1", [uid])?.into_iter().next())
+    }
+
+    pub(crate) fn protects_event_uids(&self, event: &[u8], pinned_peer: bool) -> io::Result<bool> {
+        let mut connection = None;
+        reserved_event(event, |uid| {
+            if !pinned_peer {
+                return Ok(true);
+            }
+            // Generated route children and delete events derive from the
+            // stored UID. Ended rows still reserve the issuer's identities.
+            let root = uid.split_once('.').map_or(uid, |(root, _)| root);
+            let root = root.strip_suffix("-delete").unwrap_or(root);
+            if connection.is_none() {
+                connection = Some(self.connect(false)?);
+            }
+            connection
+                .as_ref()
+                .unwrap()
+                .prepare_cached("SELECT EXISTS(SELECT 1 FROM map_objects WHERE uid=?1)")
+                .and_then(|mut query| query.query_row([root], |row| row.get(0)))
+                .map_err(error)
+        })
     }
 
     pub(crate) fn is_active(&self, uid: &str) -> io::Result<bool> {
@@ -427,50 +480,37 @@ impl Points {
         }
     }
 
-    /// Events for a session that has just joined: each active point on a
-    /// channel it can currently receive, then removals of points that ended
-    /// recently on those channels so a returning client drops its copy.
+    /// Active items for a new session, bounded by the two active store limits.
     pub(crate) fn join_events(&self, recipient: &str) -> Vec<(Delivery, Vec<u8>)> {
         let now = now_ms();
-        let Ok(points) = self.select(
-            "expires_ms > ?1 AND COALESCE(withdrawn_ms, expires_ms) > ?1",
-            [now - REMOVAL_REPLAY.as_millis() as i64],
-        ) else {
+        let Ok(points) = self.active(now) else {
             return Vec::new();
         };
-        let (active, ended): (Vec<_>, Vec<_>) = self
-            .receivable(recipient, points)
-            .partition(|p| p.active(now));
-        active
-            .iter()
-            .map(|p| (p.delivery(false), p.event(now)))
-            .chain(
-                ended
-                    .iter()
-                    .filter(|p| now - p.ended_ms() < REMOVAL_REPLAY.as_millis() as i64)
-                    .map(|p| (p.delivery(true), p.removal(now))),
-            )
+        self.receivable(recipient, points)
+            .map(|point| (point.delivery(false), point.event(now)))
             .collect()
     }
 
-    /// Retry recently ended objects once after native map restoration has had
-    /// time to load its local archive. Spot Map replay stays on the join path.
-    pub(crate) fn retry_object_removals(&self, recipient: &str) -> Vec<(Delivery, Vec<u8>)> {
-        let now = now_ms();
-        let Ok(ended) = self.select(
-            "uid LIKE ?2 AND COALESCE(withdrawn_ms, expires_ms) > ?1
-             AND COALESCE(withdrawn_ms, expires_ms) <= ?3",
+    fn removal_page(&self, at: i64, objects_only: bool, after: &str) -> io::Result<Vec<Point>> {
+        // Both passes use the same eligibility rule. A withdrawn object can
+        // remain cached across a native restart through its original expiry.
+        let ended = "MIN(COALESCE(withdrawn_ms, expires_ms), expires_ms)";
+        self.query_items(
+            &format!(
+                "SELECT {ITEM_COLUMNS},color,NULL AS geometry FROM points
+                   WHERE NOT ?4 AND uid > ?1 AND {ended} <= ?2 AND {ended} > ?3
+                 UNION ALL
+                 SELECT {ITEM_COLUMNS},{RED_SPOT} AS color,geometry FROM map_objects
+                   WHERE uid > ?1 AND {ended} <= ?2 AND ({ended} > ?3 OR expires_ms >= ?2)
+                 ORDER BY uid LIMIT {REMOVAL_PAGE_SIZE}"
+            ),
             params![
-                now - REMOVAL_REPLAY.as_millis() as i64,
-                format!("{UID_PREFIX}%"),
-                now
+                after,
+                at,
+                at - REMOVAL_REPLAY.as_millis() as i64,
+                objects_only
             ],
-        ) else {
-            return Vec::new();
-        };
-        self.receivable(recipient, ended)
-            .map(|point| (point.delivery(true), point.removal(now)))
-            .collect()
+        )
     }
 
     fn receivable<'a>(
@@ -839,6 +879,67 @@ mod tests {
             ..p.clone()
         };
         assert!(!withdrawn.active(p.created_ms + 10));
-        assert_eq!(withdrawn.ended_ms(), p.created_ms + 5);
+    }
+
+    #[test]
+    fn reconnect_removals_page_through_object_expiry_and_keep_the_spot_window() {
+        let dir = tempfile::tempdir().unwrap();
+        let devices = device::Store::init(&dir.path().join("devices.db")).unwrap();
+        let path = dir.path().join("points.db");
+        Points::init(&path).unwrap();
+        let points = Points::open(&path, devices).unwrap();
+        let db = points.connect(true).unwrap();
+        let withdrawn = 1_800_000_000_000;
+        let expires = withdrawn - 1000 + MAX_LIFETIME.as_millis() as i64;
+        let day = REMOVAL_REPLAY.as_millis() as i64;
+        let count = 2 * REMOVAL_PAGE_SIZE + 3;
+        let geometry = json!({"kind":"location", "vertices":[{"latitude":35,"longitude":-110}]});
+        db.execute(
+            "INSERT INTO points VALUES ('rt-point-legacy','Legacy',35,-110,'ops','author',?1,?2,?3,-65536)",
+            params![withdrawn - 1000, expires, withdrawn],
+        ).unwrap();
+        for index in 0..count {
+            db.execute(
+                "INSERT INTO map_objects VALUES (?1,'Object',35,-110,'ops','author',?2,?3,?4,?5)",
+                params![
+                    format!("{UID_PREFIX}{index:032x}"),
+                    withdrawn - 1000,
+                    expires,
+                    withdrawn,
+                    geometry.to_string()
+                ],
+            )
+            .unwrap();
+        }
+        db.execute(
+            "INSERT INTO map_objects VALUES ('rt-map-object-expiring','Expiring',35,-110,'ops','author',?1,?2,NULL,?3)",
+            params![withdrawn - 1000, expires, geometry.to_string()],
+        ).unwrap();
+
+        let replay = |at, objects_only| {
+            let mut pass = RemovalReplay::new(at, objects_only);
+            let mut uids = Vec::new();
+            while let Some(item) = pass.next(&points).unwrap() {
+                assert!(pass.page.len() < REMOVAL_PAGE_SIZE);
+                uids.push(item.uid);
+            }
+            uids
+        };
+        assert!(replay(withdrawn - 1, false).is_empty());
+        assert_eq!(replay(withdrawn + day - 1, false).len(), count + 1);
+        for at in [withdrawn + day, expires - 1] {
+            let joined = replay(at, false);
+            assert_eq!(joined, replay(at, true));
+            assert_eq!(
+                joined,
+                (0..count)
+                    .map(|index| format!("{UID_PREFIX}{index:032x}"))
+                    .collect::<Vec<_>>()
+            );
+        }
+        assert_eq!(replay(expires, false).len(), count + 1);
+        assert_eq!(replay(expires + 1, false), ["rt-map-object-expiring"]);
+        assert_eq!(replay(expires + day - 1, false), ["rt-map-object-expiring"]);
+        assert!(replay(expires + day, false).is_empty());
     }
 }

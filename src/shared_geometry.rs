@@ -225,34 +225,83 @@ fn intersects(a: Vertex, b: Vertex, c: Vertex, d: Vertex) -> bool {
         && turn(c, d, a) * turn(c, d, b) <= 0.0
 }
 
-/// Only the HTTP share service can originate UIDs in this namespace. In
-/// particular, incoming CoT must not update or delete a browser-owned item.
-pub(crate) fn reserved_event(frame: &[u8]) -> std::io::Result<bool> {
-    use quick_xml::{Reader, events::Event};
+/// Detect writes to server-managed UIDs from ordinary client sessions.
+/// Other event types can refer to these UIDs without changing their objects.
+pub(crate) fn reserved_event(
+    frame: &[u8],
+    mut protected: impl FnMut(&str) -> std::io::Result<bool>,
+) -> std::io::Result<bool> {
+    use quick_xml::{
+        Reader,
+        encoding::Decoder,
+        events::{BytesStart, Event},
+    };
     use std::io::Error;
 
     let mut reader = Reader::from_reader(frame);
-    let mut root = true;
-    loop {
+    let decoder: Decoder = reader.decoder();
+    let mut protected_uid = |tag: &BytesStart<'_>| {
+        let Some(uid) = tag.try_get_attribute("uid").map_err(Error::other)? else {
+            return Ok(false);
+        };
+        let uid = uid
+            .decoded_and_normalized_value(Default::default(), decoder)
+            .map_err(Error::other)?;
+        if uid.starts_with(UID_PREFIX) {
+            protected(&uid)
+        } else {
+            Ok(false)
+        }
+    };
+    let root = loop {
         match reader.read_event().map_err(Error::other)? {
-            Event::Start(tag) | Event::Empty(tag) => {
-                if root || tag.local_name().as_ref() == b"link" {
-                    // Decode only routing-relevant attributes. Leave unknown
-                    // detail and the original relay frame untouched.
-                    for attribute in tag.attributes() {
-                        let attribute = attribute.map_err(Error::other)?;
-                        if attribute.key.as_ref() == b"uid"
-                            && attribute
-                                .decoded_and_normalized_value(Default::default(), reader.decoder())
-                                .map_err(Error::other)?
-                                .starts_with(UID_PREFIX)
-                        {
-                            return Ok(true);
-                        }
-                    }
+            Event::Start(tag) => break tag,
+            Event::Empty(tag) => return protected_uid(&tag),
+            Event::Eof => return Ok(false),
+            _ => (),
+        }
+    };
+    if protected_uid(&root)? {
+        return Ok(true);
+    }
+    let Some(kind) = root.try_get_attribute("type").map_err(Error::other)? else {
+        return Ok(false);
+    };
+    let kind = kind
+        .decoded_and_normalized_value(Default::default(), reader.decoder())
+        .map_err(Error::other)?;
+    let delete = kind == "t-x-d-d";
+    if !delete && kind != "b-m-r" {
+        return Ok(false);
+    }
+
+    let mut depth = 1;
+    let mut in_detail = false;
+    loop {
+        let event = reader.read_event().map_err(Error::other)?;
+        match event {
+            Event::Start(ref tag) | Event::Empty(ref tag) => {
+                if depth == 1 {
+                    in_detail = tag.local_name().as_ref() == b"detail";
                 }
-                root = false;
+                // ATAK consumes direct detail links as delete targets, and
+                // route links with a position can update existing waypoints.
+                if depth == 2
+                    && in_detail
+                    && tag.local_name().as_ref() == b"link"
+                    && (delete
+                        || tag
+                            .try_get_attribute("point")
+                            .map_err(Error::other)?
+                            .is_some())
+                    && protected_uid(tag)?
+                {
+                    return Ok(true);
+                }
+                depth += usize::from(matches!(event, Event::Start(_)));
             }
+            Event::End(_) if depth == 1 => return Ok(false),
+            Event::End(_) => depth -= 1,
             Event::Eof => return Ok(false),
             _ => (),
         }
