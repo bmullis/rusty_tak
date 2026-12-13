@@ -22,28 +22,48 @@ type Tls = Arc<Mutex<Stream>>;
 
 // ATAK can connect before its StateSaver restores archived shapes and routes.
 const OBJECT_REMOVAL_RETRY_DELAY: Duration = Duration::from_secs(5);
+const LIVE_BURST: usize = 4;
 
-// A replay page is produced only when the live queue is empty. Recheck
-// that queue between every replay frame, including authorization misses.
+// Give replay one attempt after a burst of live frames, then check the live
+// queue again even if the replay attempt found an unauthorized item.
 fn next_outbound<T>(
     incoming: &mpsc::Receiver<T>,
-    mut replay: impl FnMut() -> (Option<T>, Option<Instant>),
+    consecutive_live: &mut usize,
+    replay: &mut Option<impl FnMut() -> (Option<T>, Option<Instant>)>,
+    connected: impl Fn() -> bool,
 ) -> Option<T> {
     loop {
-        match incoming.try_recv() {
-            Ok(delivery) => return Some(delivery),
-            Err(mpsc::TryRecvError::Disconnected) => return None,
-            Err(mpsc::TryRecvError::Empty) => (),
+        let Some(next_replay) = replay.as_mut() else {
+            return incoming.recv().ok();
+        };
+        if *consecutive_live < LIVE_BURST {
+            match incoming.try_recv() {
+                Ok(delivery) => {
+                    *consecutive_live += 1;
+                    return Some(delivery);
+                }
+                Err(mpsc::TryRecvError::Disconnected) => return None,
+                Err(mpsc::TryRecvError::Empty) => (),
+            }
+        } else if !connected() {
+            // On replay's turn we bypass try_recv, which normally detects
+            // when the session has been removed and its sender dropped.
+            return None;
         }
-        let (delivery, wake_at) = replay();
+        *consecutive_live = 0;
+        let (delivery, wake_at) = next_replay();
         if delivery.is_some() {
             return delivery;
         }
         let Some(deadline) = wake_at else {
+            *replay = None;
             return incoming.recv().ok();
         };
         match incoming.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-            Ok(delivery) => return Some(delivery),
+            Ok(delivery) => {
+                *consecutive_live = 1;
+                return Some(delivery);
+            }
             Err(mpsc::RecvTimeoutError::Timeout) => (),
             Err(mpsc::RecvTimeoutError::Disconnected) => return None,
         }
@@ -320,44 +340,45 @@ impl Channel {
             );
             id
         };
+        let writer_members = self.0.clone();
         let writer = std::thread::spawn(move || {
             // Join before reading the store so concurrent creates reach this
             // session even if they miss its initial snapshot.
             let replay_context = points.as_deref().zip(writer_policy.as_ref());
-            let mut retry_at = replay_context.map(|_| Instant::now() + OBJECT_REMOVAL_RETRY_DELAY);
-            let mut removals = replay_context.map(|_| RemovalReplay::new(now_ms(), false));
-            let mut active = replay_context
-                .map_or_else(Vec::new, |(points, (_, recipient))| {
-                    points.join_events(recipient)
-                })
-                .into_iter();
-            let mut replay = || {
-                let Some((points, (store, recipient))) = replay_context else {
-                    return (None, None);
-                };
-                let queued =
-                    |route, event| (Route::Point(route), monitor.delivery(Arc::new(event)));
-                if let Some((route, event)) = active.next() {
-                    return (Some(queued(route, event)), None);
-                }
-                if removals.is_none() && retry_at.is_some_and(|at| at <= Instant::now()) {
-                    retry_at = None;
-                    removals = Some(RemovalReplay::new(now_ms(), true));
-                }
-                if let Some(pass) = removals.as_mut() {
-                    if let Ok(Some(point)) = pass.next(points) {
-                        let allowed =
-                            channel_allowed(store, federation.as_ref(), recipient, &point.channel)
-                                .unwrap_or(false);
-                        let delivery =
-                            allowed.then(|| queued(point.delivery(true), point.removal(now_ms())));
-                        return (delivery, Some(Instant::now()));
+            let mut replay = replay_context.map(|(points, (store, recipient))| {
+                let mut retry_at = Some(Instant::now() + OBJECT_REMOVAL_RETRY_DELAY);
+                let mut removals = Some(RemovalReplay::new(now_ms(), false));
+                let mut active = points.join_events(recipient).into_iter();
+                let federation = federation.as_ref();
+                move || {
+                    let queued =
+                        |route, event| (Route::Point(route), monitor.delivery(Arc::new(event)));
+                    if let Some((route, event)) = active.next() {
+                        return (Some(queued(route, event)), None);
                     }
-                    removals = None;
+                    if removals.is_none() && retry_at.is_some_and(|at| at <= Instant::now()) {
+                        retry_at = None;
+                        removals = Some(RemovalReplay::new(now_ms(), true));
+                    }
+                    if let Some(pass) = removals.as_mut() {
+                        if let Ok(Some(point)) = pass.next(points) {
+                            let allowed =
+                                channel_allowed(store, federation, recipient, &point.channel)
+                                    .unwrap_or(false);
+                            let delivery = allowed
+                                .then(|| queued(point.delivery(true), point.removal(now_ms())));
+                            return (delivery, Some(Instant::now()));
+                        }
+                        removals = None;
+                    }
+                    (None, retry_at)
                 }
-                (None, retry_at)
-            };
-            while let Some((route, mut delivery)) = next_outbound(&incoming, &mut replay) {
+            });
+            let mut consecutive_live = 0;
+            let connected = || writer_members.lock().unwrap().peers.contains_key(&id);
+            while let Some((route, mut delivery)) =
+                next_outbound(&incoming, &mut consecutive_live, &mut replay, connected)
+            {
                 let mut stream = writer_tls.lock().unwrap();
                 if writer_policy
                     .as_ref()
@@ -596,22 +617,40 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reconnect_replay_yields_to_the_bounded_live_queue() {
+    fn reconnect_replay_and_live_deliveries_both_progress_with_a_ready_queue() {
         let (sender, incoming) = mpsc::sync_channel(1);
-        let mut replayed = 0;
-        let mut replay = || {
-            replayed += 1;
-            (Some("replay"), None)
-        };
+        let mut frames = ["active", "initial delete", "delayed delete"].into_iter();
+        let mut replay = Some(|| (frames.next(), None));
+        let mut consecutive_live = 0;
 
-        assert_eq!(next_outbound(&incoming, &mut replay), Some("replay"));
-        for _ in 0..32 {
-            sender.try_send("live").unwrap();
-            assert_eq!(next_outbound(&incoming, &mut replay), Some("live"));
+        sender.try_send("live").unwrap();
+        for expected in ["active", "initial delete", "delayed delete"] {
+            for _ in 0..LIVE_BURST {
+                assert_eq!(
+                    next_outbound(&incoming, &mut consecutive_live, &mut replay, || true),
+                    Some("live")
+                );
+                sender.try_send("live").unwrap();
+            }
+            assert_eq!(
+                next_outbound(&incoming, &mut consecutive_live, &mut replay, || true),
+                Some(expected)
+            );
         }
-        assert_eq!(next_outbound(&incoming, &mut replay), Some("replay"));
+    }
+
+    #[test]
+    fn reconnect_replay_stops_if_the_session_disconnects_at_its_turn() {
+        let (sender, incoming) = mpsc::sync_channel(1);
+        let mut consecutive_live = LIVE_BURST;
+        let mut replay = Some(|| -> (Option<()>, Option<Instant>) {
+            panic!("disconnected session attempted replay");
+        });
+
         drop(sender);
-        assert_eq!(next_outbound(&incoming, &mut replay), None);
-        assert_eq!(replayed, 2);
+        assert_eq!(
+            next_outbound(&incoming, &mut consecutive_live, &mut replay, || false),
+            None
+        );
     }
 }
