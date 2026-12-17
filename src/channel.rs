@@ -209,12 +209,14 @@ pub(crate) fn create(store: &Store, name: &str) -> io::Result<bool> {
         )
         .map_err(error)?;
     tx.commit().map_err(error)?;
-    crate::audit::record(
-        "channel_create",
-        "committed",
-        Some(&crate::device::identity(name.as_bytes())),
-        None,
-    );
+    if changed > 0 {
+        crate::audit::record(
+            "channel_create",
+            "committed",
+            Some(&crate::device::identity(name.as_bytes())),
+            None,
+        );
+    }
     Ok(changed > 0)
 }
 

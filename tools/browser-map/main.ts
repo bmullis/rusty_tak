@@ -905,7 +905,7 @@ const Interface = Html.component({
           workspace: "admin",
           menu: null,
           placement: null,
-          admin: { ...$.model.admin, loading: true, error: "" }
+          admin: { ...$.model.admin, loading: true, error: "", errorSticky: false }
         }).run(SetMapVisibility.make({ hidden: true })).run(LoadAdminData.make({}))
       }
       return $.evolve({
@@ -926,6 +926,7 @@ const Interface = Html.component({
         draft: null,
         confirm: null,
         error: "",
+        errorSticky: false,
         addMemberDeviceId: "",
         addMemberMode: "both" as const,
         createdSecret: null,
@@ -935,7 +936,7 @@ const Interface = Html.component({
       return $.evolve({ admin }).run(LoadAdminData.make({}))
     },
     AdminRefreshRequested: ($) => $.evolve({
-      admin: { ...$.model.admin, loading: true, busy: "refreshing", error: "" }
+      admin: { ...$.model.admin, loading: true, busy: "refreshing", error: "", errorSticky: false }
     }).run(LoadAdminData.make({})),
     AdminLoaded: ($, { snapshot }) => {
       const prev = $.model.admin
@@ -950,7 +951,7 @@ const Interface = Html.component({
           loading: false,
           loadedAt: Date.now(),
           busy: prev.busy === "refreshing" ? null : prev.busy,
-          error: "",
+          error: prev.errorSticky ? prev.error : "",
           status: snapshot.status,
           actor: snapshot.actor,
           devices: snapshot.devices,
@@ -973,7 +974,8 @@ const Interface = Html.component({
           ...$.model.admin,
           loading: false,
           busy: $.model.admin.busy === "refreshing" ? null : $.model.admin.busy,
-          error: reason
+          error: reason,
+          errorSticky: false
         }
       })
     },
@@ -987,6 +989,7 @@ const Interface = Html.component({
         draft: null,
         confirm: null,
         error: "",
+        errorSticky: false,
         addMemberDeviceId: "",
         addMemberMode: "both",
         createdSecret: null,
@@ -999,12 +1002,13 @@ const Interface = Html.component({
         draft,
         confirm: null,
         error: "",
+        errorSticky: false,
         createdSecret: null,
         copiedSecret: false
       }
     }),
     AdminCancelledDraft: ($) => $.evolve({
-      admin: { ...$.model.admin, draft: null, error: "" }
+      admin: { ...$.model.admin, draft: null, error: "", errorSticky: false }
     }),
     AdminUpdatedRegisterName: ($, { value }) => {
       if ($.model.admin.draft?.kind !== "register-device") return $.model
@@ -1021,21 +1025,21 @@ const Interface = Html.component({
       if (!name || !draft.certificate.trim()) return $.model
       return $.evolve({
         toast: "",
-        admin: { ...$.model.admin, busy: "register-device", error: "" }
+        admin: { ...$.model.admin, busy: "register-device", error: "", errorSticky: false }
       }).run(RegisterAdminDevice.make({ name, certificate: draft.certificate }))
     },
     AdminSucceededRegisterDevice: ($, { id, name }) => $.evolve({
       toast: `Registered local user ${name}.`,
-      admin: { ...$.model.admin, busy: null, draft: null, selectedId: id, error: "" }
+      admin: { ...$.model.admin, busy: null, draft: null, selectedId: id, error: "", errorSticky: false }
     }).run(DismissToast.make({})).run(LoadAdminData.make({})),
     AdminRequestedDisableDevice: ($, { id, label }) => $.evolve({
-      admin: { ...$.model.admin, confirm: { kind: "disable-device", id, label }, error: "" }
+      admin: { ...$.model.admin, confirm: { kind: "disable-device", id, label }, error: "", errorSticky: false }
     }),
     AdminEnabledDevice: ($, { id, label }) => {
       if ($.model.admin.busy !== null) return $.model
       return $.evolve({
         toast: "",
-        admin: { ...$.model.admin, busy: `device-status:${id}`, confirm: null, error: "" }
+        admin: { ...$.model.admin, busy: `device-status:${id}`, confirm: null, error: "", errorSticky: false }
       }).run(UpdateDeviceStatus.make({ id, enabled: true, label }))
     },
     AdminUpdatedChannelName: ($, { value }) => {
@@ -1049,12 +1053,12 @@ const Interface = Html.component({
       if (!name) return $.model
       return $.evolve({
         toast: "",
-        admin: { ...$.model.admin, busy: "create-channel", error: "" }
+        admin: { ...$.model.admin, busy: "create-channel", error: "", errorSticky: false }
       }).run(CreateAdminChannel.make({ name }))
     },
     AdminSucceededCreateChannel: ($, { name }) => $.evolve({
       toast: `Created channel ${name}.`,
-      admin: { ...$.model.admin, busy: null, draft: null, selectedId: name, error: "" }
+      admin: { ...$.model.admin, busy: null, draft: null, selectedId: name, error: "", errorSticky: false }
     }).run(DismissToast.make({})).run(LoadAdminData.make({})),
     AdminChangedGrant: ($, { channel, deviceId, deviceLabel, mode }) => {
       if ($.model.admin.busy !== null) return $.model
@@ -1063,13 +1067,14 @@ const Interface = Html.component({
           admin: {
             ...$.model.admin,
             confirm: { kind: "remove-grant", channel, deviceId, deviceLabel },
-            error: ""
+            error: "",
+            errorSticky: false
           }
         })
       }
       return $.evolve({
         toast: "",
-        admin: { ...$.model.admin, busy: `grant:${channel}:${deviceId}`, confirm: null, error: "" }
+        admin: { ...$.model.admin, busy: `grant:${channel}:${deviceId}`, confirm: null, error: "", errorSticky: false }
       }).run(UpdateChannelGrant.make({ channel, deviceId, deviceLabel, mode }))
     },
     AdminChangedAddMemberDevice: ($, { id }) => $.evolve({
@@ -1085,7 +1090,7 @@ const Interface = Html.component({
       const deviceLabel = device?.name ?? addMemberDeviceId.slice(0, 8)
       return $.evolve({
         toast: "",
-        admin: { ...$.model.admin, busy: `grant:${channel}:${addMemberDeviceId}`, addMemberDeviceId: "", error: "" }
+        admin: { ...$.model.admin, busy: `grant:${channel}:${addMemberDeviceId}`, error: "", errorSticky: false }
       }).run(UpdateChannelGrant.make({ channel, deviceId: addMemberDeviceId, deviceLabel, mode: addMemberMode }))
     },
     AdminUpdatedEnrollmentName: ($, { value }) => {
@@ -1107,7 +1112,7 @@ const Interface = Html.component({
       if (!name) return $.model
       return $.evolve({
         toast: "",
-        admin: { ...$.model.admin, busy: "create-enrollment", error: "" }
+        admin: { ...$.model.admin, busy: "create-enrollment", error: "", errorSticky: false }
       }).run(CreateAdminEnrollment.make({ name, uid: draft.uid.trim(), ttlSeconds: draft.ttlSeconds }))
     },
     AdminSucceededCreateEnrollment: ($, { created }) => $.evolve({
@@ -1119,7 +1124,8 @@ const Interface = Html.component({
         selectedId: created.name,
         createdSecret: created,
         copiedSecret: false,
-        error: ""
+        error: "",
+        errorSticky: false
       }
     }).run(DismissToast.make({})).run(LoadAdminData.make({})),
     AdminCopiedSecret: ($, { secret }) => $.evolve({
@@ -1133,7 +1139,7 @@ const Interface = Html.component({
       admin: { ...$.model.admin, createdSecret: null, copiedSecret: false }
     }),
     AdminRequestedDisableEnrollment: ($, { name }) => $.evolve({
-      admin: { ...$.model.admin, confirm: { kind: "disable-enrollment", name }, error: "" }
+      admin: { ...$.model.admin, confirm: { kind: "disable-enrollment", name }, error: "", errorSticky: false }
     }),
     AdminConfirmedAction: ($) => {
       const confirm = $.model.admin.confirm
@@ -1141,13 +1147,13 @@ const Interface = Html.component({
       if (confirm.kind === "disable-device") {
         return $.evolve({
           toast: "",
-          admin: { ...$.model.admin, busy: `device-status:${confirm.id}`, error: "" }
+          admin: { ...$.model.admin, busy: `device-status:${confirm.id}`, error: "", errorSticky: false }
         }).run(UpdateDeviceStatus.make({ id: confirm.id, enabled: false, label: confirm.label }))
       }
       if (confirm.kind === "remove-grant") {
         return $.evolve({
           toast: "",
-          admin: { ...$.model.admin, busy: `grant:${confirm.channel}:${confirm.deviceId}`, error: "" }
+          admin: { ...$.model.admin, busy: `grant:${confirm.channel}:${confirm.deviceId}`, error: "", errorSticky: false }
         }).run(UpdateChannelGrant.make({
           channel: confirm.channel,
           deviceId: confirm.deviceId,
@@ -1157,7 +1163,7 @@ const Interface = Html.component({
       }
       return $.evolve({
         toast: "",
-        admin: { ...$.model.admin, busy: `disable-enrollment:${confirm.name}`, error: "" }
+        admin: { ...$.model.admin, busy: `disable-enrollment:${confirm.name}`, error: "", errorSticky: false }
       }).run(DisableAdminEnrollment.make({ name: confirm.name }))
     },
     AdminCancelledConfirm: ($) => $.evolve({
@@ -1165,10 +1171,10 @@ const Interface = Html.component({
     }),
     AdminMutationSucceeded: ($, { toast }) => $.evolve({
       toast,
-      admin: { ...$.model.admin, busy: null, confirm: null, error: "" }
+      admin: { ...$.model.admin, busy: null, confirm: null, addMemberDeviceId: "", error: "", errorSticky: false }
     }).run(DismissToast.make({})).run(LoadAdminData.make({})),
     AdminMutationFailed: ($, { reason }) => $.evolve({
-      admin: { ...$.model.admin, busy: null, confirm: null, error: reason }
+      admin: { ...$.model.admin, busy: null, confirm: null, error: reason, errorSticky: true }
     })
   },
   subscriptions: () => [

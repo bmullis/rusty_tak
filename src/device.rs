@@ -171,27 +171,46 @@ impl Store {
         Ok(id)
     }
     pub fn disable(&self, id: &str) -> io::Result<()> {
-        self.set_enabled(id, false)
+        self.set_enabled_guarded(id, false, None)
     }
 
     pub fn set_enabled(&self, id: &str, enabled: bool) -> io::Result<()> {
+        self.set_enabled_guarded(id, enabled, None)
+    }
+
+    /// Enable or disable a device atomically. When `actor_guard` is provided and
+    /// `enabled` is `false`, refuses (`PermissionDenied`) if `id` is the actor or
+    /// shares an enrollment scope whose cascade would disable the actor.
+    pub fn set_enabled_guarded(
+        &self,
+        id: &str,
+        enabled: bool,
+        actor_guard: Option<&str>,
+    ) -> io::Result<()> {
         if !valid_id(id) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "invalid device identity",
             ));
         }
+        if !enabled && actor_guard == Some(id) {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "You cannot disable your own admin certificate.",
+            ));
+        }
         let mut db = self.connect(true)?;
         let tx = db
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(error)?;
-        let changed = tx
-            .execute(
-                "UPDATE devices SET enabled = ?2 WHERE id = ?1",
-                params![id, enabled],
+        let exists: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM devices WHERE id = ?1)",
+                [id],
+                |r| r.get(0),
             )
             .map_err(error)?;
-        if changed == 0 {
+        if !exists {
             return Err(io::Error::new(
                 io::ErrorKind::NotFound,
                 "unknown device identity",
@@ -206,10 +225,42 @@ impl Store {
                 )
                 .map_err(error)?;
             if enrollment {
-                tx.execute("UPDATE enrollment_scopes SET enabled=0 WHERE name IN (SELECT scope FROM enrolled_certificates WHERE id=?1)", [id]).map_err(error)?;
-                tx.execute("UPDATE devices SET enabled=0 WHERE id IN (SELECT id FROM enrolled_certificates WHERE scope IN (SELECT scope FROM enrolled_certificates WHERE id=?1))", [id]).map_err(error)?;
+                if let Some(actor) = actor_guard {
+                    let cascades_to_actor: bool = tx
+                        .query_row(
+                            "SELECT EXISTS(
+                                SELECT 1 FROM enrolled_certificates target
+                                JOIN enrolled_certificates caller ON caller.scope = target.scope
+                                WHERE target.id = ?1 AND caller.id = ?2
+                            )",
+                            params![id, actor],
+                            |r| r.get(0),
+                        )
+                        .map_err(error)?;
+                    if cascades_to_actor {
+                        return Err(io::Error::new(
+                            io::ErrorKind::PermissionDenied,
+                            "You cannot disable a sibling certificate sharing the enrollment scope of your own admin certificate.",
+                        ));
+                    }
+                }
+                tx.execute(
+                    "UPDATE enrollment_scopes SET enabled=0 WHERE name IN (SELECT scope FROM enrolled_certificates WHERE id=?1)",
+                    [id],
+                )
+                .map_err(error)?;
+                tx.execute(
+                    "UPDATE devices SET enabled=0 WHERE id IN (SELECT id FROM enrolled_certificates WHERE scope IN (SELECT scope FROM enrolled_certificates WHERE id=?1))",
+                    [id],
+                )
+                .map_err(error)?;
             }
         }
+        tx.execute(
+            "UPDATE devices SET enabled = ?2 WHERE id = ?1",
+            params![id, enabled],
+        )
+        .map_err(error)?;
         tx.commit().map_err(error)?;
         crate::audit::record(
             if enabled {

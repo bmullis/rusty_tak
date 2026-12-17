@@ -34,6 +34,19 @@ fn error_response(status: u16, message: &str) -> Response {
     json_response(status, json!({ "error": message }))
 }
 
+fn parse_json_object(
+    body: &[u8],
+    allowed: &[&str],
+) -> Result<serde_json::Map<String, Value>, Response> {
+    let Ok(Value::Object(fields)) = serde_json::from_slice::<Value>(body) else {
+        return Err(error_response(400, "Send a JSON object."));
+    };
+    if fields.keys().any(|k| !allowed.contains(&k.as_str())) {
+        return Err(error_response(400, "Unexpected field."));
+    }
+    Ok(fields)
+}
+
 fn table_exists(db: &Connection, name: &str) -> rusqlite::Result<bool> {
     db.query_row(
         "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
@@ -136,7 +149,7 @@ impl BrowserMap {
             && !name.contains('/')
         {
             return if request.method == "POST" {
-                self.admin_disable_enrollment(name, actor)
+                self.admin_disable_enrollment(request, name, actor)
             } else {
                 Response::empty(405)
             };
@@ -145,18 +158,19 @@ impl BrowserMap {
     }
 
     fn admin_status(&self, actor: &str) -> Response {
-        let Ok(db) = self.devices.connect(false) else {
+        let Ok(mut db) = self.devices.connect(false) else {
             return error_response(503, "Device store is temporarily unavailable.");
         };
         let counts = (|| -> rusqlite::Result<Value> {
+            let tx = db.transaction()?;
             let total_devices: i64 =
-                db.query_row("SELECT COUNT(*) FROM devices", [], |r| r.get(0))?;
+                tx.query_row("SELECT COUNT(*) FROM devices", [], |r| r.get(0))?;
             let enabled_devices: i64 =
-                db.query_row("SELECT COUNT(*) FROM devices WHERE enabled = 1", [], |r| {
+                tx.query_row("SELECT COUNT(*) FROM devices WHERE enabled = 1", [], |r| {
                     r.get(0)
                 })?;
-            let admin_count: i64 = if table_exists(&db, "admin_roles")? {
-                db.query_row(
+            let admin_count: i64 = if table_exists(&tx, "admin_roles")? {
+                tx.query_row(
                     "SELECT COUNT(*) FROM admin_roles a JOIN devices d ON d.id = a.device WHERE d.enabled = 1",
                     [],
                     |r| r.get(0),
@@ -165,25 +179,25 @@ impl BrowserMap {
                 0
             };
             let total_channels: i64 =
-                db.query_row("SELECT COUNT(*) FROM channels", [], |r| r.get(0))?;
+                tx.query_row("SELECT COUNT(*) FROM channels", [], |r| r.get(0))?;
             let total_memberships: i64 =
-                db.query_row("SELECT COUNT(*) FROM memberships", [], |r| r.get(0))?;
+                tx.query_row("SELECT COUNT(*) FROM memberships", [], |r| r.get(0))?;
             let (total_enrollments, active_enrollments, disabled_enrollments, expired_enrollments) =
-                if table_exists(&db, "enrollment_scopes")? {
+                if table_exists(&tx, "enrollment_scopes")? {
                     let now = OffsetDateTime::now_utc().unix_timestamp();
                     let total: i64 =
-                        db.query_row("SELECT COUNT(*) FROM enrollment_scopes", [], |r| r.get(0))?;
-                    let active: i64 = db.query_row(
+                        tx.query_row("SELECT COUNT(*) FROM enrollment_scopes", [], |r| r.get(0))?;
+                    let active: i64 = tx.query_row(
                         "SELECT COUNT(*) FROM enrollment_scopes WHERE enabled = 1 AND expires > ?1",
                         [now],
                         |r| r.get(0),
                     )?;
-                    let disabled: i64 = db.query_row(
+                    let disabled: i64 = tx.query_row(
                         "SELECT COUNT(*) FROM enrollment_scopes WHERE enabled = 0",
                         [],
                         |r| r.get(0),
                     )?;
-                    let expired: i64 = db.query_row(
+                    let expired: i64 = tx.query_row(
                         "SELECT COUNT(*) FROM enrollment_scopes WHERE enabled = 1 AND expires <= ?1",
                         [now],
                         |r| r.get(0),
@@ -344,13 +358,14 @@ impl BrowserMap {
     }
 
     fn admin_create_device(&self, request: &Request, actor: &str) -> Response {
-        let Ok(body) = serde_json::from_slice::<Value>(&request.body) else {
-            return error_response(400, "Send a JSON object.");
+        let fields = match parse_json_object(&request.body, &["name", "certificate"]) {
+            Ok(fields) => fields,
+            Err(resp) => return resp,
         };
-        let Some(name) = body.get("name").and_then(Value::as_str).map(str::trim) else {
+        let Some(name) = fields.get("name").and_then(Value::as_str).map(str::trim) else {
             return error_response(400, "Provide a local user name.");
         };
-        let Some(certificate) = body.get("certificate").and_then(Value::as_str) else {
+        let Some(certificate) = fields.get("certificate").and_then(Value::as_str) else {
             return error_response(400, "Provide a PEM certificate.");
         };
         match self.devices.register_local_user(name, certificate) {
@@ -383,22 +398,14 @@ impl BrowserMap {
         if !device::valid_id(id) {
             return error_response(400, "Invalid device fingerprint.");
         }
-        let Ok(body) = serde_json::from_slice::<Value>(&request.body) else {
-            return error_response(400, "Send a JSON object.");
+        let fields = match parse_json_object(&request.body, &["enabled"]) {
+            Ok(fields) => fields,
+            Err(resp) => return resp,
         };
-        let Some(enabled) = body.get("enabled").and_then(Value::as_bool) else {
+        let Some(enabled) = fields.get("enabled").and_then(Value::as_bool) else {
             return error_response(400, "Provide boolean enabled.");
         };
-        if !enabled && id == actor {
-            crate::audit::record(
-                "operator_device_status",
-                "self_disable_refused",
-                Some(id),
-                Some(actor),
-            );
-            return error_response(409, "You cannot disable your own admin certificate.");
-        }
-        match self.devices.set_enabled(id, enabled) {
+        match self.devices.set_enabled_guarded(id, enabled, Some(actor)) {
             Ok(()) => {
                 crate::audit::record(
                     "operator_device_status",
@@ -409,10 +416,16 @@ impl BrowserMap {
                 json_response(200, json!({ "id": id, "enabled": enabled }))
             }
             Err(err) => {
-                crate::audit::record("operator_device_status", "rejected", Some(id), Some(actor));
+                let outcome = if err.kind() == io::ErrorKind::PermissionDenied {
+                    "self_disable_refused"
+                } else {
+                    "rejected"
+                };
+                crate::audit::record("operator_device_status", outcome, Some(id), Some(actor));
                 match err.kind() {
                     io::ErrorKind::InvalidInput => error_response(400, "Invalid device identity."),
                     io::ErrorKind::NotFound => error_response(404, "Unknown device identity."),
+                    io::ErrorKind::PermissionDenied => error_response(409, &err.to_string()),
                     _ => error_response(503, "Device store is temporarily unavailable."),
                 }
             }
@@ -503,10 +516,11 @@ impl BrowserMap {
     }
 
     fn admin_create_channel(&self, request: &Request, actor: &str) -> Response {
-        let Ok(body) = serde_json::from_slice::<Value>(&request.body) else {
-            return error_response(400, "Send a JSON object.");
+        let fields = match parse_json_object(&request.body, &["name"]) {
+            Ok(fields) => fields,
+            Err(resp) => return resp,
         };
-        let Some(name) = body.get("name").and_then(Value::as_str).map(str::trim) else {
+        let Some(name) = fields.get("name").and_then(Value::as_str).map(str::trim) else {
             return error_response(400, "Provide a channel name.");
         };
         match channel::create(&self.devices, name) {
@@ -546,16 +560,17 @@ impl BrowserMap {
         if let Err(err) = channel::validate_name(name) {
             return error_response(400, &err.to_string());
         }
-        let Ok(body) = serde_json::from_slice::<Value>(&request.body) else {
-            return error_response(400, "Send a JSON object.");
+        let fields = match parse_json_object(&request.body, &["id", "mode"]) {
+            Ok(fields) => fields,
+            Err(resp) => return resp,
         };
-        let Some(id) = body.get("id").and_then(Value::as_str) else {
+        let Some(id) = fields.get("id").and_then(Value::as_str) else {
             return error_response(400, "Provide a device fingerprint.");
         };
         if !device::valid_id(id) {
             return error_response(400, "Invalid device fingerprint.");
         }
-        let Some(mode) = body.get("mode").and_then(Value::as_str) else {
+        let Some(mode) = fields.get("mode").and_then(Value::as_str) else {
             return error_response(
                 400,
                 "Provide a channel mode (send, receive, both, or none).",
@@ -660,10 +675,12 @@ impl BrowserMap {
     }
 
     fn admin_create_enrollment(&self, request: &Request, actor: &str) -> Response {
-        let Ok(body) = serde_json::from_slice::<Value>(&request.body) else {
-            return error_response(400, "Send a JSON object.");
-        };
-        let Some(name) = body.get("name").and_then(Value::as_str).map(str::trim) else {
+        let fields =
+            match parse_json_object(&request.body, &["name", "uid", "ttlSeconds", "expiresAt"]) {
+                Ok(fields) => fields,
+                Err(resp) => return resp,
+            };
+        let Some(name) = fields.get("name").and_then(Value::as_str).map(str::trim) else {
             return error_response(400, "Provide an enrollment grant name.");
         };
         if !enrollment::valid(name) {
@@ -672,7 +689,7 @@ impl BrowserMap {
                 "Grant name must be 1-128 ASCII letters, digits, dots, underscores or hyphens.",
             );
         }
-        let uid = match body.get("uid") {
+        let uid = match fields.get("uid") {
             None | Some(Value::Null) => name,
             Some(Value::String(raw)) if raw.trim().is_empty() => name,
             Some(Value::String(raw)) => raw.trim(),
@@ -685,13 +702,13 @@ impl BrowserMap {
             );
         }
         let now = OffsetDateTime::now_utc().unix_timestamp();
-        let has_ttl = body.get("ttlSeconds").is_some_and(|v| !v.is_null());
-        let has_expires = body.get("expiresAt").is_some_and(|v| !v.is_null());
+        let has_ttl = fields.get("ttlSeconds").is_some_and(|v| !v.is_null());
+        let has_expires = fields.get("expiresAt").is_some_and(|v| !v.is_null());
         if has_ttl && has_expires {
             return error_response(400, "Provide either ttlSeconds or expiresAt, not both.");
         }
         let expires = if has_ttl {
-            let Some(ttl) = body.get("ttlSeconds").and_then(Value::as_i64) else {
+            let Some(ttl) = fields.get("ttlSeconds").and_then(Value::as_i64) else {
                 return error_response(400, "ttlSeconds must be an integer.");
             };
             if !(MIN_ENROLLMENT_TTL_SECS..=MAX_ENROLLMENT_TTL_SECS).contains(&ttl) {
@@ -702,7 +719,7 @@ impl BrowserMap {
             }
             now.saturating_add(ttl)
         } else if has_expires {
-            let Some(exp) = body.get("expiresAt").and_then(Value::as_i64) else {
+            let Some(exp) = fields.get("expiresAt").and_then(Value::as_i64) else {
                 return error_response(400, "expiresAt must be a unix timestamp in seconds.");
             };
             let ttl = exp.saturating_sub(now);
@@ -756,9 +773,14 @@ impl BrowserMap {
         }
     }
 
-    fn admin_disable_enrollment(&self, name: &str, actor: &str) -> Response {
+    fn admin_disable_enrollment(&self, request: &Request, name: &str, actor: &str) -> Response {
         if !enrollment::valid(name) {
             return error_response(400, "Invalid enrollment grant name.");
+        }
+        if !request.body.is_empty()
+            && let Err(resp) = parse_json_object(&request.body, &[])
+        {
+            return resp;
         }
         match enrollment::disable_scope(&self.devices, name, Some(actor)) {
             Ok(()) => {

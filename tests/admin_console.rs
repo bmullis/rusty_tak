@@ -755,3 +755,200 @@ fn backward_compatible_v2_migration_and_cli_admin_role_management() {
     fs::remove_file(&legacy_path).unwrap();
     assert!(broken_store.is_admin(&legacy_id).is_err());
 }
+
+#[test]
+fn rejects_unknown_json_fields_and_blocks_sibling_cascade_self_disable() {
+    let fixture = Fixture::new();
+    let admin = fixture.identity("admin", true);
+    let peer = fixture.identity("peer", true);
+    fixture.store.set_admin(&admin.2, true).unwrap();
+
+    let addr = fixture.start_map(Monitor::default());
+    let admin_cfg = fixture.client_config(Some(&admin));
+    let ok_headers = [
+        ("Origin", "https://localhost"),
+        ("Content-Type", "application/json"),
+    ];
+
+    // Seed a channel and an enrollment grant for testing all mutating routes
+    let (status, _, _) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "POST",
+        "/map/api/admin/channels",
+        &ok_headers,
+        br#"{"name":"ops"}"#,
+    );
+    assert_eq!(status, 201);
+
+    let (status, _, body) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "POST",
+        "/map/api/admin/enrollments",
+        &ok_headers,
+        br#"{"name":"admin-kit","uid":"ATAK-ADMIN-KIT","ttlSeconds":3600}"#,
+    );
+    assert_eq!(status, 201);
+    let kit_secret = parse_json(&body)["secret"].as_str().unwrap().to_owned();
+
+    // 1. Unknown/extra JSON keys rejected with 400 on every mutating endpoint
+    let (extra_cert, _) = leaf(&fixture.issuer, false);
+    let cases = [
+        (
+            "POST",
+            "/map/api/admin/devices".to_owned(),
+            serde_json::to_vec(&json!({
+                "name": "bad-user",
+                "certificate": extra_cert.pem(),
+                "admin": true,
+            }))
+            .unwrap(),
+        ),
+        (
+            "POST",
+            format!("/map/api/admin/devices/{}/status", peer.2),
+            br#"{"enabled":false,"force":true}"#.to_vec(),
+        ),
+        (
+            "POST",
+            "/map/api/admin/channels".to_owned(),
+            br#"{"name":"recon","extra":1}"#.to_vec(),
+        ),
+        (
+            "PUT",
+            "/map/api/admin/channels/ops/grants".to_owned(),
+            serde_json::to_vec(&json!({
+                "id": peer.2,
+                "mode": "both",
+                "admin": true,
+            }))
+            .unwrap(),
+        ),
+        (
+            "POST",
+            "/map/api/admin/enrollments".to_owned(),
+            br#"{"name":"kit-bad","ttlSeconds":3600,"admin":true}"#.to_vec(),
+        ),
+        (
+            "POST",
+            "/map/api/admin/enrollments/admin-kit/disable".to_owned(),
+            br#"{"unexpected":true}"#.to_vec(),
+        ),
+        (
+            "POST",
+            "/map/api/admin/enrollments/admin-kit/disable".to_owned(),
+            b"not-json".to_vec(),
+        ),
+    ];
+    for (method, path, payload) in &cases {
+        let (status, _, body) =
+            https_request(addr, admin_cfg.clone(), method, path, &ok_headers, payload);
+        assert_eq!(
+            status,
+            400,
+            "expected 400 for {method} {path}, got {status}: {}",
+            String::from_utf8_lossy(&body)
+        );
+    }
+
+    // Also verify empty body works on /disable for a separate disposable grant
+    let (status, _, _) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "POST",
+        "/map/api/admin/enrollments",
+        &ok_headers,
+        br#"{"name":"disposable-kit","ttlSeconds":3600}"#,
+    );
+    assert_eq!(status, 201);
+    let (status, _, _) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "POST",
+        "/map/api/admin/enrollments/disposable-kit/disable",
+        &ok_headers,
+        b"",
+    );
+    assert_eq!(status, 200);
+
+    // 2. Sibling cascade self-disable safeguard: enroll two certs under admin-kit
+    let enrollment = Enrollment::new(
+        fixture.store.clone(),
+        &fixture.dir.path().join("ca.pem"),
+        &fixture.dir.path().join("ca.key"),
+    )
+    .unwrap();
+    let enroll_leaf = || {
+        let mut csr_params = CertificateParams::default();
+        let mut dn = DistinguishedName::new();
+        dn.push(DnType::CommonName, "admin-kit");
+        csr_params.distinguished_name = dn;
+        let key = KeyPair::generate().unwrap();
+        let csr = csr_params.serialize_request(&key).unwrap();
+        let basic = STANDARD.encode(format!("admin-kit:{kit_secret}"));
+        let resp = enrollment.handle(Request {
+            method: "POST".into(),
+            target: "/Marti/api/tls/signClient/v2?clientUid=ATAK-ADMIN-KIT".into(),
+            headers: vec![
+                ("authorization".into(), format!("Basic {basic}")),
+                ("accept".into(), "application/json".into()),
+            ],
+            body: csr.pem().unwrap().into_bytes(),
+            verified_client_leaf: None,
+        });
+        assert_eq!(resp.status, 200);
+        let der = STANDARD
+            .decode(parse_json(&resp.body)["signedCert"].as_str().unwrap())
+            .unwrap();
+        let id = device::identity(&der);
+        (der, key, id)
+    };
+    let (sib_a_der, sib_a_key, sib_a_id) = enroll_leaf();
+    let (_sib_b_der, _sib_b_key, sib_b_id) = enroll_leaf();
+    assert_ne!(sib_a_id, sib_b_id);
+
+    // Promote sibling A to admin via CLI/store
+    fixture.store.set_admin(&sib_a_id, true).unwrap();
+    let mut roots = RootCertStore::empty();
+    roots.add(fixture.root.der().clone()).unwrap();
+    let sib_a_cfg = Arc::new(
+        ClientConfig::builder()
+            .with_root_certificates(roots)
+            .with_client_auth_cert(
+                vec![sib_a_der.into()],
+                PrivatePkcs8KeyDer::from(sib_a_key.serialize_der()).into(),
+            )
+            .unwrap(),
+    );
+
+    // Disabling sibling B as admin sibling A MUST be refused (409) to prevent cascading self-disable
+    let (status, _, body) = https_request(
+        addr,
+        sib_a_cfg.clone(),
+        "POST",
+        &format!("/map/api/admin/devices/{sib_b_id}/status"),
+        &ok_headers,
+        br#"{"enabled":false}"#,
+    );
+    assert_eq!(
+        status,
+        409,
+        "sibling cascade should be refused: {}",
+        String::from_utf8_lossy(&body)
+    );
+    assert!(fixture.store.is_admin(&sib_a_id).unwrap());
+    assert!(fixture.store.authorize(&sib_b_id).is_ok());
+
+    // Disabling the shared enrollment scope as admin sibling A MUST also be refused (409)
+    let (status, _, _) = https_request(
+        addr,
+        sib_a_cfg,
+        "POST",
+        "/map/api/admin/enrollments/admin-kit/disable",
+        &ok_headers,
+        b"{}",
+    );
+    assert_eq!(status, 409);
+    assert!(fixture.store.is_admin(&sib_a_id).unwrap());
+}
