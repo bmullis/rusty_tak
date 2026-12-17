@@ -4,6 +4,10 @@ Ask one question at a time, including during grilling sessions. Present clickabl
 
 Use the [backlog](docs/backlog.md) as the local issue tracker. When completing a task, update its checkbox and link its result in the same change. Add new tasks with an observable completion criterion.
 
+## QA before PRs and merges
+
+After an `antigravity` review agent approves a worktree's changes, run live QA on the Android emulator or connected Pixel phone before opening or merging PRs targeting `main`.
+
 | Work | Repository skill |
 | --- | --- |
 | Comparing servers or testing a TAK client | [TAK interoperability](.agents/skills/tak-interoperability/SKILL.md) |
