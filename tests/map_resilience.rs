@@ -486,13 +486,20 @@ fn https_keep_alive_enforces_connection_request_idle_and_framing_limits() {
     first.expect_closed();
 
     // Ambiguous framing is rejected with 400 and closes the connection.
-    let mut bad = KeepAliveClient::connect(address, config.clone());
-    let (status, head, _) = bad.raw_request(
-        b"GET /map/api/tracks HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n",
-    );
-    assert_eq!(status, 400);
-    assert!(head.contains("Connection: close\r\n"));
-    bad.expect_closed();
+    for raw in [
+        b"GET /map/api/tracks HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n"
+            .as_slice(),
+        b"GET /map/api/tracks HTTP/1.1\r\nHost: localhost\n\nGET /map/api/tracks HTTP/1.1\r\nHost: localhost\r\n\r\n"
+            .as_slice(),
+        b"POST /map/api/points HTTP/1.1\r\nHost: localhost\r\nContent-Length: +5\r\n\r\nhello"
+            .as_slice(),
+    ] {
+        let mut bad = KeepAliveClient::connect(address, config.clone());
+        let (status, head, _) = bad.raw_request(raw);
+        assert_eq!(status, 400, "unexpected status for malformed request");
+        assert!(head.contains("Connection: close\r\n"));
+        bad.expect_closed();
+    }
 
     // An idle keep-alive connection closes after idle_timeout.
     thread::sleep(Duration::from_millis(450));

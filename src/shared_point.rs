@@ -355,19 +355,7 @@ impl Points {
     }
 
     fn connect(&self, write: bool) -> io::Result<Connection> {
-        let db = match Connection::open_with_flags(&self.path, OpenFlags::SQLITE_OPEN_READ_WRITE) {
-            Ok(db) => db,
-            Err(err) if !write => {
-                Connection::open_with_flags(&self.path, OpenFlags::SQLITE_OPEN_READ_ONLY)
-                    .map_err(|_| error(err))?
-            }
-            Err(err) => return Err(error(err)),
-        };
-        db.busy_timeout(Duration::from_secs(5)).map_err(error)?;
-        if !write {
-            db.execute_batch("PRAGMA query_only = ON;").map_err(error)?;
-        }
-        Ok(db)
+        open_db(&self.path, write)
     }
 
     fn select(&self, filter: &str, args: impl rusqlite::Params) -> io::Result<Vec<Point>> {
@@ -798,6 +786,20 @@ impl Points {
     }
 }
 
+fn open_db(path: &Path, write: bool) -> io::Result<Connection> {
+    let db = match Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE) {
+        Ok(db) => db,
+        Err(err) if !write => Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(|_| error(err))?,
+        Err(err) => return Err(error(err)),
+    };
+    db.busy_timeout(Duration::from_secs(5)).map_err(error)?;
+    if !write {
+        db.execute_batch("PRAGMA query_only = ON;").map_err(error)?;
+    }
+    Ok(db)
+}
+
 /// `point init --store PATH`, and a read-only `point list --store PATH`.
 pub fn command(args: &[String]) -> io::Result<()> {
     let usage = "Usage: rusty-tak point init|list --store PATH";
@@ -806,8 +808,7 @@ pub fn command(args: &[String]) -> io::Result<()> {
             Points::init(Path::new(path))
         }
         [action, flag, path] if action == "list" && flag == "--store" => {
-            let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
-                .map_err(error)?;
+            let db = open_db(Path::new(path), false)?;
             let mut query = db
                 .prepare(
                     "SELECT uid,channel,expires_ms,withdrawn_ms FROM points ORDER BY created_ms",

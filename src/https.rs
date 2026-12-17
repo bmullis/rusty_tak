@@ -258,11 +258,12 @@ fn read_request(
     };
     let mut headers = [httparse::EMPTY_HEADER; 64];
     let mut parsed = httparse::Request::new(&mut headers);
-    if !parsed
-        .parse(&conn.buffered()[..end])
-        .map_err(|_| invalid())?
-        .is_complete()
-    {
+    if !matches!(
+        parsed
+            .parse(&conn.buffered()[..end])
+            .map_err(|_| invalid())?,
+        httparse::Status::Complete(consumed) if consumed == end
+    ) {
         return Err(invalid());
     }
     let mut result = Request {
@@ -292,11 +293,13 @@ fn read_request(
                 .split(',')
                 .any(|token| token.trim().eq_ignore_ascii_case("close"))
         });
-    let size = result
-        .header("content-length")
-        .unwrap_or("0")
-        .parse::<usize>()
-        .map_err(|_| invalid())?;
+    let size = match result.header("content-length") {
+        None => 0,
+        Some(raw) if !raw.is_empty() && raw.bytes().all(|b| b.is_ascii_digit()) => {
+            raw.parse::<usize>().map_err(|_| invalid())?
+        }
+        Some(_) => return Err(invalid()),
+    };
     let package_upload = result.method == "POST"
         && result.target.split('?').next() == Some("/Marti/sync/missionupload");
     let limit = if package_upload {
@@ -394,7 +397,9 @@ fn write_response(
     stream.flush()
 }
 
-/// At most 16 active requests, each with a ten-second total lifetime including TLS.
+/// At most 16 active one-request connections, with a ten-second TLS handshake
+/// budget, a ten-second wait for the request to begin, and a ten-second
+/// request/response deadline.
 /// Never logs request bodies, headers, credentials or underlying parser errors.
 pub fn serve(
     listener: TcpListener,
