@@ -1,6 +1,7 @@
 {
   "name": "rusty-tak-browser-map",
   "private": true,
+  "license": "MIT OR Apache-2.0",
   "type": "module",
   "scripts": {"build": "tsc --noEmit && vite build --base /map/"},
   "dependencies": {

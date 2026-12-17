@@ -1,6 +1,10 @@
 # Government requirements
 
-The jurisdiction, sponsoring agency, contract, data classification and hosting model are open. U.S. federal publications below are candidate references. Applicability and assessment status are undetermined.
+## Scoping status (deferred)
+
+Maintainer decision (2026-12-17): Rusty TAK currently has **no active government sponsor** and is scoped as a self-hosted / open-source community release. Government baseline selection (NIST SP 800-53 / 800-171) and validated-cryptography (FIPS 140-3 / CMVP) determinations are explicitly deferred until a sponsoring authority exists. [RT-23](tickets/23-scope-the-government-deployment.md) and [RT-25](tickets/25-map-the-sponsor-baseline-and-ticket-gaps.md) remain open and deferred pending a sponsoring authority.
+
+The jurisdiction, sponsoring agency, contract, data classification and hosting model remain open until a sponsor is identified. U.S. federal publications below are candidate references. Applicability and assessment status are undetermined.
 
 | Scoping question | Candidate source | Evidence to collect if selected |
 | --- | --- | --- |
