@@ -127,6 +127,8 @@ function relativeLabel(seconds: number, now: number) {
 const markerName = (track: Track) =>
   `Select ${track.label} on map${track.current ? "" : ", no current report"}`
 const initial = { ...empty, status: "offline" as const }
+// Keep the last live snapshot through brief poll hiccups before switching to Reconnecting.
+const OFFLINE_AFTER_FAILURES = 3
 
 setWorkerUrl(workerUrl)
 const map = new MapView({
@@ -483,7 +485,7 @@ const LayerStyle = Command.make("map/Imagery", { args: { enabled: Schema.Boolean
   }))
 
 const Message = UiSchema.TaggedEnum({
-  Received: Feed.fields, Searched: { query: Schema.String }, Selected: Selection.fields,
+  Received: Feed.fields, PollFailed: {}, Searched: { query: Schema.String }, Selected: Selection.fields,
   OpenedPanel: { panel: Panel }, ClosedInspector: {}, RequestedWithdraw: {}, CancelledWithdraw: {},
   Fitted: {}, ClickedLayers: {}, ToggledImagery: {}, DismissedMenu: {},
   ClickedSharePoint: {}, ClickedShareObject: {}, ChoseObject: { kind: ObjectKind }, UndoVertex: {}, ChoseSpot: { color: SpotColor }, ClickedCancelShare: {}, PickedMapLocation: Location.fields,
@@ -589,7 +591,7 @@ function coordinateList(h: WorkspaceHtml, vertices: readonly Location[]) {
 const Interface = Html.component({
   name: "MapWorkspace",
   model: Schema.Struct({
-    ...Feed.fields, query: Schema.String, panel: Panel, selection: Schema.NullOr(Selection), imagery: Schema.Boolean,
+    ...Feed.fields, missedPolls: Schema.Number, query: Schema.String, panel: Panel, selection: Schema.NullOr(Selection), imagery: Schema.Boolean,
     menu: Schema.NullOr(Schema.Literals(["spot", "objects", "layers"])), placement: Schema.NullOr(SpotColor), renaming: Schema.Boolean,
     now: Schema.Number, draft: Schema.NullOr(Draft), sending: Schema.Boolean,
     confirmWithdraw: Schema.Boolean, withdrawing: Schema.NullOr(Schema.String),
@@ -598,7 +600,7 @@ const Interface = Html.component({
   message: Message
 }).make({
   init: () => ({
-    ...initial, query: "", panel: "tracks", selection: null, imagery: true, now: Date.now(),
+    ...initial, missedPolls: 0, query: "", panel: "tracks", selection: null, imagery: true, now: Date.now(),
     menu: null, placement: null, draft: null, renaming: false, sending: false,
     confirmWithdraw: false, withdrawing: null, awaitingWithdrawalSnapshot: [], actionError: "", toast: ""
   }),
@@ -606,9 +608,11 @@ const Interface = Html.component({
     Received: ($, value) => {
       const snapshot = value.sharing ?? null
       // A poll can start before withdrawal commits and finish after the response.
-      const awaitingWithdrawalSnapshot = snapshot
-        ? $.model.awaitingWithdrawalSnapshot.filter((uid) => sharedItems(snapshot).some((point) => point.uid === uid))
-        : $.model.awaitingWithdrawalSnapshot
+      const awaitingWithdrawalSnapshot = value.status === "denied"
+        ? []
+        : snapshot
+          ? $.model.awaitingWithdrawalSnapshot.filter((uid) => sharedItems(snapshot).some((point) => point.uid === uid))
+          : $.model.awaitingWithdrawalSnapshot
       const sharing = snapshot && {
         ...snapshot, points: snapshot.points.filter(({ uid }) => !awaitingWithdrawalSnapshot.includes(uid)),
         objects: snapshot.objects?.filter(({ uid }) => !awaitingWithdrawalSnapshot.includes(uid))
@@ -626,7 +630,7 @@ const Interface = Html.component({
       const update = $.evolve({
         tracks: value.tracks, tiles: value.tiles, basemap: value.basemap, sharing, selection, awaitingWithdrawalSnapshot,
         panel: value.status === "live" && !sharing ? "tracks" : $.model.panel,
-        status: value.status, now: Date.now(),
+        status: value.status, missedPolls: 0, now: Date.now(),
         draft: keepDraft ? $.model.draft : null, placement: canPlace ? $.model.placement : null,
         menu: !canPlace && $.model.menu !== "layers" ? null : $.model.menu,
         renaming: keepDraft && $.model.renaming,
@@ -634,6 +638,19 @@ const Interface = Html.component({
       }).run(Draw.make({ tracks: value.tracks, tiles: value.tiles, basemap: value.basemap, selection, points: sharedItems(sharing) }))
       return (!keepDraft && $.model.draft) || (!canPlace && $.model.placement !== null)
         ? update.run(PreviewPoint.make({ draft: null })) : update
+    },
+    PollFailed: ($) => {
+      const missedPolls = $.model.missedPolls + 1
+      if ($.model.status !== "offline" && missedPolls < OFFLINE_AFTER_FAILURES) {
+        return $.evolve({ missedPolls, now: Date.now() })
+      }
+      // Once genuinely offline, show Reconnecting and clear live server items
+      // while keeping the basemap loaded and any private draft intact.
+      const { tiles, basemap, selection } = $.model
+      return $.evolve({
+        tracks: [], sharing: null, status: "offline", missedPolls, now: Date.now(),
+        confirmWithdraw: false
+      }).run(Draw.make({ tracks: [], tiles, basemap, selection, points: [] }))
     },
     ClickedSharePoint: ($) => $.evolve({ menu: $.model.menu === "spot" ? null : "spot", placement: null, actionError: "" })
       .run(PreviewPoint.make({ draft: null })),
@@ -752,14 +769,15 @@ const Interface = Html.component({
         try {
           const response = await fetch("/map/api/tracks", { signal: AbortSignal.timeout(2000) })
           if (response.status === 401 || response.status === 403) {
-            return { ...empty, status: "denied" as const }
+            return Message.Received({ ...empty, status: "denied" as const })
           }
-          return response.ok ? { ...readSnapshot(await response.json()), status: "live" as const } : initial
+          return response.ok
+            ? Message.Received({ ...readSnapshot(await response.json()), status: "live" as const })
+            : Message.PollFailed()
         } catch {
-          return initial
+          return Message.PollFailed()
         }
-      })),
-      Stream.map(Message.Received)
+      }))
     )),
     Subscription.make("map-selected", null, () => Stream.fromEventListener<CustomEvent<Selection>>(window, "map-selected")
       .pipe(Stream.map(({ detail }) => Message.Selected(detail)))),

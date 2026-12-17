@@ -14,6 +14,10 @@ fn error(e: impl std::fmt::Display) -> io::Error {
 
 pub(crate) fn authorize(store: &Store, id: &str) -> io::Result<()> {
     let db = store.connect(false)?;
+    authorize_on(store, &db, id)
+}
+
+pub(crate) fn authorize_on(store: &Store, db: &rusqlite::Connection, id: &str) -> io::Result<()> {
     let exists: bool = db
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='directory_leases')",
@@ -33,7 +37,7 @@ pub(crate) fn authorize(store: &Store, id: &str) -> io::Result<()> {
         if valid == Some(false)
             || (valid.is_some()
                 && store.directory_config().is_none()
-                && crate::enrollment::is_directory_enrolled(&db, id).map_err(error)?)
+                && crate::enrollment::is_directory_enrolled(db, id).map_err(error)?)
         {
             return Err(denied());
         }

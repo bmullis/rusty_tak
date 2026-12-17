@@ -7,6 +7,7 @@ import json
 from math import log, radians, tan, pi
 import os
 from pathlib import Path
+import re
 import socket
 import sqlite3
 from tempfile import TemporaryDirectory
@@ -411,8 +412,8 @@ def browser_run(scenario, fixtures, args, evidence):
                     "origin": origin, "certPath": str(scenario.dir / f"{alias}.pem"),
                     "keyPath": str(scenario.dir / f"{alias}.key")
                 }])
-                context.route("**/*", lambda route: route.continue_() if route.request.url.startswith(origin + "/")
-                              else route.abort("internetdisconnected"))
+                context.route(re.compile(rf"^(?!{re.escape(origin)}/)"),
+                              lambda route: route.abort("internetdisconnected"))
                 page = context.new_page()
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 assert page.goto(origin + "/map/").status == 200
