@@ -1,18 +1,24 @@
 """Integration check for the CLI and stdio MCP tools against a live server."""
 
 import asyncio
+from datetime import datetime
 from http.cookiejar import CookieJar
 import json
 from pathlib import Path
+import re
 import subprocess
 from tempfile import TemporaryDirectory
 from urllib.error import HTTPError
 from urllib.request import HTTPCookieProcessor, Request, build_opener, urlopen
+import xml.etree.ElementTree as ET
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
+from demo import marker
+
 TAK = Path(__file__).resolve().parents[2] / "tak"
+COT_Z_TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\Z")
 
 
 async def verify(directory):
@@ -71,7 +77,21 @@ def assert_shutdown_denied(origin):
         raise AssertionError("unauthorized shutdown succeeded")
 
 
+def assert_cot_z_timestamps():
+    xml = marker("fixture", "A & B", 35.2, -109.9, ttl=90)
+    assert "+00:00" not in xml, xml
+    event = ET.fromstring(xml)
+    for attr in ("time", "start", "stale"):
+        value = event.attrib[attr]
+        assert COT_Z_TIMESTAMP.fullmatch(value), (attr, value)
+    assert event.attrib["time"] == event.attrib["start"]
+    time_dt = datetime.fromisoformat(event.attrib["time"].replace("Z", "+00:00"))
+    stale_dt = datetime.fromisoformat(event.attrib["stale"].replace("Z", "+00:00"))
+    assert int((stale_dt - time_dt).total_seconds()) == 90
+
+
 if __name__ == "__main__":
+    assert_cot_z_timestamps()
     with TemporaryDirectory(prefix="tak-cli-check-") as path:
         asyncio.run(verify(path))
     print("CLI and MCP start, status, marker update, shutdown denial and cleanup passed.")
