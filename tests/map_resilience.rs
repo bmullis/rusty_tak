@@ -24,7 +24,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
     thread,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 const PIXEL_PNG: &[u8] = &[
@@ -189,6 +189,37 @@ impl KeepAliveClient {
         Self {
             stream: StreamOwned::new(conn, socket),
             buf: Vec::new(),
+        }
+    }
+
+    fn connect_when_slot_available(address: SocketAddr, config: Arc<ClientConfig>) -> Self {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        loop {
+            let mut client = Self::connect(address, config.clone());
+            let mut result = Ok(());
+            while client.stream.conn.is_handshaking() {
+                match client.stream.conn.complete_io(&mut client.stream.sock) {
+                    Ok(_) => {}
+                    Err(e) => {
+                        result = Err(e);
+                        break;
+                    }
+                }
+            }
+            match result {
+                Ok(()) => return client,
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::UnexpectedEof
+                            | std::io::ErrorKind::ConnectionReset
+                            | std::io::ErrorKind::BrokenPipe
+                    ) && Instant::now() < deadline =>
+                {
+                    thread::sleep(Duration::from_millis(5));
+                }
+                Err(e) => panic!("failed to establish TLS connection before deadline: {e:?}"),
+            }
         }
     }
 
@@ -485,6 +516,20 @@ fn https_keep_alive_enforces_connection_request_idle_and_framing_limits() {
     assert!(head.contains("Connection: close\r\n"));
     first.expect_closed();
 
+    // Wait for first's server thread to release its ActiveSlot, verifying slot reuse
+    // while second is still open.
+    let mut reused = KeepAliveClient::connect_when_slot_available(address, config.clone());
+    let (status, head, _) = reused.raw_request(
+        b"GET /map/basemap/12/789/1606.png HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+    );
+    assert_eq!(status, 200);
+    assert!(head.contains("Connection: close\r\n"));
+    reused.expect_closed();
+
+    // An idle keep-alive connection closes after idle_timeout.
+    thread::sleep(Duration::from_millis(450));
+    second.expect_closed();
+
     // Ambiguous framing is rejected with 400 and closes the connection.
     for raw in [
         b"GET /map/api/tracks HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n"
@@ -494,14 +539,10 @@ fn https_keep_alive_enforces_connection_request_idle_and_framing_limits() {
         b"POST /map/api/points HTTP/1.1\r\nHost: localhost\r\nContent-Length: +5\r\n\r\nhello"
             .as_slice(),
     ] {
-        let mut bad = KeepAliveClient::connect(address, config.clone());
+        let mut bad = KeepAliveClient::connect_when_slot_available(address, config.clone());
         let (status, head, _) = bad.raw_request(raw);
         assert_eq!(status, 400, "unexpected status for malformed request");
         assert!(head.contains("Connection: close\r\n"));
         bad.expect_closed();
     }
-
-    // An idle keep-alive connection closes after idle_timeout.
-    thread::sleep(Duration::from_millis(450));
-    second.expect_closed();
 }
