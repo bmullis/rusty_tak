@@ -28,6 +28,7 @@ from local_map import LocalMap
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 ASSET = re.compile(r"/map/assets/[a-zA-Z0-9._-]+\.(?:css|m?js)\Z")
+ADMIN_API = re.compile(r"/map/api/admin(?:/[a-zA-Z0-9._-]+)+\Z")
 
 
 def build():
@@ -124,22 +125,14 @@ def preview(session, control=None):
             if action == "down":
                 stop.set()
 
-        def do_POST(self):
-            if self.path == "/__tak/down":
-                self.handle_control("down")
-            else:
-                self.send_error(404)
-
-        def do_GET(self):
-            if self.path == "/__tak/status":
-                self.handle_control("status")
-                return
-            if self.headers.get("Host") != f"127.0.0.1:{self.server.server_port}":
+        def proxy_upstream(self, method):
+            host = f"127.0.0.1:{self.server.server_port}"
+            if self.headers.get("Host") != host:
                 self.send_error(403)
                 return
             path = self.path.partition("?")[0]
             cookie_name = f"tak_demo_{self.server.server_port}"
-            if path.isascii() and compare_digest(path, f"/open/{token}"):
+            if method == "GET" and path.isascii() and compare_digest(path, f"/open/{token}"):
                 self.send_response(303)
                 self.send_header("Location", "/map/")
                 self.send_header("Set-Cookie", f"{cookie_name}={token}; HttpOnly; SameSite=Lax; Path=/map/")
@@ -148,7 +141,15 @@ def preview(session, control=None):
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
-            if path not in ("/map/", "/map/api/tracks") and not ASSET.fullmatch(path):
+            if method == "GET":
+                allowed = (
+                    path in ("/map/", "/map/api/tracks")
+                    or ASSET.fullmatch(path) is not None
+                    or ADMIN_API.fullmatch(path) is not None
+                )
+            else:
+                allowed = ADMIN_API.fullmatch(path) is not None
+            if not allowed:
                 self.send_error(404)
                 return
             try:
@@ -160,9 +161,29 @@ def preview(session, control=None):
                 self.send_error(401, "Open the demo link printed by the launcher")
                 return
 
+            headers = {}
+            payload = None
+            if method != "GET":
+                if self.headers.get("Origin") != f"http://{host}":
+                    self.send_error(403)
+                    return
+                content_type = self.headers.get("Content-Type", "")
+                if not content_type.split(";", 1)[0].strip().lower() == "application/json":
+                    self.send_error(403)
+                    return
+                raw_len = self.headers.get("Content-Length", "0")
+                if not raw_len.isdigit() or int(raw_len) > 64 * 1024:
+                    self.send_error(400)
+                    return
+                payload = self.rfile.read(int(raw_len))
+                headers = {
+                    "Origin": f"https://localhost:{session.map_port}",
+                    "Content-Type": "application/json",
+                }
+
             connection = HTTPSConnection("localhost", session.map_port, context=context, timeout=4)
             try:
-                connection.request("GET", path)
+                connection.request(method, path, body=payload, headers=headers)
                 upstream = connection.getresponse()
                 body = upstream.read()
             except (OSError, HTTPException):
@@ -180,6 +201,21 @@ def preview(session, control=None):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+
+        def do_POST(self):
+            if self.path == "/__tak/down":
+                self.handle_control("down")
+            else:
+                self.proxy_upstream("POST")
+
+        def do_PUT(self):
+            self.proxy_upstream("PUT")
+
+        def do_GET(self):
+            if self.path == "/__tak/status":
+                self.handle_control("status")
+                return
+            self.proxy_upstream("GET")
 
         def log_message(self, *_):
             pass
@@ -201,6 +237,7 @@ def provision(session):
     for name, mode in (("viewer", "receive"), ("sender", "send")):
         session.device(name)
         session.grant(name, "local", mode)
+    session.operator("device", "set-admin", "--id", session.identities["viewer"], "--enabled", "true")
 
 
 def main():

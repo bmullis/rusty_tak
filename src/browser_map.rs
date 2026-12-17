@@ -8,7 +8,9 @@
 use crate::{
     device::{Store, identity},
     https::{Request, Response},
+    monitor::Monitor,
 };
+mod admin;
 use roxmltree::Document;
 use serde_json::{Value, json};
 use std::{
@@ -231,6 +233,7 @@ pub struct BrowserMap {
     tiles: Option<String>,
     basemap: Option<Basemap>,
     points: Option<Arc<crate::shared_point::Points>>,
+    monitor: Monitor,
     csp: String,
 }
 
@@ -298,6 +301,7 @@ impl BrowserMap {
             tiles: tiles.map(str::to_owned),
             basemap,
             points: None,
+            monitor: Monitor::default(),
             csp,
         })
     }
@@ -305,6 +309,12 @@ impl BrowserMap {
     /// Let admitted browsers create and withdraw single-channel shared points.
     pub fn with_points(mut self, points: Option<Arc<crate::shared_point::Points>>) -> Self {
         self.points = points;
+        self
+    }
+
+    /// Wire the server's live process monitor so the admin overview reflects real traffic.
+    pub fn with_monitor(mut self, monitor: Monitor) -> Self {
+        self.monitor = monitor;
         self
     }
 
@@ -359,6 +369,7 @@ impl BrowserMap {
 
     fn route(&self, request: Request) -> Response {
         let target = request.target.split('?').next().unwrap_or_default();
+        let admin_api = target == "/map/api/admin" || target.starts_with("/map/api/admin/");
         let point_write = request.method == "POST"
             && self.points.is_some()
             && ["/map/api/points", "/map/api/objects"].iter().any(|path| {
@@ -367,7 +378,12 @@ impl BrowserMap {
                         .strip_prefix(path)
                         .is_some_and(|rest| rest.starts_with('/') && rest.ends_with("/withdraw"))
             });
-        if request.method != "GET" && !point_write {
+        let allowed_method = if admin_api {
+            matches!(request.method.as_str(), "GET" | "POST" | "PUT")
+        } else {
+            request.method == "GET" || point_write
+        };
+        if !allowed_method {
             return Response::empty(405);
         }
         let html = matches!(target, "/map" | "/map/");
@@ -375,13 +391,34 @@ impl BrowserMap {
             Ok(id) => id,
             Err(err) => {
                 let (status, message) = if request.verified_client_leaf.is_none() {
+                    if admin_api {
+                        crate::audit::record("operator_access", "unauthenticated", None, None);
+                    }
                     (
                         401,
                         "Select an enrolled Rusty TAK client certificate in your browser.",
                     )
                 } else if err.kind() == io::ErrorKind::PermissionDenied {
+                    if admin_api {
+                        let peer = request.verified_client_leaf.as_deref().map(identity);
+                        crate::audit::record(
+                            "operator_access",
+                            "forbidden",
+                            peer.as_deref(),
+                            peer.as_deref(),
+                        );
+                    }
                     (403, "This certificate does not have access to Rusty TAK.")
                 } else {
+                    if admin_api {
+                        let peer = request.verified_client_leaf.as_deref().map(identity);
+                        crate::audit::record(
+                            "operator_access",
+                            "unavailable",
+                            peer.as_deref(),
+                            peer.as_deref(),
+                        );
+                    }
                     (503, "Rusty TAK authorization is temporarily unavailable.")
                 };
                 let mut response = Response::empty(status);
@@ -391,10 +428,16 @@ impl BrowserMap {
                 return response;
             }
         };
+        if admin_api {
+            return self.handle_admin(&request, target, &recipient);
+        }
         if point_write {
             return self.write_point(&request, target, &recipient);
         }
         if target == "/map/api/tracks" {
+            let Ok(is_admin) = self.devices.is_admin(&recipient) else {
+                return Response::empty(503);
+            };
             let tracks: Vec<_> = self
                 .tracks
                 .lock()
@@ -431,6 +474,7 @@ impl BrowserMap {
                 "tiles": self.tiles,
                 "basemap": self.basemap.as_ref().map(|b| &b.client),
                 "sharing": null,
+                "isAdmin": is_admin,
             });
             if let Some(points) = &self.points {
                 match points.view(&recipient) {

@@ -86,9 +86,11 @@ class Scenario(LocalMap):
 
     def check_api(self):
         api = "/map/api/tracks"
-        for path in ("/map/", api):
+        for path in ("/map/", api, "/map/api/admin/status"):
             self.get(None, path, 401, {"X-SSL-Client-Cert": self.identities["atlas-viewer"]})
             self.get("unregistered", path, 403)
+        for non_admin in ("atlas-viewer", "birch-viewer", "observer"):
+            self.get(non_admin, "/map/api/admin/status", 403)
         html = self.get("atlas-viewer", "/map/").decode()
         for path in re.findall(r'(?:href|src)="(/map/assets/[^"]+)"', html):
             self.get("atlas-viewer", path)
@@ -98,6 +100,7 @@ class Scenario(LocalMap):
         self.initial_publications()
         atlas = self.tracks("atlas-viewer", ["ATLAS-ONE"])
         birch = self.tracks("birch-viewer", ["BIRCH-ONE"])
+        assert atlas["isAdmin"] is False and birch["isAdmin"] is False
         assert atlas["tiles"] is None
         assert atlas["tracks"][0]["id"] != birch["tracks"][0]["id"]
         assert atlas["tracks"][0]["uid"] == birch["tracks"][0]["uid"]
@@ -195,6 +198,7 @@ def browser_check(scenario, channel):
             expect(page.get_by_role("button", name=f"Select {own} on map")).to_be_visible()
             expect(page.get_by_role("button", name=f"Select {other} on map")).to_have_count(0)
             expect(page.locator(".track-row")).to_have_count(1)
+            expect(page.get_by_role("button", name="Admin", exact=True)).to_have_count(0)
         atlas.get_by_role("button", name="Layers", exact=True).click()
         expect(atlas.get_by_role("region", name="Map layers")).to_contain_text("No basemap configured")
         atlas.keyboard.press("Escape")

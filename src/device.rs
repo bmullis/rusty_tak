@@ -23,6 +23,21 @@ pub fn identity(der: &[u8]) -> String {
         .collect()
 }
 
+pub(crate) fn valid_id(id: &str) -> bool {
+    id.len() == 64
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+
+pub(crate) fn valid_local_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+}
+
 fn certificate(path: &Path) -> io::Result<String> {
     let certs = rustls_pemfile::certs(&mut BufReader::new(File::open(path)?))
         .collect::<Result<Vec<_>, _>>()?;
@@ -51,7 +66,7 @@ impl Store {
             .map_err(error)?;
         if version == 0 {
             tx.execute_batch("CREATE TABLE devices (id TEXT PRIMARY KEY, enabled INTEGER NOT NULL CHECK(enabled IN (0,1))); PRAGMA user_version = 1;").map_err(error)?;
-        } else if version != 1 && version != 2 {
+        } else if !(1..=3).contains(&version) {
             return Err(error("unsupported device store version"));
         }
         if version < 2 {
@@ -62,6 +77,13 @@ impl Store {
                     send INTEGER NOT NULL CHECK(send IN (0,1)),
                     receive INTEGER NOT NULL CHECK(receive IN (0,1)),
                     PRIMARY KEY(channel, device)); PRAGMA user_version = 2;",
+            )
+            .map_err(error)?;
+        }
+        if version < 3 {
+            tx.execute_batch(
+                "CREATE TABLE IF NOT EXISTS admin_roles (device TEXT PRIMARY KEY REFERENCES devices(id));
+                PRAGMA user_version = 3;",
             )
             .map_err(error)?;
         }
@@ -110,7 +132,7 @@ impl Store {
         let version: i64 = db
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(error)?;
-        if version != 2 {
+        if version != 2 && version != 3 {
             return Err(error(
                 "unsupported device store version; run device init to initialize or migrate the store",
             ));
@@ -124,6 +146,10 @@ impl Store {
         db.prepare("SELECT name FROM channels").map_err(error)?;
         db.prepare("SELECT id, enabled FROM devices")
             .map_err(error)?;
+        if version == 3 {
+            db.prepare("SELECT device FROM admin_roles")
+                .map_err(error)?;
+        }
         Ok(db)
     }
     pub fn create(&self, cert: &Path) -> io::Result<String> {
@@ -145,38 +171,216 @@ impl Store {
         Ok(id)
     }
     pub fn disable(&self, id: &str) -> io::Result<()> {
-        if id.len() != 64
-            || !id
-                .bytes()
-                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-        {
-            return Err(error("invalid device identity"));
+        self.set_enabled(id, false)
+    }
+
+    pub fn set_enabled(&self, id: &str, enabled: bool) -> io::Result<()> {
+        if !valid_id(id) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid device identity",
+            ));
         }
         let mut db = self.connect(true)?;
         let tx = db
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(error)?;
         let changed = tx
-            .execute("UPDATE devices SET enabled = 0 WHERE id = ?1", [id])
+            .execute(
+                "UPDATE devices SET enabled = ?2 WHERE id = ?1",
+                params![id, enabled],
+            )
             .map_err(error)?;
         if changed == 0 {
-            return Err(error("unknown device identity"));
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "unknown device identity",
+            ));
         }
-        let enrollment: bool = tx
+        if !enabled {
+            let enrollment: bool = tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='enrollment_scopes')",
+                    [],
+                    |r| r.get(0),
+                )
+                .map_err(error)?;
+            if enrollment {
+                tx.execute("UPDATE enrollment_scopes SET enabled=0 WHERE name IN (SELECT scope FROM enrolled_certificates WHERE id=?1)", [id]).map_err(error)?;
+                tx.execute("UPDATE devices SET enabled=0 WHERE id IN (SELECT id FROM enrolled_certificates WHERE scope IN (SELECT scope FROM enrolled_certificates WHERE id=?1))", [id]).map_err(error)?;
+            }
+        }
+        tx.commit().map_err(error)?;
+        crate::audit::record(
+            if enabled {
+                "device_enable"
+            } else {
+                "device_disable"
+            },
+            if enabled { "enabled" } else { "disabled" },
+            Some(id),
+            None,
+        );
+        Ok(())
+    }
+
+    /// Fail-closed check: requires registered, enabled, directory-admitted, AND admin role.
+    /// Missing or corrupt stores return Err so callers fail closed with 503.
+    pub fn is_admin(&self, id: &str) -> io::Result<bool> {
+        let db = self.connect(false)?;
+        match self.authorize_on(&db, id) {
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => return Ok(false),
+            other => other?,
+        }
+        let has_roles: bool = db
             .query_row(
-                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='enrollment_scopes')",
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='admin_roles')",
                 [],
                 |r| r.get(0),
             )
             .map_err(error)?;
-        if enrollment {
-            tx.execute("UPDATE enrollment_scopes SET enabled=0 WHERE name IN (SELECT scope FROM enrolled_certificates WHERE id=?1)", [id]).map_err(error)?;
-            tx.execute("UPDATE devices SET enabled=0 WHERE id IN (SELECT id FROM enrolled_certificates WHERE scope IN (SELECT scope FROM enrolled_certificates WHERE id=?1))", [id]).map_err(error)?;
+        if !has_roles {
+            return Ok(false);
+        }
+        db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM admin_roles a JOIN devices d ON d.id = a.device WHERE a.device = ?1 AND d.enabled = 1)",
+            [id],
+            |r| r.get(0),
+        )
+        .map_err(error)
+    }
+
+    /// Operator CLI-only admin role management. Enrollment never calls this.
+    pub fn set_admin(&self, id: &str, enabled: bool) -> io::Result<()> {
+        if !valid_id(id) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid device identity",
+            ));
+        }
+        let mut db = self.connect(true)?;
+        let tx = db
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(error)?;
+        let version: i64 = tx
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .map_err(error)?;
+        if version < 3 {
+            tx.execute_batch(
+                "CREATE TABLE IF NOT EXISTS admin_roles (device TEXT PRIMARY KEY REFERENCES devices(id));
+                PRAGMA user_version = 3;",
+            )
+            .map_err(error)?;
+        }
+        let exists: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM devices WHERE id = ?1)",
+                [id],
+                |r| r.get(0),
+            )
+            .map_err(error)?;
+        if !exists {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "unknown device identity",
+            ));
+        }
+        if enabled {
+            tx.execute(
+                "INSERT INTO admin_roles(device) VALUES (?1) ON CONFLICT(device) DO NOTHING",
+                [id],
+            )
+            .map_err(error)?;
+        } else {
+            tx.execute("DELETE FROM admin_roles WHERE device = ?1", [id])
+                .map_err(error)?;
         }
         tx.commit().map_err(error)?;
-        crate::audit::record("device_disable", "disabled", Some(id), None);
+        crate::audit::record(
+            "device_admin",
+            if enabled { "granted" } else { "revoked" },
+            Some(id),
+            None,
+        );
         Ok(())
     }
+
+    /// Atomically register a new local user + leaf certificate.
+    /// Existing identities and duplicate names are rejected without re-enabling.
+    /// Never grants admin privileges.
+    pub fn register_local_user(&self, name: &str, cert_pem: &str) -> io::Result<String> {
+        if !valid_local_name(name) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "name must be 1-64 ASCII letters, digits, dots, underscores or hyphens",
+            ));
+        }
+        let certs = rustls_pemfile::certs(&mut io::Cursor::new(cert_pem))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|_| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "provide one valid PEM certificate",
+                )
+            })?;
+        if certs.len() != 1 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "provide exactly one leaf PEM certificate",
+            ));
+        }
+        x509_parser::parse_x509_certificate(certs[0].as_ref()).map_err(|_| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "provide one valid X.509 PEM certificate",
+            )
+        })?;
+        let id = identity(certs[0].as_ref());
+        let mut db = self.connect(true)?;
+        let tx = db
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(error)?;
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS local_users (name TEXT PRIMARY KEY, device TEXT NOT NULL UNIQUE REFERENCES devices(id));",
+        )
+        .map_err(error)?;
+        let device_exists: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM devices WHERE id = ?1)",
+                [&id],
+                |r| r.get(0),
+            )
+            .map_err(error)?;
+        if device_exists {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "a device with this certificate is already registered",
+            ));
+        }
+        let name_exists: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM local_users WHERE name = ?1)",
+                [name],
+                |r| r.get(0),
+            )
+            .map_err(error)?;
+        if name_exists {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "a local user with this name already exists",
+            ));
+        }
+        tx.execute("INSERT INTO devices(id, enabled) VALUES (?1, 1)", [&id])
+            .map_err(error)?;
+        tx.execute(
+            "INSERT INTO local_users(name, device) VALUES (?1, ?2)",
+            params![name, id],
+        )
+        .map_err(error)?;
+        tx.commit().map_err(error)?;
+        Ok(id)
+    }
+
     pub fn list(&self) -> io::Result<Vec<(String, bool)>> {
         let db = self.connect(false)?;
         let mut query = db
@@ -184,6 +388,34 @@ impl Store {
             .map_err(error)?;
         query
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(error)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(error)
+    }
+
+    pub fn list_with_roles(&self) -> io::Result<Vec<(String, bool, bool)>> {
+        let db = self.connect(false)?;
+        let has_roles: bool = db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='admin_roles')",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(error)?;
+        if !has_roles {
+            return self.list().map(|rows| {
+                rows.into_iter()
+                    .map(|(id, enabled)| (id, enabled, false))
+                    .collect()
+            });
+        }
+        let mut query = db
+            .prepare(
+                "SELECT d.id, d.enabled, a.device IS NOT NULL FROM devices d LEFT JOIN admin_roles a ON a.device = d.id ORDER BY d.id",
+            )
+            .map_err(error)?;
+        query
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
             .map_err(error)?
             .collect::<Result<Vec<_>, _>>()
             .map_err(error)
@@ -317,9 +549,9 @@ impl Drop for Session {
     }
 }
 
-/// Local administrative command. No network administration surface is exposed.
+/// Local administrative command. Admin roles are managed only via this local CLI.
 pub fn command(args: &[String]) -> io::Result<()> {
-    let usage = "Usage: rusty-tak device init|list --store PATH; device create --store PATH --cert LEAF.pem; device disable --store PATH --id SHA256";
+    let usage = "Usage: rusty-tak device init|list --store PATH; device create --store PATH --cert LEAF.pem [--admin]; device disable --store PATH --id SHA256; device set-admin --store PATH --id SHA256 --enabled true|false";
     if args.len() < 3 || args[1] != "--store" {
         return Err(error(usage));
     }
@@ -329,15 +561,34 @@ pub fn command(args: &[String]) -> io::Result<()> {
             Store::init(path)?;
         }
         ("list", 3) => {
-            for (id, enabled) in Store::open(path)?.list()? {
-                println!("{id} {}", if enabled { "enabled" } else { "disabled" });
+            for (id, enabled, admin) in Store::open(path)?.list_with_roles()? {
+                let state = if enabled { "enabled" } else { "disabled" };
+                if admin {
+                    println!("{id} {state} admin");
+                } else {
+                    println!("{id} {state}");
+                }
             }
         }
         ("create", 5) if args[3] == "--cert" => {
             println!("{}", Store::open(path)?.create(Path::new(&args[4]))?);
         }
+        ("create", 6) if args[3] == "--cert" && args[5] == "--admin" => {
+            let store = Store::open(path)?;
+            let id = store.create(Path::new(&args[4]))?;
+            store.set_admin(&id, true)?;
+            println!("{id}");
+        }
         ("disable", 5) if args[3] == "--id" => {
             Store::open(path)?.disable(&args[4])?;
+        }
+        ("set-admin", 7) if args[3] == "--id" && args[5] == "--enabled" => {
+            let enabled = match args[6].as_str() {
+                "true" => true,
+                "false" => false,
+                _ => return Err(error(usage)),
+            };
+            Store::open(path)?.set_admin(&args[4], enabled)?;
         }
         _ => return Err(error(usage)),
     }

@@ -180,6 +180,130 @@ impl Store {
     }
 }
 
+pub(crate) fn validate_name(name: &str) -> io::Result<()> {
+    if name.is_empty()
+        || name.len() > 64
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "channel name must be 1-64 ASCII letters, digits, dots, underscores or hyphens",
+        ));
+    }
+    Ok(())
+}
+
+/// Atomically create a channel. Returns `Ok(true)` if inserted, `Ok(false)` if it already existed.
+pub(crate) fn create(store: &Store, name: &str) -> io::Result<bool> {
+    validate_name(name)?;
+    let mut db = store.connect(true)?;
+    let tx = db
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(error)?;
+    let changed = tx
+        .execute(
+            "INSERT INTO channels(name) VALUES (?1) ON CONFLICT DO NOTHING",
+            [name],
+        )
+        .map_err(error)?;
+    tx.commit().map_err(error)?;
+    crate::audit::record(
+        "channel_create",
+        "committed",
+        Some(&crate::device::identity(name.as_bytes())),
+        None,
+    );
+    Ok(changed > 0)
+}
+
+/// Atomically replace a device's directional membership on one channel and synchronize
+/// sibling leaves in the same local enrollment scope.
+pub(crate) fn set(store: &Store, name: &str, id: &str, mode: &str) -> io::Result<&'static str> {
+    validate_name(name)?;
+    let (send, receive) = match mode {
+        "send" => (true, false),
+        "receive" => (false, true),
+        "both" => (true, true),
+        "none" => (false, false),
+        _ => {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "mode must be send, receive, both, or none",
+            ));
+        }
+    };
+    let mut db = store.connect(true)?;
+    let tx = db
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(error)?;
+    let exists: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM devices WHERE id = ?1 AND (enabled = 1 OR ?2)) AND EXISTS(SELECT 1 FROM channels WHERE name = ?3)",
+            params![id, !send && !receive, name],
+            |r| r.get(0),
+        )
+        .map_err(error)?;
+    if !exists {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "unknown channel or absent/disabled device",
+        ));
+    }
+    if crate::enrollment::is_directory_enrolled(&tx, id).map_err(error)? {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "channel membership is managed by directory enrollment",
+        ));
+    }
+    if send || receive {
+        tx.execute(
+            "INSERT INTO memberships(channel, device, send, receive) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(channel, device) DO UPDATE SET send = excluded.send, receive = excluded.receive",
+            params![name, id, send, receive],
+        )
+        .map_err(error)?;
+    } else {
+        tx.execute(
+            "DELETE FROM memberships WHERE channel = ?1 AND device = ?2",
+            params![name, id],
+        )
+        .map_err(error)?;
+    }
+    // Renewed certificates represent the same enrollment scope. Keep
+    // explicit operator policy consistent across all of its leaves.
+    let enrollment: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='enrollment_scopes')",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(error)?;
+    if enrollment {
+        tx.execute(
+            "DELETE FROM memberships WHERE channel=?1 AND device<>?2 AND device IN (SELECT id FROM enrolled_certificates WHERE scope IN (SELECT scope FROM enrolled_certificates WHERE id=?2))",
+            params![name, id],
+        )
+        .map_err(error)?;
+        if send || receive {
+            tx.execute(
+                "INSERT INTO memberships(channel,device,send,receive) SELECT ?1,id,?3,?4 FROM enrolled_certificates WHERE id<>?2 AND scope IN (SELECT scope FROM enrolled_certificates WHERE id=?2)",
+                params![name, id, send, receive],
+            )
+            .map_err(error)?;
+        }
+    }
+    tx.commit().map_err(error)?;
+    let outcome = match (send, receive) {
+        (true, true) => "both",
+        (true, false) => "send",
+        (false, true) => "receive",
+        _ => "removed",
+    };
+    crate::audit::record("channel_membership", outcome, Some(id), None);
+    Ok(outcome)
+}
+
 /// Operator-only local commands. Set replaces both directions atomically.
 pub fn command(args: &[String]) -> io::Result<()> {
     let usage = "Usage: channel list --store PATH; channel create --store PATH --name NAME; channel set --store PATH --name NAME --id SHA256 --mode send|receive|both|none";
@@ -210,89 +334,17 @@ pub fn command(args: &[String]) -> io::Result<()> {
         return Err(error(usage));
     }
     let name = &args[4];
-    if name.is_empty()
-        || name.len() > 64
-        || !name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-    {
-        return Err(error(
-            "channel name must be 1-64 ASCII letters, digits, dots, underscores or hyphens",
-        ));
-    }
-    let mut db = store.connect(true)?;
-    let tx = db
-        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-        .map_err(error)?;
+    validate_name(name)?;
     match (args[0].as_str(), args.len()) {
         ("create", 5) => {
-            tx.execute(
-                "INSERT INTO channels(name) VALUES (?1) ON CONFLICT DO NOTHING",
-                [name],
-            )
-            .map_err(error)?;
-            tx.commit().map_err(error)?;
-            crate::audit::record(
-                "channel_create",
-                "committed",
-                Some(&crate::device::identity(name.as_bytes())),
-                None,
-            );
+            create(&store, name)?;
         }
         ("set", 9) if args[5] == "--id" && args[7] == "--mode" => {
-            let id = &args[6];
-            let (send, receive) = match args[8].as_str() {
-                "send" => (true, false),
-                "receive" => (false, true),
-                "both" => (true, true),
-                "none" => (false, false),
-                _ => return Err(error(usage)),
-            };
-            let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM devices WHERE id = ?1 AND (enabled = 1 OR ?2)) AND EXISTS(SELECT 1 FROM channels WHERE name = ?3)", params![id, !send && !receive, name], |r| r.get(0)).map_err(error)?;
-            if !exists {
-                return Err(error("unknown channel or absent/disabled device"));
+            let mode = args[8].as_str();
+            if !matches!(mode, "send" | "receive" | "both" | "none") {
+                return Err(error(usage));
             }
-            if crate::enrollment::is_directory_enrolled(&tx, id).map_err(error)? {
-                return Err(error(
-                    "channel membership is managed by directory enrollment",
-                ));
-            }
-            if send || receive {
-                tx.execute("INSERT INTO memberships(channel, device, send, receive) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(channel, device) DO UPDATE SET send = excluded.send, receive = excluded.receive", params![name, id, send, receive]).map_err(error)?;
-            } else {
-                tx.execute(
-                    "DELETE FROM memberships WHERE channel = ?1 AND device = ?2",
-                    params![name, id],
-                )
-                .map_err(error)?;
-            }
-            // Renewed certificates represent the same enrollment scope. Keep
-            // explicit operator policy consistent across all of its leaves.
-            let enrollment: bool = tx
-                .query_row(
-                    "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='enrollment_scopes')",
-                    [],
-                    |r| r.get(0),
-                )
-                .map_err(error)?;
-            if enrollment {
-                tx.execute("DELETE FROM memberships WHERE channel=?1 AND device<>?2 AND device IN (SELECT id FROM enrolled_certificates WHERE scope IN (SELECT scope FROM enrolled_certificates WHERE id=?2))", params![name, id]).map_err(error)?;
-                if send || receive {
-                    tx.execute("INSERT INTO memberships(channel,device,send,receive) SELECT ?1,id,?3,?4 FROM enrolled_certificates WHERE id<>?2 AND scope IN (SELECT scope FROM enrolled_certificates WHERE id=?2)", params![name, id, send, receive]).map_err(error)?;
-                }
-            }
-            tx.commit().map_err(error)?;
-            crate::audit::record(
-                "channel_membership",
-                match (send, receive) {
-                    (true, true) => "both",
-                    (true, false) => "send",
-                    (false, true) => "receive",
-                    _ => "removed",
-                },
-                Some(id),
-                None,
-            );
+            set(&store, name, &args[6], mode)?;
         }
         _ => return Err(error(usage)),
     }

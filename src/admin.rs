@@ -3,7 +3,7 @@ use crate::{
     device,
     https::{Request, Response},
 };
-use rusqlite::{OptionalExtension, params};
+use rusqlite::OptionalExtension;
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
@@ -156,26 +156,9 @@ impl Admin {
             return Err(error("invalid local name"));
         }
         if request.method == "POST" && request.target == "/admin/api/users" {
-            let certs = rustls_pemfile::certs(&mut std::io::Cursor::new(text("certificate")?))
-                .collect::<Result<Vec<_>, _>>()?;
-            if certs.len() != 1 {
-                return Err(error("one certificate required"));
-            }
-            x509_parser::parse_x509_certificate(certs[0].as_ref()).map_err(error)?;
-            let id = device::identity(certs[0].as_ref());
-            let mut db = self.devices.connect(true)?;
-            let tx = db
-                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-                .map_err(error)?;
-            // Existing identities (including enrolled scopes) cannot be claimed or re-enabled.
-            tx.execute("INSERT INTO devices(id,enabled) VALUES (?1,1)", [&id])
-                .map_err(error)?;
-            tx.execute(
-                "INSERT INTO local_users(name,device) VALUES (?1,?2)",
-                params![name, id],
-            )
-            .map_err(error)?;
-            tx.commit().map_err(error)?;
+            let id = self
+                .devices
+                .register_local_user(name, text("certificate")?)?;
             crate::audit::record("device_create", "enabled", Some(&id), Some(actor));
             return Ok(Response::empty(204));
         }

@@ -20,7 +20,7 @@ use time::{Duration, OffsetDateTime};
 fn error(_: impl std::fmt::Display) -> io::Error {
     io::Error::other("enrollment operation failed")
 }
-fn valid(value: &str) -> bool {
+pub(crate) fn valid(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 128
         && value
@@ -32,12 +32,144 @@ fn iterations() -> NonZeroU32 {
 }
 
 /// Explicit opt-in schema extension: existing RT-08 databases and readers remain compatible.
-fn initialize(store: &Store) -> io::Result<()> {
+pub(crate) fn initialize(store: &Store) -> io::Result<()> {
     store.connect(true)?.execute_batch("BEGIN IMMEDIATE;
         CREATE TABLE IF NOT EXISTS enrollment_scopes (name TEXT PRIMARY KEY, uid TEXT NOT NULL UNIQUE, salt BLOB NOT NULL, verifier BLOB NOT NULL, expires INTEGER NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)));
         CREATE TABLE IF NOT EXISTS enrolled_certificates (id TEXT PRIMARY KEY, scope TEXT NOT NULL REFERENCES enrollment_scopes(name));
         CREATE TABLE IF NOT EXISTS enrollment_directory_scopes (scope TEXT PRIMARY KEY REFERENCES enrollment_scopes(name), dn TEXT NOT NULL);
         COMMIT;").map_err(error)
+}
+
+/// Generate a fresh 256-bit (64 lowercase hex char) one-time enrollment token.
+pub(crate) fn generate_secret() -> io::Result<String> {
+    let mut raw = [0u8; 32];
+    SystemRandom::new().fill(&mut raw).map_err(error)?;
+    Ok(raw.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Create a local enrollment grant with a PBKDF2-HMAC-SHA256 verifier.
+/// Never stores plaintext secrets and never confers admin privileges.
+pub(crate) fn create_local_grant(
+    store: &Store,
+    name: &str,
+    uid: &str,
+    secret: &str,
+    expires: i64,
+) -> io::Result<()> {
+    if !valid(name) || !valid(uid) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "name and uid must be 1-128 ASCII letters, digits, dots, underscores or hyphens",
+        ));
+    }
+    if secret.len() != 64 || !secret.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "secret must be a generated 64-character hex token",
+        ));
+    }
+    initialize(store)?;
+    let mut salt = [0; 16];
+    SystemRandom::new().fill(&mut salt).map_err(error)?;
+    let mut verifier = [0; 32];
+    pbkdf2::derive(
+        pbkdf2::PBKDF2_HMAC_SHA256,
+        iterations(),
+        &salt,
+        secret.as_bytes(),
+        &mut verifier,
+    );
+    let mut db = store.connect(true)?;
+    let tx = db
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(error)?;
+    let duplicate: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM enrollment_scopes WHERE name = ?1 OR uid = ?2)",
+            params![name, uid],
+            |r| r.get(0),
+        )
+        .map_err(error)?;
+    if duplicate {
+        return Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            "an enrollment grant with this name or client UID already exists",
+        ));
+    }
+    tx.execute(
+        "INSERT INTO enrollment_scopes(name,uid,salt,verifier,expires,enabled) VALUES (?1,?2,?3,?4,?5,1)",
+        params![name, uid, salt, verifier, expires],
+    )
+    .map_err(error)?;
+    tx.commit().map_err(error)?;
+    Ok(())
+}
+
+/// Disable an enrollment grant and any certificates enrolled under it.
+/// When `actor_guard` is provided, refuses to disable a scope that issued the actor's own certificate.
+pub(crate) fn disable_scope(
+    store: &Store,
+    name: &str,
+    actor_guard: Option<&str>,
+) -> io::Result<()> {
+    if !valid(name) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "invalid enrollment grant name",
+        ));
+    }
+    let mut db = store.connect(true)?;
+    let tx = db
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(error)?;
+    let has_scopes: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='enrollment_scopes')",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(error)?;
+    if !has_scopes {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "unknown enrollment scope",
+        ));
+    }
+    if let Some(actor) = actor_guard {
+        let owns_actor: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM enrolled_certificates WHERE scope = ?1 AND id = ?2)",
+                params![name, actor],
+                |r| r.get(0),
+            )
+            .map_err(error)?;
+        if owns_actor {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "cannot disable the enrollment grant for your own admin certificate",
+            ));
+        }
+    }
+    if tx
+        .execute(
+            "UPDATE enrollment_scopes SET enabled=0 WHERE name=?1",
+            [name],
+        )
+        .map_err(error)?
+        == 0
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "unknown enrollment scope",
+        ));
+    }
+    tx.execute(
+        "UPDATE devices SET enabled=0 WHERE id IN (SELECT id FROM enrolled_certificates WHERE scope=?1)",
+        [name],
+    )
+    .map_err(error)?;
+    tx.commit().map_err(error)?;
+    Ok(())
 }
 
 pub fn command(args: &[String]) -> io::Result<()> {
@@ -66,35 +198,11 @@ pub fn command(args: &[String]) -> io::Result<()> {
                     "secret file must contain a generated 64-character hex token",
                 ));
             }
-            let mut salt = [0; 16];
-            SystemRandom::new().fill(&mut salt).map_err(error)?;
-            let mut verifier = [0; 32];
-            pbkdf2::derive(
-                pbkdf2::PBKDF2_HMAC_SHA256,
-                iterations(),
-                &salt,
-                secret.as_bytes(),
-                &mut verifier,
-            );
-            store.connect(true)?.execute("INSERT INTO enrollment_scopes(name,uid,salt,verifier,expires,enabled) VALUES (?1,?2,?3,?4,?5,1)", params![args[4], args[6], salt, verifier, (OffsetDateTime::now_utc() + Duration::days(90)).unix_timestamp()]).map_err(error)?;
+            let expires = (OffsetDateTime::now_utc() + Duration::days(90)).unix_timestamp();
+            create_local_grant(&store, &args[4], &args[6], secret, expires)?;
         }
         "disable" if args.len() == 5 => {
-            let mut db = store.connect(true)?;
-            let tx = db
-                .transaction_with_behavior(TransactionBehavior::Immediate)
-                .map_err(error)?;
-            if tx
-                .execute(
-                    "UPDATE enrollment_scopes SET enabled=0 WHERE name=?1",
-                    [&args[4]],
-                )
-                .map_err(error)?
-                == 0
-            {
-                return Err(io::Error::other("unknown enrollment scope"));
-            }
-            tx.execute("UPDATE devices SET enabled=0 WHERE id IN (SELECT id FROM enrolled_certificates WHERE scope=?1)", [&args[4]]).map_err(error)?;
-            tx.commit().map_err(error)?;
+            disable_scope(&store, &args[4], None)?;
         }
         "grant-directory"
             if args.len() == 9 && args[5] == "--uid" && valid(&args[6]) && args[7] == "--dn" =>
