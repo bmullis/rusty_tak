@@ -375,7 +375,7 @@ impl BrowserMap {
             obj.insert("plugins".into(), plugins_count);
         }
         let snap = self.monitor.snapshot();
-        crate::audit::record("operator_read", "allowed", None, Some(actor));
+        crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
         json_response(
             200,
             json!({
@@ -496,7 +496,7 @@ impl BrowserMap {
 
         match result {
             Ok(devices) => {
-                crate::audit::record("operator_read", "allowed", None, Some(actor));
+                crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
                 json_response(200, json!({ "actor": actor, "devices": devices }))
             }
             Err(_) => error_response(503, "Device store is temporarily unavailable."),
@@ -654,7 +654,7 @@ impl BrowserMap {
 
         match result {
             Ok(channels) => {
-                crate::audit::record("operator_read", "allowed", None, Some(actor));
+                crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
                 json_response(200, json!({ "channels": channels }))
             }
             Err(_) => error_response(503, "Device store is temporarily unavailable."),
@@ -813,7 +813,7 @@ impl BrowserMap {
 
         match result {
             Ok(enrollments) => {
-                crate::audit::record("operator_read", "allowed", None, Some(actor));
+                crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
                 json_response(200, json!({ "enrollments": enrollments }))
             }
             Err(_) => error_response(503, "Device store is temporarily unavailable."),
@@ -957,7 +957,7 @@ impl BrowserMap {
 
     fn admin_list_missions(&self, actor: &str) -> Response {
         if self.missions.is_none() {
-            crate::audit::record("operator_read", "allowed", None, Some(actor));
+            crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
             return json_response(200, json!({ "configured": false, "missions": [] }));
         }
         let Ok(db) = self.devices.connect(false) else {
@@ -1160,7 +1160,7 @@ impl BrowserMap {
 
         match result {
             Ok(missions) => {
-                crate::audit::record("operator_read", "allowed", None, Some(actor));
+                crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
                 json_response(200, json!({ "configured": true, "missions": missions }))
             }
             Err(_) => error_response(503, "Mission store is temporarily unavailable."),
@@ -1232,7 +1232,7 @@ impl BrowserMap {
 
     fn admin_list_packages(&self, actor: &str) -> Response {
         let Some(store) = &self.packages else {
-            crate::audit::record("operator_read", "allowed", None, Some(actor));
+            crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
             return json_response(200, json!({ "configured": false, "packages": [] }));
         };
         let Ok(list) = store.list() else {
@@ -1263,13 +1263,13 @@ impl BrowserMap {
                 })
             })
             .collect();
-        crate::audit::record("operator_read", "allowed", None, Some(actor));
+        crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
         json_response(200, json!({ "configured": true, "packages": packages }))
     }
 
     fn admin_list_profiles(&self, actor: &str) -> Response {
         let Some(store) = &self.profiles else {
-            crate::audit::record("operator_read", "allowed", None, Some(actor));
+            crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
             return json_response(200, json!({ "configured": false, "profiles": [] }));
         };
         let Ok(list) = store.list() else {
@@ -1336,13 +1336,13 @@ impl BrowserMap {
                 })
             })
             .collect();
-        crate::audit::record("operator_read", "allowed", None, Some(actor));
+        crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
         json_response(200, json!({ "configured": true, "profiles": profiles }))
     }
 
     fn admin_list_plugins(&self, actor: &str) -> Response {
         let Some(store) = &self.plugins else {
-            crate::audit::record("operator_read", "allowed", None, Some(actor));
+            crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
             return json_response(200, json!({ "configured": false, "plugins": [] }));
         };
         let Ok(list) = store.list() else {
@@ -1369,7 +1369,7 @@ impl BrowserMap {
                 })
             })
             .collect();
-        crate::audit::record("operator_read", "allowed", None, Some(actor));
+        crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
         json_response(200, json!({ "configured": true, "plugins": plugins }))
     }
 

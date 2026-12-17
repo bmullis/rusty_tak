@@ -30,7 +30,7 @@
 | `GET /map/api/admin/packages` | List uploaded data packages (`configured: bool`, SHA-256 hash, filename, MIME type, byte size, uploader/creator, channel, submitted timestamp, keywords) without reading archive blobs. |
 | `GET /map/api/admin/profiles` | List assigned device profiles (`configured: bool`, label, assigned device fingerprint/name/status, channels, archive SHA-256, byte size, and central-directory member names without extracting bytes). |
 | `GET /map/api/admin/plugins` | List registered ATAK plugins (`configured: bool`, package ID, version/revision, channel, repository, TAK prerequisite, min SDK, APK byte size, and pinned SHA-256). |
-| `GET /map/api/admin/audit` | Query the bounded in-memory ring buffer (last 500 sanitized `audit_v1` records, newest first) with optional `event`, `outcome`, `actor`, and `limit` (`1..=200`) filters. Emits `operator_audit_read` to stderr without re-buffering to avoid self-poll feedback loops. |
+| `GET /map/api/admin/audit` | Query the bounded in-memory ring buffer (last 500 sanitized `audit_v1` records, newest first) with optional `event`, `outcome`, `actor`, and `limit` (`1..=200`) filters. Allowed Admin GET reads (`operator_read`, `operator_audit_read`) emit `audit_v1` to stderr without re-buffering so periodic console polls never evict mutations, denials, or session/lifecycle events from the ring buffer. |
 
 ## Workspace integration and staged roadmap
 

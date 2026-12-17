@@ -1998,7 +1998,6 @@ export function renderAdminWorkspace<M>(
     inspectorContent = renderAuditInspector(h, state, fmt, actions)
     const eventOptions = Array.from(new Set([
       "operator_access",
-      "operator_read",
       "operator_request",
       "operator_device_create",
       "operator_device_status",

@@ -1459,3 +1459,166 @@ fn stage2_populated_stores_mission_channel_bind_and_sanitized_audit_log() {
         assert_eq!(status, 400, "{bad_query}");
     }
 }
+
+#[test]
+fn stage2_admin_reads_do_not_evict_audit_ring_and_corrupt_optional_stores_fail_closed() {
+    let fixture = Fixture::new();
+    let admin = fixture.identity("admin", true);
+    fixture.store.set_admin(&admin.2, true).unwrap();
+
+    let pkg_path = fixture.dir.path().join("packages.sqlite");
+    let prof_path = fixture.dir.path().join("profiles.sqlite");
+    let plug_path = fixture.dir.path().join("plugins.sqlite");
+    let missions = Missions::init(fixture.store.clone()).unwrap();
+    let pkg_store = package::Store::init(&pkg_path).unwrap();
+    let prof_store = profile::Store::init(&prof_path).unwrap();
+    let plug_store = plugin::Store::init(&plug_path).unwrap();
+
+    let addr = fixture.start_map_configured(
+        Monitor::default(),
+        Some(missions),
+        Some(pkg_store),
+        Some(prof_store),
+        Some(plug_store),
+    );
+    let admin_cfg = fixture.client_config(Some(&admin));
+    let ok_headers = [
+        ("Origin", "https://localhost"),
+        ("Content-Type", "application/json"),
+    ];
+
+    // Seed a real mutation event so we can prove it stays in the ring buffer across many GET polls
+    let (status, _, _) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "POST",
+        "/map/api/admin/channels",
+        &ok_headers,
+        br#"{"name":"poll-check"}"#,
+    );
+    assert_eq!(status, 201);
+
+    // 1. Repeated GET admin reads across all endpoints must NOT push operator_read into /audit
+    let read_paths = [
+        "/map/api/admin/status",
+        "/map/api/admin/devices",
+        "/map/api/admin/channels",
+        "/map/api/admin/enrollments",
+        "/map/api/admin/missions",
+        "/map/api/admin/packages",
+        "/map/api/admin/profiles",
+        "/map/api/admin/plugins",
+        "/map/api/admin/audit?limit=50",
+    ];
+    for _ in 0..3 {
+        for path in &read_paths {
+            let (status, _, _) = https_request(addr, admin_cfg.clone(), "GET", path, &[], b"");
+            assert_eq!(status, 200, "{path}");
+        }
+    }
+
+    for unbuffered_event in ["operator_read", "operator_audit_read"] {
+        let (status, _, body) = https_request(
+            addr,
+            admin_cfg.clone(),
+            "GET",
+            &format!("/map/api/admin/audit?event={unbuffered_event}&limit=200"),
+            &[],
+            b"",
+        );
+        assert_eq!(status, 200);
+        assert_eq!(
+            parse_json(&body)["entries"].as_array().unwrap().len(),
+            0,
+            "{unbuffered_event} must not be buffered in the audit ring"
+        );
+    }
+
+    // Real mutation events remain queryable in the ring buffer
+    let (status, _, body) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "GET",
+        "/map/api/admin/audit?event=operator_channel_create&outcome=committed",
+        &[],
+        b"",
+    );
+    assert_eq!(status, 200);
+    assert!(!parse_json(&body)["entries"].as_array().unwrap().is_empty());
+
+    // 2. Corrupting/deleting a configured optional store fails closed with 503
+    let pkg_backup = fs::read(&pkg_path).unwrap();
+    fs::write(&pkg_path, b"not-a-valid-sqlite-db").unwrap();
+    let (status, _, _) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "GET",
+        "/map/api/admin/packages",
+        &[],
+        b"",
+    );
+    assert_eq!(
+        status, 503,
+        "corrupt package store must fail closed with 503"
+    );
+    let (status, _, _) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "GET",
+        "/map/api/admin/status",
+        &[],
+        b"",
+    );
+    assert_eq!(
+        status, 503,
+        "/status must fail closed with 503 when configured package store is corrupt"
+    );
+    fs::write(&pkg_path, &pkg_backup).unwrap();
+
+    let prof_backup = fs::read(&prof_path).unwrap();
+    fs::remove_file(&prof_path).unwrap();
+    let (status, _, _) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "GET",
+        "/map/api/admin/profiles",
+        &[],
+        b"",
+    );
+    assert_eq!(
+        status, 503,
+        "deleted profile store must fail closed with 503"
+    );
+    let (status, _, _) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "GET",
+        "/map/api/admin/status",
+        &[],
+        b"",
+    );
+    assert_eq!(
+        status, 503,
+        "/status must fail closed with 503 when configured profile store is missing"
+    );
+    fs::write(&prof_path, &prof_backup).unwrap();
+
+    fs::write(&plug_path, b"corrupt-plugin-db").unwrap();
+    let (status, _, _) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "GET",
+        "/map/api/admin/plugins",
+        &[],
+        b"",
+    );
+    assert_eq!(
+        status, 503,
+        "corrupt plugin store must fail closed with 503"
+    );
+    let (status, _, _) = https_request(addr, admin_cfg, "GET", "/map/api/admin/status", &[], b"");
+    assert_eq!(
+        status, 503,
+        "/status must fail closed with 503 when configured plugin store is corrupt"
+    );
+}

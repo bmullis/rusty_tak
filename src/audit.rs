@@ -133,8 +133,9 @@ pub(crate) fn record(
 }
 
 /// Emit an `audit_v1` line to stderr without appending to the in-memory ring buffer.
-/// Used by `GET /map/api/admin/audit` to avoid a self-poll feedback flood while
-/// keeping full stderr attribution for external collectors.
+/// Used by allowed Admin Console GET reads (`operator_read`, `operator_audit_read`)
+/// so periodic dashboard refreshes keep full stderr attribution without evicting
+/// mutations, denials, and session/lifecycle events from the 500-entry ring buffer.
 pub(crate) fn record_stderr_only(
     event: &'static str,
     outcome: &'static str,
