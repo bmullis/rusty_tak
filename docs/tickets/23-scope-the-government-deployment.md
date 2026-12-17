@@ -6,6 +6,8 @@ Obtain the sponsoring authority, jurisdiction, system boundary, data sensitivity
 **Blocked by** None  
 **External prerequisite** Sponsor input and decision authority.
 
+**Status** Deferred pending a sponsoring authority (maintainer decision 2026-12-17; see [government requirements](../government.md#scoping-status-deferred)). Rusty TAK currently has no active government sponsor and is scoped as a self-hosted / open-source community release; government baseline selection (NIST SP 800-53 / 800-171) and validated-cryptography (FIPS 140-3 / CMVP) determinations are deferred until a sponsoring authority exists.
+
 ## Acceptance
 
 - [ ] Record the sponsor-approved baseline and revisions, hosting assumptions and responsible parties.

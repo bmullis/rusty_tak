@@ -74,4 +74,9 @@ The [browser map guide](tools/browser-map/README.md#verify-channel-isolation) an
 
 ## License
 
-Project license selection is pending.
+Rusty TAK is dual-licensed under `MIT OR Apache-2.0`:
+
+- MIT License ([LICENSE-MIT](LICENSE-MIT))
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+
+Third-party notices included in the repository are preserved alongside their files, including Matt Pocock's agent skills license ([.agents/skills/LICENSE-mattpocock.md](.agents/skills/LICENSE-mattpocock.md)).
