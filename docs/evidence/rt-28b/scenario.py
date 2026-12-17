@@ -88,12 +88,24 @@ try:
     run('docker', 'exec', NAME, 'ldapmodify', '-Y', 'EXTERNAL', '-H', 'ldapi:///', '-f', '/tmp/acl.ldif')
     config = {'url': f'ldaps://127.0.0.1:{port}', 'ca': str(WORK/'ca.crt'), 'service_dn': service, 'service_password_file': str(WORK/'service.pass'), 'group_base': BASE, 'groups': {GROUP: {'channel': 'blue', 'mode': 'both'}}}
     write('config.json', json.dumps(config))
+    if '--rust-policy' in sys.argv:
+        from rust_policy_live import exercise
+        exercise(globals())
+        raise SystemExit(0)
     if '--enrollment' in sys.argv:
         from enrollment_live import exercise
         exercise(globals())
         raise SystemExit(0)
+    if '--official-policy' in sys.argv:
+        from official_policy_live import exercise
+        exercise(globals())
+        raise SystemExit(0)
     if '--official' in sys.argv or '--official-trust-check' in sys.argv:
         from official_live import exercise
+        exercise(globals())
+        raise SystemExit(0)
+    if '--ots-ad' in sys.argv:
+        from ots_ad_live import exercise
         exercise(globals())
         raise SystemExit(0)
     if '--ots' in sys.argv:

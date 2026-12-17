@@ -1,6 +1,8 @@
 # RT-28b local directory qualification
 
-Latest: [official 5.7 directory exchanges and supported OTS configuration experiments](official-directory.md). The official runtime is now exercised; disabled-marker and reference-policy differences remain explicit.
+Latest: [OTS 1.7.0 AD-schema streaming, official policy parity, and Rusty TAK continuous-session enforcement](policy-and-ots-qualification.md) records conclusive live OTS 1.7.0 scalar-`cn` + SSL streaming and LDAPS transport results, Official TAK Server 5.7-RELEASE-14 native `ppolicy` and `updateinterval=5` continuous-session observations, and Rusty TAK's native account-disable (`pwdAccountLockedTime` / `userAccountControl` + optional `user_filter`) and opt-in continuous-session (`refresh_interval_secs`) implementation.
+
+Earlier: [official 5.7 directory exchanges and supported OTS configuration experiments](official-directory.md). The official runtime is exercised; disabled-marker and reference-policy differences remain explicit.
 
 Follow-up: [live OTS results and opt-in fresh admission](fresh-admission-and-ots.md), including observed OTS group-mapping failure, transport differences and passing fresh/cached Rust scenarios.
 

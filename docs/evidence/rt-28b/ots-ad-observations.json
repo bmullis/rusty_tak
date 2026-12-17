@@ -1,0 +1,212 @@
+{
+  "workspace": "/tmp/oacp-501/577869d5/run-dc2msz/rt-28b-21ncnic_",
+  "image": "osixia/openldap@sha256:18742e9c449c9c1afe129d3f2f3ee15fb34cc43e5f940a20f3399728f41d7c28",
+  "observations": [],
+  "ldap": "127.0.0.1:32779",
+  "ots_ad": {
+    "image": "ghcr.io/brian7704/opentakserver@sha256:03f0e19c9fc114ecce86407ec7e902f04464d2bb906c622d754e08be39b1c341",
+    "schema_shim": "Transparent LDAPS proxy over pinned osixia/openldap:1.5.0 adding SINGLE-VALUE only to 2.5.4.3 (cn) in cn=subschema",
+    "ldaps_peer_cert": "Unrelated synthetic CA with mismatched hostname CN=wrong-host.invalid, SAN=DNS:wrong-host.invalid",
+    "login_cases": [
+      {
+        "case": "active member (scalar cn + _READ/_WRITE)",
+        "user": "sender",
+        "login_status": 200,
+        "me_status": 200,
+        "roles": [
+          "ots_blue",
+          "user"
+        ],
+        "db_groups_count": 0,
+        "db_groups_users_count": 0
+      },
+      {
+        "case": "active recipient (scalar cn + _READ/_WRITE)",
+        "user": "recipient",
+        "login_status": 200,
+        "me_status": 200,
+        "roles": [
+          "ots_blue",
+          "user"
+        ],
+        "db_groups_count": 0,
+        "db_groups_users_count": 0
+      },
+      {
+        "case": "active outsider (no groups)",
+        "user": "outsider",
+        "login_status": 200,
+        "me_status": 200,
+        "roles": [
+          "user"
+        ],
+        "db_groups_count": 0,
+        "db_groups_users_count": 0
+      },
+      {
+        "case": "admin member (ots_admin)",
+        "user": "adminuser",
+        "login_status": 200,
+        "me_status": 200,
+        "roles": [
+          "administrator"
+        ],
+        "db_groups_count": 0,
+        "db_groups_users_count": 0
+      },
+      {
+        "case": "disabled marker (employeeType=disabled)",
+        "user": "disabled",
+        "login_status": 400,
+        "me_status": 401,
+        "roles": [],
+        "db_groups_count": 0,
+        "db_groups_users_count": 0
+      },
+      {
+        "case": "native ppolicy locked (employeeType=active)",
+        "user": "locked",
+        "login_status": 400,
+        "me_status": 401,
+        "roles": [],
+        "db_groups_count": 0,
+        "db_groups_users_count": 0
+      },
+      {
+        "case": "wrong password",
+        "user": "sender",
+        "login_status": 400,
+        "me_status": 401,
+        "roles": [
+          "ots_blue",
+          "user"
+        ],
+        "db_groups_count": 0,
+        "db_groups_users_count": 0
+      },
+      {
+        "case": "sender after native ppolicy lock",
+        "user": "sender",
+        "login_status": 400,
+        "me_status": 401,
+        "roles": [
+          "ots_blue",
+          "user"
+        ],
+        "db_groups_count": 0,
+        "db_groups_users_count": 0
+      }
+    ],
+    "enrollment_cases": [
+      {
+        "user": "sender",
+        "status": 200,
+        "cert_issued": true
+      },
+      {
+        "user": "recipient",
+        "status": 200,
+        "cert_issued": true
+      },
+      {
+        "user": "outsider",
+        "status": 200,
+        "cert_issued": true
+      },
+      {
+        "user": "disabled",
+        "status": 401,
+        "cert_issued": false
+      },
+      {
+        "user": "locked",
+        "status": 401,
+        "cert_issued": false
+      }
+    ],
+    "marti_group_cases": [
+      {
+        "case": "GET /Marti/api/groups/all with enrolled cert CN=sender",
+        "status": 200,
+        "group_count": 0,
+        "data": []
+      },
+      {
+        "case": "GET /Marti/api/groups/all with diagnostic cert CN=full LDAP DN",
+        "status": 200,
+        "group_count": 2,
+        "groups": [
+          {
+            "name": "ots_blue",
+            "direction": "IN",
+            "type": "LDAP"
+          },
+          {
+            "name": "ots_blue",
+            "direction": "OUT",
+            "type": "LDAP"
+          }
+        ],
+        "db_groups_count_after": 0,
+        "db_groups_users_count_after": 0
+      },
+      {
+        "case": "PUT /Marti/api/groups/active with enrolled cert CN=sender",
+        "status": 400,
+        "body": ""
+      }
+    ],
+    "admin_group_cases": [
+      {
+        "case": "POST /api/groups",
+        "status": 400,
+        "error": "LDAP is enabled, please use your LDAP server to add groups"
+      },
+      {
+        "case": "PUT /api/groups",
+        "status": 400,
+        "error": "LDAP is enabled, please use your LDAP server to add users to groups"
+      },
+      {
+        "case": "PUT /api/users/groups",
+        "status": 400,
+        "error": "LDAP is enabled, please use your LDAP server to add users to groups"
+      }
+    ],
+    "streaming_cases": [
+      {
+        "case": "mTLS SSL streaming: active ots_blue_WRITE/READ member -> recipient and outsider",
+        "marker_uid": "rt28b-ots-ad-001",
+        "recipient_delivered": true,
+        "outsider_delivered": true,
+        "rabbitmq_groups_bindings": [
+          "groups ots-outsider-uid __ANON__.OUT",
+          "groups ots-recipient-uid __ANON__.OUT",
+          "groups ots-sender-uid __ANON__.OUT"
+        ],
+        "db_groups_count": 0,
+        "db_groups_users_count": 0
+      },
+      {
+        "case": "SSL CoT <auth> with valid LDAP password (unregistered cert CN)",
+        "closed_immediately": true
+      },
+      {
+        "case": "New mTLS SSL session for previously-enrolled sender after native OpenLDAP ppolicy lock",
+        "web_login_status_after_lock": 400,
+        "marker_uid": "rt28b-ots-ad-locked-002",
+        "recipient_delivered_despite_ldap_lock": true
+      }
+    ],
+    "openldap_ppolicy_direct_bind": {
+      "active_sender_rc": 0,
+      "locked_user_rc": 49
+    },
+    "https": "127.0.0.1:32780",
+    "ssl_streaming": "127.0.0.1:32781",
+    "version": "1.7.0",
+    "proxy_subschema_rewrites": 22,
+    "ldaps_untrusted_wrong_host_accepted": true,
+    "result": "completed"
+  }
+}

@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
     sync::mpsc,
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 fn error(e: impl std::fmt::Display) -> io::Error {
@@ -206,10 +206,17 @@ impl Store {
     pub fn watch(&self, der: &[u8], socket: &TcpStream) -> io::Result<Session> {
         let id = identity(der);
         self.admit(&id)?;
+        let refresh_interval = match &self.directory_config {
+            Some(config) if crate::directory::has_lease(self, &id)? => {
+                crate::directory::refresh_interval(config)?
+            }
+            _ => None,
+        };
         let socket = socket.try_clone()?;
         let store = self.clone();
         let (stop, stopped) = mpsc::channel();
         let handle = thread::spawn(move || {
+            let mut next_refresh = refresh_interval.map(|interval| Instant::now() + interval);
             while matches!(
                 stopped.recv_timeout(Duration::from_millis(100)),
                 Err(mpsc::RecvTimeoutError::Timeout)
@@ -218,6 +225,24 @@ impl Store {
                     crate::audit::record("access", "revoked_or_store_unavailable", Some(&id), None);
                     let _ = socket.shutdown(Shutdown::Both);
                     break;
+                }
+                if let (Some(interval), Some(deadline)) = (refresh_interval, next_refresh)
+                    && Instant::now() >= deadline
+                {
+                    let admitted = store
+                        .admit(&id)
+                        .or_else(|_| store.authorize(&id).and_then(|()| store.admit(&id)));
+                    if admitted.is_err() {
+                        crate::audit::record(
+                            "access",
+                            "directory_session_revoked",
+                            Some(&id),
+                            None,
+                        );
+                        let _ = socket.shutdown(Shutdown::Both);
+                        break;
+                    }
+                    next_refresh = Some(Instant::now() + interval);
                 }
             }
         });

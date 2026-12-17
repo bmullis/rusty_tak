@@ -1,5 +1,7 @@
 # OpenTAKServer 1.7.0 directory group qualification
 
+Subsequent live qualification: [OTS 1.7.0 AD-schema streaming, official policy parity, and Rusty TAK continuous-session enforcement](policy-and-ots-qualification.md) executes unmodified OTS 1.7.0 end-to-end against a scalar-`cn` AD-subschema shim over the pinned OpenLDAP container and confirms live that `eud_handler --ssl` binds all mTLS clients to `__ANON__.OUT` (delivering to `outsider`), accepts an untrusted wrong-hostname LDAPS certificate (`CERT_NONE`), and continues delivering for natively `ppolicy`-locked certificates.
+
 On December 11, 2026, a schema comparison in the pinned OTS image distinguished two prerequisites for the native delivery test. The LDAP library must return the group name in the form OTS consumes. The streaming controller must also obtain a directional membership for the authenticated client.
 
 ## Reproduce the group-name observation

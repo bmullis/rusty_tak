@@ -1,0 +1,93 @@
+{
+  "workspace": "/tmp/oacp-501/577869d5/run-dc2msz/rt-28b-5wx7wrjs",
+  "image": "osixia/openldap@sha256:18742e9c449c9c1afe129d3f2f3ee15fb34cc43e5f940a20f3399728f41d7c28",
+  "observations": [],
+  "ldap": "127.0.0.1:32778",
+  "official_policy": {
+    "source_commit": "5187abd46d827d37cfc5708805eced197a837e49",
+    "updateinterval_secs": 5,
+    "artifacts": {
+      "takserver.war": "183682e68fe916eeefae74728fa6d9aa390fb7c2d1385aa4dbbf098298ee9ca4",
+      "schemamanager.jar": "208979b4550472afeb3e1a7cb76a5260978943c689956e7d369decaae5445eb1",
+      "setenv.sh": "5d6dbd9ac67bc64e3e292cf27429908f678c92ab1cb44423accfdd3d410edeb2",
+      "logging-restrictsize.xml": "8a7abc176189b0c7ea9e2c09a3537047a31465e1de371f87a2ef4b43a944b6c4"
+    },
+    "cases": [
+      {
+        "case": "ppolicy-locked-password",
+        "port": 28089,
+        "user": "locked",
+        "delivered": false,
+        "sender_closed": true
+      },
+      {
+        "case": "ppolicy-locked-certificate",
+        "port": 28090,
+        "user": "locked",
+        "delivered": true,
+        "sender_closed": false
+      },
+      {
+        "case": "pwd-continuous-group-removal",
+        "port": 28089,
+        "user": "sender",
+        "before_delivered": true,
+        "sender_closed_before_send": true,
+        "after1_delivered": false,
+        "after2_delivered": false,
+        "send1_error": null,
+        "send2_error": "BrokenPipeError",
+        "sender_closed_after_send": true
+      },
+      {
+        "case": "pwd-continuous-ppolicy-lock",
+        "port": 28089,
+        "user": "sender",
+        "before_delivered": true,
+        "sender_closed_before_send": true,
+        "after1_delivered": false,
+        "after2_delivered": false,
+        "send1_error": null,
+        "send2_error": "BrokenPipeError",
+        "sender_closed_after_send": true
+      },
+      {
+        "case": "pwd-continuous-directory-paused",
+        "port": 28089,
+        "user": "sender",
+        "before_delivered": true,
+        "sender_closed_before_send": false,
+        "after1_delivered": true,
+        "after2_delivered": true,
+        "send1_error": null,
+        "send2_error": null,
+        "sender_closed_after_send": false
+      },
+      {
+        "case": "cert-continuous-group-removal",
+        "port": 28090,
+        "user": "sender",
+        "before_delivered": true,
+        "sender_closed_before_send": false,
+        "after1_delivered": true,
+        "after2_delivered": true,
+        "send1_error": null,
+        "send2_error": null,
+        "sender_closed_after_send": false
+      },
+      {
+        "case": "cert-continuous-ppolicy-lock",
+        "port": 28090,
+        "user": "sender",
+        "before_delivered": true,
+        "sender_closed_before_send": false,
+        "after1_delivered": true,
+        "after2_delivered": true,
+        "send1_error": null,
+        "send2_error": null,
+        "sender_closed_after_send": false
+      }
+    ],
+    "result": "completed"
+  }
+}
