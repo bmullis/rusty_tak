@@ -11,6 +11,11 @@ fn error(e: impl std::fmt::Display) -> io::Error {
     io::Error::other(e.to_string())
 }
 
+pub(crate) struct ViewerGrants {
+    pub(crate) grants: HashMap<String, (bool, bool)>,
+    pub(crate) send_channels: Vec<String>,
+}
+
 impl Store {
     /// A single database snapshot checks both device states and a common channel.
     pub fn can_relay(&self, sender: &str, recipient: &str) -> io::Result<bool> {
@@ -24,15 +29,15 @@ impl Store {
         recipient: &str,
         channel: Option<&str>,
     ) -> io::Result<bool> {
+        let db = self.connect(false)?;
         for id in [sender, recipient] {
-            match crate::directory::authorize(self, id) {
+            match crate::directory::authorize_on(self, &db, id) {
                 Err(e) if e.kind() == io::ErrorKind::PermissionDenied => return Ok(false),
                 other => other?,
             }
         }
-        self.connect(false)?
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM memberships s
+        db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM memberships s
              JOIN memberships r ON r.channel = s.channel
              JOIN channels c ON c.name = s.channel
              JOIN devices sd ON sd.id = s.device
@@ -40,54 +45,77 @@ impl Store {
              WHERE s.device = ?1 AND r.device = ?2 AND s.send = 1
              AND r.receive = 1 AND sd.enabled = 1 AND rd.enabled = 1
              AND (?3 IS NULL OR c.name = ?3))",
-                params![sender, recipient, channel],
-                |r| r.get(0),
-            )
-            .map_err(error)
+            params![sender, recipient, channel],
+            |r| r.get(0),
+        )
+        .map_err(error)
     }
     /// Current `(send, receive)` grant of one admitted device on one channel.
     /// A disabled, absent or directory-denied device holds neither.
     pub(crate) fn channel_grant(&self, id: &str, channel: &str) -> io::Result<(bool, bool)> {
-        match self.authorize(id) {
+        let db = self.connect(false)?;
+        match self.authorize_on(&db, id) {
             Err(e) if e.kind() == io::ErrorKind::PermissionDenied => return Ok((false, false)),
             other => other?,
         }
-        self.connect(false)?
-            .query_row(
-                "SELECT COALESCE(MAX(m.send), 0), COALESCE(MAX(m.receive), 0) FROM memberships m
+        db.query_row(
+            "SELECT COALESCE(MAX(m.send), 0), COALESCE(MAX(m.receive), 0) FROM memberships m
              JOIN devices d ON d.id = m.device JOIN channels c ON c.name = m.channel
              WHERE m.device = ?1 AND m.channel = ?2 AND d.enabled = 1",
-                params![id, channel],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .map_err(error)
+            params![id, channel],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .map_err(error)
     }
 
-    /// Channels an admitted device can currently send on, in name order.
-    pub(crate) fn send_channels(&self, id: &str) -> io::Result<Vec<String>> {
-        match self.authorize(id) {
-            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => return Ok(Vec::new()),
+    /// Current channel grants and ordered send channels for one viewer in a single read.
+    pub(crate) fn viewer_grants(&self, id: &str) -> io::Result<ViewerGrants> {
+        let db = self.connect(false)?;
+        match self.authorize_on(&db, id) {
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
+                return Ok(ViewerGrants {
+                    grants: HashMap::new(),
+                    send_channels: Vec::new(),
+                });
+            }
             other => other?,
         }
-        let db = self.connect(false)?;
         let mut query = db
             .prepare(
-                "SELECT m.channel FROM memberships m JOIN devices d ON d.id = m.device
-             WHERE m.device = ?1 AND m.send = 1 AND d.enabled = 1 ORDER BY m.channel LIMIT 128",
+                "SELECT m.channel, m.send, m.receive FROM memberships m
+             JOIN devices d ON d.id = m.device JOIN channels c ON c.name = m.channel
+             WHERE m.device = ?1 AND d.enabled = 1 ORDER BY m.channel",
             )
             .map_err(error)?;
-        query
-            .query_map([id], |row| row.get(0))
-            .map_err(error)?
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(error)
+        let rows = query
+            .query_map([id], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, bool>(1)?,
+                    row.get::<_, bool>(2)?,
+                ))
+            })
+            .map_err(error)?;
+        let mut grants = HashMap::new();
+        let mut send_channels = Vec::new();
+        for row in rows {
+            let (channel, send, receive) = row.map_err(error)?;
+            if send && send_channels.len() < 128 {
+                send_channels.push(channel.clone());
+            }
+            grants.insert(channel, (send, receive));
+        }
+        Ok(ViewerGrants {
+            grants,
+            send_channels,
+        })
     }
 
     /// Record the channels authorized at publication so old map data cannot
     /// move into a newly granted channel.
     pub(crate) fn publication_channels(&self, sender: &str) -> io::Result<BTreeSet<String>> {
-        self.authorize(sender)?;
         let db = self.connect(false)?;
+        self.authorize_on(&db, sender)?;
         let mut query = db
             .prepare(
                 "SELECT m.channel FROM memberships m JOIN devices d ON d.id=m.device
@@ -138,7 +166,7 @@ impl Store {
         }
         let mut denied = Vec::new();
         for sender in result.keys() {
-            match crate::directory::authorize(self, sender) {
+            match crate::directory::authorize_on(self, &db, sender) {
                 Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
                     denied.push(sender.clone())
                 }

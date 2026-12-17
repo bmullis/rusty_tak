@@ -208,6 +208,34 @@ def browser_check(scenario, channel):
         scenario.grant("atlas-viewer", "atlas", "receive")
         scenario.publish("atlas-sender", "ATLAS-NEW")
         expect(atlas.get_by_role("button", name="Select ATLAS-NEW on map")).to_be_visible()
+
+        # Brief transient poll failures keep the live map populated; sustained
+        # failures switch to Reconnecting and clear live items until recovery.
+        transient = []
+
+        def fail_once(route):
+            transient.append(route.request.url)
+            if len(transient) == 1:
+                route.fulfill(status=503, body="temporarily unavailable")
+            else:
+                route.abort("failed")
+
+        birch.route("**/map/api/tracks", fail_once, times=2)
+        deadline = time.monotonic() + 5
+        while len(transient) < 2 and time.monotonic() < deadline:
+            birch.wait_for_timeout(100)
+        assert len(transient) == 2, transient
+        birch.wait_for_timeout(200)
+        expect(birch.locator(".link-status")).to_have_text("Connected")
+        expect(birch.get_by_role("button", name="Select BIRCH-ONE on map")).to_be_visible()
+
+        birch.route("**/map/api/tracks", lambda route: route.abort("failed"))
+        expect(birch.locator(".link-status")).to_have_text("Reconnecting", timeout=6000)
+        expect(birch.locator(".track-marker")).to_have_count(0)
+        birch.unroute("**/map/api/tracks")
+        expect(birch.locator(".link-status")).to_have_text("Connected", timeout=6000)
+        expect(birch.get_by_role("button", name="Select BIRCH-ONE on map")).to_be_visible()
+
         scenario.operator("device", "disable", "--id", scenario.identities["atlas-viewer"])
         expect(atlas.locator(".link-status")).to_have_text("Access denied")
         expect(atlas.locator(".track-marker")).to_have_count(0)
@@ -243,6 +271,16 @@ def basemap_check(scenario, channel):
         imagery.uncheck()
         expect(imagery).not_to_be_checked()
         imagery.check()
+        expect(imagery).to_be_checked()
+        # A transient failed poll must not drop the configured imagery layer.
+        failed = []
+        page.route("**/map/api/tracks", lambda route: (failed.append(1), route.fulfill(status=503, body="")), times=1)
+        deadline = time.monotonic() + 4
+        while not failed and time.monotonic() < deadline:
+            page.wait_for_timeout(100)
+        assert failed
+        page.wait_for_timeout(200)
+        expect(page.locator(".link-status")).to_have_text("Connected")
         expect(imagery).to_be_checked()
         browser.close()
 

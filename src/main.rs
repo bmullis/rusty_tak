@@ -489,8 +489,13 @@ fn run() -> Result<(), String> {
             listener.local_addr().map_err(|e| e.to_string())?
         );
         std::thread::spawn(move || {
-            if rusty_tak::https::serve(listener, config, move |request| map.handle(request))
-                .is_err()
+            if rusty_tak::https::serve_with_options(
+                listener,
+                config,
+                rusty_tak::https::Options::browser_map(),
+                move |request| map.handle(request),
+            )
+            .is_err()
             {
                 eprintln!("Browser map listener stopped");
             }

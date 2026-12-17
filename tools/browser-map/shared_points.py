@@ -26,6 +26,7 @@ from http.client import HTTPSConnection
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import socket
 import subprocess
@@ -496,13 +497,14 @@ def walkthrough(scenario, args, evidence, log, native):
             context = browser.new_context(viewport={"width": 1200, "height": 760}, client_certificates=[{
                 "origin": origin, "certPath": str(scenario.dir / f"{alias}.pem"),
                 "keyPath": str(scenario.dir / f"{alias}.key")}])
-            context.route("**/*", lambda route: route.continue_() if route.request.url.startswith(origin + "/")
-                          else route.abort("internetdisconnected"))
+            # Match only external URLs in Playwright's driver so same-origin polls
+            # and tiles are never paused behind Python's synchronous event loop.
+            context.route(re.compile(rf"^(?!{re.escape(origin)}/)"),
+                          lambda route: route.abort("internetdisconnected"))
             page = context.new_page()
-            # Polls refused while the server restarts are expected. Any map request can
-            # fail closed (503) when its authorization read exceeds the 100 ms SQLite lock
-            # budget during a concurrent grant commit. Both are recorded, not failed;
-            # every other console error fails the walkthrough.
+            # Polls refused while the server restarts are expected. Record any 503
+            # responses and failed tracks polls in walkthrough.json; every other
+            # console error fails the walkthrough.
             track_tiles(page)
             page.on("requestfailed", lambda r, a=alias: r.url.endswith("/map/api/tracks")
                     and polls.append(f"{stamp()} {a}: {r.failure}"))

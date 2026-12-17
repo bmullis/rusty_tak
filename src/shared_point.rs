@@ -276,6 +276,10 @@ impl Points {
     /// Explicit initialization; server startup never creates an empty store.
     pub fn init(path: &Path) -> io::Result<()> {
         let db = Connection::open(path).map_err(error)?;
+        db.busy_timeout(Duration::from_secs(5)).map_err(error)?;
+        let _: String = db
+            .query_row("PRAGMA journal_mode = WAL", [], |r| r.get(0))
+            .map_err(error)?;
         db.execute_batch(
             "BEGIN IMMEDIATE;
              CREATE TABLE IF NOT EXISTS point_schema(version INTEGER PRIMARY KEY CHECK(version=1));
@@ -338,18 +342,20 @@ impl Points {
             .map_err(error)?;
         db.prepare(&format!("SELECT {ITEM_COLUMNS},geometry FROM map_objects"))
             .map_err(error)?;
+        let mode: String = db
+            .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+            .map_err(error)?;
+        drop(db);
+        if !mode.eq_ignore_ascii_case("wal")
+            && let Ok(writer) = points.connect(true)
+        {
+            let _ = writer.query_row("PRAGMA journal_mode = WAL", [], |r| r.get::<_, String>(0));
+        }
         Ok(points)
     }
 
     fn connect(&self, write: bool) -> io::Result<Connection> {
-        let flags = if write {
-            OpenFlags::SQLITE_OPEN_READ_WRITE
-        } else {
-            OpenFlags::SQLITE_OPEN_READ_ONLY
-        };
-        let db = Connection::open_with_flags(&self.path, flags).map_err(error)?;
-        db.busy_timeout(Duration::from_secs(5)).map_err(error)?;
-        Ok(db)
+        open_db(&self.path, write)
     }
 
     fn select(&self, filter: &str, args: impl rusqlite::Params) -> io::Result<Vec<Point>> {
@@ -533,18 +539,16 @@ impl Points {
     /// active points, and the channels the viewer may share to.
     pub fn view(&self, viewer: &str) -> Result<Value, Refusal> {
         let now = now_ms();
-        let mut grants = std::collections::HashMap::new();
+        let active = self.active(now)?;
+        let viewer_grants = self.devices.viewer_grants(viewer)?;
         let mut points = Vec::new();
         let mut objects = Vec::new();
-        for point in self.active(now)? {
-            let (send, receive) = match grants.get(&point.channel) {
-                Some(grant) => *grant,
-                None => {
-                    let grant = self.devices.channel_grant(viewer, &point.channel)?;
-                    grants.insert(point.channel.clone(), grant);
-                    grant
-                }
-            };
+        for point in active {
+            let (send, receive) = viewer_grants
+                .grants
+                .get(&point.channel)
+                .copied()
+                .unwrap_or((false, false));
             let mine = point.creator == viewer;
             if receive || mine {
                 let list = if point.geometry.is_some() {
@@ -558,7 +562,7 @@ impl Points {
         Ok(json!({
             "points": points,
             "objects": objects,
-            "shareChannels": self.devices.send_channels(viewer)?,
+            "shareChannels": viewer_grants.send_channels,
             "minLifetime": MIN_LIFETIME.as_secs(),
             "maxLifetime": MAX_LIFETIME.as_secs(),
         }))
@@ -782,6 +786,20 @@ impl Points {
     }
 }
 
+fn open_db(path: &Path, write: bool) -> io::Result<Connection> {
+    let db = match Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE) {
+        Ok(db) => db,
+        Err(err) if !write => Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(|_| error(err))?,
+        Err(err) => return Err(error(err)),
+    };
+    db.busy_timeout(Duration::from_secs(5)).map_err(error)?;
+    if !write {
+        db.execute_batch("PRAGMA query_only = ON;").map_err(error)?;
+    }
+    Ok(db)
+}
+
 /// `point init --store PATH`, and a read-only `point list --store PATH`.
 pub fn command(args: &[String]) -> io::Result<()> {
     let usage = "Usage: rusty-tak point init|list --store PATH";
@@ -790,8 +808,7 @@ pub fn command(args: &[String]) -> io::Result<()> {
             Points::init(Path::new(path))
         }
         [action, flag, path] if action == "list" && flag == "--store" => {
-            let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
-                .map_err(error)?;
+            let db = open_db(Path::new(path), false)?;
             let mut query = db
                 .prepare(
                     "SELECT uid,channel,expires_ms,withdrawn_ms FROM points ORDER BY created_ms",

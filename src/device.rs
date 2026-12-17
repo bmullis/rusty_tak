@@ -42,6 +42,9 @@ impl Store {
     pub fn init(path: &Path) -> io::Result<Self> {
         let mut db = Connection::open(path).map_err(error)?;
         db.busy_timeout(Duration::from_secs(5)).map_err(error)?;
+        let _: String = db
+            .query_row("PRAGMA journal_mode = WAL", [], |r| r.get(0))
+            .map_err(error)?;
         let tx = db.transaction().map_err(error)?;
         let version: i64 = tx
             .query_row("PRAGMA user_version", [], |r| r.get(0))
@@ -71,22 +74,39 @@ impl Store {
             path: path.to_path_buf(),
             directory_config: None,
         };
-        store.connect(false)?;
+        let db = store.connect(false)?;
+        let mode: String = db
+            .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+            .map_err(error)?;
+        drop(db);
+        if !mode.eq_ignore_ascii_case("wal")
+            && let Ok(writer) = store.connect(true)
+        {
+            let _ = writer.query_row("PRAGMA journal_mode = WAL", [], |r| r.get::<_, String>(0));
+        }
         Ok(store)
     }
     pub(crate) fn connect(&self, write: bool) -> io::Result<Connection> {
-        let flags = if write {
-            OpenFlags::SQLITE_OPEN_READ_WRITE
-        } else {
-            OpenFlags::SQLITE_OPEN_READ_ONLY
+        // WAL readers map the shared-memory index; open read-write without
+        // CREATE so missing stores still fail closed, and enforce read-only
+        // SQL with PRAGMA query_only.
+        let db = match Connection::open_with_flags(&self.path, OpenFlags::SQLITE_OPEN_READ_WRITE) {
+            Ok(db) => db,
+            Err(err) if !write => {
+                Connection::open_with_flags(&self.path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+                    .map_err(|_| error(err))?
+            }
+            Err(err) => return Err(error(err)),
         };
-        let db = Connection::open_with_flags(&self.path, flags).map_err(error)?;
         db.busy_timeout(if write {
             Duration::from_secs(5)
         } else {
-            Duration::from_millis(100)
+            Duration::from_secs(2)
         })
         .map_err(error)?;
+        if !write {
+            db.execute_batch("PRAGMA query_only = ON;").map_err(error)?;
+        }
         let version: i64 = db
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(error)?;
@@ -95,8 +115,10 @@ impl Store {
                 "unsupported device store version; run device init to initialize or migrate the store",
             ));
         }
-        db.execute_batch("PRAGMA foreign_keys = ON;")
-            .map_err(error)?;
+        if write {
+            db.execute_batch("PRAGMA foreign_keys = ON;")
+                .map_err(error)?;
+        }
         db.prepare("SELECT channel, device, send, receive FROM memberships")
             .map_err(error)?;
         db.prepare("SELECT name FROM channels").map_err(error)?;
@@ -167,8 +189,11 @@ impl Store {
             .map_err(error)
     }
     pub fn authorize(&self, id: &str) -> io::Result<()> {
-        let enabled: Option<bool> = self
-            .connect(false)?
+        let db = self.connect(false)?;
+        self.authorize_on(&db, id)
+    }
+    pub(crate) fn authorize_on(&self, db: &Connection, id: &str) -> io::Result<()> {
+        let enabled: Option<bool> = db
             .query_row(
                 "SELECT enabled FROM devices WHERE id = ?1",
                 params![id],
@@ -177,7 +202,7 @@ impl Store {
             .optional()
             .map_err(error)?;
         if enabled == Some(true) {
-            crate::directory::authorize(self, id)
+            crate::directory::authorize_on(self, db, id)
         } else {
             Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
@@ -199,8 +224,9 @@ impl Store {
         self.authorize(id)?;
         if let Some(config) = &self.directory_config {
             crate::directory::admit(self, id, config)?;
+            self.authorize(id)?;
         }
-        self.authorize(id)
+        Ok(())
     }
     /// Check admission and watch idle/partial-frame sessions as well as active ones.
     pub fn watch(&self, der: &[u8], socket: &TcpStream) -> io::Result<Session> {
