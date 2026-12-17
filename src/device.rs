@@ -204,6 +204,7 @@ impl Store {
     }
     /// Check admission and watch idle/partial-frame sessions as well as active ones.
     pub fn watch(&self, der: &[u8], socket: &TcpStream) -> io::Result<Session> {
+        const MAX_ADMIT_RETRIES: usize = 4;
         let id = identity(der);
         self.admit(&id)?;
         let refresh_interval = match &self.directory_config {
@@ -212,11 +213,19 @@ impl Store {
             }
             _ => None,
         };
+        let initial_deadline = match refresh_interval {
+            Some(interval) => Some(
+                Instant::now()
+                    .checked_add(interval)
+                    .ok_or_else(|| error("refresh deadline overflow"))?,
+            ),
+            None => None,
+        };
         let socket = socket.try_clone()?;
         let store = self.clone();
         let (stop, stopped) = mpsc::channel();
         let handle = thread::spawn(move || {
-            let mut next_refresh = refresh_interval.map(|interval| Instant::now() + interval);
+            let mut next_refresh = initial_deadline;
             while matches!(
                 stopped.recv_timeout(Duration::from_millis(100)),
                 Err(mpsc::RecvTimeoutError::Timeout)
@@ -229,9 +238,13 @@ impl Store {
                 if let (Some(interval), Some(deadline)) = (refresh_interval, next_refresh)
                     && Instant::now() >= deadline
                 {
-                    let admitted = store
-                        .admit(&id)
-                        .or_else(|_| store.authorize(&id).and_then(|()| store.admit(&id)));
+                    let mut admitted = store.admit(&id);
+                    for _ in 0..MAX_ADMIT_RETRIES {
+                        if admitted.is_ok() || store.authorize(&id).is_err() {
+                            break;
+                        }
+                        admitted = store.admit(&id);
+                    }
                     if admitted.is_err() {
                         crate::audit::record(
                             "access",
@@ -242,7 +255,19 @@ impl Store {
                         let _ = socket.shutdown(Shutdown::Both);
                         break;
                     }
-                    next_refresh = Some(Instant::now() + interval);
+                    match Instant::now().checked_add(interval) {
+                        Some(next) => next_refresh = Some(next),
+                        None => {
+                            crate::audit::record(
+                                "access",
+                                "directory_session_revoked",
+                                Some(&id),
+                                None,
+                            );
+                            let _ = socket.shutdown(Shutdown::Both);
+                            break;
+                        }
+                    }
                 }
             }
         });
