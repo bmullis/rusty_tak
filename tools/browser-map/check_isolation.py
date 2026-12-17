@@ -13,6 +13,7 @@ import socket
 from tempfile import TemporaryDirectory
 import time
 
+from demo import cot_timestamp
 from local_map import LocalMap
 
 
@@ -48,13 +49,17 @@ class Scenario(LocalMap):
     def publish(self, alias, label, *, uid="shared-fixture-uid", stale_seconds=110):
         now = datetime.now(timezone.utc)
         stale = now + timedelta(seconds=stale_seconds)
+        now_z = cot_timestamp(now)
+        stale_z = cot_timestamp(stale)
         longitude = "-109.99" if alias.startswith("atlas") else "-109.90"
-        data = (
-            f'<event version="2.0" uid="{uid}" type="a-f-G" time="{now.isoformat()}" '
-            f'start="{now.isoformat()}" stale="{stale.isoformat()}" how="m-g">'
+        xml = (
+            f'<event version="2.0" uid="{uid}" type="a-f-G" time="{now_z}" '
+            f'start="{now_z}" stale="{stale_z}" how="m-g">'
             f'<point lat="35.0" lon="{longitude}" hae="0" ce="0" le="0"/>'
             f'<detail><contact callsign="{label}"/><channel>atlas</channel></detail></event>'
-        ).encode()
+        )
+        assert "+00:00" not in xml and now_z.endswith("Z") and stale_z.endswith("Z"), xml
+        data = xml.encode()
         # Wait for the server's session-local heartbeat echo after the publish.
         # It establishes ordering even when the publication should be invisible.
         ping = data.replace(b'type="a-f-G"', b'type="t-x-c-t"')

@@ -54,14 +54,20 @@ def openssl_command():
     raise RuntimeError("Install OpenSSL 3 or pass --openssl /path/to/openssl.")
 
 
+def cot_timestamp(when):
+    return when.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
 def marker(uid, label, latitude, longitude, *, ttl):
     now = datetime.now(timezone.utc)
     stale = now + timedelta(seconds=ttl)
     uid = escape(uid, {'"': "&quot;"})
     label = escape(label, {'"': "&quot;"})
+    now_z = cot_timestamp(now)
+    stale_z = cot_timestamp(stale)
     return (
         f'<event version="2.0" uid="{uid}" type="a-f-G" '
-        f'time="{now.isoformat()}" start="{now.isoformat()}" stale="{stale.isoformat()}" how="m-g">'
+        f'time="{now_z}" start="{now_z}" stale="{stale_z}" how="m-g">'
         f'<point lat="{latitude:.6f}" lon="{longitude:.6f}" hae="0" ce="0" le="0"/>'
         f'<detail><contact callsign="{label}"/></detail></event>'
     )
