@@ -6,6 +6,11 @@ import "maplibre-gl/dist/maplibre-gl.css"
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url"
 import "./tokens.css"
 import "./style.css"
+import {
+  AdminDraft, AdminSection, AdminSnapshot, AdminState, ChannelMode, CreatedEnrollmentSecret, GrantMode,
+  fetchAdminSnapshot, initialAdminState, postCreateChannel, postCreateEnrollment, postDeviceStatus,
+  postDisableEnrollment, postRegisterDevice, putChannelGrant, renderAdminWorkspace
+} from "./admin"
 import type { ExpressionSpecification, GeoJSONSource } from "maplibre-gl"
 
 type FeatureCollection = Extract<Parameters<GeoJSONSource["setData"]>[0], { type: "FeatureCollection" }>
@@ -58,7 +63,8 @@ const Sharing = Schema.Struct({
 })
 const Snapshot = Schema.Struct({
   tiles: Schema.NullOr(Schema.String), basemap: Schema.NullOr(Basemap), tracks: Schema.Array(Track),
-  sharing: Schema.optional(Schema.NullOr(Sharing))
+  sharing: Schema.optional(Schema.NullOr(Sharing)),
+  isAdmin: Schema.optional(Schema.Boolean)
 })
 const SharedFields = { name: Schema.String, channel: Schema.String }
 const DraftFields = { ...SharedFields, lifetime: Schema.Number }
@@ -81,7 +87,7 @@ const pointsPanel = (point: SharedPoint) => point.geometry ? "objects" : "points
 const sharedItems = (sharing: typeof Sharing.Type | null | undefined) =>
   [...sharing?.points ?? [], ...sharing?.objects ?? []]
 const readSnapshot = Schema.decodeUnknownSync(Snapshot)
-const empty = { tiles: null, basemap: null, tracks: [], sharing: null }
+const empty = { tiles: null, basemap: null, tracks: [], sharing: null, isAdmin: false }
 // Expiry choices offered before sharing; the server accepts one minute to seven days.
 const LIFETIMES = [
   [5 * 60, "5 minutes"], [15 * 60, "15 minutes"], [60 * 60, "1 hour"], [4 * 3600, "4 hours"],
@@ -483,6 +489,21 @@ const LayerStyle = Command.make("map/Imagery", { args: { enabled: Schema.Boolean
     updateImagery()
     return Component.noop
   }))
+const SetMapVisibility = Command.make("workspace/SetMapVisibility", { args: { hidden: Schema.Boolean } },
+  ({ hidden }) => Effect.sync(() => {
+    const container = document.getElementById("map")
+    if (container) {
+      container.setAttribute("aria-hidden", String(hidden))
+      if (hidden) container.setAttribute("inert", "")
+      else container.removeAttribute("inert")
+    }
+    if (!hidden) {
+      requestAnimationFrame(() => map.resize())
+    }
+    return Component.noop
+  }))
+
+const Workspace = Schema.Literals(["map", "admin"])
 
 const Message = UiSchema.TaggedEnum({
   Received: Feed.fields, PollFailed: {}, Searched: { query: Schema.String }, Selected: Selection.fields,
@@ -496,10 +517,116 @@ const Message = UiSchema.TaggedEnum({
   FailedCreatePoint: { reason: Schema.String },
   ClickedWithdraw: { uid: Schema.String, name: Schema.String },
   SucceededWithdrawPoint: { uid: Schema.String, name: Schema.String }, FailedWithdrawPoint: { reason: Schema.String },
-  DismissedToast: {}
+  DismissedToast: {},
+  SwitchedWorkspace: { workspace: Workspace },
+  AdminTick: {},
+  AdminSelectedSection: { section: AdminSection },
+  AdminRefreshRequested: {},
+  AdminLoaded: { snapshot: AdminSnapshot },
+  AdminLoadFailed: { reason: Schema.String, forbidden: Schema.Boolean },
+  AdminSearched: { query: Schema.String },
+  AdminSelectedItem: { id: Schema.NullOr(Schema.String) },
+  AdminOpenedDraft: { draft: AdminDraft },
+  AdminCancelledDraft: {},
+  AdminUpdatedRegisterName: { value: Schema.String },
+  AdminUpdatedRegisterCert: { value: Schema.String },
+  AdminSubmittedRegisterDevice: {},
+  AdminSucceededRegisterDevice: { id: Schema.String, name: Schema.String },
+  AdminRequestedDisableDevice: { id: Schema.String, label: Schema.String },
+  AdminEnabledDevice: { id: Schema.String, label: Schema.String },
+  AdminUpdatedChannelName: { value: Schema.String },
+  AdminSubmittedCreateChannel: {},
+  AdminSucceededCreateChannel: { name: Schema.String },
+  AdminChangedGrant: { channel: Schema.String, deviceId: Schema.String, deviceLabel: Schema.String, mode: GrantMode },
+  AdminChangedAddMemberDevice: { id: Schema.String },
+  AdminChangedAddMemberMode: { mode: ChannelMode },
+  AdminSubmittedAddMember: { channel: Schema.String },
+  AdminUpdatedEnrollmentName: { value: Schema.String },
+  AdminUpdatedEnrollmentUid: { value: Schema.String },
+  AdminUpdatedEnrollmentTtl: { seconds: Schema.Number },
+  AdminSubmittedCreateEnrollment: {},
+  AdminSucceededCreateEnrollment: { created: CreatedEnrollmentSecret },
+  AdminCopiedSecret: { secret: Schema.String },
+  AdminCopySecretDone: { ok: Schema.Boolean },
+  AdminDismissedSecret: {},
+  AdminRequestedDisableEnrollment: { name: Schema.String },
+  AdminConfirmedAction: {},
+  AdminCancelledConfirm: {},
+  AdminMutationSucceeded: { toast: Schema.String },
+  AdminMutationFailed: { reason: Schema.String }
 })
 const DismissToast = Command.make("workspace/DismissToast", { args: {}, mode: "switch" },
   () => Effect.sleep("5 seconds").pipe(Effect.as(Message.DismissedToast())))
+
+const LoadAdminData = Command.make("admin/Load", { args: {}, mode: "switch" }, () =>
+  Effect.promise(() => fetchAdminSnapshot()).pipe(Effect.map((result) =>
+    result.ok
+      ? Message.AdminLoaded({ snapshot: result.data })
+      : Message.AdminLoadFailed({ reason: result.error, forbidden: result.status === 401 || result.status === 403 }))))
+
+const RegisterAdminDevice = Command.make("admin/RegisterDevice", {
+  args: { name: Schema.String, certificate: Schema.String }
+}, ({ name, certificate }) =>
+  Effect.promise(() => postRegisterDevice(name, certificate)).pipe(Effect.map((result) =>
+    result.ok
+      ? Message.AdminSucceededRegisterDevice({ id: result.data.id, name: result.data.name })
+      : Message.AdminMutationFailed({ reason: result.error }))))
+
+const UpdateDeviceStatus = Command.make("admin/DeviceStatus", {
+  args: { id: Schema.String, enabled: Schema.Boolean, label: Schema.String }
+}, ({ id, enabled, label }) =>
+  Effect.promise(() => postDeviceStatus(id, enabled)).pipe(Effect.map((result) =>
+    result.ok
+      ? Message.AdminMutationSucceeded({ toast: enabled ? `Enabled ${label}.` : `Disabled ${label}.` })
+      : Message.AdminMutationFailed({ reason: result.error }))))
+
+const CreateAdminChannel = Command.make("admin/CreateChannel", {
+  args: { name: Schema.String }
+}, ({ name }) =>
+  Effect.promise(() => postCreateChannel(name)).pipe(Effect.map((result) =>
+    result.ok
+      ? Message.AdminSucceededCreateChannel({ name })
+      : Message.AdminMutationFailed({ reason: result.error }))))
+
+const UpdateChannelGrant = Command.make("admin/SetGrant", {
+  args: { channel: Schema.String, deviceId: Schema.String, deviceLabel: Schema.String, mode: GrantMode }
+}, ({ channel, deviceId, deviceLabel, mode }) =>
+  Effect.promise(() => putChannelGrant(channel, deviceId, mode)).pipe(Effect.map((result) =>
+    result.ok
+      ? Message.AdminMutationSucceeded({
+        toast: mode === "none"
+          ? `Removed ${deviceLabel} from ${channel}.`
+          : `Updated ${deviceLabel} on ${channel} (${mode}).`
+      })
+      : Message.AdminMutationFailed({ reason: result.error }))))
+
+const CreateAdminEnrollment = Command.make("admin/CreateEnrollment", {
+  args: { name: Schema.String, uid: Schema.String, ttlSeconds: Schema.Number }
+}, ({ name, uid, ttlSeconds }) =>
+  Effect.promise(() => postCreateEnrollment(name, uid, ttlSeconds)).pipe(Effect.map((result) =>
+    result.ok
+      ? Message.AdminSucceededCreateEnrollment({ created: result.data })
+      : Message.AdminMutationFailed({ reason: result.error }))))
+
+const DisableAdminEnrollment = Command.make("admin/DisableEnrollment", {
+  args: { name: Schema.String }
+}, ({ name }) =>
+  Effect.promise(() => postDisableEnrollment(name)).pipe(Effect.map((result) =>
+    result.ok
+      ? Message.AdminMutationSucceeded({ toast: `Disabled enrollment grant ${name}.` })
+      : Message.AdminMutationFailed({ reason: result.error }))))
+
+const CopyAdminSecret = Command.make("admin/CopySecret", {
+  args: { secret: Schema.String }
+}, ({ secret }) =>
+  Effect.promise(async () => {
+    try {
+      await navigator.clipboard.writeText(secret)
+      return Message.AdminCopySecretDone({ ok: true })
+    } catch {
+      return Message.AdminCopySecretDone({ ok: false })
+    }
+  }))
 
 const CreatePoint = Command.make("map/CreatePoint", { args: { item: ShareRequest } }, ({ item }) => {
   const panel = "kind" in item ? "objects" : "points"
@@ -595,18 +722,22 @@ const Interface = Html.component({
     menu: Schema.NullOr(Schema.Literals(["spot", "objects", "layers"])), placement: Schema.NullOr(SpotColor), renaming: Schema.Boolean,
     now: Schema.Number, draft: Schema.NullOr(Draft), sending: Schema.Boolean,
     confirmWithdraw: Schema.Boolean, withdrawing: Schema.NullOr(Schema.String),
-    awaitingWithdrawalSnapshot: Schema.Array(Schema.String), actionError: Schema.String, toast: Schema.String
+    awaitingWithdrawalSnapshot: Schema.Array(Schema.String), actionError: Schema.String, toast: Schema.String,
+    workspace: Workspace, admin: AdminState
   }),
   message: Message
 }).make({
   init: () => ({
     ...initial, missedPolls: 0, query: "", panel: "tracks", selection: null, imagery: true, now: Date.now(),
     menu: null, placement: null, draft: null, renaming: false, sending: false,
-    confirmWithdraw: false, withdrawing: null, awaitingWithdrawalSnapshot: [], actionError: "", toast: ""
+    confirmWithdraw: false, withdrawing: null, awaitingWithdrawalSnapshot: [], actionError: "", toast: "",
+    workspace: "map", admin: initialAdminState
   }),
   update: {
     Received: ($, value) => {
       const snapshot = value.sharing ?? null
+      const isAdmin = value.status === "live" && Boolean(value.isAdmin)
+      const lostAdmin = $.model.workspace === "admin" && !isAdmin
       // A poll can start before withdrawal commits and finish after the response.
       const awaitingWithdrawalSnapshot = value.status === "denied"
         ? []
@@ -627,8 +758,11 @@ const Interface = Html.component({
       // clearing the selected channel or discarding work.
       const keepDraft = value.status !== "denied"
       const canPlace = value.status === "offline" || Boolean(sharing?.shareChannels.length)
-      const update = $.evolve({
+      let update = $.evolve({
         tracks: value.tracks, tiles: value.tiles, basemap: value.basemap, sharing, selection, awaitingWithdrawalSnapshot,
+        isAdmin,
+        workspace: lostAdmin ? "map" : $.model.workspace,
+        admin: lostAdmin ? initialAdminState : $.model.admin,
         panel: value.status === "live" && !sharing ? "tracks" : $.model.panel,
         status: value.status, missedPolls: 0, now: Date.now(),
         draft: keepDraft ? $.model.draft : null, placement: canPlace ? $.model.placement : null,
@@ -636,6 +770,7 @@ const Interface = Html.component({
         renaming: keepDraft && $.model.renaming,
         confirmWithdraw: Boolean(point?.canWithdraw && $.model.confirmWithdraw)
       }).run(Draw.make({ tracks: value.tracks, tiles: value.tiles, basemap: value.basemap, selection, points: sharedItems(sharing) }))
+      if (lostAdmin) update = update.run(SetMapVisibility.make({ hidden: false }))
       return (!keepDraft && $.model.draft) || (!canPlace && $.model.placement !== null)
         ? update.run(PreviewPoint.make({ draft: null })) : update
     },
@@ -761,7 +896,286 @@ const Interface = Html.component({
     ToggledImagery: ($) => {
       const enabled = !$.model.imagery
       return $.evolve({ imagery: enabled }).run(LayerStyle.make({ enabled }))
-    }
+    },
+    SwitchedWorkspace: ($, { workspace }) => {
+      if (workspace === "admin" && !$.model.isAdmin) return $.model
+      if (workspace === $.model.workspace) return $.model
+      if (workspace === "admin") {
+        return $.evolve({
+          workspace: "admin",
+          menu: null,
+          placement: null,
+          admin: { ...$.model.admin, loading: true, error: "", errorSticky: false }
+        }).run(SetMapVisibility.make({ hidden: true })).run(LoadAdminData.make({}))
+      }
+      return $.evolve({
+        workspace: "map",
+        admin: { ...$.model.admin, createdSecret: null, copiedSecret: false, confirm: null }
+      }).run(SetMapVisibility.make({ hidden: false }))
+    },
+    AdminTick: ($) => {
+      if ($.model.workspace !== "admin" || !$.model.isAdmin || $.model.admin.busy !== null) return $.model
+      return $.evolve({ admin: { ...$.model.admin, loading: true } }).run(LoadAdminData.make({}))
+    },
+    AdminSelectedSection: ($, { section }) => {
+      const admin = {
+        ...$.model.admin,
+        section,
+        query: "",
+        selectedId: null,
+        draft: null,
+        confirm: null,
+        error: "",
+        errorSticky: false,
+        addMemberDeviceId: "",
+        addMemberMode: "both" as const,
+        createdSecret: null,
+        copiedSecret: false,
+        loading: true
+      }
+      return $.evolve({ admin }).run(LoadAdminData.make({}))
+    },
+    AdminRefreshRequested: ($) => $.evolve({
+      admin: { ...$.model.admin, loading: true, busy: "refreshing", error: "", errorSticky: false }
+    }).run(LoadAdminData.make({})),
+    AdminLoaded: ($, { snapshot }) => {
+      const prev = $.model.admin
+      const selectedStillExists = prev.selectedId !== null && (
+        (prev.section === "devices" && snapshot.devices.some((d) => d.id === prev.selectedId)) ||
+        (prev.section === "channels" && snapshot.channels.some((c) => c.name === prev.selectedId)) ||
+        (prev.section === "enrollments" && snapshot.enrollments.some((e) => e.name === prev.selectedId))
+      )
+      return $.evolve({
+        admin: {
+          ...prev,
+          loading: false,
+          loadedAt: Date.now(),
+          busy: prev.busy === "refreshing" ? null : prev.busy,
+          error: prev.errorSticky ? prev.error : "",
+          status: snapshot.status,
+          actor: snapshot.actor,
+          devices: snapshot.devices,
+          channels: snapshot.channels,
+          enrollments: snapshot.enrollments,
+          selectedId: selectedStillExists ? prev.selectedId : null
+        }
+      })
+    },
+    AdminLoadFailed: ($, { reason, forbidden }) => {
+      if (forbidden) {
+        return $.evolve({
+          workspace: "map",
+          isAdmin: false,
+          admin: initialAdminState
+        }).run(SetMapVisibility.make({ hidden: false }))
+      }
+      return $.evolve({
+        admin: {
+          ...$.model.admin,
+          loading: false,
+          busy: $.model.admin.busy === "refreshing" ? null : $.model.admin.busy,
+          error: reason,
+          errorSticky: false
+        }
+      })
+    },
+    AdminSearched: ($, { query }) => $.evolve({
+      admin: { ...$.model.admin, query }
+    }),
+    AdminSelectedItem: ($, { id }) => $.evolve({
+      admin: {
+        ...$.model.admin,
+        selectedId: id,
+        draft: null,
+        confirm: null,
+        error: "",
+        errorSticky: false,
+        addMemberDeviceId: "",
+        addMemberMode: "both",
+        createdSecret: null,
+        copiedSecret: false
+      }
+    }),
+    AdminOpenedDraft: ($, { draft }) => $.evolve({
+      admin: {
+        ...$.model.admin,
+        draft,
+        confirm: null,
+        error: "",
+        errorSticky: false,
+        createdSecret: null,
+        copiedSecret: false
+      }
+    }),
+    AdminCancelledDraft: ($) => $.evolve({
+      admin: { ...$.model.admin, draft: null, error: "", errorSticky: false }
+    }),
+    AdminUpdatedRegisterName: ($, { value }) => {
+      if ($.model.admin.draft?.kind !== "register-device") return $.model
+      return $.evolve({ admin: { ...$.model.admin, draft: { ...$.model.admin.draft, name: value } } })
+    },
+    AdminUpdatedRegisterCert: ($, { value }) => {
+      if ($.model.admin.draft?.kind !== "register-device") return $.model
+      return $.evolve({ admin: { ...$.model.admin, draft: { ...$.model.admin.draft, certificate: value } } })
+    },
+    AdminSubmittedRegisterDevice: ($) => {
+      const draft = $.model.admin.draft
+      if (draft?.kind !== "register-device" || $.model.admin.busy !== null) return $.model
+      const name = draft.name.trim()
+      if (!name || !draft.certificate.trim()) return $.model
+      return $.evolve({
+        toast: "",
+        admin: { ...$.model.admin, busy: "register-device", error: "", errorSticky: false }
+      }).run(RegisterAdminDevice.make({ name, certificate: draft.certificate }))
+    },
+    AdminSucceededRegisterDevice: ($, { id, name }) => $.evolve({
+      toast: `Registered local user ${name}.`,
+      admin: { ...$.model.admin, busy: null, draft: null, selectedId: id, error: "", errorSticky: false }
+    }).run(DismissToast.make({})).run(LoadAdminData.make({})),
+    AdminRequestedDisableDevice: ($, { id, label }) => $.evolve({
+      admin: { ...$.model.admin, confirm: { kind: "disable-device", id, label }, error: "", errorSticky: false }
+    }),
+    AdminEnabledDevice: ($, { id, label }) => {
+      if ($.model.admin.busy !== null) return $.model
+      return $.evolve({
+        toast: "",
+        admin: { ...$.model.admin, busy: `device-status:${id}`, confirm: null, error: "", errorSticky: false }
+      }).run(UpdateDeviceStatus.make({ id, enabled: true, label }))
+    },
+    AdminUpdatedChannelName: ($, { value }) => {
+      if ($.model.admin.draft?.kind !== "create-channel") return $.model
+      return $.evolve({ admin: { ...$.model.admin, draft: { ...$.model.admin.draft, name: value } } })
+    },
+    AdminSubmittedCreateChannel: ($) => {
+      const draft = $.model.admin.draft
+      if (draft?.kind !== "create-channel" || $.model.admin.busy !== null) return $.model
+      const name = draft.name.trim()
+      if (!name) return $.model
+      return $.evolve({
+        toast: "",
+        admin: { ...$.model.admin, busy: "create-channel", error: "", errorSticky: false }
+      }).run(CreateAdminChannel.make({ name }))
+    },
+    AdminSucceededCreateChannel: ($, { name }) => $.evolve({
+      toast: `Created channel ${name}.`,
+      admin: { ...$.model.admin, busy: null, draft: null, selectedId: name, error: "", errorSticky: false }
+    }).run(DismissToast.make({})).run(LoadAdminData.make({})),
+    AdminChangedGrant: ($, { channel, deviceId, deviceLabel, mode }) => {
+      if ($.model.admin.busy !== null) return $.model
+      if (mode === "none") {
+        return $.evolve({
+          admin: {
+            ...$.model.admin,
+            confirm: { kind: "remove-grant", channel, deviceId, deviceLabel },
+            error: "",
+            errorSticky: false
+          }
+        })
+      }
+      return $.evolve({
+        toast: "",
+        admin: { ...$.model.admin, busy: `grant:${channel}:${deviceId}`, confirm: null, error: "", errorSticky: false }
+      }).run(UpdateChannelGrant.make({ channel, deviceId, deviceLabel, mode }))
+    },
+    AdminChangedAddMemberDevice: ($, { id }) => $.evolve({
+      admin: { ...$.model.admin, addMemberDeviceId: id }
+    }),
+    AdminChangedAddMemberMode: ($, { mode }) => $.evolve({
+      admin: { ...$.model.admin, addMemberMode: mode }
+    }),
+    AdminSubmittedAddMember: ($, { channel }) => {
+      const { addMemberDeviceId, addMemberMode, busy, devices } = $.model.admin
+      if (busy !== null || !addMemberDeviceId) return $.model
+      const device = devices.find((d) => d.id === addMemberDeviceId)
+      const deviceLabel = device?.name ?? addMemberDeviceId.slice(0, 8)
+      return $.evolve({
+        toast: "",
+        admin: { ...$.model.admin, busy: `grant:${channel}:${addMemberDeviceId}`, error: "", errorSticky: false }
+      }).run(UpdateChannelGrant.make({ channel, deviceId: addMemberDeviceId, deviceLabel, mode: addMemberMode }))
+    },
+    AdminUpdatedEnrollmentName: ($, { value }) => {
+      if ($.model.admin.draft?.kind !== "create-enrollment") return $.model
+      return $.evolve({ admin: { ...$.model.admin, draft: { ...$.model.admin.draft, name: value } } })
+    },
+    AdminUpdatedEnrollmentUid: ($, { value }) => {
+      if ($.model.admin.draft?.kind !== "create-enrollment") return $.model
+      return $.evolve({ admin: { ...$.model.admin, draft: { ...$.model.admin.draft, uid: value } } })
+    },
+    AdminUpdatedEnrollmentTtl: ($, { seconds }) => {
+      if ($.model.admin.draft?.kind !== "create-enrollment") return $.model
+      return $.evolve({ admin: { ...$.model.admin, draft: { ...$.model.admin.draft, ttlSeconds: seconds } } })
+    },
+    AdminSubmittedCreateEnrollment: ($) => {
+      const draft = $.model.admin.draft
+      if (draft?.kind !== "create-enrollment" || $.model.admin.busy !== null) return $.model
+      const name = draft.name.trim()
+      if (!name) return $.model
+      return $.evolve({
+        toast: "",
+        admin: { ...$.model.admin, busy: "create-enrollment", error: "", errorSticky: false }
+      }).run(CreateAdminEnrollment.make({ name, uid: draft.uid.trim(), ttlSeconds: draft.ttlSeconds }))
+    },
+    AdminSucceededCreateEnrollment: ($, { created }) => $.evolve({
+      toast: `Created enrollment grant ${created.name}.`,
+      admin: {
+        ...$.model.admin,
+        busy: null,
+        draft: null,
+        selectedId: created.name,
+        createdSecret: created,
+        copiedSecret: false,
+        error: "",
+        errorSticky: false
+      }
+    }).run(DismissToast.make({})).run(LoadAdminData.make({})),
+    AdminCopiedSecret: ($, { secret }) => $.evolve({
+      admin: { ...$.model.admin }
+    }).run(CopyAdminSecret.make({ secret })),
+    AdminCopySecretDone: ($, { ok }) => $.evolve({
+      toast: ok ? "Copied enrollment secret to clipboard." : "Clipboard unavailable. Copy the secret manually.",
+      admin: { ...$.model.admin, copiedSecret: ok }
+    }).run(DismissToast.make({})),
+    AdminDismissedSecret: ($) => $.evolve({
+      admin: { ...$.model.admin, createdSecret: null, copiedSecret: false }
+    }),
+    AdminRequestedDisableEnrollment: ($, { name }) => $.evolve({
+      admin: { ...$.model.admin, confirm: { kind: "disable-enrollment", name }, error: "", errorSticky: false }
+    }),
+    AdminConfirmedAction: ($) => {
+      const confirm = $.model.admin.confirm
+      if (!confirm || $.model.admin.busy !== null) return $.model
+      if (confirm.kind === "disable-device") {
+        return $.evolve({
+          toast: "",
+          admin: { ...$.model.admin, busy: `device-status:${confirm.id}`, error: "", errorSticky: false }
+        }).run(UpdateDeviceStatus.make({ id: confirm.id, enabled: false, label: confirm.label }))
+      }
+      if (confirm.kind === "remove-grant") {
+        return $.evolve({
+          toast: "",
+          admin: { ...$.model.admin, busy: `grant:${confirm.channel}:${confirm.deviceId}`, error: "", errorSticky: false }
+        }).run(UpdateChannelGrant.make({
+          channel: confirm.channel,
+          deviceId: confirm.deviceId,
+          deviceLabel: confirm.deviceLabel,
+          mode: "none"
+        }))
+      }
+      return $.evolve({
+        toast: "",
+        admin: { ...$.model.admin, busy: `disable-enrollment:${confirm.name}`, error: "", errorSticky: false }
+      }).run(DisableAdminEnrollment.make({ name: confirm.name }))
+    },
+    AdminCancelledConfirm: ($) => $.evolve({
+      admin: { ...$.model.admin, confirm: null }
+    }),
+    AdminMutationSucceeded: ($, { toast }) => $.evolve({
+      toast,
+      admin: { ...$.model.admin, busy: null, confirm: null, addMemberDeviceId: "", error: "", errorSticky: false }
+    }).run(DismissToast.make({})).run(LoadAdminData.make({})),
+    AdminMutationFailed: ($, { reason }) => $.evolve({
+      admin: { ...$.model.admin, busy: null, confirm: null, error: reason, errorSticky: true }
+    })
   },
   subscriptions: () => [
     Subscription.make("snapshot", null, () => Stream.tick("1 second").pipe(
@@ -778,6 +1192,9 @@ const Interface = Html.component({
           return Message.PollFailed()
         }
       }))
+    )),
+    Subscription.make("admin-refresh", null, () => Stream.tick("5 seconds").pipe(
+      Stream.map(() => Message.AdminTick())
     )),
     Subscription.make("map-selected", null, () => Stream.fromEventListener<CustomEvent<Selection>>(window, "map-selected")
       .pipe(Stream.map(({ detail }) => Message.Selected(detail)))),
@@ -811,16 +1228,59 @@ const Interface = Html.component({
     const pending = model.sending ? "Sharing…" : withdrawing ? "Withdrawing…" : null
     const showPendingToast = pending && (model.sending ? !draft : !point || point.uid !== model.withdrawing)
 
-    return h.div.class("interface-frame").children(
+    const inAdmin = model.workspace === "admin" && Boolean(model.isAdmin)
+
+    return h.div.class("interface-frame", inAdmin && "admin-active").children(
       h.header.class("top-bar").children(
         h.div.class("brand").children(h.span.class("brand-mark").attr("aria-hidden", "true").children(h.span()), h.span("Rusty TAK")),
-        h.h1("Live map"),
+        model.isAdmin
+          ? h.nav.class("workspace-nav").attr("aria-label", "Workspace").children(
+            h.button.attr("aria-current", !inAdmin ? "page" : "false")
+              .on("click", Message.SwitchedWorkspace({ workspace: "map" })).children("Map"),
+            h.button.attr("aria-current", inAdmin ? "page" : "false")
+              .on("click", Message.SwitchedWorkspace({ workspace: "admin" })).children("Admin")
+          )
+          : h.h1("Live map"),
         h.div.class("link-status", model.status).attr("role", "status").children(
           h.span.class("status-light"),
           model.status === "live" ? "Connected" : model.status === "denied" ? "Access denied" : "Reconnecting"
         )
       ),
-      h.aside.class("workspace-rail", draft !== null && "draft-active").attr("aria-label", "Map items").children(
+      inAdmin && renderAdminWorkspace(
+        h,
+        model.admin,
+        { timestamp, pendingLabel },
+        {
+          selectSection: (section) => Message.AdminSelectedSection({ section }),
+          refresh: () => Message.AdminRefreshRequested(),
+          search: (query) => Message.AdminSearched({ query }),
+          selectItem: (id) => Message.AdminSelectedItem({ id }),
+          openDraft: (draft) => Message.AdminOpenedDraft({ draft }),
+          cancelDraft: () => Message.AdminCancelledDraft(),
+          updateRegisterName: (value) => Message.AdminUpdatedRegisterName({ value }),
+          updateRegisterCert: (value) => Message.AdminUpdatedRegisterCert({ value }),
+          submitRegisterDevice: () => Message.AdminSubmittedRegisterDevice(),
+          requestDisableDevice: (id, label) => Message.AdminRequestedDisableDevice({ id, label }),
+          confirmAction: () => Message.AdminConfirmedAction(),
+          cancelConfirm: () => Message.AdminCancelledConfirm(),
+          enableDevice: (id, label) => Message.AdminEnabledDevice({ id, label }),
+          updateChannelName: (value) => Message.AdminUpdatedChannelName({ value }),
+          submitCreateChannel: () => Message.AdminSubmittedCreateChannel(),
+          changeGrant: (channel, deviceId, deviceLabel, mode) =>
+            Message.AdminChangedGrant({ channel, deviceId, deviceLabel, mode }),
+          changeAddMemberDevice: (id) => Message.AdminChangedAddMemberDevice({ id }),
+          changeAddMemberMode: (mode) => Message.AdminChangedAddMemberMode({ mode }),
+          submitAddMember: (channel) => Message.AdminSubmittedAddMember({ channel }),
+          updateEnrollmentName: (value) => Message.AdminUpdatedEnrollmentName({ value }),
+          updateEnrollmentUid: (value) => Message.AdminUpdatedEnrollmentUid({ value }),
+          updateEnrollmentTtl: (seconds) => Message.AdminUpdatedEnrollmentTtl({ seconds }),
+          submitCreateEnrollment: () => Message.AdminSubmittedCreateEnrollment(),
+          copySecret: (secret) => Message.AdminCopiedSecret({ secret }),
+          dismissSecret: () => Message.AdminDismissedSecret(),
+          requestDisableEnrollment: (name) => Message.AdminRequestedDisableEnrollment({ name })
+        }
+      ),
+      !inAdmin && h.aside.class("workspace-rail", draft !== null && "draft-active").attr("aria-label", "Map items").children(
         !draft && h.nav.class("workspace-panels").attr("aria-label", "Browse map items").children(
           h.button.attr("aria-pressed", `${panel === "tracks"}`).on("click", Message.OpenedPanel({ panel: "tracks" }))
             .children("Tracks", h.span.class("panel-count").attr("aria-hidden", "true").children(String(model.tracks.length))),
@@ -935,7 +1395,7 @@ const Interface = Html.component({
           )
         )
       ),
-      h.div.class("map-tools", (placement !== null || (draft !== null && draft.kind !== "spot")) && "placing").children(
+      !inAdmin && h.div.class("map-tools", (placement !== null || (draft !== null && draft.kind !== "spot")) && "placing").children(
         h.div.class("map-toolbar").attr("role", "group").attr("aria-label", "Map tools").children(
           channels.length > 0 && !draft && h.div.class("toolbar-group").children(
             h.button.class("control", "primary").attr("aria-expanded", `${pickerOpen}`)

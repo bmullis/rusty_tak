@@ -55,7 +55,12 @@ async def verify(directory):
                     assert page.status == 200
                     origin = page.url.removesuffix("/map/")
                 with browser.open(origin + "/map/api/tracks", timeout=3) as response:
-                    tracks = json.load(response)["tracks"]
+                    snapshot = json.load(response)
+                    assert snapshot["isAdmin"] is True, snapshot
+                    tracks = snapshot["tracks"]
+                with browser.open(origin + "/map/api/admin/status", timeout=3) as response:
+                    admin_status = json.load(response)
+                    assert admin_status["ready"] is True, admin_status
                 matches = [track for track in tracks if track["uid"] == "fixture"]
                 assert len(matches) == 1, tracks
                 assert matches[0]["label"] == "MCP & CLI" and matches[0]["latitude"] == 35.3
