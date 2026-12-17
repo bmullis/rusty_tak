@@ -56,11 +56,13 @@ class LocalMap:
         return context
 
     def start(self, tiles=None, *, basemap=None, map_host="127.0.0.1", points=None, cot_port=0,
-              map_port=0, server=("server.pem", "server.key"), client_ca="ca.pem"):
-        """Start Rusty TAK. `points` names a point store, initialized on first use."""
+              map_port=0, https_port=None, missions=False, packages=None, profiles=None,
+              plugins=None, server=("server.pem", "server.key"), client_ca="ca.pem"):
+        """Start Rusty TAK. Optional stores are passed through when configured."""
         self.start_options = dict(tiles=tiles, basemap=basemap, map_host=map_host, points=points,
-                                  cot_port=cot_port, map_port=map_port, server=server,
-                                  client_ca=client_ca)
+                                  cot_port=cot_port, map_port=map_port, https_port=https_port,
+                                  missions=missions, packages=packages, profiles=profiles,
+                                  plugins=plugins, server=server, client_ca=client_ca)
         map_bind = f"[{map_host}]:{map_port}" if ":" in map_host else f"{map_host}:{map_port}"
         args = [
             self.binary, "--bind", f"127.0.0.1:{cot_port}", "--map-bind", map_bind,
@@ -75,11 +77,25 @@ class LocalMap:
             if not (self.dir / points).exists():
                 self.command(self.binary, "point", "init", "--store", points)
             args.extend(("--point-store", points))
+        if https_port is not None:
+            args.extend(("--https-bind", f"127.0.0.1:{https_port}", "--enrollment-ca-key", "ca.key"))
+        if missions:
+            args.extend(("--missions", "enabled"))
+        if packages:
+            args.extend(("--package-store", str(packages), "--package-origin", "https://localhost:8443"))
+        if profiles:
+            args.extend(("--profile-store", str(profiles)))
+        if plugins:
+            args.extend(("--plugin-store", str(plugins)))
         stderr = (self.dir / "server.log").open("a")
         self.server = subprocess.Popen(args, cwd=self.dir, stdout=subprocess.PIPE,
                                        stderr=stderr, text=True)
         stderr.close()
-        for prefix, attr in (("Listening on ", "cot_port"), ("Browser map listening on ", "map_port")):
+        expected = [("Listening on ", "cot_port")]
+        if https_port is not None:
+            expected.append(("HTTPS listening on ", "https_port"))
+        expected.append(("Browser map listening on ", "map_port"))
+        for prefix, attr in expected:
             line = self.server.stdout.readline().strip()
             if not line.startswith(prefix):
                 self.stop()

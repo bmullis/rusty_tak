@@ -15,7 +15,7 @@
 
 | Method & Path | Purpose |
 | --- | --- |
-| `GET /map/api/admin/status` | Live server readiness, connection limit, active connections/sessions, accepted/closed/rejected/delivered/dropped/pending counts from `monitor::Monitor`, and device/channel/enrollment inventory counts. |
+| `GET /map/api/admin/status` | Live server readiness, connection limit, active connections/sessions, accepted/closed/rejected/delivered/dropped/pending counts from `monitor::Monitor`, core device/channel/enrollment counts, and optional mission/package/profile/plugin configured counts. |
 | `GET /map/api/admin/devices` | List registered devices (`id`, optional local `name`, `enabled`, `admin`, `source`, and per-channel directional `grants`). |
 | `POST /map/api/admin/devices` | Atomically register a new local user (`name` + leaf `certificate` PEM). Rejects duplicates and never re-enables or grants admin. |
 | `POST /map/api/admin/devices/{id}/status` | Enable or disable a device (`{ enabled: bool }`). Disabling closes active CoT sessions via the device store watcher. |
@@ -25,10 +25,16 @@
 | `GET /map/api/admin/enrollments` | List enrollment scopes (`name`, `uid`, `expiresAt`, `enabled`, `expired`, `directory`, `issuedCount`, `channels`) without exposing salt or verifier. |
 | `POST /map/api/admin/enrollments` | Create a local enrollment grant (`name`, optional `uid`, optional `ttlSeconds` or `expiresAt`). Generates a 256-bit hex secret returned once in the `201` response and stored only as a PBKDF2-HMAC-SHA256 verifier. |
 | `POST /map/api/admin/enrollments/{name}/disable` | Disable an enrollment grant and any certificates issued under it. |
+| `GET /map/api/admin/missions` | List missions (`configured: bool`, description, bound channel, creator/owner, subscriptions, active package/marker contents) without exposing mission bearer tokens or raw CoT XML. |
+| `PUT /map/api/admin/missions/{name}/channel` | Atomically rebind an existing mission to another configured channel (`{ channel }`). Enforces same-origin `Origin`, JSON `Content-Type`, and strict unknown-field rejection. |
+| `GET /map/api/admin/packages` | List uploaded data packages (`configured: bool`, SHA-256 hash, filename, MIME type, byte size, uploader/creator, channel, submitted timestamp, keywords) without reading archive blobs. |
+| `GET /map/api/admin/profiles` | List assigned device profiles (`configured: bool`, label, assigned device fingerprint/name/status, channels, archive SHA-256, byte size, and central-directory member names without extracting bytes). |
+| `GET /map/api/admin/plugins` | List registered ATAK plugins (`configured: bool`, package ID, version/revision, channel, repository, TAK prerequisite, min SDK, APK byte size, and pinned SHA-256). |
+| `GET /map/api/admin/audit` | Query the bounded in-memory ring buffer (last 500 sanitized `audit_v1` records, newest first) with optional `event`, `outcome`, `actor`, and `limit` (`1..=200`) filters. Emits `operator_audit_read` to stderr without re-buffering to avoid self-poll feedback loops. |
 
 ## Workspace integration and staged roadmap
 
 Switching between `Map` and `Admin` keeps the MapLibre instance mounted underneath the Admin overlay (`inert` and `aria-hidden` while in Admin, resized on return), preserving zoom, basemap, and map state. Inside Admin, desktop screens use a left section navigation rail, a center searchable resource list, and a right Inspector/Draft rail; narrow screens stack cleanly with `44 px` targets and zero horizontal overflow. Destructive actions (Disable device, Disable enrollment grant, Remove channel access) require explicit inline confirmation in the Inspector.
 
 - **Stage 1 — Core Operations**: Overview (live monitor + counts), Devices (search, inspect, register local user, channel grants, enable/disable), Channels (list, create, member grant editor), and Enrollment (list, create with one-time secret reveal, disable).
-- **Stage 2 — Missions, Packages, Profiles, Plugins & Audit Log**: Extend the same `Admin` section rail and `/map/api/admin/*` surface to manage missions, data packages, device profiles, ATAK plugins, and a filterable operator audit log view.
+- **Stage 2 — Missions, Packages, Profiles, Plugins & Audit Log**: Extended the `Admin` section rail into grouped **Core Operations** and **Content & Audit** sections, wired optional mission/package/profile/plugin stores into `BrowserMap` with clean `{ configured: false }` responses when omitted, added a bounded 500-entry thread-safe `audit_v1` ring buffer in `src/audit.rs`, and added Mission channel binding, copyable SHA-256 hashes, and filterable Audit Log inspection.

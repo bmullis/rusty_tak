@@ -25,6 +25,22 @@ pub struct Store {
     path: PathBuf,
 }
 
+pub(crate) struct Summary {
+    pub filename: String,
+    pub package: String,
+    pub name: String,
+    pub version: String,
+    pub revision: u64,
+    pub channel: String,
+    pub repository: String,
+    pub description: String,
+    pub tak_prerequisite: String,
+    pub min_sdk: u64,
+    pub hash: String,
+    pub size_bytes: i64,
+    pub icon_bytes: i64,
+}
+
 fn token(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 128
@@ -200,6 +216,57 @@ impl Store {
             .map_err(error)?;
         crate::audit::record("plugin_catalog", "removed", None, None);
         Ok(())
+    }
+    pub(crate) fn count(&self) -> io::Result<i64> {
+        self.connect(false)?
+            .query_row("SELECT COUNT(*) FROM plugins", [], |r| r.get(0))
+            .map_err(error)
+    }
+    pub(crate) fn list(&self) -> io::Result<Vec<Summary>> {
+        let db = self.connect(false)?;
+        let mut stmt = db
+            .prepare(
+                "SELECT filename, channel, repository, metadata, length(artifact), length(icon)
+                 FROM plugins
+                 ORDER BY filename
+                 LIMIT 256",
+            )
+            .map_err(error)?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, i64>(4)?,
+                    r.get::<_, i64>(5)?,
+                ))
+            })
+            .map_err(error)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (filename, channel, repository, text, size_bytes, icon_bytes) =
+                row.map_err(error)?;
+            let meta: Value = serde_json::from_str(&text).map_err(error)?;
+            metadata(&meta)?;
+            out.push(Summary {
+                filename,
+                package: field(&meta, "package")?.to_owned(),
+                name: field(&meta, "name")?.to_owned(),
+                version: field(&meta, "version")?.to_owned(),
+                revision: meta["revision"].as_u64().unwrap_or(0),
+                channel,
+                repository,
+                description: field(&meta, "description")?.to_owned(),
+                tak_prerequisite: field(&meta, "tak_prerequisite")?.to_owned(),
+                min_sdk: meta["min_sdk"].as_u64().unwrap_or(0),
+                hash: field(&meta, "sha256")?.to_owned(),
+                size_bytes,
+                icon_bytes,
+            });
+        }
+        Ok(out)
     }
     pub fn route(&self, devices: &device::Store, request: &Request) -> Response {
         match self.execute(devices, request) {

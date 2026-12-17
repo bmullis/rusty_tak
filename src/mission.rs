@@ -54,6 +54,63 @@ impl Missions {
         self.packages = packages;
         self
     }
+    /// Count configured missions in the shared device store.
+    pub(crate) fn count(&self) -> io::Result<i64> {
+        let db = self.devices.connect(false)?;
+        db.query_row("SELECT COUNT(*) FROM missions", [], |r| r.get(0))
+            .map_err(io::Error::other)
+    }
+    /// Atomically rebind an existing mission to another configured channel.
+    pub(crate) fn set_channel(&self, name: &str, channel: &str) -> io::Result<()> {
+        if name.is_empty()
+            || name.len() > 255
+            || name.contains('/')
+            || name.chars().any(char::is_control)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid mission name",
+            ));
+        }
+        crate::channel::validate_name(channel)?;
+        let mut db = self.devices.connect(true)?;
+        let tx = db
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(io::Error::other)?;
+        let Some(metadata_raw): Option<String> = tx
+            .query_row("SELECT metadata FROM missions WHERE name=?1", [name], |r| {
+                r.get(0)
+            })
+            .optional()
+            .map_err(io::Error::other)?
+        else {
+            return Err(io::Error::new(io::ErrorKind::NotFound, "unknown mission"));
+        };
+        let Some(group_id): Option<i64> = tx
+            .query_row("SELECT rowid FROM channels WHERE name=?1", [channel], |r| {
+                r.get(0)
+            })
+            .optional()
+            .map_err(io::Error::other)?
+        else {
+            return Err(io::Error::new(io::ErrorKind::NotFound, "unknown channel"));
+        };
+        let mut metadata: Value = serde_json::from_str(&metadata_raw).map_err(io::Error::other)?;
+        metadata["groups"] = json!([{"id": group_id, "name": channel}]);
+        tx.execute(
+            "UPDATE missions SET channel=?1, metadata=?2 WHERE name=?3",
+            params![channel, metadata.to_string(), name],
+        )
+        .map_err(io::Error::other)?;
+        tx.commit().map_err(io::Error::other)?;
+        crate::audit::record(
+            "mission_channel",
+            "committed",
+            Some(&device::identity(name.as_bytes())),
+            None,
+        );
+        Ok(())
+    }
     /// Snapshot accepted marker frames under the authenticated author. HTTPS
     /// authorization, not the event's UID, controls mission attachment.
     pub fn observe(&self, leaf: &[u8], event: &[u8]) -> io::Result<()> {

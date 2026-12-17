@@ -7,9 +7,10 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url"
 import "./tokens.css"
 import "./style.css"
 import {
-  AdminDraft, AdminSection, AdminSnapshot, AdminState, ChannelMode, CreatedEnrollmentSecret, GrantMode,
-  fetchAdminSnapshot, initialAdminState, postCreateChannel, postCreateEnrollment, postDeviceStatus,
-  postDisableEnrollment, postRegisterDevice, putChannelGrant, renderAdminWorkspace
+  AdminAuditPayload, AdminDraft, AdminSection, AdminSnapshot, AdminState, AuditFilter, ChannelMode,
+  CreatedEnrollmentSecret, GrantMode, defaultAuditFilter, fetchAdminSnapshot, fetchAuditLog,
+  initialAdminState, postCreateChannel, postCreateEnrollment, postDeviceStatus,
+  postDisableEnrollment, postRegisterDevice, putChannelGrant, putMissionChannel, renderAdminWorkspace
 } from "./admin"
 import type { ExpressionSpecification, GeoJSONSource } from "maplibre-gl"
 
@@ -523,6 +524,7 @@ const Message = UiSchema.TaggedEnum({
   AdminSelectedSection: { section: AdminSection },
   AdminRefreshRequested: {},
   AdminLoaded: { snapshot: AdminSnapshot },
+  AdminAuditLoaded: { audit: AdminAuditPayload },
   AdminLoadFailed: { reason: Schema.String, forbidden: Schema.Boolean },
   AdminSearched: { query: Schema.String },
   AdminSelectedItem: { id: Schema.NullOr(Schema.String) },
@@ -550,6 +552,12 @@ const Message = UiSchema.TaggedEnum({
   AdminCopySecretDone: { ok: Schema.Boolean },
   AdminDismissedSecret: {},
   AdminRequestedDisableEnrollment: { name: Schema.String },
+  AdminChangedMissionChannel: { channel: Schema.String },
+  AdminSubmittedMissionChannel: { name: Schema.String, channel: Schema.String },
+  AdminCopiedHash: { hash: Schema.String, label: Schema.String },
+  AdminCopyHashDone: { hash: Schema.String, label: Schema.String, ok: Schema.Boolean },
+  AdminChangedAuditFilter: { field: Schema.Literals(["event", "outcome", "actor"]), value: Schema.String },
+  AdminClearedAuditFilters: {},
   AdminConfirmedAction: {},
   AdminCancelledConfirm: {},
   AdminMutationSucceeded: { toast: Schema.String },
@@ -558,11 +566,37 @@ const Message = UiSchema.TaggedEnum({
 const DismissToast = Command.make("workspace/DismissToast", { args: {}, mode: "switch" },
   () => Effect.sleep("5 seconds").pipe(Effect.as(Message.DismissedToast())))
 
-const LoadAdminData = Command.make("admin/Load", { args: {}, mode: "switch" }, () =>
-  Effect.promise(() => fetchAdminSnapshot()).pipe(Effect.map((result) =>
+const LoadAdminData = Command.make("admin/Load", { args: { auditFilter: AuditFilter }, mode: "switch" }, ({ auditFilter }) =>
+  Effect.promise(() => fetchAdminSnapshot(auditFilter)).pipe(Effect.map((result) =>
     result.ok
       ? Message.AdminLoaded({ snapshot: result.data })
       : Message.AdminLoadFailed({ reason: result.error, forbidden: result.status === 401 || result.status === 403 }))))
+
+const LoadAdminAudit = Command.make("admin/LoadAudit", { args: { auditFilter: AuditFilter }, mode: "switch" }, ({ auditFilter }) =>
+  Effect.promise(() => fetchAuditLog(auditFilter)).pipe(Effect.map((result) =>
+    result.ok
+      ? Message.AdminAuditLoaded({ audit: result.data })
+      : Message.AdminLoadFailed({ reason: result.error, forbidden: result.status === 401 || result.status === 403 }))))
+
+const UpdateMissionChannel = Command.make("admin/SetMissionChannel", {
+  args: { name: Schema.String, channel: Schema.String }
+}, ({ name, channel }) =>
+  Effect.promise(() => putMissionChannel(name, channel)).pipe(Effect.map((result) =>
+    result.ok
+      ? Message.AdminMutationSucceeded({ toast: `Bound mission ${name} to ${channel}.` })
+      : Message.AdminMutationFailed({ reason: result.error }))))
+
+const CopyAdminHash = Command.make("admin/CopyHash", {
+  args: { hash: Schema.String, label: Schema.String }
+}, ({ hash, label }) =>
+  Effect.promise(async () => {
+    try {
+      await navigator.clipboard.writeText(hash)
+      return Message.AdminCopyHashDone({ hash, label, ok: true })
+    } catch {
+      return Message.AdminCopyHashDone({ hash, label, ok: false })
+    }
+  }))
 
 const RegisterAdminDevice = Command.make("admin/RegisterDevice", {
   args: { name: Schema.String, certificate: Schema.String }
@@ -906,16 +940,21 @@ const Interface = Html.component({
           menu: null,
           placement: null,
           admin: { ...$.model.admin, loading: true, error: "", errorSticky: false }
-        }).run(SetMapVisibility.make({ hidden: true })).run(LoadAdminData.make({}))
+        }).run(SetMapVisibility.make({ hidden: true })).run(LoadAdminData.make({ auditFilter: $.model.admin.auditFilter }))
       }
       return $.evolve({
         workspace: "map",
-        admin: { ...$.model.admin, createdSecret: null, copiedSecret: false, confirm: null }
+        admin: { ...$.model.admin, createdSecret: null, copiedSecret: false, copiedHash: null, confirm: null }
       }).run(SetMapVisibility.make({ hidden: false }))
     },
     AdminTick: ($) => {
       if ($.model.workspace !== "admin" || !$.model.isAdmin || $.model.admin.busy !== null) return $.model
-      return $.evolve({ admin: { ...$.model.admin, loading: true } }).run(LoadAdminData.make({}))
+      if ($.model.admin.section === "audit") {
+        return $.evolve({ admin: { ...$.model.admin, loading: true } })
+          .run(LoadAdminAudit.make({ auditFilter: $.model.admin.auditFilter }))
+      }
+      return $.evolve({ admin: { ...$.model.admin, loading: true } })
+        .run(LoadAdminData.make({ auditFilter: $.model.admin.auditFilter }))
     },
     AdminSelectedSection: ($, { section }) => {
       const admin = {
@@ -929,21 +968,37 @@ const Interface = Html.component({
         errorSticky: false,
         addMemberDeviceId: "",
         addMemberMode: "both" as const,
+        missionChannelDraft: "",
         createdSecret: null,
         copiedSecret: false,
+        copiedHash: null,
         loading: true
       }
-      return $.evolve({ admin }).run(LoadAdminData.make({}))
+      if (section === "audit" && $.model.admin.loadedAt !== null) {
+        return $.evolve({ admin }).run(LoadAdminAudit.make({ auditFilter: admin.auditFilter }))
+      }
+      return $.evolve({ admin }).run(LoadAdminData.make({ auditFilter: admin.auditFilter }))
     },
-    AdminRefreshRequested: ($) => $.evolve({
-      admin: { ...$.model.admin, loading: true, busy: "refreshing", error: "", errorSticky: false }
-    }).run(LoadAdminData.make({})),
+    AdminRefreshRequested: ($) => {
+      const next = $.evolve({
+        admin: { ...$.model.admin, loading: true, busy: "refreshing", error: "", errorSticky: false }
+      })
+      if ($.model.admin.section === "audit") {
+        return next.run(LoadAdminAudit.make({ auditFilter: $.model.admin.auditFilter }))
+      }
+      return next.run(LoadAdminData.make({ auditFilter: $.model.admin.auditFilter }))
+    },
     AdminLoaded: ($, { snapshot }) => {
       const prev = $.model.admin
       const selectedStillExists = prev.selectedId !== null && (
         (prev.section === "devices" && snapshot.devices.some((d) => d.id === prev.selectedId)) ||
         (prev.section === "channels" && snapshot.channels.some((c) => c.name === prev.selectedId)) ||
-        (prev.section === "enrollments" && snapshot.enrollments.some((e) => e.name === prev.selectedId))
+        (prev.section === "enrollments" && snapshot.enrollments.some((e) => e.name === prev.selectedId)) ||
+        (prev.section === "missions" && snapshot.missions.some((m) => m.name === prev.selectedId)) ||
+        (prev.section === "packages" && snapshot.packages.some((p) => p.hash === prev.selectedId)) ||
+        (prev.section === "profiles" && snapshot.profiles.some((p) => p.identity === prev.selectedId)) ||
+        (prev.section === "plugins" && snapshot.plugins.some((p) => p.filename === prev.selectedId)) ||
+        (prev.section === "audit" && snapshot.audit.entries.some((e) => String(e.seq) === prev.selectedId))
       )
       return $.evolve({
         admin: {
@@ -957,7 +1012,36 @@ const Interface = Html.component({
           devices: snapshot.devices,
           channels: snapshot.channels,
           enrollments: snapshot.enrollments,
+          missionsConfigured: snapshot.missionsConfigured,
+          missions: snapshot.missions,
+          packagesConfigured: snapshot.packagesConfigured,
+          packages: snapshot.packages,
+          profilesConfigured: snapshot.profilesConfigured,
+          profiles: snapshot.profiles,
+          pluginsConfigured: snapshot.pluginsConfigured,
+          plugins: snapshot.plugins,
+          auditEntries: snapshot.audit.entries,
+          auditTotalBuffered: snapshot.audit.totalBuffered,
+          auditCapacity: snapshot.audit.capacity,
           selectedId: selectedStillExists ? prev.selectedId : null
+        }
+      })
+    },
+    AdminAuditLoaded: ($, { audit }) => {
+      const prev = $.model.admin
+      const selectedStillExists = prev.selectedId !== null
+        && prev.section === "audit"
+        && audit.entries.some((e) => String(e.seq) === prev.selectedId)
+      return $.evolve({
+        admin: {
+          ...prev,
+          loading: false,
+          busy: prev.busy === "refreshing" ? null : prev.busy,
+          error: prev.errorSticky ? prev.error : "",
+          auditEntries: audit.entries,
+          auditTotalBuffered: audit.totalBuffered,
+          auditCapacity: audit.capacity,
+          selectedId: prev.section === "audit" ? (selectedStillExists ? prev.selectedId : null) : prev.selectedId
         }
       })
     },
@@ -992,8 +1076,10 @@ const Interface = Html.component({
         errorSticky: false,
         addMemberDeviceId: "",
         addMemberMode: "both",
+        missionChannelDraft: "",
         createdSecret: null,
-        copiedSecret: false
+        copiedSecret: false,
+        copiedHash: null
       }
     }),
     AdminOpenedDraft: ($, { draft }) => $.evolve({
@@ -1031,7 +1117,7 @@ const Interface = Html.component({
     AdminSucceededRegisterDevice: ($, { id, name }) => $.evolve({
       toast: `Registered local user ${name}.`,
       admin: { ...$.model.admin, busy: null, draft: null, selectedId: id, error: "", errorSticky: false }
-    }).run(DismissToast.make({})).run(LoadAdminData.make({})),
+    }).run(DismissToast.make({})).run(LoadAdminData.make({ auditFilter: $.model.admin.auditFilter })),
     AdminRequestedDisableDevice: ($, { id, label }) => $.evolve({
       admin: { ...$.model.admin, confirm: { kind: "disable-device", id, label }, error: "", errorSticky: false }
     }),
@@ -1059,7 +1145,7 @@ const Interface = Html.component({
     AdminSucceededCreateChannel: ($, { name }) => $.evolve({
       toast: `Created channel ${name}.`,
       admin: { ...$.model.admin, busy: null, draft: null, selectedId: name, error: "", errorSticky: false }
-    }).run(DismissToast.make({})).run(LoadAdminData.make({})),
+    }).run(DismissToast.make({})).run(LoadAdminData.make({ auditFilter: $.model.admin.auditFilter })),
     AdminChangedGrant: ($, { channel, deviceId, deviceLabel, mode }) => {
       if ($.model.admin.busy !== null) return $.model
       if (mode === "none") {
@@ -1127,7 +1213,7 @@ const Interface = Html.component({
         error: "",
         errorSticky: false
       }
-    }).run(DismissToast.make({})).run(LoadAdminData.make({})),
+    }).run(DismissToast.make({})).run(LoadAdminData.make({ auditFilter: $.model.admin.auditFilter })),
     AdminCopiedSecret: ($, { secret }) => $.evolve({
       admin: { ...$.model.admin }
     }).run(CopyAdminSecret.make({ secret })),
@@ -1141,6 +1227,35 @@ const Interface = Html.component({
     AdminRequestedDisableEnrollment: ($, { name }) => $.evolve({
       admin: { ...$.model.admin, confirm: { kind: "disable-enrollment", name }, error: "", errorSticky: false }
     }),
+    AdminChangedMissionChannel: ($, { channel }) => $.evolve({
+      admin: { ...$.model.admin, missionChannelDraft: channel, error: "", errorSticky: false }
+    }),
+    AdminSubmittedMissionChannel: ($, { name, channel }) => {
+      if ($.model.admin.busy !== null || !channel) return $.model
+      return $.evolve({
+        toast: "",
+        admin: { ...$.model.admin, busy: `mission-channel:${name}`, error: "", errorSticky: false }
+      }).run(UpdateMissionChannel.make({ name, channel }))
+    },
+    AdminCopiedHash: ($, { hash, label }) => $.evolve({
+      admin: { ...$.model.admin }
+    }).run(CopyAdminHash.make({ hash, label })),
+    AdminCopyHashDone: ($, { hash, label, ok }) => $.evolve({
+      toast: ok ? `Copied ${label} to clipboard.` : `Clipboard unavailable. Copy the ${label} manually.`,
+      admin: { ...$.model.admin, copiedHash: ok ? hash : null }
+    }).run(DismissToast.make({})),
+    AdminChangedAuditFilter: ($, { field, value }) => {
+      const auditFilter = { ...$.model.admin.auditFilter, [field]: value }
+      return $.evolve({
+        admin: { ...$.model.admin, auditFilter, selectedId: null, loading: true, error: "", errorSticky: false }
+      }).run(LoadAdminAudit.make({ auditFilter }))
+    },
+    AdminClearedAuditFilters: ($) => {
+      const auditFilter = defaultAuditFilter
+      return $.evolve({
+        admin: { ...$.model.admin, auditFilter, query: "", selectedId: null, loading: true, error: "", errorSticky: false }
+      }).run(LoadAdminAudit.make({ auditFilter }))
+    },
     AdminConfirmedAction: ($) => {
       const confirm = $.model.admin.confirm
       if (!confirm || $.model.admin.busy !== null) return $.model
@@ -1171,8 +1286,16 @@ const Interface = Html.component({
     }),
     AdminMutationSucceeded: ($, { toast }) => $.evolve({
       toast,
-      admin: { ...$.model.admin, busy: null, confirm: null, addMemberDeviceId: "", error: "", errorSticky: false }
-    }).run(DismissToast.make({})).run(LoadAdminData.make({})),
+      admin: {
+        ...$.model.admin,
+        busy: null,
+        confirm: null,
+        addMemberDeviceId: "",
+        missionChannelDraft: "",
+        error: "",
+        errorSticky: false
+      }
+    }).run(DismissToast.make({})).run(LoadAdminData.make({ auditFilter: $.model.admin.auditFilter })),
     AdminMutationFailed: ($, { reason }) => $.evolve({
       admin: { ...$.model.admin, busy: null, confirm: null, error: reason, errorSticky: true }
     })
@@ -1277,7 +1400,12 @@ const Interface = Html.component({
           submitCreateEnrollment: () => Message.AdminSubmittedCreateEnrollment(),
           copySecret: (secret) => Message.AdminCopiedSecret({ secret }),
           dismissSecret: () => Message.AdminDismissedSecret(),
-          requestDisableEnrollment: (name) => Message.AdminRequestedDisableEnrollment({ name })
+          requestDisableEnrollment: (name) => Message.AdminRequestedDisableEnrollment({ name }),
+          changeMissionChannel: (channel) => Message.AdminChangedMissionChannel({ channel }),
+          submitMissionChannel: (name, channel) => Message.AdminSubmittedMissionChannel({ name, channel }),
+          copyHash: (hash, label) => Message.AdminCopiedHash({ hash, label }),
+          changeAuditFilter: (field, value) => Message.AdminChangedAuditFilter({ field, value }),
+          clearAuditFilters: () => Message.AdminClearedAuditFilters()
         }
       ),
       !inAdmin && h.aside.class("workspace-rail", draft !== null && "draft-active").attr("aria-label", "Map items").children(
