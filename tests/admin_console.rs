@@ -1,4 +1,4 @@
-//! Integration tests for the integrated Operator Admin Console (Stage 1).
+//! Integration tests for the integrated Operator Admin Console (Stage 1 & Stage 2).
 use base64::{Engine, engine::general_purpose::STANDARD};
 use rcgen::{
     BasicConstraints, Certificate, CertificateParams, DistinguishedName, DnType,
@@ -14,13 +14,14 @@ use rusty_tak::{
     enrollment::Enrollment,
     https::{self, Request},
     listener,
+    mission::Missions,
     monitor::Monitor,
-    server,
+    package, plugin, profile, server,
 };
 use serde_json::{Value, json};
 use std::{
     fs,
-    io::{Read, Write},
+    io::{Cursor, Read, Write},
     net::{SocketAddr, TcpStream},
     process::Command,
     sync::{
@@ -114,6 +115,17 @@ impl Fixture {
     }
 
     fn start_map(&self, monitor: Monitor) -> SocketAddr {
+        self.start_map_configured(monitor, None, None, None, None)
+    }
+
+    fn start_map_configured(
+        &self,
+        monitor: Monitor,
+        missions: Option<Missions>,
+        packages: Option<package::Store>,
+        profiles: Option<profile::Store>,
+        plugins: Option<plugin::Store>,
+    ) -> SocketAddr {
         let map = Arc::new(
             BrowserMap::open(
                 self.store.clone(),
@@ -122,7 +134,11 @@ impl Fixture {
                 None,
             )
             .unwrap()
-            .with_monitor(monitor),
+            .with_monitor(monitor)
+            .with_missions(missions)
+            .with_packages(packages)
+            .with_profiles(profiles)
+            .with_plugins(plugins),
         );
         let (listener, tls) = https::bind(
             "127.0.0.1:0".parse().unwrap(),
@@ -236,6 +252,12 @@ fn auth_csrf_and_capability_boundaries_on_every_admin_endpoint() {
         ("GET", "/map/api/admin/enrollments"),
         ("POST", "/map/api/admin/enrollments"),
         ("POST", "/map/api/admin/enrollments/kit/disable"),
+        ("GET", "/map/api/admin/missions"),
+        ("PUT", "/map/api/admin/missions/alpha/channel"),
+        ("GET", "/map/api/admin/packages"),
+        ("GET", "/map/api/admin/profiles"),
+        ("GET", "/map/api/admin/plugins"),
+        ("GET", "/map/api/admin/audit"),
     ];
     let ok_headers = [
         ("Origin", "https://localhost"),
@@ -951,4 +973,652 @@ fn rejects_unknown_json_fields_and_blocks_sibling_cascade_self_disable() {
     );
     assert_eq!(status, 409);
     assert!(fixture.store.is_admin(&sib_a_id).unwrap());
+}
+
+fn build_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let options =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    for (name, bytes) in entries {
+        writer.start_file(*name, options).unwrap();
+        writer.write_all(bytes).unwrap();
+    }
+    writer.finish().unwrap().into_inner()
+}
+
+#[test]
+fn stage2_unconfigured_stores_return_clean_empty_responses() {
+    let fixture = Fixture::new();
+    let admin = fixture.identity("admin", true);
+    fixture.store.set_admin(&admin.2, true).unwrap();
+    let addr = fixture.start_map(Monitor::default());
+    let admin_cfg = fixture.client_config(Some(&admin));
+
+    let (status, head, body) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "GET",
+        "/map/api/admin/status",
+        &[],
+        b"",
+    );
+    assert_eq!(status, 200);
+    assert!(head.contains("Cache-Control: no-store"));
+    let stat = parse_json(&body);
+    for key in ["missions", "packages", "profiles", "plugins"] {
+        assert_eq!(stat["counts"][key]["configured"], false, "{key}");
+        assert_eq!(stat["counts"][key]["total"], 0, "{key}");
+    }
+
+    for (path, list_key) in [
+        ("/map/api/admin/missions", "missions"),
+        ("/map/api/admin/packages", "packages"),
+        ("/map/api/admin/profiles", "profiles"),
+        ("/map/api/admin/plugins", "plugins"),
+    ] {
+        let (status, head, body) = https_request(addr, admin_cfg.clone(), "GET", path, &[], b"");
+        assert_eq!(status, 200, "{path}");
+        assert!(head.contains("Cache-Control: no-store"), "{path}");
+        let json = parse_json(&body);
+        assert_eq!(json["configured"], false, "{path}");
+        assert_eq!(json[list_key].as_array().unwrap().len(), 0, "{path}");
+    }
+
+    // Mutating unconfigured missions still rejects unknown JSON fields (400) and returns 409 for valid input
+    let ok_headers = [
+        ("Origin", "https://localhost"),
+        ("Content-Type", "application/json"),
+    ];
+    let (status, _, _) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "PUT",
+        "/map/api/admin/missions/alpha/channel",
+        &ok_headers,
+        br#"{"channel":"ops","extra":true}"#,
+    );
+    assert_eq!(status, 400);
+
+    let (status, _, _) = https_request(
+        addr,
+        admin_cfg,
+        "PUT",
+        "/map/api/admin/missions/alpha/channel",
+        &ok_headers,
+        br#"{"channel":"ops"}"#,
+    );
+    assert_eq!(status, 409);
+}
+
+#[test]
+fn stage2_populated_stores_mission_channel_bind_and_sanitized_audit_log() {
+    let fixture = Fixture::new();
+    let admin = fixture.identity("admin", true);
+    let operator_peer = fixture.identity("field-lead", true);
+    fixture.store.set_admin(&admin.2, true).unwrap();
+
+    // Seed channels and memberships via CLI helpers
+    let bin = env!("CARGO_BIN_EXE_rusty-tak");
+    let store_path = fixture.dir.path().join("devices.sqlite");
+    let store_arg = store_path.to_str().unwrap();
+    for ch in ["ops", "recon"] {
+        assert!(
+            Command::new(bin)
+                .args(["channel", "create", "--store", store_arg, "--name", ch])
+                .status()
+                .unwrap()
+                .success()
+        );
+    }
+    assert!(
+        Command::new(bin)
+            .args([
+                "channel",
+                "set",
+                "--store",
+                store_arg,
+                "--name",
+                "ops",
+                "--id",
+                &operator_peer.2,
+                "--mode",
+                "both",
+            ])
+            .status()
+            .unwrap()
+            .success()
+    );
+
+    // 1. Seed Data Packages store
+    let pkg_store = package::Store::init(&fixture.dir.path().join("packages.sqlite")).unwrap();
+    let pkg_zip = build_zip(&[("MANIFEST/manifest.xml", b"<MissionPackageManifest/>")]);
+    let pkg_hash = device::identity(&pkg_zip);
+    let boundary = "rustytakboundary";
+    let mut multipart_body = Vec::new();
+    multipart_body.extend_from_slice(
+        format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"assetfile\"; filename=\"team-overlay.zip\"\r\nContent-Type: application/zip\r\n\r\n"
+        )
+        .as_bytes(),
+    );
+    multipart_body.extend_from_slice(&pkg_zip);
+    multipart_body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    let upload_resp = pkg_store.handle(
+        &fixture.store,
+        Some(operator_peer.0.der()),
+        "https://localhost:8443",
+        package::Request {
+            method: "POST",
+            target: "/Marti/sync/missionupload?channel=ops&creatorUid=UID-LEAD-01",
+            content_type: &format!("multipart/form-data; boundary={boundary}"),
+            content_length: multipart_body.len(),
+            body: &mut &multipart_body[..],
+        },
+    );
+    assert_eq!(upload_resp.status, 200);
+
+    // 2. Seed Missions (in device store) with a mission, subscriber, package content, and marker UID
+    let missions = Missions::init(fixture.store.clone())
+        .unwrap()
+        .with_packages(Some(pkg_store.clone()));
+    missions
+        .bind_identity(&operator_peer.2, "UID-LEAD-01", "field-lead")
+        .unwrap();
+    let create_mission = missions.handle(Request {
+        method: "PUT".into(),
+        target: "/Marti/api/missions/alpha-ops?creatorUid=UID-LEAD-01&group=ops&description=North+sector+sync".into(),
+        headers: vec![],
+        body: vec![],
+        verified_client_leaf: Some(operator_peer.0.der().to_vec()),
+    });
+    assert_eq!(create_mission.status, 201);
+    let mission_token = parse_json(&create_mission.body)["data"][0]["token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(mission_token.len(), 64);
+
+    // Observe a marker and attach both the marker UID and uploaded package hash to alpha-ops
+    let marker_xml = b"<event version=\"2.0\" uid=\"MKR-CP-1\" type=\"b-m-p-s-m\" time=\"2026-12-17T12:00:00Z\" start=\"2026-12-17T12:00:00Z\" stale=\"2026-12-17T13:00:00Z\" how=\"h-g-i-g-o\"><point lat=\"35.01\" lon=\"-109.98\" hae=\"0\" ce=\"0\" le=\"0\"/><detail><contact callsign=\"CHECKPOINT-1\"/></detail></event>";
+    missions.observe(operator_peer.0.der(), marker_xml).unwrap();
+    let attach_resp = missions.handle(Request {
+        method: "PUT".into(),
+        target: "/Marti/api/missions/alpha-ops/contents?creatorUid=UID-LEAD-01".into(),
+        headers: vec![("content-type".into(), "application/json".into())],
+        body: serde_json::to_vec(&json!({
+            "hashes": [pkg_hash],
+            "uids": ["MKR-CP-1"],
+        }))
+        .unwrap(),
+        verified_client_leaf: Some(operator_peer.0.der().to_vec()),
+    });
+    assert_eq!(attach_resp.status, 200);
+
+    // 3. Seed Device Profiles store with a real ZIP profile
+    let prof_store = profile::Store::init(&fixture.dir.path().join("profiles.sqlite")).unwrap();
+    let prof_zip = build_zip(&[
+        ("manifest/manifest.xml", b"<MissionPackageManifest/>"),
+        ("prefs/tak.pref", b"<preferences/>"),
+    ]);
+    let prof_hash = device::identity(&prof_zip);
+    prof_store
+        .assign(
+            &fixture.store,
+            &operator_peer.2,
+            "north-field-kit",
+            &prof_zip,
+        )
+        .unwrap();
+
+    // 4. Seed Plugins store with a valid minimal APK ZIP + PNG icon
+    let plug_store = plugin::Store::init(&fixture.dir.path().join("plugins.sqlite")).unwrap();
+    let apk_zip = build_zip(&[
+        ("AndroidManifest.xml", b"manifest"),
+        ("classes.dex", b"dex"),
+    ]);
+    let apk_hash = device::identity(&apk_zip);
+    let png_icon = b"\x89PNG\r\n\x1a\nfake-png-body";
+    let plug_meta = json!({
+        "repository": "5.5.1",
+        "channel": "ops",
+        "package": "com.atakmap.android.mesh.plugin",
+        "filename": "mesh-plugin.apk",
+        "name": "Mesh Relay Plugin",
+        "version": "2.4.0",
+        "revision": 24,
+        "min_sdk": 26,
+        "description": "Local mesh telemetry bridge",
+        "tak_prerequisite": "com.atakmap.app@5.5.1.CIV",
+        "sha256": apk_hash,
+    });
+    plug_store.publish(&plug_meta, &apk_zip, png_icon).unwrap();
+
+    // Start BrowserMap wired with all 4 optional stores
+    let addr = fixture.start_map_configured(
+        Monitor::default(),
+        Some(missions),
+        Some(pkg_store),
+        Some(prof_store),
+        Some(plug_store),
+    );
+    let admin_cfg = fixture.client_config(Some(&admin));
+    let viewer = fixture.identity("viewer", true);
+    let viewer_cfg = fixture.client_config(Some(&viewer));
+    let ok_headers = [
+        ("Origin", "https://localhost"),
+        ("Content-Type", "application/json"),
+    ];
+
+    // Check /status counts reflect all 4 configured stores
+    let (status, _, body) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "GET",
+        "/map/api/admin/status",
+        &[],
+        b"",
+    );
+    assert_eq!(status, 200);
+    let stat = parse_json(&body);
+    for key in ["missions", "packages", "profiles", "plugins"] {
+        assert_eq!(stat["counts"][key]["configured"], true, "{key}");
+        assert_eq!(stat["counts"][key]["total"], 1, "{key}");
+    }
+
+    // Verify Missions GET + zero bearer-token / raw XML leakage
+    let (status, _, body) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "GET",
+        "/map/api/admin/missions",
+        &[],
+        b"",
+    );
+    assert_eq!(status, 200);
+    let body_text = String::from_utf8(body.clone()).unwrap();
+    assert!(
+        !body_text.contains(&mission_token),
+        "mission bearer token must never be exposed"
+    );
+    assert!(!body_text.contains("<event"));
+    let missions_json = parse_json(&body);
+    assert_eq!(missions_json["configured"], true);
+    assert_eq!(missions_json["missions"].as_array().unwrap().len(), 1);
+    let m = &missions_json["missions"][0];
+    assert_eq!(m["name"], "alpha-ops");
+    assert_eq!(m["channel"], "ops");
+    assert_eq!(m["description"], "North sector sync");
+    assert_eq!(m["subscriptionCount"], 1);
+    assert_eq!(m["contentCount"], 2);
+
+    // Mission channel bind: unknown field -> 400, unknown channel -> 404, valid -> 200
+    let (status, _, _) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "PUT",
+        "/map/api/admin/missions/alpha-ops/channel",
+        &ok_headers,
+        br#"{"channel":"recon","unexpected":1}"#,
+    );
+    assert_eq!(status, 400);
+
+    let (status, _, _) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "PUT",
+        "/map/api/admin/missions/alpha-ops/channel",
+        &ok_headers,
+        br#"{"channel":"nonexistent"}"#,
+    );
+    assert_eq!(status, 404);
+
+    let (status, _, body) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "PUT",
+        "/map/api/admin/missions/alpha-ops/channel",
+        &ok_headers,
+        br#"{"channel":"recon"}"#,
+    );
+    assert_eq!(status, 200);
+    assert_eq!(parse_json(&body)["channel"], "recon");
+
+    // Re-fetch missions and confirm channel changed to "recon"
+    let (status, _, body) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "GET",
+        "/map/api/admin/missions",
+        &[],
+        b"",
+    );
+    assert_eq!(status, 200);
+    assert_eq!(parse_json(&body)["missions"][0]["channel"], "recon");
+
+    // Verify Data Packages GET
+    let (status, _, body) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "GET",
+        "/map/api/admin/packages",
+        &[],
+        b"",
+    );
+    assert_eq!(status, 200);
+    let pkgs_json = parse_json(&body);
+    assert_eq!(pkgs_json["configured"], true);
+    assert_eq!(pkgs_json["packages"].as_array().unwrap().len(), 1);
+    assert_eq!(pkgs_json["packages"][0]["hash"], pkg_hash);
+    assert_eq!(pkgs_json["packages"][0]["filename"], "team-overlay.zip");
+    assert_eq!(pkgs_json["packages"][0]["channel"], "ops");
+    assert_eq!(pkgs_json["packages"][0]["creator"], "UID-LEAD-01");
+    assert_eq!(pkgs_json["packages"][0]["sizeBytes"], pkg_zip.len() as i64);
+
+    // Verify Device Profiles GET
+    let (status, _, body) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "GET",
+        "/map/api/admin/profiles",
+        &[],
+        b"",
+    );
+    assert_eq!(status, 200);
+    let profs_json = parse_json(&body);
+    assert_eq!(profs_json["configured"], true);
+    assert_eq!(profs_json["profiles"].as_array().unwrap().len(), 1);
+    assert_eq!(profs_json["profiles"][0]["name"], "north-field-kit");
+    assert_eq!(profs_json["profiles"][0]["identity"], operator_peer.2);
+    assert_eq!(profs_json["profiles"][0]["sha256"], prof_hash);
+    assert_eq!(profs_json["profiles"][0]["channel"], "ops");
+    assert_eq!(profs_json["profiles"][0]["fileCount"], 2);
+    assert_eq!(
+        profs_json["profiles"][0]["files"],
+        json!(["manifest/manifest.xml", "prefs/tak.pref"])
+    );
+
+    // Verify Plugins GET
+    let (status, _, body) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "GET",
+        "/map/api/admin/plugins",
+        &[],
+        b"",
+    );
+    assert_eq!(status, 200);
+    let plugs_json = parse_json(&body);
+    assert_eq!(plugs_json["configured"], true);
+    assert_eq!(plugs_json["plugins"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        plugs_json["plugins"][0]["package"],
+        "com.atakmap.android.mesh.plugin"
+    );
+    assert_eq!(plugs_json["plugins"][0]["version"], "2.4.0");
+    assert_eq!(plugs_json["plugins"][0]["hash"], apk_hash);
+    assert_eq!(plugs_json["plugins"][0]["channel"], "ops");
+    assert_eq!(plugs_json["plugins"][0]["sizeBytes"], apk_zip.len() as i64);
+
+    // Trigger a sensitive enrollment grant creation and a forbidden viewer access to test Audit Log
+    let (status, _, body) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "POST",
+        "/map/api/admin/enrollments",
+        &ok_headers,
+        br#"{"name":"audit-secret-kit","ttlSeconds":3600}"#,
+    );
+    assert_eq!(status, 201);
+    let enrollment_secret = parse_json(&body)["secret"].as_str().unwrap().to_owned();
+
+    let (status, _, _) = https_request(addr, viewer_cfg, "GET", "/map/api/admin/audit", &[], b"");
+    assert_eq!(status, 403);
+
+    // Query Audit Log: newest first, no self-poll flood, filters work, zero secrets/PEMs
+    let (status, head, body1) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "GET",
+        "/map/api/admin/audit?limit=50",
+        &[],
+        b"",
+    );
+    assert_eq!(status, 200);
+    assert!(head.contains("Cache-Control: no-store"));
+    let audit1_text = String::from_utf8(body1.clone()).unwrap();
+    assert!(!audit1_text.contains(&enrollment_secret));
+    assert!(!audit1_text.contains(&mission_token));
+    assert!(!audit1_text.contains("BEGIN CERTIFICATE"));
+    assert!(!audit1_text.contains("<event"));
+    let audit1 = parse_json(&body1);
+    let entries1 = audit1["entries"].as_array().unwrap();
+    assert!(!entries1.is_empty());
+    // Verify strictly descending sequence numbers (newest first) and no self-poll audit_read entries
+    for pair in entries1.windows(2) {
+        assert!(pair[0]["seq"].as_u64().unwrap() > pair[1]["seq"].as_u64().unwrap());
+    }
+    assert!(entries1.iter().all(|e| e["event"] != "operator_audit_read"));
+    assert_eq!(audit1["capacity"], 500);
+
+    // Repeated GET /map/api/admin/audit must NOT emit operator_audit_read into the ring buffer
+    let (status, _, body2) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "GET",
+        "/map/api/admin/audit?event=operator_audit_read",
+        &[],
+        b"",
+    );
+    assert_eq!(status, 200);
+    assert_eq!(parse_json(&body2)["entries"].as_array().unwrap().len(), 0);
+
+    // Filter by event=operator_mission_channel&outcome=committed&limit=5
+    let (status, _, body) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "GET",
+        "/map/api/admin/audit?event=operator_mission_channel&outcome=committed&limit=5",
+        &[],
+        b"",
+    );
+    assert_eq!(status, 200);
+    let filtered = parse_json(&body);
+    let filtered_entries = filtered["entries"].as_array().unwrap();
+    assert!(!filtered_entries.is_empty());
+    assert!(filtered_entries.len() <= 5);
+    assert!(
+        filtered_entries
+            .iter()
+            .all(|e| e["event"] == "operator_mission_channel" && e["outcome"] == "committed")
+    );
+
+    // Filter by outcome=forbidden captures the viewer's denied audit access
+    let (status, _, body) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "GET",
+        "/map/api/admin/audit?event=operator_access&outcome=forbidden&actor=peer",
+        &[],
+        b"",
+    );
+    assert_eq!(status, 200);
+    let forbidden_entries = parse_json(&body)["entries"].as_array().unwrap().clone();
+    assert!(!forbidden_entries.is_empty());
+    assert!(forbidden_entries.iter().all(|e| {
+        e["event"] == "operator_access" && e["outcome"] == "forbidden" && e["actor"] == "peer"
+    }));
+
+    // Reject invalid audit query parameters (400)
+    for bad_query in [
+        "/map/api/admin/audit?limit=0",
+        "/map/api/admin/audit?limit=201",
+        "/map/api/admin/audit?limit=abc",
+        "/map/api/admin/audit?unknown=1",
+    ] {
+        let (status, _, _) = https_request(addr, admin_cfg.clone(), "GET", bad_query, &[], b"");
+        assert_eq!(status, 400, "{bad_query}");
+    }
+}
+
+#[test]
+fn stage2_admin_reads_do_not_evict_audit_ring_and_corrupt_optional_stores_fail_closed() {
+    let fixture = Fixture::new();
+    let admin = fixture.identity("admin", true);
+    fixture.store.set_admin(&admin.2, true).unwrap();
+
+    let pkg_path = fixture.dir.path().join("packages.sqlite");
+    let prof_path = fixture.dir.path().join("profiles.sqlite");
+    let plug_path = fixture.dir.path().join("plugins.sqlite");
+    let missions = Missions::init(fixture.store.clone()).unwrap();
+    let pkg_store = package::Store::init(&pkg_path).unwrap();
+    let prof_store = profile::Store::init(&prof_path).unwrap();
+    let plug_store = plugin::Store::init(&plug_path).unwrap();
+
+    let addr = fixture.start_map_configured(
+        Monitor::default(),
+        Some(missions),
+        Some(pkg_store),
+        Some(prof_store),
+        Some(plug_store),
+    );
+    let admin_cfg = fixture.client_config(Some(&admin));
+    let ok_headers = [
+        ("Origin", "https://localhost"),
+        ("Content-Type", "application/json"),
+    ];
+
+    // Seed a real mutation event so we can prove it stays in the ring buffer across many GET polls
+    let (status, _, _) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "POST",
+        "/map/api/admin/channels",
+        &ok_headers,
+        br#"{"name":"poll-check"}"#,
+    );
+    assert_eq!(status, 201);
+
+    // 1. Repeated GET admin reads across all endpoints must NOT push operator_read into /audit
+    let read_paths = [
+        "/map/api/admin/status",
+        "/map/api/admin/devices",
+        "/map/api/admin/channels",
+        "/map/api/admin/enrollments",
+        "/map/api/admin/missions",
+        "/map/api/admin/packages",
+        "/map/api/admin/profiles",
+        "/map/api/admin/plugins",
+        "/map/api/admin/audit?limit=50",
+    ];
+    for _ in 0..3 {
+        for path in &read_paths {
+            let (status, _, _) = https_request(addr, admin_cfg.clone(), "GET", path, &[], b"");
+            assert_eq!(status, 200, "{path}");
+        }
+    }
+
+    for unbuffered_event in ["operator_read", "operator_audit_read"] {
+        let (status, _, body) = https_request(
+            addr,
+            admin_cfg.clone(),
+            "GET",
+            &format!("/map/api/admin/audit?event={unbuffered_event}&limit=200"),
+            &[],
+            b"",
+        );
+        assert_eq!(status, 200);
+        assert_eq!(
+            parse_json(&body)["entries"].as_array().unwrap().len(),
+            0,
+            "{unbuffered_event} must not be buffered in the audit ring"
+        );
+    }
+
+    // Real mutation events remain queryable in the ring buffer
+    let (status, _, body) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "GET",
+        "/map/api/admin/audit?event=operator_channel_create&outcome=committed",
+        &[],
+        b"",
+    );
+    assert_eq!(status, 200);
+    assert!(!parse_json(&body)["entries"].as_array().unwrap().is_empty());
+
+    // 2. Corrupting/deleting a configured optional store fails closed with 503
+    let pkg_backup = fs::read(&pkg_path).unwrap();
+    fs::write(&pkg_path, b"not-a-valid-sqlite-db").unwrap();
+    let (status, _, _) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "GET",
+        "/map/api/admin/packages",
+        &[],
+        b"",
+    );
+    assert_eq!(
+        status, 503,
+        "corrupt package store must fail closed with 503"
+    );
+    let (status, _, _) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "GET",
+        "/map/api/admin/status",
+        &[],
+        b"",
+    );
+    assert_eq!(
+        status, 503,
+        "/status must fail closed with 503 when configured package store is corrupt"
+    );
+    fs::write(&pkg_path, &pkg_backup).unwrap();
+
+    let prof_backup = fs::read(&prof_path).unwrap();
+    fs::remove_file(&prof_path).unwrap();
+    let (status, _, _) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "GET",
+        "/map/api/admin/profiles",
+        &[],
+        b"",
+    );
+    assert_eq!(
+        status, 503,
+        "deleted profile store must fail closed with 503"
+    );
+    let (status, _, _) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "GET",
+        "/map/api/admin/status",
+        &[],
+        b"",
+    );
+    assert_eq!(
+        status, 503,
+        "/status must fail closed with 503 when configured profile store is missing"
+    );
+    fs::write(&prof_path, &prof_backup).unwrap();
+
+    fs::write(&plug_path, b"corrupt-plugin-db").unwrap();
+    let (status, _, _) = https_request(
+        addr,
+        admin_cfg.clone(),
+        "GET",
+        "/map/api/admin/plugins",
+        &[],
+        b"",
+    );
+    assert_eq!(
+        status, 503,
+        "corrupt plugin store must fail closed with 503"
+    );
+    let (status, _, _) = https_request(addr, admin_cfg, "GET", "/map/api/admin/status", &[], b"");
+    assert_eq!(
+        status, 503,
+        "/status must fail closed with 503 when configured plugin store is corrupt"
+    );
 }

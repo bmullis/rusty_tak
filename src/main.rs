@@ -313,7 +313,11 @@ fn run() -> Result<(), String> {
             )
             .map_err(|e| e.to_string())?
             .with_points(points.clone())
-            .with_monitor(monitor.clone());
+            .with_monitor(monitor.clone())
+            .with_missions(missions.clone())
+            .with_packages(packages.as_ref().map(|(store, _, _)| store.clone()))
+            .with_profiles(profiles.clone())
+            .with_plugins(plugins.clone());
             // Every map route requires an admitted client certificate, so the
             // operator may expose it to the local network.
             let (listener, tls) = rusty_tak::https::bind_network(

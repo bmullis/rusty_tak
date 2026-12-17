@@ -234,6 +234,10 @@ pub struct BrowserMap {
     basemap: Option<Basemap>,
     points: Option<Arc<crate::shared_point::Points>>,
     monitor: Monitor,
+    missions: Option<crate::mission::Missions>,
+    packages: Option<crate::package::Store>,
+    profiles: Option<crate::profile::Store>,
+    plugins: Option<crate::plugin::Store>,
     csp: String,
 }
 
@@ -302,6 +306,10 @@ impl BrowserMap {
             basemap,
             points: None,
             monitor: Monitor::default(),
+            missions: None,
+            packages: None,
+            profiles: None,
+            plugins: None,
             csp,
         })
     }
@@ -315,6 +323,30 @@ impl BrowserMap {
     /// Wire the server's live process monitor so the admin overview reflects real traffic.
     pub fn with_monitor(mut self, monitor: Monitor) -> Self {
         self.monitor = monitor;
+        self
+    }
+
+    /// Wire optional mission storage for Stage 2 operator administration.
+    pub fn with_missions(mut self, missions: Option<crate::mission::Missions>) -> Self {
+        self.missions = missions;
+        self
+    }
+
+    /// Wire optional data package storage for Stage 2 operator inspection.
+    pub fn with_packages(mut self, packages: Option<crate::package::Store>) -> Self {
+        self.packages = packages;
+        self
+    }
+
+    /// Wire optional device profile storage for Stage 2 operator inspection.
+    pub fn with_profiles(mut self, profiles: Option<crate::profile::Store>) -> Self {
+        self.profiles = profiles;
+        self
+    }
+
+    /// Wire optional ATAK plugin catalog storage for Stage 2 operator inspection.
+    pub fn with_plugins(mut self, plugins: Option<crate::plugin::Store>) -> Self {
+        self.plugins = plugins;
         self
     }
 

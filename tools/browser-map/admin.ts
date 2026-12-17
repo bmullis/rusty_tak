@@ -2,7 +2,10 @@ import type { View } from "@effect/ui"
 import type { Html } from "@effect/ui/html"
 import { Schema } from "effect"
 
-export const AdminSection = Schema.Literals(["overview", "devices", "channels", "enrollments"])
+export const AdminSection = Schema.Literals([
+  "overview", "devices", "channels", "enrollments",
+  "missions", "packages", "profiles", "plugins", "audit"
+])
 export type AdminSection = typeof AdminSection.Type
 
 export const ChannelMode = Schema.Literals(["send", "receive", "both"])
@@ -56,6 +59,125 @@ export const AdminEnrollment = Schema.Struct({
 })
 export type AdminEnrollment = typeof AdminEnrollment.Type
 
+export const OptionalCount = Schema.Struct({
+  configured: Schema.Boolean,
+  total: Schema.Number
+})
+export type OptionalCount = typeof OptionalCount.Type
+
+export const MissionSubscription = Schema.Struct({
+  identity: Schema.String,
+  name: Schema.NullOr(Schema.String),
+  uid: Schema.NullOr(Schema.String),
+  username: Schema.NullOr(Schema.String),
+  createdAt: Schema.String,
+  role: Schema.Literals(["owner", "subscriber"])
+})
+export type MissionSubscription = typeof MissionSubscription.Type
+
+export const MissionContent = Schema.Struct({
+  kind: Schema.Literals(["hash", "uid"]),
+  key: Schema.String,
+  label: Schema.String,
+  creatorUid: Schema.NullOr(Schema.String),
+  timestamp: Schema.NullOr(Schema.String),
+  mimeType: Schema.NullOr(Schema.String),
+  sizeBytes: Schema.NullOr(Schema.Number)
+})
+export type MissionContent = typeof MissionContent.Type
+
+export const AdminMission = Schema.Struct({
+  name: Schema.String,
+  guid: Schema.String,
+  description: Schema.String,
+  channel: Schema.String,
+  channels: Schema.Array(Schema.String),
+  tool: Schema.String,
+  owner: Schema.String,
+  ownerName: Schema.NullOr(Schema.String),
+  creator: Schema.String,
+  createdAt: Schema.String,
+  subscriptionCount: Schema.Number,
+  contentCount: Schema.Number,
+  changeCount: Schema.Number,
+  subscriptions: Schema.Array(MissionSubscription),
+  contents: Schema.Array(MissionContent)
+})
+export type AdminMission = typeof AdminMission.Type
+
+export const AdminPackage = Schema.Struct({
+  hash: Schema.String,
+  name: Schema.String,
+  filename: Schema.String,
+  mimeType: Schema.String,
+  sizeBytes: Schema.Number,
+  owner: Schema.String,
+  ownerName: Schema.NullOr(Schema.String),
+  creator: Schema.NullOr(Schema.String),
+  channel: Schema.String,
+  createdAt: Schema.String,
+  keywords: Schema.Array(Schema.String)
+})
+export type AdminPackage = typeof AdminPackage.Type
+
+export const AdminProfile = Schema.Struct({
+  identity: Schema.String,
+  name: Schema.String,
+  deviceName: Schema.NullOr(Schema.String),
+  deviceEnabled: Schema.Boolean,
+  channel: Schema.NullOr(Schema.String),
+  channels: Schema.Array(Schema.String),
+  sha256: Schema.String,
+  sizeBytes: Schema.Number,
+  fileCount: Schema.Number,
+  files: Schema.Array(Schema.String)
+})
+export type AdminProfile = typeof AdminProfile.Type
+
+export const AdminPlugin = Schema.Struct({
+  filename: Schema.String,
+  package: Schema.String,
+  name: Schema.String,
+  version: Schema.String,
+  revision: Schema.Number,
+  channel: Schema.String,
+  repository: Schema.String,
+  description: Schema.String,
+  takPrerequisite: Schema.String,
+  minSdk: Schema.Number,
+  hash: Schema.String,
+  sizeBytes: Schema.Number,
+  iconBytes: Schema.Number,
+  enabled: Schema.Boolean
+})
+export type AdminPlugin = typeof AdminPlugin.Type
+
+export const AdminAuditEntry = Schema.Struct({
+  seq: Schema.Number,
+  timestampMs: Schema.Number,
+  event: Schema.String,
+  outcome: Schema.String,
+  actor: Schema.String,
+  identity: Schema.String,
+  session: Schema.String
+})
+export type AdminAuditEntry = typeof AdminAuditEntry.Type
+
+export const AdminAuditPayload = Schema.Struct({
+  entries: Schema.Array(AdminAuditEntry),
+  totalBuffered: Schema.Number,
+  capacity: Schema.Number
+})
+export type AdminAuditPayload = typeof AdminAuditPayload.Type
+
+export const AuditFilter = Schema.Struct({
+  event: Schema.String,
+  outcome: Schema.String,
+  actor: Schema.String,
+  limit: Schema.Number
+})
+export type AuditFilter = typeof AuditFilter.Type
+
 export const AdminStatus = Schema.Struct({
   ready: Schema.Boolean,
   connectionLimit: Schema.Number,
@@ -87,7 +209,11 @@ export const AdminStatus = Schema.Struct({
       active: Schema.Number,
       disabled: Schema.Number,
       expired: Schema.Number
-    })
+    }),
+    missions: OptionalCount,
+    packages: OptionalCount,
+    profiles: OptionalCount,
+    plugins: OptionalCount
   })
 })
 export type AdminStatus = typeof AdminStatus.Type
@@ -97,6 +223,15 @@ export const AdminSnapshot = Schema.Struct({
   devices: Schema.Array(AdminDevice),
   channels: Schema.Array(AdminChannel),
   enrollments: Schema.Array(AdminEnrollment),
+  missionsConfigured: Schema.Boolean,
+  missions: Schema.Array(AdminMission),
+  packagesConfigured: Schema.Boolean,
+  packages: Schema.Array(AdminPackage),
+  profilesConfigured: Schema.Boolean,
+  profiles: Schema.Array(AdminProfile),
+  pluginsConfigured: Schema.Boolean,
+  plugins: Schema.Array(AdminPlugin),
+  audit: AdminAuditPayload,
   actor: Schema.String
 })
 export type AdminSnapshot = typeof AdminSnapshot.Type
@@ -158,6 +293,18 @@ export const AdminState = Schema.Struct({
   devices: Schema.Array(AdminDevice),
   channels: Schema.Array(AdminChannel),
   enrollments: Schema.Array(AdminEnrollment),
+  missionsConfigured: Schema.Boolean,
+  missions: Schema.Array(AdminMission),
+  packagesConfigured: Schema.Boolean,
+  packages: Schema.Array(AdminPackage),
+  profilesConfigured: Schema.Boolean,
+  profiles: Schema.Array(AdminProfile),
+  pluginsConfigured: Schema.Boolean,
+  plugins: Schema.Array(AdminPlugin),
+  auditEntries: Schema.Array(AdminAuditEntry),
+  auditTotalBuffered: Schema.Number,
+  auditCapacity: Schema.Number,
+  auditFilter: AuditFilter,
   query: Schema.String,
   selectedId: Schema.NullOr(Schema.String),
   draft: Schema.NullOr(AdminDraft),
@@ -165,10 +312,19 @@ export const AdminState = Schema.Struct({
   busy: Schema.NullOr(Schema.String),
   addMemberDeviceId: Schema.String,
   addMemberMode: ChannelMode,
+  missionChannelDraft: Schema.String,
   createdSecret: Schema.NullOr(CreatedEnrollmentSecret),
-  copiedSecret: Schema.Boolean
+  copiedSecret: Schema.Boolean,
+  copiedHash: Schema.NullOr(Schema.String)
 })
 export type AdminState = typeof AdminState.Type
+
+export const defaultAuditFilter: AuditFilter = {
+  event: "",
+  outcome: "",
+  actor: "",
+  limit: 100
+}
 
 export const initialAdminState: AdminState = {
   section: "overview",
@@ -181,6 +337,18 @@ export const initialAdminState: AdminState = {
   devices: [],
   channels: [],
   enrollments: [],
+  missionsConfigured: false,
+  missions: [],
+  packagesConfigured: false,
+  packages: [],
+  profilesConfigured: false,
+  profiles: [],
+  pluginsConfigured: false,
+  plugins: [],
+  auditEntries: [],
+  auditTotalBuffered: 0,
+  auditCapacity: 500,
+  auditFilter: defaultAuditFilter,
   query: "",
   selectedId: null,
   draft: null,
@@ -188,8 +356,10 @@ export const initialAdminState: AdminState = {
   busy: null,
   addMemberDeviceId: "",
   addMemberMode: "both",
+  missionChannelDraft: "",
   createdSecret: null,
-  copiedSecret: false
+  copiedSecret: false,
+  copiedHash: null
 }
 
 export const ENROLLMENT_TTLS = [
@@ -210,6 +380,22 @@ const ChannelsPayload = Schema.Struct({
 const EnrollmentsPayload = Schema.Struct({
   enrollments: Schema.Array(AdminEnrollment)
 })
+const MissionsPayload = Schema.Struct({
+  configured: Schema.Boolean,
+  missions: Schema.Array(AdminMission)
+})
+const PackagesPayload = Schema.Struct({
+  configured: Schema.Boolean,
+  packages: Schema.Array(AdminPackage)
+})
+const ProfilesPayload = Schema.Struct({
+  configured: Schema.Boolean,
+  profiles: Schema.Array(AdminProfile)
+})
+const PluginsPayload = Schema.Struct({
+  configured: Schema.Boolean,
+  plugins: Schema.Array(AdminPlugin)
+})
 const CreatedEnrollmentPayload = Schema.Struct({
   name: Schema.String,
   uid: Schema.String,
@@ -225,6 +411,11 @@ const decodeStatus = Schema.decodeUnknownSync(AdminStatus)
 const decodeDevices = Schema.decodeUnknownSync(DevicesPayload)
 const decodeChannels = Schema.decodeUnknownSync(ChannelsPayload)
 const decodeEnrollments = Schema.decodeUnknownSync(EnrollmentsPayload)
+const decodeMissions = Schema.decodeUnknownSync(MissionsPayload)
+const decodePackages = Schema.decodeUnknownSync(PackagesPayload)
+const decodeProfiles = Schema.decodeUnknownSync(ProfilesPayload)
+const decodePlugins = Schema.decodeUnknownSync(PluginsPayload)
+const decodeAudit = Schema.decodeUnknownSync(AdminAuditPayload)
 const decodeCreatedEnrollment = Schema.decodeUnknownSync(CreatedEnrollmentPayload)
 const decodeCreatedDevice = Schema.decodeUnknownSync(CreatedDevicePayload)
 
@@ -252,22 +443,68 @@ async function fetchJson(path: string, init?: RequestInit): Promise<ApiResult<un
   }
 }
 
-export async function fetchAdminSnapshot(): Promise<ApiResult<AdminSnapshot>> {
-  const [statusRes, devicesRes, channelsRes, enrollmentsRes] = await Promise.all([
+function auditQueryPath(filter: AuditFilter): string {
+  const params = new URLSearchParams()
+  if (filter.event) params.set("event", filter.event)
+  if (filter.outcome) params.set("outcome", filter.outcome)
+  if (filter.actor) params.set("actor", filter.actor)
+  params.set("limit", String(filter.limit))
+  return `/map/api/admin/audit?${params.toString()}`
+}
+
+export async function fetchAuditLog(filter: AuditFilter): Promise<ApiResult<AdminAuditPayload>> {
+  const res = await fetchJson(auditQueryPath(filter))
+  if (!res.ok) return res
+  try {
+    return { ok: true, data: decodeAudit(res.data) }
+  } catch {
+    return { ok: false, error: "Received unexpected audit log payload from Rusty TAK." }
+  }
+}
+
+export async function fetchAdminSnapshot(
+  auditFilter: AuditFilter = defaultAuditFilter
+): Promise<ApiResult<AdminSnapshot>> {
+  const [
+    statusRes,
+    devicesRes,
+    channelsRes,
+    enrollmentsRes,
+    missionsRes,
+    packagesRes,
+    profilesRes,
+    pluginsRes,
+    auditRes
+  ] = await Promise.all([
     fetchJson("/map/api/admin/status"),
     fetchJson("/map/api/admin/devices"),
     fetchJson("/map/api/admin/channels"),
-    fetchJson("/map/api/admin/enrollments")
+    fetchJson("/map/api/admin/enrollments"),
+    fetchJson("/map/api/admin/missions"),
+    fetchJson("/map/api/admin/packages"),
+    fetchJson("/map/api/admin/profiles"),
+    fetchJson("/map/api/admin/plugins"),
+    fetchJson(auditQueryPath(auditFilter))
   ])
   if (!statusRes.ok) return statusRes
   if (!devicesRes.ok) return devicesRes
   if (!channelsRes.ok) return channelsRes
   if (!enrollmentsRes.ok) return enrollmentsRes
+  if (!missionsRes.ok) return missionsRes
+  if (!packagesRes.ok) return packagesRes
+  if (!profilesRes.ok) return profilesRes
+  if (!pluginsRes.ok) return pluginsRes
+  if (!auditRes.ok) return auditRes
   try {
     const status = decodeStatus(statusRes.data)
     const devicesPayload = decodeDevices(devicesRes.data)
     const channelsPayload = decodeChannels(channelsRes.data)
     const enrollmentsPayload = decodeEnrollments(enrollmentsRes.data)
+    const missionsPayload = decodeMissions(missionsRes.data)
+    const packagesPayload = decodePackages(packagesRes.data)
+    const profilesPayload = decodeProfiles(profilesRes.data)
+    const pluginsPayload = decodePlugins(pluginsRes.data)
+    const audit = decodeAudit(auditRes.data)
     return {
       ok: true,
       data: {
@@ -275,12 +512,30 @@ export async function fetchAdminSnapshot(): Promise<ApiResult<AdminSnapshot>> {
         devices: devicesPayload.devices,
         channels: channelsPayload.channels,
         enrollments: enrollmentsPayload.enrollments,
+        missionsConfigured: missionsPayload.configured,
+        missions: missionsPayload.missions,
+        packagesConfigured: packagesPayload.configured,
+        packages: packagesPayload.packages,
+        profilesConfigured: profilesPayload.configured,
+        profiles: profilesPayload.profiles,
+        pluginsConfigured: pluginsPayload.configured,
+        plugins: pluginsPayload.plugins,
+        audit,
         actor: devicesPayload.actor || status.actor
       }
     }
   } catch {
     return { ok: false, error: "Received unexpected admin payload from Rusty TAK." }
   }
+}
+
+export async function putMissionChannel(name: string, channel: string): Promise<ApiResult<null>> {
+  const res = await fetchJson(`/map/api/admin/missions/${encodeURIComponent(name)}/channel`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ channel })
+  })
+  return res.ok ? { ok: true, data: null } : res
 }
 
 export async function postRegisterDevice(
@@ -376,6 +631,67 @@ export function modeBadge(mode: ChannelMode): string {
   }
 }
 
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`
+}
+
+export function auditOutcomeTone(outcome: string): "live" | "warn" | "danger" | "neutral" {
+  switch (outcome) {
+    case "forbidden":
+    case "unauthenticated":
+    case "rejected":
+    case "csrf_rejected":
+    case "self_disable_refused":
+    case "denied_or_failed":
+    case "create_denied":
+    case "withdraw_denied":
+    case "revoked_or_store_unavailable":
+    case "failed":
+      return "danger"
+    case "expired":
+    case "duplicate":
+    case "removed":
+    case "withdrawn":
+    case "disabled":
+    case "not_admitted":
+    case "unavailable":
+      return "warn"
+    case "allowed":
+    case "success":
+    case "opened":
+    case "committed":
+    case "enabled":
+    case "granted":
+    case "issued":
+    case "created":
+    case "applied":
+    case "initialized":
+    case "published":
+    case "replaced":
+    case "both":
+    case "send":
+    case "receive":
+    case "accepted":
+    case "closed":
+      return "live"
+    default:
+      return "neutral"
+  }
+}
+
+function isoTimestamp<M>(
+  h: Html.H<M>,
+  iso: string | null | undefined,
+  fmt: AdminFormatters<M>,
+  zone: "local" | "utc" = "local"
+): View.Input<M> {
+  if (!iso) return "—"
+  const ms = Date.parse(iso)
+  return Number.isFinite(ms) ? fmt.timestamp(h, ms / 1000, zone) : iso
+}
+
 export interface AdminFormatters<M> {
   readonly timestamp: (h: Html.H<M>, seconds: number, zone?: "local" | "utc") => View.Input<M>
   readonly pendingLabel: (h: Html.H<M>, label: string) => ReadonlyArray<View.Input<M>>
@@ -408,6 +724,11 @@ export interface AdminActions<M> {
   readonly copySecret: (secret: string) => M
   readonly dismissSecret: () => M
   readonly requestDisableEnrollment: (name: string) => M
+  readonly changeMissionChannel: (channel: string) => M
+  readonly submitMissionChannel: (name: string, channel: string) => M
+  readonly copyHash: (hash: string, label: string) => M
+  readonly changeAuditFilter: (field: "event" | "outcome" | "actor", value: string) => M
+  readonly clearAuditFilters: () => M
 }
 
 function statusPill<M>(h: Html.H<M>, tone: "live" | "warn" | "danger" | "brand" | "neutral", label: string) {
@@ -501,6 +822,36 @@ function renderOverview<M>(
               h.span.class("inventory-label").children("Enrollment grants"),
               h.strong.class("metric-value").children(String(status.counts.enrollments.total)),
               h.small(`${status.counts.enrollments.active} active · ${status.counts.enrollments.disabled} disabled · ${status.counts.enrollments.expired} expired`)
+            )
+          )
+        ),
+        h.section.class("admin-card").attr("aria-label", "Content and audit").children(
+          h.h2("Content & audit"),
+          h.div.class("admin-inventory-grid").children(
+            h.button.class("inventory-tile").on("click", actions.selectSection("missions")).children(
+              h.span.class("inventory-label").children("Missions"),
+              h.strong.class("metric-value").children(status.counts.missions.configured ? String(status.counts.missions.total) : "—"),
+              h.small(status.counts.missions.configured ? "Configured mission store" : "Not configured on this server")
+            ),
+            h.button.class("inventory-tile").on("click", actions.selectSection("packages")).children(
+              h.span.class("inventory-label").children("Data packages"),
+              h.strong.class("metric-value").children(status.counts.packages.configured ? String(status.counts.packages.total) : "—"),
+              h.small(status.counts.packages.configured ? "Uploaded ZIP archives" : "Not configured on this server")
+            ),
+            h.button.class("inventory-tile").on("click", actions.selectSection("profiles")).children(
+              h.span.class("inventory-label").children("Device profiles"),
+              h.strong.class("metric-value").children(status.counts.profiles.configured ? String(status.counts.profiles.total) : "—"),
+              h.small(status.counts.profiles.configured ? "Assigned profile archives" : "Not configured on this server")
+            ),
+            h.button.class("inventory-tile").on("click", actions.selectSection("plugins")).children(
+              h.span.class("inventory-label").children("ATAK plugins"),
+              h.strong.class("metric-value").children(status.counts.plugins.configured ? String(status.counts.plugins.total) : "—"),
+              h.small(status.counts.plugins.configured ? "Published catalog packages" : "Not configured on this server")
+            ),
+            h.button.class("inventory-tile").on("click", actions.selectSection("audit")).children(
+              h.span.class("inventory-label").children("Audit log"),
+              h.strong.class("metric-value").children(String(state.auditTotalBuffered)),
+              h.small(`Buffered audit_v1 events (max ${state.auditCapacity})`)
             )
           )
         )
@@ -913,6 +1264,322 @@ function renderEnrollmentInspector<M>(
   )
 }
 
+function unconfiguredNotice<M>(h: Html.H<M>, title: string, detail: string) {
+  return h.section.class("admin-card", "admin-unconfigured").attr("aria-label", title).children(
+    h.div.class("admin-card-head").children(
+      h.h2(title),
+      statusPill(h, "neutral", "Not configured")
+    ),
+    h.p.class("admin-hint").children(detail)
+  )
+}
+
+function renderMissionInspector<M>(
+  h: Html.H<M>,
+  state: AdminState,
+  fmt: AdminFormatters<M>,
+  actions: AdminActions<M>
+) {
+  if (!state.missionsConfigured) {
+    return h.section.class("admin-inspector-empty").attr("aria-label", "Mission inspector").children(
+      h.p.class("empty").children("Missions are not configured on this server.")
+    )
+  }
+  const mission = state.selectedId ? state.missions.find((m) => m.name === state.selectedId) : null
+  if (!mission) {
+    return h.section.class("admin-inspector-empty").attr("aria-label", "Mission inspector").children(
+      h.p.class("empty").children("Select a mission to inspect its bound channel, subscribers, and content items.")
+    )
+  }
+  const selectedChannel = state.missionChannelDraft || mission.channel
+  const busy = state.busy === `mission-channel:${mission.name}`
+  const channelNames = Array.from(new Set([mission.channel, ...state.channels.map((c) => c.name)])).sort()
+  const changed = selectedChannel !== mission.channel && selectedChannel.length > 0
+
+  return h.section.class("inspector", "admin-inspector").attr("aria-label", `Mission ${mission.name}`).children(
+    h.div.class("inspector-heading").children(
+      h.h2(mission.name),
+      h.button.class("control", "quiet").on("click", actions.selectItem(null)).children("Close")
+    ),
+    h.div.class("pill-row").children(
+      statusPill(h, "brand", mission.channel),
+      statusPill(h, "neutral", mission.tool)
+    ),
+    h.dl.class("inspector-facts").children(
+      h.div(h.dt("Description"), h.dd(mission.description || "No description")),
+      h.div(h.dt("Creator"), h.dd.class("coordinates").children(mission.creator)),
+      h.div(h.dt("Owner"), h.dd(mission.ownerName ? `${mission.ownerName} (${shortFingerprint(mission.owner)})` : shortFingerprint(mission.owner))),
+      h.div.class("time-fact").children(
+        h.dt("Created"),
+        h.dd(isoTimestamp(h, mission.createdAt, fmt), h.small(isoTimestamp(h, mission.createdAt, fmt, "utc")))
+      ),
+      h.div(h.dt("Mission GUID"), h.dd.class("coordinates", "fingerprint-full").children(mission.guid)),
+      h.div(h.dt("Changes"), h.dd.class("coordinates").children(String(mission.changeCount)))
+    ),
+    h.div.class("admin-subsection").children(
+      h.h3("Bound channel"),
+      h.div.class("add-member-form").children(
+        h.label.children(
+          "Channel",
+          h.select.class("field").attr("aria-label", `Channel for mission ${mission.name}`)
+            .disabled(state.busy !== null)
+            .on("change", ({ value }) => actions.changeMissionChannel(value))
+            .children(
+              ...channelNames.map((ch) => h.option.attr("value", ch).selected(selectedChannel === ch).children(ch))
+            )
+        ),
+        h.button.class("control", "primary", busy && "is-pending")
+          .disabled(state.busy !== null || !changed)
+          .attr("aria-busy", `${busy}`)
+          .on("click", actions.submitMissionChannel(mission.name, selectedChannel))
+          .children(...(busy ? fmt.pendingLabel(h, "Binding…") : ["Bind channel"]))
+      )
+    ),
+    h.div.class("admin-subsection").children(
+      h.h3(`Subscribers (${mission.subscriptionCount})`),
+      mission.subscriptions.length === 0
+        ? h.p.class("empty").children("No active subscribers.")
+        : h.div.class("admin-detail-list").children(
+          ...mission.subscriptions.map((sub) =>
+            h.div.class("admin-detail-item").children(
+              h.div.class("admin-detail-head").children(
+                h.strong(sub.name ?? sub.username ?? shortFingerprint(sub.identity)),
+                statusPill(h, sub.role === "owner" ? "brand" : "neutral", sub.role === "owner" ? "Owner" : "Subscriber")
+              ),
+              h.small.class("coordinates").children(sub.uid ? `${sub.uid} · ${shortFingerprint(sub.identity)}` : shortFingerprint(sub.identity)),
+              h.small("Subscribed ", isoTimestamp(h, sub.createdAt, fmt))
+            )
+          )
+        )
+    ),
+    h.div.class("admin-subsection").children(
+      h.h3(`Contents & markers (${mission.contentCount})`),
+      mission.contents.length === 0
+        ? h.p.class("empty").children("No active mission contents or markers.")
+        : h.div.class("admin-detail-list").children(
+          ...mission.contents.map((item) =>
+            h.div.class("admin-detail-item").children(
+              h.div.class("admin-detail-head").children(
+                h.strong(item.label),
+                statusPill(h, item.kind === "hash" ? "live" : "neutral", item.kind === "hash" ? "Package" : "Marker")
+              ),
+              h.small.class("coordinates").children(item.kind === "hash" ? shortFingerprint(item.key) : item.key),
+              h.small.class("tabular-summary").children(
+                [
+                  item.mimeType,
+                  item.sizeBytes !== null ? formatBytes(item.sizeBytes) : null,
+                  item.creatorUid ? `by ${item.creatorUid}` : null
+                ].filter(Boolean).join(" · ") || "Attached item"
+              )
+            )
+          )
+        )
+    )
+  )
+}
+
+function renderPackageInspector<M>(
+  h: Html.H<M>,
+  state: AdminState,
+  fmt: AdminFormatters<M>,
+  actions: AdminActions<M>
+) {
+  if (!state.packagesConfigured) {
+    return h.section.class("admin-inspector-empty").attr("aria-label", "Data package inspector").children(
+      h.p.class("empty").children("Data packages are not configured on this server.")
+    )
+  }
+  const pkg = state.selectedId ? state.packages.find((p) => p.hash === state.selectedId) : null
+  if (!pkg) {
+    return h.section.class("admin-inspector-empty").attr("aria-label", "Data package inspector").children(
+      h.p.class("empty").children("Select a data package to inspect its SHA-256 hash, channel scope, and upload metadata.")
+    )
+  }
+  const copied = state.copiedHash === pkg.hash
+  return h.section.class("inspector", "admin-inspector").attr("aria-label", `Data package ${pkg.filename}`).children(
+    h.div.class("inspector-heading").children(
+      h.h2(pkg.filename),
+      h.button.class("control", "quiet").on("click", actions.selectItem(null)).children("Close")
+    ),
+    h.div.class("pill-row").children(
+      statusPill(h, "brand", pkg.channel),
+      statusPill(h, "neutral", pkg.mimeType)
+    ),
+    h.dl.class("inspector-facts").children(
+      h.div.class("time-fact").children(
+        h.dt("SHA-256 hash"),
+        h.dd.class("coordinates", "fingerprint-full").children(pkg.hash)
+      ),
+      h.div(h.dt("Size"), h.dd.class("coordinates").children(`${formatBytes(pkg.sizeBytes)} (${pkg.sizeBytes} B)`)),
+      h.div(h.dt("Channel"), h.dd(pkg.channel)),
+      h.div(h.dt("Uploader"), h.dd(pkg.ownerName ? `${pkg.ownerName} (${shortFingerprint(pkg.owner)})` : shortFingerprint(pkg.owner))),
+      h.div(h.dt("Creator UID"), h.dd.class("coordinates").children(pkg.creator ?? "Not reported")),
+      h.div.class("time-fact").children(
+        h.dt("Submitted"),
+        h.dd(isoTimestamp(h, pkg.createdAt, fmt), h.small(isoTimestamp(h, pkg.createdAt, fmt, "utc")))
+      ),
+      h.div(h.dt("Keywords"), h.dd(pkg.keywords.length ? pkg.keywords.join(", ") : "None"))
+    ),
+    h.div.class("inspector-actions").children(
+      h.button.class("control", "primary")
+        .on("click", actions.copyHash(pkg.hash, "package SHA-256 hash"))
+        .children(copied ? "Copied hash" : "Copy hash")
+    )
+  )
+}
+
+function renderProfileInspector<M>(
+  h: Html.H<M>,
+  state: AdminState,
+  actions: AdminActions<M>
+) {
+  if (!state.profilesConfigured) {
+    return h.section.class("admin-inspector-empty").attr("aria-label", "Profile inspector").children(
+      h.p.class("empty").children("Device profiles are not configured on this server.")
+    )
+  }
+  const profile = state.selectedId ? state.profiles.find((p) => p.identity === state.selectedId) : null
+  if (!profile) {
+    return h.section.class("admin-inspector-empty").attr("aria-label", "Profile inspector").children(
+      h.p.class("empty").children("Select a device profile to inspect its assigned device, channels, and archive entries.")
+    )
+  }
+  const copied = profile.sha256.length > 0 && state.copiedHash === profile.sha256
+  return h.section.class("inspector", "admin-inspector").attr("aria-label", `Device profile ${profile.name}`).children(
+    h.div.class("inspector-heading").children(
+      h.h2(profile.name),
+      h.button.class("control", "quiet").on("click", actions.selectItem(null)).children("Close")
+    ),
+    h.div.class("pill-row").children(
+      statusPill(h, profile.deviceEnabled ? "live" : "danger", profile.deviceEnabled ? "Device enabled" : "Device disabled"),
+      ...profile.channels.map((ch) => statusPill(h, "neutral", ch))
+    ),
+    h.dl.class("inspector-facts").children(
+      h.div(h.dt("Assigned device"), h.dd(profile.deviceName ?? shortFingerprint(profile.identity))),
+      h.div.class("time-fact").children(
+        h.dt("Device fingerprint"),
+        h.dd.class("coordinates", "fingerprint-full").children(profile.identity)
+      ),
+      h.div(h.dt("Channels"), h.dd(profile.channels.length ? profile.channels.join(", ") : "No channel grants")),
+      h.div(h.dt("Archive size"), h.dd.class("coordinates").children(`${formatBytes(profile.sizeBytes)} (${profile.sizeBytes} B)`)),
+      h.div.class("time-fact").children(
+        h.dt("Archive SHA-256"),
+        h.dd.class("coordinates", "fingerprint-full").children(profile.sha256 || "Unavailable")
+      )
+    ),
+    profile.sha256 && h.div.class("inspector-actions").children(
+      h.button.class("control", "primary")
+        .on("click", actions.copyHash(profile.sha256, "profile SHA-256 hash"))
+        .children(copied ? "Copied hash" : "Copy hash")
+    ),
+    h.div.class("admin-subsection").children(
+      h.h3(`Included files (${profile.fileCount})`),
+      profile.files.length === 0
+        ? h.p.class("admin-hint").children("Opaque profile archive with no readable ZIP directory entries.")
+        : h.ul.class("admin-file-list").children(
+          ...profile.files.map((entry) => h.li.class("coordinates").children(entry))
+        )
+    )
+  )
+}
+
+function renderPluginInspector<M>(
+  h: Html.H<M>,
+  state: AdminState,
+  actions: AdminActions<M>
+) {
+  if (!state.pluginsConfigured) {
+    return h.section.class("admin-inspector-empty").attr("aria-label", "Plugin inspector").children(
+      h.p.class("empty").children("ATAK plugins are not configured on this server.")
+    )
+  }
+  const plugin = state.selectedId ? state.plugins.find((p) => p.filename === state.selectedId) : null
+  if (!plugin) {
+    return h.section.class("admin-inspector-empty").attr("aria-label", "Plugin inspector").children(
+      h.p.class("empty").children("Select a plugin to inspect its package ID, version, prerequisite, and SHA-256 digest.")
+    )
+  }
+  const copied = state.copiedHash === plugin.hash
+  return h.section.class("inspector", "admin-inspector").attr("aria-label", `Plugin ${plugin.name}`).children(
+    h.div.class("inspector-heading").children(
+      h.h2(plugin.name),
+      h.button.class("control", "quiet").on("click", actions.selectItem(null)).children("Close")
+    ),
+    h.div.class("pill-row").children(
+      statusPill(h, "brand", plugin.channel),
+      statusPill(h, "neutral", `Repo ${plugin.repository}`),
+      statusPill(h, plugin.enabled ? "live" : "warn", plugin.enabled ? "Available" : "Disabled")
+    ),
+    h.dl.class("inspector-facts").children(
+      h.div(h.dt("Package ID"), h.dd.class("coordinates", "fingerprint-full").children(plugin.package)),
+      h.div(h.dt("Version"), h.dd.class("coordinates").children(`${plugin.version} (rev ${plugin.revision})`)),
+      h.div(h.dt("Filename"), h.dd.class("coordinates").children(plugin.filename)),
+      h.div(h.dt("Description"), h.dd(plugin.description)),
+      h.div(h.dt("Channel"), h.dd(plugin.channel)),
+      h.div(h.dt("TAK prerequisite"), h.dd.class("coordinates").children(plugin.takPrerequisite)),
+      h.div(h.dt("Min Android SDK"), h.dd.class("coordinates").children(String(plugin.minSdk))),
+      h.div(h.dt("APK size"), h.dd.class("coordinates").children(`${formatBytes(plugin.sizeBytes)} (${plugin.sizeBytes} B)`)),
+      h.div.class("time-fact").children(
+        h.dt("APK SHA-256"),
+        h.dd.class("coordinates", "fingerprint-full").children(plugin.hash)
+      )
+    ),
+    h.div.class("inspector-actions").children(
+      h.button.class("control", "primary")
+        .on("click", actions.copyHash(plugin.hash, "plugin SHA-256 hash"))
+        .children(copied ? "Copied hash" : "Copy hash")
+    )
+  )
+}
+
+function renderAuditInspector<M>(
+  h: Html.H<M>,
+  state: AdminState,
+  fmt: AdminFormatters<M>,
+  actions: AdminActions<M>
+) {
+  const entry = state.selectedId ? state.auditEntries.find((e) => String(e.seq) === state.selectedId) : null
+  if (!entry) {
+    return h.section.class("admin-inspector-empty").attr("aria-label", "Audit event inspector").children(
+      h.p.class("empty").children("Select an audit event to inspect its full sanitized audit_v1 fields.")
+    )
+  }
+  const seconds = entry.timestampMs / 1000
+  return h.section.class("inspector", "admin-inspector").attr("aria-label", `Audit event #${entry.seq}`).children(
+    h.div.class("inspector-heading").children(
+      h.h2(entry.event),
+      h.button.class("control", "quiet").on("click", actions.selectItem(null)).children("Close")
+    ),
+    h.div.class("pill-row").children(
+      statusPill(h, auditOutcomeTone(entry.outcome), entry.outcome),
+      statusPill(h, "neutral", entry.actor)
+    ),
+    h.dl.class("inspector-facts").children(
+      h.div(h.dt("Sequence"), h.dd.class("coordinates").children(`#${entry.seq}`)),
+      h.div.class("time-fact").children(
+        h.dt("Timestamp"),
+        h.dd(
+          fmt.timestamp(h, seconds),
+          h.small(fmt.timestamp(h, seconds, "utc")),
+          h.small.class("coordinates").children(`${entry.timestampMs} ms`)
+        )
+      ),
+      h.div(h.dt("Event"), h.dd.class("coordinates").children(entry.event)),
+      h.div(h.dt("Outcome"), h.dd.class("coordinates").children(entry.outcome)),
+      h.div(h.dt("Actor"), h.dd.class("coordinates").children(entry.actor)),
+      h.div.class("time-fact").children(
+        h.dt("Identity"),
+        h.dd.class("coordinates", "fingerprint-full").children(entry.identity)
+      ),
+      h.div.class("time-fact").children(
+        h.dt("Session"),
+        h.dd.class("coordinates", "fingerprint-full").children(entry.session)
+      )
+    ),
+    h.p.class("admin-hint").children("Sanitized audit_v1 record. Credentials, PEM certificates, and CoT payloads are never recorded.")
+  )
+}
+
 export function renderAdminWorkspace<M>(
   h: Html.H<M>,
   state: AdminState,
@@ -928,12 +1595,49 @@ export function renderAdminWorkspace<M>(
   const filteredEnrollments = state.enrollments.filter((e) =>
     !q || e.name.toLowerCase().includes(q) || e.uid.toLowerCase().includes(q)
   )
+  const filteredMissions = state.missions.filter((m) =>
+    !q || m.name.toLowerCase().includes(q) || m.description.toLowerCase().includes(q)
+      || m.channel.toLowerCase().includes(q) || m.creator.toLowerCase().includes(q)
+      || m.guid.toLowerCase().includes(q)
+  )
+  const filteredPackages = state.packages.filter((p) =>
+    !q || p.filename.toLowerCase().includes(q) || p.hash.toLowerCase().includes(q)
+      || p.channel.toLowerCase().includes(q) || p.owner.toLowerCase().includes(q)
+      || (p.ownerName?.toLowerCase().includes(q) ?? false)
+      || (p.creator?.toLowerCase().includes(q) ?? false)
+      || p.keywords.some((kw) => kw.toLowerCase().includes(q))
+  )
+  const filteredProfiles = state.profiles.filter((p) =>
+    !q || p.name.toLowerCase().includes(q) || p.identity.toLowerCase().includes(q)
+      || (p.deviceName?.toLowerCase().includes(q) ?? false)
+      || p.channels.some((c) => c.toLowerCase().includes(q))
+      || p.files.some((f) => f.toLowerCase().includes(q))
+  )
+  const filteredPlugins = state.plugins.filter((p) =>
+    !q || p.name.toLowerCase().includes(q) || p.package.toLowerCase().includes(q)
+      || p.filename.toLowerCase().includes(q) || p.version.toLowerCase().includes(q)
+      || p.channel.toLowerCase().includes(q) || p.repository.toLowerCase().includes(q)
+      || p.hash.toLowerCase().includes(q)
+  )
+  const filteredAudit = state.auditEntries.filter((e) =>
+    !q || e.event.toLowerCase().includes(q) || e.outcome.toLowerCase().includes(q)
+      || e.actor.toLowerCase().includes(q) || e.identity.toLowerCase().includes(q)
+      || e.session.toLowerCase().includes(q) || String(e.seq).includes(q)
+  )
 
-  const navItems: ReadonlyArray<{ readonly id: AdminSection; readonly label: string; readonly count?: number }> = [
+  type NavItem = { readonly id: AdminSection; readonly label: string; readonly count?: number | undefined }
+  const coreNavItems: ReadonlyArray<NavItem> = [
     { id: "overview", label: "Overview" },
     { id: "devices", label: "Devices", count: state.devices.length },
     { id: "channels", label: "Channels", count: state.channels.length },
     { id: "enrollments", label: "Enrollment", count: state.enrollments.length }
+  ]
+  const contentNavItems: ReadonlyArray<NavItem> = [
+    { id: "missions", label: "Missions", count: state.missionsConfigured ? state.missions.length : undefined },
+    { id: "packages", label: "Packages", count: state.packagesConfigured ? state.packages.length : undefined },
+    { id: "profiles", label: "Profiles", count: state.profilesConfigured ? state.profiles.length : undefined },
+    { id: "plugins", label: "Plugins", count: state.pluginsConfigured ? state.plugins.length : undefined },
+    { id: "audit", label: "Audit Log", count: state.auditTotalBuffered }
   ]
 
   const hasInspector = state.section !== "overview"
@@ -1035,7 +1739,7 @@ export function renderAdminWorkspace<M>(
         )
       )
     )
-  } else {
+  } else if (state.section === "enrollments") {
     inspectorContent = renderEnrollmentInspector(h, state, fmt, actions)
     mainContent = h.section.class("admin-main").attr("aria-label", "Enrollment grants").children(
       sectionHeader(
@@ -1082,19 +1786,348 @@ export function renderAdminWorkspace<M>(
         })
       )
     )
+  } else if (state.section === "missions") {
+    inspectorContent = renderMissionInspector(h, state, fmt, actions)
+    mainContent = h.section.class("admin-main").attr("aria-label", "Missions").children(
+      sectionHeader(
+        h,
+        "Missions",
+        "Certificate-bound mission workspaces, channel bindings, and sync contents",
+        null,
+        h.button.class("control", "quiet").disabled(state.busy !== null)
+          .on("click", actions.refresh()).children("Refresh")
+      ),
+      state.error && h.p.class("action-error").attr("role", "alert").children(state.error),
+      !state.missionsConfigured
+        ? unconfiguredNotice(
+          h,
+          "Missions not configured",
+          "Missions are not configured on this server. Start Rusty TAK with --missions enabled and --https-bind after initializing the device store with mission init."
+        )
+        : h.div.class("admin-section-body").children(
+          h.div.class("admin-search").children(
+            h.input.class("field").attr("type", "search")
+              .attr("placeholder", "Search missions by name, channel, description, or creator")
+              .attr("aria-label", "Search missions")
+              .value(state.query)
+              .on("input", ({ value }) => actions.search(value))
+          ),
+          h.div.class("item-list", "admin-list").children(
+            filteredMissions.length === 0
+              ? h.p.class("empty").children(state.missions.length ? "No matching missions" : "No missions created yet")
+              : null,
+            ...filteredMissions.map((mission) =>
+              h.button.class("item-row", "admin-row")
+                .attr("aria-pressed", `${state.selectedId === mission.name}`)
+                .on("click", actions.selectItem(mission.name))
+                .children(
+                  h.span.class("admin-row-main").children(
+                    h.span.class("admin-row-title").children(
+                      h.strong(mission.name),
+                      h.span.class("coordinates", "row-fingerprint").children(mission.creator)
+                    ),
+                    h.small.class("tabular-summary").children(
+                      `${mission.description ? `${mission.description} · ` : ""}${mission.subscriptionCount} ${mission.subscriptionCount === 1 ? "subscriber" : "subscribers"} · ${mission.contentCount} ${mission.contentCount === 1 ? "item" : "items"}`
+                    )
+                  ),
+                  h.span.class("admin-row-pills").children(
+                    statusPill(h, "brand", mission.channel)
+                  )
+                )
+            )
+          )
+        )
+    )
+  } else if (state.section === "packages") {
+    inspectorContent = renderPackageInspector(h, state, fmt, actions)
+    mainContent = h.section.class("admin-main").attr("aria-label", "Data packages").children(
+      sectionHeader(
+        h,
+        "Data Packages",
+        "Uploaded mission and team ZIP archives scoped by channel",
+        null,
+        h.button.class("control", "quiet").disabled(state.busy !== null)
+          .on("click", actions.refresh()).children("Refresh")
+      ),
+      state.error && h.p.class("action-error").attr("role", "alert").children(state.error),
+      !state.packagesConfigured
+        ? unconfiguredNotice(
+          h,
+          "Data packages not configured",
+          "Data packages are not configured on this server. Start Rusty TAK with --package-store PATH --package-origin URL and --https-bind."
+        )
+        : h.div.class("admin-section-body").children(
+          h.div.class("admin-search").children(
+            h.input.class("field").attr("type", "search")
+              .attr("placeholder", "Search packages by filename, SHA-256 hash, channel, or uploader")
+              .attr("aria-label", "Search data packages")
+              .value(state.query)
+              .on("input", ({ value }) => actions.search(value))
+          ),
+          h.div.class("item-list", "admin-list").children(
+            filteredPackages.length === 0
+              ? h.p.class("empty").children(state.packages.length ? "No matching data packages" : "No data packages uploaded yet")
+              : null,
+            ...filteredPackages.map((pkg) =>
+              h.button.class("item-row", "admin-row")
+                .attr("aria-pressed", `${state.selectedId === pkg.hash}`)
+                .on("click", actions.selectItem(pkg.hash))
+                .children(
+                  h.span.class("admin-row-main").children(
+                    h.span.class("admin-row-title").children(
+                      h.strong(pkg.filename),
+                      h.span.class("coordinates", "row-fingerprint").children(shortFingerprint(pkg.hash))
+                    ),
+                    h.small.class("tabular-summary").children(
+                      `${formatBytes(pkg.sizeBytes)} · ${pkg.ownerName ?? shortFingerprint(pkg.owner)}`
+                    )
+                  ),
+                  h.span.class("admin-row-pills").children(
+                    statusPill(h, "brand", pkg.channel)
+                  )
+                )
+            )
+          )
+        )
+    )
+  } else if (state.section === "profiles") {
+    inspectorContent = renderProfileInspector(h, state, actions)
+    mainContent = h.section.class("admin-main").attr("aria-label", "Device profiles").children(
+      sectionHeader(
+        h,
+        "Device Profiles",
+        "Operator-assigned opaque TAK configuration archives",
+        null,
+        h.button.class("control", "quiet").disabled(state.busy !== null)
+          .on("click", actions.refresh()).children("Refresh")
+      ),
+      state.error && h.p.class("action-error").attr("role", "alert").children(state.error),
+      !state.profilesConfigured
+        ? unconfiguredNotice(
+          h,
+          "Device profiles not configured",
+          "Device profiles are not configured on this server. Start Rusty TAK with --profile-store PATH and --https-bind."
+        )
+        : h.div.class("admin-section-body").children(
+          h.div.class("admin-search").children(
+            h.input.class("field").attr("type", "search")
+              .attr("placeholder", "Search profiles by name, device, channel, or included file")
+              .attr("aria-label", "Search device profiles")
+              .value(state.query)
+              .on("input", ({ value }) => actions.search(value))
+          ),
+          h.div.class("item-list", "admin-list").children(
+            filteredProfiles.length === 0
+              ? h.p.class("empty").children(state.profiles.length ? "No matching device profiles" : "No device profiles assigned yet")
+              : null,
+            ...filteredProfiles.map((profile) =>
+              h.button.class("item-row", "admin-row")
+                .attr("aria-pressed", `${state.selectedId === profile.identity}`)
+                .on("click", actions.selectItem(profile.identity))
+                .children(
+                  h.span.class("admin-row-main").children(
+                    h.span.class("admin-row-title").children(
+                      h.strong(profile.name),
+                      h.span.class("coordinates", "row-fingerprint").children(profile.deviceName ?? shortFingerprint(profile.identity))
+                    ),
+                    h.small.class("tabular-summary").children(
+                      `${formatBytes(profile.sizeBytes)} · ${profile.fileCount} ${profile.fileCount === 1 ? "file" : "files"}${profile.channels.length ? ` · ${profile.channels.join(", ")}` : ""}`
+                    )
+                  ),
+                  h.span.class("admin-row-pills").children(
+                    statusPill(h, profile.deviceEnabled ? "live" : "danger", profile.deviceEnabled ? "Enabled" : "Disabled")
+                  )
+                )
+            )
+          )
+        )
+    )
+  } else if (state.section === "plugins") {
+    inspectorContent = renderPluginInspector(h, state, actions)
+    mainContent = h.section.class("admin-main").attr("aria-label", "ATAK plugins").children(
+      sectionHeader(
+        h,
+        "Plugins",
+        "Locally provisioned ATAK plugin catalog packages",
+        null,
+        h.button.class("control", "quiet").disabled(state.busy !== null)
+          .on("click", actions.refresh()).children("Refresh")
+      ),
+      state.error && h.p.class("action-error").attr("role", "alert").children(state.error),
+      !state.pluginsConfigured
+        ? unconfiguredNotice(
+          h,
+          "ATAK plugins not configured",
+          "ATAK plugins are not configured on this server. Start Rusty TAK with --plugin-store PATH and --https-bind."
+        )
+        : h.div.class("admin-section-body").children(
+          h.div.class("admin-search").children(
+            h.input.class("field").attr("type", "search")
+              .attr("placeholder", "Search plugins by name, package ID, version, channel, or hash")
+              .attr("aria-label", "Search plugins")
+              .value(state.query)
+              .on("input", ({ value }) => actions.search(value))
+          ),
+          h.div.class("item-list", "admin-list").children(
+            filteredPlugins.length === 0
+              ? h.p.class("empty").children(state.plugins.length ? "No matching plugins" : "No plugins published yet")
+              : null,
+            ...filteredPlugins.map((plugin) =>
+              h.button.class("item-row", "admin-row")
+                .attr("aria-pressed", `${state.selectedId === plugin.filename}`)
+                .on("click", actions.selectItem(plugin.filename))
+                .children(
+                  h.span.class("admin-row-main").children(
+                    h.span.class("admin-row-title").children(
+                      h.strong(plugin.name),
+                      h.span.class("coordinates", "row-fingerprint").children(plugin.package)
+                    ),
+                    h.small.class("tabular-summary").children(
+                      `v${plugin.version} · Repo ${plugin.repository} · ${formatBytes(plugin.sizeBytes)}`
+                    )
+                  ),
+                  h.span.class("admin-row-pills").children(
+                    statusPill(h, "brand", plugin.channel)
+                  )
+                )
+            )
+          )
+        )
+    )
+  } else {
+    inspectorContent = renderAuditInspector(h, state, fmt, actions)
+    const eventOptions = Array.from(new Set([
+      "operator_access",
+      "operator_request",
+      "operator_device_create",
+      "operator_device_status",
+      "operator_channel_create",
+      "operator_channel_grant",
+      "operator_enrollment_grant",
+      "operator_enrollment_disable",
+      "operator_mission_channel",
+      "connection",
+      "authentication",
+      "session",
+      "configuration",
+      "enrollment",
+      "device_admin",
+      "channel_create",
+      "channel_membership",
+      ...state.auditEntries.map((e) => e.event),
+      ...(state.auditFilter.event ? [state.auditFilter.event] : [])
+    ])).sort()
+    const outcomeOptions = Array.from(new Set([
+      "allowed",
+      "committed",
+      "enabled",
+      "disabled",
+      "granted",
+      "forbidden",
+      "unauthenticated",
+      "rejected",
+      "csrf_rejected",
+      "self_disable_refused",
+      "success",
+      "opened",
+      "closed",
+      "accepted",
+      ...state.auditEntries.map((e) => e.outcome),
+      ...(state.auditFilter.outcome ? [state.auditFilter.outcome] : [])
+    ])).sort()
+    const hasFilter = Boolean(state.auditFilter.event || state.auditFilter.outcome || state.auditFilter.actor || state.query.trim())
+
+    mainContent = h.section.class("admin-main").attr("aria-label", "Audit log").children(
+      sectionHeader(
+        h,
+        "Audit Log",
+        `Recent sanitized audit_v1 events (${state.auditTotalBuffered} buffered, max ${state.auditCapacity})`,
+        null,
+        h.button.class("control", "quiet").disabled(state.busy !== null)
+          .on("click", actions.refresh()).children("Refresh")
+      ),
+      state.error && h.p.class("action-error").attr("role", "alert").children(state.error),
+      h.div.class("audit-filters").children(
+        h.select.class("field", "audit-filter-select")
+          .attr("aria-label", "Filter by event")
+          .on("change", ({ value }) => actions.changeAuditFilter("event", value))
+          .children(
+            h.option.attr("value", "").selected(!state.auditFilter.event).children("All events"),
+            ...eventOptions.map((ev) => h.option.attr("value", ev).selected(state.auditFilter.event === ev).children(ev))
+          ),
+        h.select.class("field", "audit-filter-select")
+          .attr("aria-label", "Filter by outcome")
+          .on("change", ({ value }) => actions.changeAuditFilter("outcome", value))
+          .children(
+            h.option.attr("value", "").selected(!state.auditFilter.outcome).children("All outcomes"),
+            ...outcomeOptions.map((oc) => h.option.attr("value", oc).selected(state.auditFilter.outcome === oc).children(oc))
+          ),
+        h.select.class("field", "audit-filter-select")
+          .attr("aria-label", "Filter by actor")
+          .on("change", ({ value }) => actions.changeAuditFilter("actor", value))
+          .children(
+            h.option.attr("value", "").selected(!state.auditFilter.actor).children("All actors"),
+            h.option.attr("value", "peer").selected(state.auditFilter.actor === "peer").children("peer"),
+            h.option.attr("value", "server").selected(state.auditFilter.actor === "server").children("server"),
+            h.option.attr("value", "local_cli").selected(state.auditFilter.actor === "local_cli").children("local_cli")
+          ),
+        h.input.class("field", "audit-filter-search").attr("type", "search")
+          .attr("placeholder", "Search identity, session, event…")
+          .attr("aria-label", "Search audit log")
+          .value(state.query)
+          .on("input", ({ value }) => actions.search(value)),
+        hasFilter && h.button.class("control", "quiet").on("click", actions.clearAuditFilters()).children("Clear")
+      ),
+      h.div.class("item-list", "admin-list").children(
+        filteredAudit.length === 0
+          ? h.p.class("empty").children(state.auditTotalBuffered ? "No matching audit events" : "No audit events recorded yet")
+          : null,
+        ...filteredAudit.map((entry) => {
+          const seconds = entry.timestampMs / 1000
+          const idSummary = entry.identity !== "unknown" ? `id ${shortFingerprint(entry.identity)}` : null
+          const sessionSummary = entry.session !== "none" ? `session ${shortFingerprint(entry.session)}` : null
+          return h.button.class("item-row", "admin-row", "audit-row")
+            .attr("aria-pressed", `${state.selectedId === String(entry.seq)}`)
+            .on("click", actions.selectItem(String(entry.seq)))
+            .children(
+              h.span.class("admin-row-main").children(
+                h.span.class("admin-row-title").children(
+                  h.strong.class("coordinates").children(entry.event),
+                  h.span.class("audit-time", "tabular-summary").children(
+                    fmt.timestamp(h, seconds),
+                    " · ",
+                    fmt.timestamp(h, seconds, "utc")
+                  )
+                ),
+                h.small.class("coordinates").children(
+                  [entry.actor, idSummary, sessionSummary].filter(Boolean).join(" · ")
+                )
+              ),
+              h.span.class("admin-row-pills").children(
+                statusPill(h, auditOutcomeTone(entry.outcome), entry.outcome)
+              )
+            )
+        })
+      )
+    )
   }
+
+  const renderNavButton = (item: NavItem) =>
+    h.button.class("admin-nav-item")
+      .attr("aria-current", state.section === item.id ? "page" : "false")
+      .on("click", actions.selectSection(item.id))
+      .children(
+        h.span(item.label),
+        item.count !== undefined && h.span.class("panel-count").attr("aria-hidden", "true").children(String(item.count))
+      )
 
   return h.div.class("admin-workspace", !hasInspector && "no-inspector", inspectorOpen && "inspector-open").children(
     h.nav.class("admin-nav").attr("aria-label", "Admin sections").children(
-      ...navItems.map((item) =>
-        h.button.class("admin-nav-item")
-          .attr("aria-current", state.section === item.id ? "page" : "false")
-          .on("click", actions.selectSection(item.id))
-          .children(
-            h.span(item.label),
-            item.count !== undefined && h.span.class("panel-count").attr("aria-hidden", "true").children(String(item.count))
-          )
-      )
+      h.span.class("admin-nav-group-label").attr("aria-hidden", "true").children("Core Operations"),
+      ...coreNavItems.map(renderNavButton),
+      h.span.class("admin-nav-divider").attr("aria-hidden", "true"),
+      h.span.class("admin-nav-group-label").attr("aria-hidden", "true").children("Content & Audit"),
+      ...contentNavItems.map(renderNavButton)
     ),
     h.div.class("admin-body").children(
       mainContent,

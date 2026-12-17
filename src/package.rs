@@ -22,6 +22,17 @@ pub struct Store {
     path: PathBuf,
 }
 
+pub(crate) struct Summary {
+    pub hash: String,
+    pub channel: String,
+    pub owner: String,
+    pub filename: String,
+    pub creator: Option<String>,
+    pub submitted: String,
+    pub keywords: Vec<String>,
+    pub size_bytes: i64,
+}
+
 /// Content-Length is the complete HTTP entity length, including multipart
 /// framing. Router must reject ambiguous framing and enforce a read deadline.
 pub struct Request<'a> {
@@ -111,6 +122,52 @@ impl Store {
             .map_err(error)?;
         Self::validate(&db, "main")?;
         Ok(Self { path })
+    }
+    fn connect_readonly(&self) -> io::Result<Connection> {
+        let db =
+            Connection::open_with_flags(&self.path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+                .map_err(error)?;
+        db.busy_timeout(std::time::Duration::from_millis(100))
+            .map_err(error)?;
+        Self::validate(&db, "main")?;
+        Ok(db)
+    }
+    pub(crate) fn count(&self) -> io::Result<i64> {
+        self.connect_readonly()?
+            .query_row("SELECT COUNT(*) FROM packages", [], |r| r.get(0))
+            .map_err(error)
+    }
+    pub(crate) fn list(&self) -> io::Result<Vec<Summary>> {
+        let db = self.connect_readonly()?;
+        let mut stmt = db
+            .prepare(
+                "SELECT hash, channel, owner, filename, creator, submitted, keywords, length(archive)
+                 FROM packages
+                 ORDER BY submitted DESC, hash ASC
+                 LIMIT 500",
+            )
+            .map_err(error)?;
+        let rows = stmt
+            .query_map([], |r| {
+                let keywords_raw: String = r.get(6)?;
+                Ok(Summary {
+                    hash: r.get(0)?,
+                    channel: r.get(1)?,
+                    owner: r.get(2)?,
+                    filename: r.get(3)?,
+                    creator: r.get(4)?,
+                    submitted: r.get(5)?,
+                    keywords: keywords_raw
+                        .split(',')
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_owned)
+                        .collect(),
+                    size_bytes: r.get(7)?,
+                })
+            })
+            .map_err(error)?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(error)
     }
     fn validate(db: &Connection, schema: &str) -> io::Result<()> {
         let version: i64 = db

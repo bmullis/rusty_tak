@@ -19,6 +19,15 @@ pub struct Store {
     path: PathBuf,
 }
 
+pub(crate) struct AssignmentSummary {
+    pub identity: String,
+    pub name: String,
+    pub sha256: String,
+    pub size_bytes: i64,
+    pub file_count: usize,
+    pub files: Vec<String>,
+}
+
 impl Store {
     /// Use a dedicated database, separate from the device authorization store.
     pub fn init(path: &Path) -> io::Result<Self> {
@@ -88,6 +97,71 @@ impl Store {
             .map_err(error)?;
         crate::audit::record("profile_assignment", "removed", Some(identity), None);
         Ok(())
+    }
+    pub(crate) fn count(&self) -> io::Result<i64> {
+        self.connect(false)?
+            .query_row("SELECT COUNT(*) FROM profile_assignments", [], |r| r.get(0))
+            .map_err(error)
+    }
+    /// List assigned profiles without extracting or decompressing archive contents.
+    /// Reads only central-directory member names if the opaque blob is a valid ZIP.
+    pub(crate) fn list(&self) -> io::Result<Vec<AssignmentSummary>> {
+        let db = self.connect(false)?;
+        let mut stmt = db
+            .prepare(
+                "SELECT identity, name, length(archive),
+                        CASE WHEN length(archive) <= ?1 THEN archive ELSE NULL END
+                 FROM profile_assignments
+                 ORDER BY name, identity
+                 LIMIT 500",
+            )
+            .map_err(error)?;
+        let rows = stmt
+            .query_map([MAX_PROFILE_BYTES as i64], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, Option<Vec<u8>>>(3)?,
+                ))
+            })
+            .map_err(error)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (identity, name, size_bytes, archive) = row.map_err(error)?;
+            let (sha256, file_count, files) = match archive {
+                Some(bytes) => {
+                    let digest = device::identity(&bytes);
+                    let (count, names) = match zip::ZipArchive::new(std::io::Cursor::new(&bytes)) {
+                        Ok(zip) => {
+                            let names = zip
+                                .file_names()
+                                .filter(|entry| {
+                                    !entry.is_empty()
+                                        && entry.len() <= 255
+                                        && !entry.chars().any(char::is_control)
+                                })
+                                .take(64)
+                                .map(str::to_owned)
+                                .collect();
+                            (zip.len(), names)
+                        }
+                        Err(_) => (0, Vec::new()),
+                    };
+                    (digest, count, names)
+                }
+                None => (String::new(), 0, Vec::new()),
+            };
+            out.push(AssignmentSummary {
+                identity,
+                name,
+                sha256,
+                size_bytes,
+                file_count,
+                files,
+            });
+        }
+        Ok(out)
     }
     /// Mount on the shared HTTPS router. `verified_leaf` MUST come from the
     /// successfully verified TLS connection, never a header, UID or query value.
