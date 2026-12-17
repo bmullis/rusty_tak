@@ -1,0 +1,20 @@
+{
+  "workspace": "/tmp/oacp-501/577869d5/run-dc2msz/rt-28b-2adqxfaf",
+  "image": "osixia/openldap@sha256:18742e9c449c9c1afe129d3f2f3ee15fb34cc43e5f940a20f3399728f41d7c28",
+  "observations": [],
+  "ldap": "127.0.0.1:32774",
+  "rust_policy": {
+    "refresh_interval_secs": 2,
+    "observations": [
+      "native ppolicy locked user denied CLI auth while active blue members granted",
+      "control mTLS delivery succeeded with native user_filter and refresh_interval_secs=2",
+      "periodic refresh kept valid continuous session alive without extending 60s lease",
+      "continuous-session watcher automatically disconnected idle recipient after LDAP group removal",
+      "continuous-session watcher disconnected sender and fresh HTTPS returned 403 after native OpenLDAP ppolicy lock (employeeType remained active)",
+      "continuous-session watcher automatically disconnected open sessions during directory outage"
+    ],
+    "cot": "127.0.0.1:50248",
+    "https": "127.0.0.1:50247",
+    "result": "passed"
+  }
+}

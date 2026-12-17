@@ -3,7 +3,12 @@
 use crate::device::Store;
 use ldap3::{LdapConn, LdapConnSettings, Scope, SearchEntry};
 use rusqlite::{OptionalExtension, Transaction, params};
-use std::{fs, io, path::Path, sync::Arc, time::Duration};
+use std::{collections::HashMap, fs, io, path::Path, sync::Arc, time::Duration};
+
+const DEFAULT_USER_FILTER: &str = "(&(objectClass=inetOrgPerson)(employeeType=active))";
+const LEASE_SECS: u64 = 60;
+const AD_ACCOUNT_DISABLE: u32 = 0x0002;
+const AD_LOCKOUT: u32 = 0x0010;
 
 fn denied() -> io::Error {
     io::Error::new(io::ErrorKind::PermissionDenied, "directory access denied")
@@ -52,6 +57,116 @@ fn required<'a>(config: &'a serde_json::Value, key: &str) -> io::Result<&'a str>
         .ok_or_else(|| error(format!("missing {key}")))
 }
 
+fn user_filter(config: &serde_json::Value) -> io::Result<&str> {
+    match config.get("user_filter") {
+        None | Some(serde_json::Value::Null) => Ok(DEFAULT_USER_FILTER),
+        Some(value) => {
+            let trimmed = value
+                .as_str()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| error("invalid user_filter"))?;
+            ldap3::parse_filter(trimmed).map_err(|()| error("invalid user_filter"))?;
+            Ok(trimmed)
+        }
+    }
+}
+
+fn refresh_interval_from(config: &serde_json::Value) -> io::Result<Option<Duration>> {
+    match config.get("refresh_interval_secs") {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(value) => value
+            .as_u64()
+            .filter(|secs| (1..=LEASE_SECS).contains(secs))
+            .map(|secs| Some(Duration::from_secs(secs)))
+            .ok_or_else(|| error("invalid refresh_interval_secs")),
+    }
+}
+
+fn parse_config(config_path: &Path) -> io::Result<serde_json::Value> {
+    let config: serde_json::Value =
+        serde_json::from_slice(&fs::read(config_path)?).map_err(error)?;
+    let _ = user_filter(&config)?;
+    let _ = refresh_interval_from(&config)?;
+    Ok(config)
+}
+
+pub(crate) fn refresh_interval(config_path: &Path) -> io::Result<Option<Duration>> {
+    let config = parse_config(config_path)?;
+    refresh_interval_from(&config)
+}
+
+pub(crate) fn has_lease(store: &Store, id: &str) -> io::Result<bool> {
+    let db = store.connect(false)?;
+    let exists: bool = db
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='directory_leases')",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(error)?;
+    if !exists {
+        return Ok(false);
+    }
+    db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM directory_leases WHERE device=?1)",
+        [id],
+        |r| r.get(0),
+    )
+    .map_err(error)
+}
+
+fn base_attr_name(name: &str) -> &str {
+    name.split(';').next().unwrap_or(name)
+}
+
+fn uac_value_enabled(raw: &str) -> bool {
+    match raw.trim().parse::<u32>() {
+        Ok(bits) => (bits & (AD_ACCOUNT_DISABLE | AD_LOCKOUT)) == 0,
+        Err(_) => false,
+    }
+}
+
+/// Fail closed on OpenLDAP ppolicy locks (`pwdAccountLockedTime`) and Active
+/// Directory `userAccountControl` disabled/locked bits (`ACCOUNTDISABLE`/`LOCKOUT`),
+/// inspecting both text and binary attributes and stripping RFC 4512 options.
+fn account_enabled(
+    attrs: &HashMap<String, Vec<String>>,
+    bin_attrs: &HashMap<String, Vec<Vec<u8>>>,
+) -> bool {
+    for (key, values) in attrs {
+        let base = base_attr_name(key);
+        if base.eq_ignore_ascii_case("pwdAccountLockedTime") && !values.is_empty() {
+            return false;
+        }
+        if base.eq_ignore_ascii_case("userAccountControl")
+            && (values.is_empty() || !values.iter().all(|v| uac_value_enabled(v)))
+        {
+            return false;
+        }
+    }
+    for (key, values) in bin_attrs {
+        let base = base_attr_name(key);
+        if base.eq_ignore_ascii_case("pwdAccountLockedTime") && !values.is_empty() {
+            return false;
+        }
+        if base.eq_ignore_ascii_case("userAccountControl") {
+            if values.is_empty() {
+                return false;
+            }
+            for raw in values {
+                let Ok(text) = std::str::from_utf8(raw) else {
+                    return false;
+                };
+                if !uac_value_enabled(text) {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
 /// LDAP operations are bounded and use a private CA plus hostname verification.
 fn connect(config: &serde_json::Value) -> io::Result<LdapConn> {
     let url = required(config, "url")?;
@@ -93,7 +208,7 @@ pub(crate) fn authenticate(
     dn: &str,
     password: &str,
 ) -> io::Result<Vec<(String, bool, bool)>> {
-    let config = serde_json::from_slice(&fs::read(config_path)?).map_err(error)?;
+    let config = parse_config(config_path)?;
     let mut ldap = connect(&config)?;
     bind(&mut ldap, dn, password)?;
     lookup(&mut ldap, &config, dn)
@@ -133,25 +248,31 @@ fn lookup(
     config: &serde_json::Value,
     dn: &str,
 ) -> io::Result<Vec<(String, bool, bool)>> {
+    let _ = refresh_interval_from(config)?;
+    let filter = user_filter(config)?;
     let service_password = fs::read_to_string(required(config, "service_password_file")?)?;
     bind(
         ldap,
         required(config, "service_dn")?,
         service_password.trim_end_matches(['\r', '\n']),
     )?;
-    // Synthetic schema deliberately requires an explicit active marker. It does
-    // not claim to interpret AD account flags or every directory's lock policy.
+    // Check both the configured user filter (defaulting to inetOrgPerson +
+    // active marker) and native OpenLDAP ppolicy / AD lock/disable attributes.
     let (users, _) = ldap
         .with_timeout(Duration::from_secs(3))
         .search(
             dn,
             Scope::Base,
-            "(&(objectClass=inetOrgPerson)(employeeType=active))",
-            vec!["1.1"],
+            filter,
+            vec!["pwdAccountLockedTime", "userAccountControl"],
         )
         .and_then(|r| r.success())
         .map_err(|_| denied())?;
     if users.len() != 1 {
+        return Err(denied());
+    }
+    let user_entry = SearchEntry::construct(users.into_iter().next().unwrap());
+    if !account_enabled(&user_entry.attrs, &user_entry.bin_attrs) {
         return Err(denied());
     }
     let filter = format!(
@@ -217,8 +338,7 @@ pub(crate) fn admit(store: &Store, id: &str, config_path: &Path) -> io::Result<(
         return authorize(store, id);
     };
     let result = (|| {
-        let config: serde_json::Value =
-            serde_json::from_slice(&fs::read(config_path)?).map_err(error)?;
+        let config = parse_config(config_path)?;
         lookup(&mut connect(&config)?, &config, &dn)
     })();
     let tx = db
@@ -354,4 +474,118 @@ pub fn command(args: &[String]) -> io::Result<()> {
         None,
     );
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn account_enabled_denies_openldap_ppolicy_and_ad_disable_flags() {
+        let empty = HashMap::new();
+        let empty_bin = HashMap::new();
+        assert!(account_enabled(&empty, &empty_bin));
+
+        for (attr, values) in [
+            ("pwdAccountLockedTime", vec!["000001010000Z".into()]),
+            ("pwdaccountlockedtime", vec!["20261217120000Z".into()]),
+            ("pwdAccountLockedTime", vec!["   ".into()]),
+            ("pwdAccountLockedTime", vec![String::new()]),
+            ("pwdAccountLockedTime;binary", vec!["000001010000Z".into()]),
+            ("pwdAccountLockedTime;x-opt", vec![" ".into()]),
+        ] {
+            let mut attrs = HashMap::new();
+            attrs.insert(attr.into(), values);
+            assert!(!account_enabled(&attrs, &empty_bin), "attr={attr}");
+        }
+
+        let mut bin_locked = HashMap::new();
+        bin_locked.insert(
+            "pwdAccountLockedTime;binary".into(),
+            vec![b"000001010000Z".to_vec()],
+        );
+        assert!(!account_enabled(&empty, &bin_locked));
+
+        let mut ad_normal = HashMap::new();
+        ad_normal.insert("userAccountControl".into(), vec!["512".into()]);
+        assert!(account_enabled(&ad_normal, &empty_bin));
+
+        let mut ad_normal_opt = HashMap::new();
+        ad_normal_opt.insert("userAccountControl;x-opt".into(), vec![" 512 ".into()]);
+        assert!(account_enabled(&ad_normal_opt, &empty_bin));
+
+        let mut ad_bin_normal = HashMap::new();
+        ad_bin_normal.insert("userAccountControl;binary".into(), vec![b"512".to_vec()]);
+        assert!(account_enabled(&empty, &ad_bin_normal));
+
+        for (attr, values) in [
+            ("userAccountControl", vec!["514".into()]),
+            ("userAccountControl", vec!["528".into()]),
+            ("userAccountControl", vec!["not-a-number".into()]),
+            ("userAccountControl", vec![String::new()]),
+            ("userAccountControl", vec!["   ".into()]),
+            ("userAccountControl", vec![]),
+            ("userAccountControl;binary", vec!["514".into()]),
+        ] {
+            let mut attrs = HashMap::new();
+            attrs.insert(attr.into(), values);
+            assert!(!account_enabled(&attrs, &empty_bin), "attr={attr}");
+        }
+
+        for (attr, values) in [
+            ("userAccountControl;binary", vec![b"514".to_vec()]),
+            ("userAccountControl;binary", vec![vec![0xff, 0xfe]]),
+            ("userAccountControl", vec![b"".to_vec()]),
+            ("userAccountControl", vec![]),
+        ] {
+            let mut bin = HashMap::new();
+            bin.insert(attr.into(), values);
+            assert!(!account_enabled(&empty, &bin), "bin_attr={attr}");
+        }
+    }
+
+    #[test]
+    fn config_options_validate_user_filter_and_refresh_interval() {
+        let base = serde_json::json!({});
+        assert_eq!(user_filter(&base).unwrap(), DEFAULT_USER_FILTER);
+        assert_eq!(refresh_interval_from(&base).unwrap(), None);
+
+        let custom = serde_json::json!({
+            "user_filter": " (objectClass=inetOrgPerson) ",
+            "refresh_interval_secs": 5
+        });
+        assert_eq!(user_filter(&custom).unwrap(), "(objectClass=inetOrgPerson)");
+        assert_eq!(
+            refresh_interval_from(&custom).unwrap(),
+            Some(Duration::from_secs(5))
+        );
+        assert_eq!(
+            refresh_interval_from(&serde_json::json!({"refresh_interval_secs": 1})).unwrap(),
+            Some(Duration::from_secs(1))
+        );
+        assert_eq!(
+            refresh_interval_from(&serde_json::json!({"refresh_interval_secs": 60})).unwrap(),
+            Some(Duration::from_secs(60))
+        );
+
+        for invalid in [
+            serde_json::json!({"user_filter": ""}),
+            serde_json::json!({"user_filter": "   "}),
+            serde_json::json!({"user_filter": 123}),
+            serde_json::json!({"user_filter": "not-a-filter"}),
+            serde_json::json!({"user_filter": "(&(objectClass=inetOrgPerson)"}),
+        ] {
+            assert!(user_filter(&invalid).is_err(), "{invalid}");
+        }
+
+        for invalid in [
+            serde_json::json!({"refresh_interval_secs": 0}),
+            serde_json::json!({"refresh_interval_secs": 61}),
+            serde_json::json!({"refresh_interval_secs": u64::MAX}),
+            serde_json::json!({"refresh_interval_secs": -1}),
+            serde_json::json!({"refresh_interval_secs": "5"}),
+        ] {
+            assert!(refresh_interval_from(&invalid).is_err(), "{invalid}");
+        }
+    }
 }
