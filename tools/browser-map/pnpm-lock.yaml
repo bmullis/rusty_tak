@@ -10,10 +10,10 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82(effect@4.2.1)
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.1
+        version: 4.2.1
       maplibre-gl:
         specifier: 6.22.0
         version: 6.22.0
@@ -302,8 +302,8 @@ packages:
   earcut@3.2.4:
     resolution: {integrity: sha512-FHc6yNpnTORB0tM5kmZ03iD2mDuNakDE2lvf4Hw1XkfxtEHIGVi01B/GqUSwx+NcC1WGjidAfpTXzeALtPtfpg==}
 
-  effect@4.1.6:
-    resolution: {integrity: sha512-P3CxMsdcSCle/7/FnPILd9GJkNqGtduKam2LX9Xsb8LoOjmeQ9Kmsuh16JwtIthaxLyiTCOzUUt+PZsXIohl+A==}
+  effect@4.2.1:
+    resolution: {integrity: sha512-8iAVVp7ERkoZ/UnvdLryTMv84qJZTdcBHDJgKuPWsfZNrIvcE+otuWtFeEXvobvCmJqoJ++V18Va7ZjNbF2+xw==}
 
   fdir@6.5.0:
     resolution: {integrity: sha512-tIbYtZbucOs0BRGqPJkshJUYdL+SDH7dVM8gjy+ERp3WAUjLEFJE+02kanyHtwjWOnwrKYBiwAmM0p4kLJAnXg==}
@@ -535,9 +535,9 @@ packages:
 
 snapshots:
 
-  '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82(effect@4.1.6)':
+  '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82(effect@4.2.1)':
     dependencies:
-      effect: 4.1.6
+      effect: 4.2.1
 
   '@mapbox/jsonlint-lines-primitives@2.0.3': {}
 
@@ -700,7 +700,7 @@ snapshots:
 
   earcut@3.2.4: {}
 
-  effect@4.1.6: {}
+  effect@4.2.1: {}
 
   fdir@6.5.0(picomatch@4.0.7):
     optionalDependencies:
