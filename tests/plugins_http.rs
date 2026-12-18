@@ -149,7 +149,9 @@ fn check_catalog(signed: bool) {
     let mut roots = rustls::RootCertStore::empty();
     roots.add(cert.der().clone()).unwrap();
     let anonymous = Arc::new(
-        rustls::ClientConfig::builder()
+        rustls::ClientConfig::builder_with_provider(rusty_tak::listener::crypto_provider())
+            .with_safe_default_protocol_versions()
+            .unwrap()
             .with_root_certificates(roots.clone())
             .with_no_client_auth(),
     );
@@ -171,7 +173,9 @@ fn check_catalog(signed: bool) {
         }
         ids.push(device::identity(leaf.der()));
         clients.push(Arc::new(
-            rustls::ClientConfig::builder()
+            rustls::ClientConfig::builder_with_provider(rusty_tak::listener::crypto_provider())
+                .with_safe_default_protocol_versions()
+                .unwrap()
                 .with_root_certificates(roots.clone())
                 .with_client_auth_cert(
                     vec![leaf.der().clone()],

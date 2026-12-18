@@ -231,7 +231,9 @@ mod mock_ldaps {
             let key_der =
                 PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(cert.signing_key.serialize_der()));
             let tls_cfg = Arc::new(
-                rustls::ServerConfig::builder()
+                rustls::ServerConfig::builder_with_provider(rusty_tak::listener::crypto_provider())
+                    .with_safe_default_protocol_versions()
+                    .unwrap()
                     .with_no_client_auth()
                     .with_single_cert(vec![cert_der], key_der)
                     .unwrap(),

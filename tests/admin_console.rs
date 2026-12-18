@@ -102,7 +102,10 @@ impl Fixture {
     ) -> Arc<ClientConfig> {
         let mut roots = RootCertStore::empty();
         roots.add(self.root.der().clone()).unwrap();
-        let builder = ClientConfig::builder().with_root_certificates(roots);
+        let builder = ClientConfig::builder_with_provider(rusty_tak::listener::crypto_provider())
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_root_certificates(roots);
         Arc::new(match identity {
             Some((cert, key, _)) => builder
                 .with_client_auth_cert(
@@ -935,7 +938,9 @@ fn rejects_unknown_json_fields_and_blocks_sibling_cascade_self_disable() {
     let mut roots = RootCertStore::empty();
     roots.add(fixture.root.der().clone()).unwrap();
     let sib_a_cfg = Arc::new(
-        ClientConfig::builder()
+        ClientConfig::builder_with_provider(rusty_tak::listener::crypto_provider())
+            .with_safe_default_protocol_versions()
+            .unwrap()
             .with_root_certificates(roots)
             .with_client_auth_cert(
                 vec![sib_a_der.into()],

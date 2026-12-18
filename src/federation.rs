@@ -129,7 +129,9 @@ impl Federation {
         for cert in listener::certificates(ca)? {
             roots.add(cert).map_err(io::Error::other)?;
         }
-        let client = ClientConfig::builder()
+        let client = ClientConfig::builder_with_provider(listener::crypto_provider())
+            .with_safe_default_protocol_versions()
+            .map_err(io::Error::other)?
             .with_root_certificates(roots)
             .with_client_auth_cert(
                 listener::certificates(cert)?,
