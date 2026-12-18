@@ -22,6 +22,7 @@ pub mod server;
 mod shared_geometry;
 pub mod shared_point;
 mod tak_proto;
+pub mod udp_ingest;
 use quick_xml::{Reader, events::Event};
 use std::io::{self, BufRead, BufReader, ErrorKind, Read};
 

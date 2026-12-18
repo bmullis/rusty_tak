@@ -351,15 +351,20 @@ impl BrowserMap {
     }
 
     pub fn observe(&self, leaf: &[u8], event: &[u8]) -> io::Result<()> {
+        self.observe_identity(&identity(leaf), event)
+    }
+
+    /// Record a track attributed directly to a verified 64-hex device identity
+    /// (used by both mTLS sessions and the loopback UDP ingest bridge).
+    pub fn observe_identity(&self, sender: &str, event: &[u8]) -> io::Result<()> {
         let Some(track) = Track::parse(event) else {
             return Ok(());
         };
-        let sender = identity(leaf);
-        let channels = self.devices.publication_channels(&sender)?;
+        let channels = self.devices.publication_channels(sender)?;
         if channels.is_empty() {
             return Ok(());
         }
-        let key = (sender, track.uid.clone());
+        let key = (sender.to_owned(), track.uid.clone());
         let mut tracks = self.tracks.lock().unwrap();
         tracks.retain(|_, publication| publication.retained());
         if tracks

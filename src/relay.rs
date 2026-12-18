@@ -507,48 +507,7 @@ impl Channel {
                 // Never block a sender on another peer's network writes. A
                 // full or closed queue removes only that recipient.
                 let sender_id = device::identity(&sender.identity);
-                members.peers.retain(|&recipient, peer| {
-                    if let Some(store) = policy {
-                        let recipient_id = device::identity(&peer.identity);
-                        let scope = self
-                            .2
-                            .as_ref()
-                            .filter(|p| p.identity == sender_id || p.identity == recipient_id);
-                        if self
-                            .2
-                            .as_ref()
-                            .is_some_and(|p| p.identity == sender_id && p.identity == recipient_id)
-                        {
-                            return true;
-                        }
-                        match store.can_relay_on(
-                            &sender_id,
-                            &recipient_id,
-                            scope.map(|p| p.channel.as_str()),
-                        ) {
-                            Ok(true) => (),
-                            Ok(false) => return true,
-                            Err(_) => {
-                                let _ = peer.socket.shutdown(Shutdown::Both);
-                                return false;
-                            }
-                        }
-                    }
-                    if recipient == id
-                        || peer
-                            .outgoing
-                            .try_send((
-                                Route::Relay(sender_id.clone()),
-                                self.1.delivery(event.clone()),
-                            ))
-                            .is_ok()
-                    {
-                        true
-                    } else {
-                        let _ = peer.socket.shutdown(Shutdown::Both);
-                        false
-                    }
-                });
+                self.fan_out_locked(&mut members, Some(id), &sender_id, policy, event);
             }
             Ok(())
         })();
@@ -556,6 +515,82 @@ impl Channel {
         let _ = cleanup_socket.shutdown(Shutdown::Both);
         let _ = writer.join();
         result
+    }
+
+    /// Relay an event attributed to a verified 64-hex device identity (such as
+    /// the loopback-only UDP ingest bridge) across all authorized recipient
+    /// sessions. Returns `Ok(false)` when dropped due to a reserved shared map
+    /// object UID.
+    pub(crate) fn relay_from_identity(
+        &self,
+        sender_id: &str,
+        policy: &device::Store,
+        event: Arc<Vec<u8>>,
+    ) -> io::Result<bool> {
+        if let Some(points) = &self.3
+            && points.protects_event_uids(&event, false)?
+        {
+            crate::audit::record("shared_map_object", "reserved_uid", Some(sender_id), None);
+            return Ok(false);
+        }
+        if is_heartbeat(&event)? {
+            return Ok(true);
+        }
+        let mut members = self.0.lock().unwrap();
+        self.fan_out_locked(&mut members, None, sender_id, Some(policy), event);
+        Ok(true)
+    }
+
+    fn fan_out_locked(
+        &self,
+        members: &mut Members,
+        exclude: Option<u64>,
+        sender_id: &str,
+        policy: Option<&device::Store>,
+        event: Arc<Vec<u8>>,
+    ) {
+        members.peers.retain(|&recipient, peer| {
+            if let Some(store) = policy {
+                let recipient_id = device::identity(&peer.identity);
+                let scope = self
+                    .2
+                    .as_ref()
+                    .filter(|p| p.identity == sender_id || p.identity == recipient_id);
+                if self
+                    .2
+                    .as_ref()
+                    .is_some_and(|p| p.identity == sender_id && p.identity == recipient_id)
+                {
+                    return true;
+                }
+                match store.can_relay_on(
+                    sender_id,
+                    &recipient_id,
+                    scope.map(|p| p.channel.as_str()),
+                ) {
+                    Ok(true) => (),
+                    Ok(false) => return true,
+                    Err(_) => {
+                        let _ = peer.socket.shutdown(Shutdown::Both);
+                        return false;
+                    }
+                }
+            }
+            if exclude == Some(recipient)
+                || peer
+                    .outgoing
+                    .try_send((
+                        Route::Relay(sender_id.to_owned()),
+                        self.1.delivery(event.clone()),
+                    ))
+                    .is_ok()
+            {
+                true
+            } else {
+                let _ = peer.socket.shutdown(Shutdown::Both);
+                false
+            }
+        });
     }
 }
 

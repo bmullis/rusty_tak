@@ -14,6 +14,7 @@ Rusty TAK is a Team Awareness Kit (TAK) server written in Rust. It relays Cursor
 ## Capabilities
 
 - **Mutual TLS CoT relay & TAK Protocol v1:** Streams CoT XML and negotiates TAK Protocol v1 protobuf (`--encoding tak-v1`) with strict certificate verification, session limits, and audit logging.
+- **Loopback-only UDP CoT ingest:** Opt-in loopback UDP bridge (`--udp-ingest` + `--udp-ingest-identity`) for local sensor gateways (ADS-B, AIS, mesh bridges) with per-datagram fail-closed channel authorization ([UDP ingest guide](docs/udp-ingest.md)).
 - **Directional channels:** Fine-grained per-device send (`IN`), receive (`OUT`), or bidirectional channel grants enforced atomically in SQLite.
 - **Authenticated browser map & object sharing:** Low-light Field atlas map (`MapLibre GL` + `@effect/ui`) with live team tracks, last-report visibility, offline dark topographic basemaps, and expiring shared points, polygons, routes, and Locations synced with ATAK.
 - **Integrated Operator Admin Console (`Map | Admin`):** Built into the browser workspace for CLI-designated admins (`device set-admin`), covering Overview metrics, Devices, Channels, Enrollment grants, Missions, Data Packages, Device Profiles, ATAK Plugins, and a filterable `audit_v1` log ([admin guide](docs/browser-admin.md)).
@@ -94,6 +95,7 @@ Browse the full [documentation index](docs/README.md) for operator guides, archi
 - [Authenticated browser map](tools/browser-map/README.md)
 - [Certificate enrollment and renewal](docs/enrollment.md)
 - [Data packages](docs/data-packages.md) and [missions](docs/missions.md)
+- [Loopback-only UDP CoT ingest](docs/udp-ingest.md)
 - [Backup and restore](docs/state-recovery.md)
 - [Tested client versions and workflows](docs/parity.md)
 

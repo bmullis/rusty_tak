@@ -114,7 +114,12 @@ impl Missions {
     /// Snapshot accepted marker frames under the authenticated author. HTTPS
     /// authorization, not the event's UID, controls mission attachment.
     pub fn observe(&self, leaf: &[u8], event: &[u8]) -> io::Result<()> {
-        sync::observe(&self.devices, leaf, event)
+        self.observe_identity(&device::identity(leaf), event)
+    }
+
+    /// Snapshot accepted marker frames attributed to a verified 64-hex device identity.
+    pub fn observe_identity(&self, identity: &str, event: &[u8]) -> io::Result<()> {
+        sync::observe_identity(&self.devices, identity, event)
     }
     /// Local operator binding, never sourced from an HTTP UID claim.
     pub fn bind_uid(&self, identity: &str, uid: &str) -> io::Result<()> {

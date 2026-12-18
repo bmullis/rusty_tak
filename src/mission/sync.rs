@@ -26,9 +26,9 @@ pub(super) fn record(tx: &Transaction<'_>, name: &str, change: &Value) -> Result
     Ok(())
 }
 
-pub(super) fn observe(
+pub(super) fn observe_identity(
     devices: &crate::device::Store,
-    leaf: &[u8],
+    identity: &str,
     event: &[u8],
 ) -> std::io::Result<()> {
     use std::io;
@@ -64,12 +64,11 @@ pub(super) fn observe(
             .filter(|v| v.is_finite())
     };
     let details = json!({"type":root.attribute("type"),"callsign":attribute("contact","callsign"),"iconsetPath":attribute("usericon","iconsetpath").or_else(||attribute("usericon","iconsetPath")),"color":attribute("color","argb").or_else(||attribute("color","value")).and_then(|v|v.parse::<i64>().ok()),"location":{"lat":coordinate("lat"),"lon":coordinate("lon")}});
-    let identity = crate::device::identity(leaf);
     let mut db = devices.connect(true)?;
     let tx = db
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
         .map_err(io::Error::other)?;
-    let bound: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM mission_identities i JOIN devices d ON d.id=i.identity WHERE d.id=?1 AND d.enabled=1)", [&identity], |r|r.get(0)).map_err(io::Error::other)?;
+    let bound: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM mission_identities i JOIN devices d ON d.id=i.identity WHERE d.id=?1 AND d.enabled=1)", [identity], |r|r.get(0)).map_err(io::Error::other)?;
     if !bound {
         return Ok(());
     }

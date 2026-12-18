@@ -7,6 +7,7 @@ Documentation for operating, developing, and verifying Rusty TAK.
 - [Rusty TAK CLI and MCP](local-cli.md) — Local `./tak` launcher, isolated workspaces, JSON output, and stdio MCP integration.
 - [Local device authorization](device-access.md) — SQLite device store setup, client certificate registration, disablement, and admin roles.
 - [Local directional channels](channels.md) — Creating channels and assigning directional send/receive (`IN`/`OUT`) grants.
+- [Loopback-only UDP CoT ingest](udp-ingest.md) — Opt-in loopback UDP sensor bridge bound to a device identity with per-datagram fail-closed channel authorization.
 - [Operator Admin Console](browser-admin.md) — Integrated `Map | Admin` browser console (`@effect/ui`) and legacy standalone `rusty-tak admin` listener.
 - [Authenticated browser map](../tools/browser-map/README.md) — Running the live browser map with your own devices, offline basemaps, and shared objects.
 - [Certificate enrollment and renewal](enrollment.md) — Marti-compatible CSR signing, renewal, and one-time enrollment grants.

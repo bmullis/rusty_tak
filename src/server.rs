@@ -107,9 +107,51 @@ pub fn serve_with_federation(
     points: Option<Arc<crate::shared_point::Points>>,
     on_event: impl Fn(&[u8], &[u8]) + Send + Sync + 'static,
 ) -> io::Result<()> {
+    serve_with_udp_ingest(
+        listener,
+        config,
+        policy,
+        limits,
+        stop,
+        monitor,
+        federation,
+        points,
+        None,
+        on_event,
+        |_, _| {},
+    )
+}
+
+/// Bounded local relay with optional pinned federation, shared points, and
+/// loopback-only UDP CoT ingest bridge.
+#[allow(clippy::too_many_arguments)]
+pub fn serve_with_udp_ingest(
+    listener: TcpListener,
+    config: Arc<ServerConfig>,
+    policy: Option<crate::device::Store>,
+    limits: Limits,
+    stop: Arc<AtomicBool>,
+    monitor: crate::monitor::Monitor,
+    federation: Option<crate::federation::Federation>,
+    points: Option<Arc<crate::shared_point::Points>>,
+    udp_ingest: Option<crate::udp_ingest::UdpIngest>,
+    on_event: impl Fn(&[u8], &[u8]) + Send + Sync + 'static,
+    on_udp_event: impl Fn(&str, &[u8]) + Send + Sync + 'static,
+) -> io::Result<()> {
     limits.validate()?;
     if points.is_some() && policy.is_none() {
         return Err(io::Error::other("shared points require device policy"));
+    }
+    if udp_ingest.is_some() && policy.is_none() {
+        return Err(io::Error::other("UDP ingest requires device policy"));
+    }
+    if let (Some(ingest), Some(fed)) = (&udp_ingest, &federation)
+        && ingest.identity() == fed.peer.identity
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "UDP ingest identity cannot match reserved federation peer",
+        ));
     }
     listener.set_nonblocking(true)?;
     if federation.is_some() && policy.is_none() {
@@ -126,6 +168,15 @@ pub fn serve_with_federation(
         Some(points) => channel.with_points(points),
         None => channel,
     };
+    let udp_worker = udp_ingest.map(|ingest| {
+        let channel = channel.clone();
+        let policy = policy.clone().expect("UDP ingest policy");
+        let stop = stop.clone();
+        let monitor = monitor.clone();
+        thread::spawn(move || {
+            ingest.run(channel, policy, stop, monitor, on_udp_event);
+        })
+    });
     let outgoing_socket = Arc::new(std::sync::Mutex::new(None::<std::net::TcpStream>));
     let connector = federation.as_ref().and_then(|f| {
         f.connect.map(|address| {
@@ -296,6 +347,9 @@ pub fn serve_with_federation(
         }
     };
     stop.store(true, Ordering::Release);
+    if let Some(worker) = udp_worker {
+        let _ = worker.join();
+    }
     if let Some(socket) = outgoing_socket.lock().unwrap().as_ref() {
         let _ = socket.shutdown(Shutdown::Both);
     }
