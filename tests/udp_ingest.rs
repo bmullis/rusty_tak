@@ -176,6 +176,15 @@ struct RunningServer {
 
 impl RunningServer {
     fn start(fixture: &Fixture, ingest_identity: &str, with_map: bool) -> Self {
+        Self::start_with_args(fixture, ingest_identity, with_map, &[])
+    }
+
+    fn start_with_args(
+        fixture: &Fixture,
+        ingest_identity: &str,
+        with_map: bool,
+        extra_args: &[&str],
+    ) -> Self {
         let mut args = vec![
             "--bind",
             "127.0.0.1:0",
@@ -195,6 +204,7 @@ impl RunningServer {
         if with_map {
             args.extend(["--map-bind", "127.0.0.1:0", "--map-assets", "assets"]);
         }
+        args.extend_from_slice(extra_args);
         let mut child = Command::new(env!("CARGO_BIN_EXE_rusty-tak"))
             .args(&args)
             .current_dir(fixture.dir.path())
@@ -714,6 +724,26 @@ fn serve_with_udp_ingest_joins_udp_thread_cleanly_on_shutdown() {
     assert_eq!(observed_id, sensor_id);
     assert_eq!(observed_event, cot.as_bytes());
 
+    // Send a malformed datagram too so we can confirm buffered vs stderr-only ring behavior.
+    sender.send_to(b"not-xml", udp_addr).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        let snap = rusty_tak::audit::recent(rusty_tak::audit::Filter {
+            event: Some("udp_ingest"),
+            outcome: Some("malformed"),
+            actor: Some("server"),
+            limit: 200,
+        });
+        if snap.entries.iter().any(|e| e.identity == sensor_id) {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for malformed udp_ingest entry in audit ring buffer"
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+
     stop.store(true, Ordering::Release);
     let (done_tx, done_rx) = mpsc::channel();
     thread::spawn(move || {
@@ -724,4 +754,98 @@ fn serve_with_udp_ingest_joins_udp_thread_cleanly_on_shutdown() {
         .expect("server with UDP ingest did not stop cleanly");
     assert!(result.is_ok());
     assert!(Path::new(&fixture.dir.path().join("devices.sqlite")).exists());
+
+    // Accepted UDP datagrams must emit to stderr only and never push into the
+    // 500-entry Admin Console audit ring buffer, while lifecycle and error
+    // events remain buffered.
+    let accepted = rusty_tak::audit::recent(rusty_tak::audit::Filter {
+        event: Some("udp_ingest"),
+        outcome: Some("accepted"),
+        actor: None,
+        limit: 200,
+    });
+    assert!(
+        !accepted.entries.iter().any(|e| e.identity == sensor_id),
+        "accepted UDP datagrams must not be buffered in audit ring: {:?}",
+        accepted.entries
+    );
+    for outcome in ["started", "malformed", "stopped"] {
+        let snap = rusty_tak::audit::recent(rusty_tak::audit::Filter {
+            event: Some("udp_ingest"),
+            outcome: Some(outcome),
+            actor: Some("server"),
+            limit: 200,
+        });
+        assert!(
+            snap.entries.iter().any(|e| e.identity == sensor_id),
+            "expected buffered udp_ingest outcome={outcome} for {sensor_id}"
+        );
+    }
+}
+
+#[test]
+fn reserved_shared_map_uids_are_dropped_and_heartbeats_are_not_relayed() {
+    let fixture = Fixture::new();
+    fixture.cli(&["point", "init", "--store", "points.sqlite"]);
+    let (_, _, sensor_id) = fixture.register_device("sensor");
+    let ops_receiver = fixture.register_device("ops_receiver");
+    fixture.grant(&sensor_id, "ops", "send");
+    fixture.grant(&ops_receiver.2, "ops", "receive");
+
+    let server = RunningServer::start_with_args(
+        &fixture,
+        &sensor_id,
+        true,
+        &["--point-store", "points.sqlite"],
+    );
+    let mut rx_ops = server.connect(&fixture, &ops_receiver);
+    server.ready(&mut rx_ops);
+
+    let sender = UdpSocket::bind("127.0.0.1:0").unwrap();
+
+    // 1. Reserved shared map object UID (rt-map-object-*) must be dropped and audited.
+    let spoofed = fresh_cot("rt-map-object-spoof-1", "SPOOFED-OBJ", 35.08, -109.92, "");
+    sender.send_to(spoofed.as_bytes(), server.udp_addr).unwrap();
+    wait_for_audit_count(
+        &fixture,
+        &format!("event=shared_map_object outcome=reserved_uid actor=peer identity={sensor_id}"),
+        1,
+    );
+    assert_no_data(&mut rx_ops);
+    assert!(
+        server.map_tracks(&fixture, &ops_receiver)["tracks"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+
+    // 2. Keepalive heartbeat (t-x-c-t) must not be fanned out to other clients.
+    let now = OffsetDateTime::now_utc();
+    let stale = now + time::Duration::minutes(1);
+    let heartbeat = format!(
+        r#"<event version="2.0" uid="udp-heartbeat-1" type="t-x-c-t" how="h-g-i-g-o" time="{}" start="{}" stale="{}"><point lat="0.0" lon="0.0" hae="0.0" ce="9999999.0" le="9999999.0"/><detail/></event>"#,
+        now.format(&Rfc3339).unwrap(),
+        now.format(&Rfc3339).unwrap(),
+        stale.format(&Rfc3339).unwrap(),
+    );
+    sender
+        .send_to(heartbeat.as_bytes(), server.udp_addr)
+        .unwrap();
+    wait_for_audit_count(
+        &fixture,
+        &format!("event=udp_ingest outcome=accepted actor=server identity={sensor_id}"),
+        1,
+    );
+    assert_no_data(&mut rx_ops);
+
+    // 3. Normal CoT event afterward still relays cleanly to mTLS and browser map.
+    let valid = fresh_cot("udp-normal-1", "NORMAL-TRACK", 35.09, -109.91, "");
+    sender.send_to(valid.as_bytes(), server.udp_addr).unwrap();
+    let mut received = vec![0u8; valid.len()];
+    rx_ops.read_exact(&mut received).unwrap();
+    assert_eq!(received, valid.as_bytes());
+    let tracks = server.map_tracks(&fixture, &ops_receiver);
+    let tracks = tracks["tracks"].as_array().unwrap();
+    assert_eq!(tracks.len(), 1);
+    assert_eq!(tracks[0]["uid"], "udp-normal-1");
 }

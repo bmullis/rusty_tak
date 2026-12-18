@@ -428,8 +428,6 @@ fn run() -> Result<(), String> {
             "--federation-bind",
             "--federation-connect",
             "--federation-hostname",
-            "--udp-ingest",
-            "--udp-ingest-identity",
         ] {
             if let Some(value) = options.get(flag) {
                 configuration.extend(flag.as_bytes());

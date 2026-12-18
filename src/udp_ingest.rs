@@ -110,7 +110,15 @@ impl UdpIngest {
             match channel.relay_from_identity(&self.identity, &policy, event.clone()) {
                 Ok(true) => {
                     on_event(&self.identity, &event);
-                    crate::audit::record("udp_ingest", "accepted", Some(&self.identity), None);
+                    // Emit accepted ingests to stderr only so high-rate sensor
+                    // traffic does not evict admin, security, or lifecycle
+                    // events from the 500-entry in-memory audit ring buffer.
+                    crate::audit::record_stderr_only(
+                        "udp_ingest",
+                        "accepted",
+                        Some(&self.identity),
+                        None,
+                    );
                 }
                 Ok(false) => (),
                 Err(_) => {
