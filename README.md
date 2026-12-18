@@ -1,6 +1,8 @@
 # Rusty TAK
 
 [![CI](https://github.com/bmullis/rusty_tak/actions/workflows/ci.yml/badge.svg)](https://github.com/bmullis/rusty_tak/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/rusty-tak.svg)](https://crates.io/crates/rusty-tak)
+[![docs.rs](https://docs.rs/rusty-tak/badge.svg)](https://docs.rs/rusty-tak)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 
 Rusty TAK is a Team Awareness Kit (TAK) server written in Rust. It relays Cursor on Target (CoT) events over mutually authenticated TLS, enforces directional channel permissions, and ships with a low-light browser map and integrated Operator Admin Console.
@@ -50,9 +52,11 @@ Use `./tak status` to inspect the running server and map link, and `./tak down` 
 
 ## Connect TAK clients
 
-For a server backed by your own certificates and SQLite stores, build the Rust binary:
+For a server backed by your own certificates and SQLite stores, install the published binary from crates.io or build it from source:
 
 ```sh
+cargo install rusty-tak
+# or from a local checkout:
 cargo build --locked
 ```
 
