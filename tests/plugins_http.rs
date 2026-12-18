@@ -281,9 +281,10 @@ fn exercise(
             let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&bytes)).unwrap();
             let name = zip
                 .file_names()
+                .map(Result::unwrap)
                 .find(|name| name.ends_with(".png"))
                 .unwrap()
-                .to_string();
+                .into_owned();
             let mut icon = Vec::new();
             zip.by_name(&name).unwrap().read_to_end(&mut icon).unwrap();
             icon
@@ -356,6 +357,7 @@ fn exercise(
             assert_eq!(zip.len(), 2);
             assert!(
                 zip.file_names()
+                    .map(Result::unwrap)
                     .all(|n| !n.contains('/') && !n.contains(".."))
             );
             let mut csv = String::new();

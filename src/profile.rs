@@ -136,13 +136,14 @@ impl Store {
                         Ok(zip) => {
                             let names = zip
                                 .file_names()
+                                .filter_map(Result::ok)
                                 .filter(|entry| {
                                     !entry.is_empty()
                                         && entry.len() <= 255
                                         && !entry.chars().any(char::is_control)
                                 })
                                 .take(64)
-                                .map(str::to_owned)
+                                .map(std::borrow::Cow::into_owned)
                                 .collect();
                             (zip.len(), names)
                         }
