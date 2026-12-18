@@ -3,12 +3,22 @@ name = "rusty-tak"
 version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-publish = false
-description = "A Rust server for Team Awareness Kit clients"
+description = "Rust TAK Server — lightweight mTLS CoT XML & TAK Protocol v1 server for ATAK with offline browser map and admin console"
+homepage = "https://github.com/bmullis/rusty_tak"
 repository = "https://github.com/bmullis/rusty_tak"
+documentation = "https://docs.rs/rusty-tak"
 readme = "README.md"
 keywords = ["tak", "cot", "atak", "mtls"]
 categories = ["network-programming", "command-line-utilities"]
+include = [
+    "/src/**",
+    "/examples/**",
+    "/Cargo.toml",
+    "/Cargo.lock",
+    "/README.md",
+    "/LICENSE-MIT",
+    "/LICENSE-APACHE",
+]
 
 [dependencies]
 ctrlc = { version = "3.5.4", features = ["termination"] }
