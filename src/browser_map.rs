@@ -1,8 +1,8 @@
 //! Read-only map projection of authenticated local CoT publications.
 //!
 //! A position is *current* until the earlier of its CoT stale time and
-//! [`CURRENT_FOR`] after receipt. It is then kept as a last report for up to
-//! [`RETAIN_FOR`] after receipt, so a coordinator can see that a teammate
+//! `CURRENT_FOR` after receipt. It is then kept as a last report for up to
+//! `RETAIN_FOR` after receipt, so a coordinator can see that a teammate
 //! stopped reporting. Current and last reports pass the same channel check on
 //! every request.
 use crate::{
