@@ -68,6 +68,25 @@ impl Store {
         .map_err(error)
     }
 
+    /// Check in one snapshot whether `sender` is registered, enabled, directory-admitted,
+    /// and holds a `send` grant on at least one configured channel.
+    pub(crate) fn can_send_any_channel(&self, sender: &str) -> io::Result<bool> {
+        let db = self.connect(false)?;
+        match self.authorize_on(&db, sender) {
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => return Ok(false),
+            other => other?,
+        }
+        db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM memberships m
+             JOIN channels c ON c.name = m.channel
+             JOIN devices d ON d.id = m.device
+             WHERE m.device = ?1 AND m.send = 1 AND d.enabled = 1)",
+            params![sender],
+            |r| r.get(0),
+        )
+        .map_err(error)
+    }
+
     /// Current channel grants and ordered send channels for one viewer in a single read.
     pub(crate) fn viewer_grants(&self, id: &str) -> io::Result<ViewerGrants> {
         let db = self.connect(false)?;

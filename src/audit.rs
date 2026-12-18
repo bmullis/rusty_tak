@@ -86,7 +86,10 @@ fn emit(
     // guarantees belong to the operator's stderr collector.
     let shared_resource = matches!(event, "shared_point" | "shared_map_object");
     let ts = timestamp();
-    let actor = if event == "access" || (shared_resource && outcome == "expired") {
+    let actor = if event == "access"
+        || event == "udp_ingest"
+        || (shared_resource && outcome == "expired")
+    {
         "server"
     } else if session.is_some()
         || event == "enrollment"

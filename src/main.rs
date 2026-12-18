@@ -1,6 +1,6 @@
 use std::{collections::HashMap, env, net::SocketAddr, path::Path, process::ExitCode};
 
-const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--directory-admission cached | --directory-admission fresh --directory-config PATH] [--encoding xml|tak-v1] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH] [--missions enabled]] [--map-bind IP:8444 --map-assets DIST [--map-tiles URL | --map-basemap DIR] [--point-store PATH]] [--plugin-store PATH] [--package-store PATH --package-origin https://localhost:8443] (or: device init|create|disable|set-admin|list --store PATH; channel create|set|list --store PATH; package init --store PATH; profile ...; directory ...; mission init|bind --store PATH ...; point init|list --store PATH; enrollment grant|grant-directory|disable --store PATH --name NAME ...)";
+const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--directory-admission cached | --directory-admission fresh --directory-config PATH] [--encoding xml|tak-v1] [--udp-ingest LOOPBACK:PORT --udp-ingest-identity SHA256] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH] [--missions enabled]] [--map-bind IP:8444 --map-assets DIST [--map-tiles URL | --map-basemap DIR] [--point-store PATH]] [--plugin-store PATH] [--package-store PATH --package-origin https://localhost:8443] (or: device init|create|disable|set-admin|list --store PATH; channel create|set|list --store PATH; package init --store PATH; profile ...; directory ...; mission init|bind --store PATH ...; point init|list --store PATH; enrollment grant|grant-directory|disable --store PATH --name NAME ...)";
 
 fn run() -> Result<(), String> {
     let mut args = env::args().skip(1).peekable();
@@ -65,6 +65,9 @@ fn run() -> Result<(), String> {
         println!(
             "Federation: --federation-bind LOOPBACK:PORT --federation-cert PEM --federation-key PEM --federation-ca PEM --federation-peer SHA256 --federation-channel NAME --federation-hostname DNS [--federation-connect LOOPBACK:PORT] [--federation-transport xml|official-v2]; default xml is experimental Rust-only; official-v2 is outgoing-only and requires --federation-connect. Requires --device-store and explicit peer channel membership."
         );
+        println!(
+            "UDP ingest: --udp-ingest LOOPBACK:PORT --udp-ingest-identity SHA256 (loopback-only; requires --device-store and an enabled device with send grant on at least one channel)."
+        );
         return Ok(());
     }
     let mut options = HashMap::new();
@@ -99,6 +102,8 @@ fn run() -> Result<(), String> {
             "--federation-channel",
             "--federation-connect",
             "--federation-hostname",
+            "--udp-ingest",
+            "--udp-ingest-identity",
         ]
         .contains(&flag.as_str())
         {
@@ -279,6 +284,33 @@ fn run() -> Result<(), String> {
     } else {
         None
     };
+    let udp_ingest = match (
+        options.get("--udp-ingest"),
+        options.get("--udp-ingest-identity"),
+    ) {
+        (None, None) => None,
+        (Some(address), Some(identity)) => {
+            if policy.is_none() {
+                return Err("UDP ingest requires --device-store".into());
+            }
+            if options
+                .get("--federation-peer")
+                .is_some_and(|peer| peer == identity)
+            {
+                return Err("UDP ingest identity cannot match reserved federation peer".into());
+            }
+            let addr: SocketAddr = address.parse().map_err(|e| {
+                format!("invalid --udp-ingest address: {e}; use a loopback IP:port")
+            })?;
+            Some(
+                rusty_tak::udp_ingest::UdpIngest::bind(addr, identity.clone())
+                    .map_err(|e| e.to_string())?,
+            )
+        }
+        _ => {
+            return Err("--udp-ingest and --udp-ingest-identity must be supplied together".into());
+        }
+    };
     let points = match options.get("--point-store") {
         None => None,
         Some(_) if !options.contains_key("--map-bind") => {
@@ -419,11 +451,23 @@ fn run() -> Result<(), String> {
             configuration.extend(store.as_bytes());
         }
     }
+    if let Some(ingest) = &udp_ingest {
+        configuration.extend(b"udp_ingest:");
+        configuration.extend(options["--udp-ingest"].as_bytes());
+        configuration.extend(b":");
+        configuration.extend(ingest.identity().as_bytes());
+    }
     rusty_tak::audit::configuration(&configuration);
     println!(
         "Listening on {}",
         listener.local_addr().map_err(|e| e.to_string())?
     );
+    if let Some(ingest) = &udp_ingest {
+        println!(
+            "UDP CoT ingest listening on {}",
+            ingest.local_addr().map_err(|e| e.to_string())?
+        );
+    }
     let mission_events = missions.clone();
     if let Some((listener, config, enrollment)) = https {
         let devices = policy.clone().expect("HTTPS requires device policy");
@@ -511,7 +555,9 @@ fn run() -> Result<(), String> {
     let stopping = stop.clone();
     ctrlc::set_handler(move || stopping.store(true, std::sync::atomic::Ordering::Release))
         .map_err(|e| format!("install shutdown handler: {e}"))?;
-    rusty_tak::server::serve_with_federation(
+    let udp_mission_events = mission_events.clone();
+    let udp_map_events = map_events.clone();
+    rusty_tak::server::serve_with_udp_ingest(
         listener,
         config,
         policy,
@@ -523,6 +569,7 @@ fn run() -> Result<(), String> {
         monitor,
         federation,
         points,
+        udp_ingest,
         move |leaf, event| {
             if let Some(missions) = &mission_events
                 && missions.observe(leaf, event).is_err()
@@ -531,6 +578,17 @@ fn run() -> Result<(), String> {
             }
             if let Some(map) = &map_events {
                 let _ = map.observe(leaf, event);
+            }
+            println!("Accepted CoT event ({} bytes)", event.len());
+        },
+        move |identity, event| {
+            if let Some(missions) = &udp_mission_events
+                && missions.observe_identity(identity, event).is_err()
+            {
+                eprintln!("Mission event snapshot failed");
+            }
+            if let Some(map) = &udp_map_events {
+                let _ = map.observe_identity(identity, event);
             }
             println!("Accepted CoT event ({} bytes)", event.len());
         },
