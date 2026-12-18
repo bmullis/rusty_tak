@@ -25,7 +25,7 @@ client-side checks; this document does not claim that ATAK displayed a marker.
 ## Private artifacts
 
 For this run, set `REF` to
-`/var/folders/1b/pcqhkh6d7gq8r7_tg0nqgn9h0000gn/T/rusty-tak-ref.sDVNEkzEE4/runtime`.
+`<TMP_DIR>/rusty-tak-ref.sDVNEkzEE4/runtime`.
 The parent temporary directory and runtime directory have mode `0700`; credential
 files have mode `0600`. None of these secrets are checked into the repository.
 

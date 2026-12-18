@@ -5,6 +5,10 @@ edition = "2024"
 license = "MIT OR Apache-2.0"
 publish = false
 description = "A Rust server for Team Awareness Kit clients"
+repository = "https://github.com/bmullis/rusty_tak"
+readme = "README.md"
+keywords = ["tak", "cot", "atak", "mtls"]
+categories = ["network-programming", "command-line-utilities"]
 
 [dependencies]
 ctrlc = { version = "3.5.4", features = ["termination"] }

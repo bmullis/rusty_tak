@@ -1,0 +1,64 @@
+name: Bug report
+description: Report a bug or TAK client interoperability issue (synthetic data only)
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting an issue.
+        **Security vulnerabilities:** do not open a public issue — follow [SECURITY.md](https://github.com/bmullis/rusty_tak/blob/main/SECURITY.md).
+        **Synthetic data only:** never include real certificates, private keys, enrollment secrets, or operational coordinates.
+  - type: input
+    id: revision
+    attributes:
+      label: Rusty TAK version or commit SHA
+      description: Output of `git rev-parse --short HEAD` or release tag
+      placeholder: "e.g., 0.1.0 / 8b4b703"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment & TAK client
+      description: Server OS, Rust/Node versions, and TAK client + version (if applicable)
+      placeholder: "e.g., Ubuntu 24.04, ATAK-CIV 5.5.1.8, Chrome 136"
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the unexpected behavior clearly.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce (synthetic data only)
+      description: Minimal commands, flags, or synthetic CoT payload to reproduce the issue.
+      placeholder: |
+        1. Run `./tak up --demo`
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized logs or output
+      description: Paste any relevant sanitized logs (remove real hostnames, secrets, and coordinates).
+      render: text
+  - type: checkboxes
+    id: synthetic_confirm
+    attributes:
+      label: Safety check
+      options:
+        - label: This report contains synthetic data only (no real certificates, keys, secrets, or operational coordinates) and is not a security vulnerability.
+          required: true

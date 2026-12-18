@@ -1,10 +1,32 @@
 # Rusty TAK
 
-Rusty TAK is a Team Awareness Kit server written in Rust. It relays Cursor on Target (CoT) events over mutually authenticated TLS, supports directional channel permissions, and includes a browser map for live tracks.
+[![CI](https://github.com/bmullis/rusty_tak/actions/workflows/ci.yml/badge.svg)](https://github.com/bmullis/rusty_tak/actions/workflows/ci.yml)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
+
+Rusty TAK is a Team Awareness Kit (TAK) server written in Rust. It relays Cursor on Target (CoT) events over mutually authenticated TLS, enforces directional channel permissions, and ships with a low-light browser map and integrated Operator Admin Console.
+
+> **Status (`0.1.0` early preview):** Verified in CI on Linux (Ubuntu 24.04) and locally on macOS (Apple silicon), with live client interoperability verified against **ATAK-CIV `5.5.1.8`**. WinTAK and iTAK verification remain pending — see [server parity](docs/parity.md) for tested workflows and evidence.
+
+![Rusty TAK low-light browser map showing synthetic tracks ALPHA, BRAVO, and CHARLIE alongside a shared point and Map | Admin navigation](docs/images/browser-map.png)
+
+![Rusty TAK integrated Operator Admin Console showing synthetic devices, directional channel grants, and the resource inspector](docs/images/admin-console.png)
+
+## Capabilities
+
+- **Mutual TLS CoT relay & TAK Protocol v1:** Streams CoT XML and negotiates TAK Protocol v1 protobuf (`--encoding tak-v1`) with strict certificate verification, session limits, and audit logging.
+- **Directional channels:** Fine-grained per-device send (`IN`), receive (`OUT`), or bidirectional channel grants enforced atomically in SQLite.
+- **Authenticated browser map & object sharing:** Low-light Field atlas map (`MapLibre GL` + `@effect/ui`) with live team tracks, last-report visibility, offline dark topographic basemaps, and expiring shared points, polygons, routes, and Locations synced with ATAK.
+- **Integrated Operator Admin Console (`Map | Admin`):** Built into the browser workspace for CLI-designated admins (`device set-admin`), covering Overview metrics, Devices, Channels, Enrollment grants, Missions, Data Packages, Device Profiles, ATAK Plugins, and a filterable `audit_v1` log ([admin guide](docs/browser-admin.md)).
+- **Certificate enrollment & renewal:** Marti-compatible CSR signing and renewal over HTTPS with one-time salted PBKDF2-HMAC-SHA256 enrollment secrets ([enrollment guide](docs/enrollment.md)).
+- **Directory / LDAP admission:** Optional directory-backed enrollment and admission controls (cached or fresh verification).
+- **Missions & Data Sync:** Mission creation, channel binding, subscriptions, and reconnect change synchronization ([missions guide](docs/missions.md)).
+- **Data packages, device profiles & ATAK plugins:** Content-addressed ZIP package uploads/downloads, per-device profile delivery, and a channel-scoped ATAK plugin catalog ([packages](docs/data-packages.md) · [plugins](docs/plugin-catalog.md)).
+- **Federation v2:** Bidirectional synthetic CoT federation over TLS with group-policy enforcement ([parity evidence](docs/parity.md)).
+- **Local CLI & stdio MCP server:** One-command disposable local workspaces (`./tak`) and MCP tools (`tak_doctor`, `tak_up`, `tak_status`, `tak_send`, `tak_down`) for local development and agent workflows ([CLI & MCP guide](docs/local-cli.md)).
 
 ## Try it locally
 
-Install Rust via rustup, Python 3.11 or later, Node.js 24, pnpm 12, and OpenSSL 3. The quickstart has been tested on Apple silicon macOS.
+Install Rust via [rustup](https://rustup.rs/), Python 3.11 or later, Node.js 24, pnpm 12, and OpenSSL 3. The local launcher works on **macOS and Linux**.
 
 From the repository root, run:
 
@@ -14,7 +36,7 @@ From the repository root, run:
 ./tak map --open
 ```
 
-The launcher builds Rusty TAK and the browser map, creates temporary credentials, and starts a loopback server in the background. The map opens with three moving synthetic tracks. Omit `--imagery` for a plain background without requests to the imagery provider.
+`./tak up --demo` builds Rusty TAK and the browser workspace, creates temporary loopback credentials, and starts a background server with three moving synthetic tracks and the integrated **Admin** workspace enabled (`Map | Admin`). Omit `--imagery` for a plain dark background without external tile requests.
 
 Send your own marker, then reuse its UID to move it:
 
@@ -23,17 +45,17 @@ Send your own marker, then reuse its UID to move it:
 ./tak send "CAMP ALPHA" --lat 35.005 --lon -109.990 --uid camp-alpha
 ```
 
-Use `./tak status` to find the map link or check the server. Use `./tak down` to stop it and remove the workspace’s temporary credentials and data. The [CLI guide](docs/local-cli.md) covers separate workspaces, JSON output, and connecting MCP clients.
+Use `./tak status` to inspect the running server and map link, and `./tak down` to stop it and remove temporary credentials and data. See the [CLI & MCP guide](docs/local-cli.md) for isolated workspaces, JSON output, and MCP setup.
 
 ## Connect TAK clients
 
-For a server that uses your own certificates and device store, build the Rust executable:
+For a server backed by your own certificates and SQLite stores, build the Rust binary:
 
 ```sh
 cargo build --locked
 ```
 
-Initialize the store, register clients, and assign send or receive grants using the [device access](docs/device-access.md) and [channel setup](docs/channels.md) guides. Then start the listener:
+Initialize the store, register client certificates, and assign directional channel grants using the [device access](docs/device-access.md) and [channel setup](docs/channels.md) guides, then start the listener:
 
 ```sh
 target/debug/rusty-tak \
@@ -44,33 +66,25 @@ target/debug/rusty-tak \
   --device-store /path/to/devices.sqlite
 ```
 
-Configure each client for TLS using a server hostname covered by the certificate. The client must trust the server’s CA and present its own registered client certificate and private key. Add `--encoding tak-v1` to enable TAK Protocol v1 negotiation alongside the default XML stream.
+Configure each TAK client for mutual TLS using a server hostname covered by the server certificate. The client must trust the server CA and present a registered client certificate and private key. Add `--encoding tak-v1` to enable TAK Protocol v1 negotiation alongside the default XML stream.
 
-- [Certificate enrollment and renewal](docs/enrollment.md)
+## Documentation
+
+Browse the full [documentation index](docs/README.md) for operator guides, architecture decisions, and interoperability evidence:
+
+- [Documentation index](docs/README.md)
+- [Operator Admin Console](docs/browser-admin.md)
 - [Authenticated browser map](tools/browser-map/README.md)
+- [Certificate enrollment and renewal](docs/enrollment.md)
 - [Data packages](docs/data-packages.md) and [missions](docs/missions.md)
 - [Backup and restore](docs/state-recovery.md)
 - [Tested client versions and workflows](docs/parity.md)
 
-## Contribute
+## Contributing & Security
 
-Contributions to the Rust server, browser map, CLI, and documentation are welcome. When reporting a bug or compatibility issue, include the Rusty TAK revision, client version, and steps to reproduce it with synthetic data. Before submitting a change, run:
-
-```sh
-cargo fmt --check
-cargo test --locked
-cargo clippy --locked --all-targets -- -D warnings
-```
-
-For browser map changes, also run:
-
-```sh
-cd tools/browser-map
-pnpm install --frozen-lockfile --ignore-scripts
-pnpm build
-```
-
-The [browser map guide](tools/browser-map/README.md#verify-channel-isolation) and [CLI guide](docs/local-cli.md#verification) include integration checks with disposable local credentials.
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) for prerequisites, build/test commands, and our synthetic-data-only policy.
+- Read [SECURITY.md](SECURITY.md) before reporting a vulnerability (**do not open public issues for security bugs**).
+- Participation is governed by our [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## License
 

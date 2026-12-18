@@ -65,7 +65,7 @@ The first replay used `+00:00` UTC offsets, as the existing demo fixture does. A
 
 ### Restoration
 
-`adb reverse` was restored to `tcp:18089 → tcp:18089`; the unrelated `tcp:29789` mapping was untouched. ATAK was restarted, and the One Raven development app that held the foreground before the run was brought back. The OTS reference containers that served host port 18089 were not running when the run ended; this run did not stop or start them. ATAK will reconnect to OTS when that reference stack is started again.
+`adb reverse` was restored to `tcp:18089 → tcp:18089`; the unrelated `tcp:29789` mapping was untouched. ATAK was restarted, and the previous foreground app was brought back. The OTS reference containers that served host port 18089 were not running when the run ended; this run did not stop or start them. ATAK will reconnect to OTS when that reference stack is started again.
 
 ## Comparison and open decisions
 

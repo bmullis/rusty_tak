@@ -37,9 +37,9 @@ directory. They are test-only credentials, not TAK authority credentials.
 
 Local handoff paths (not committed artifacts):
 
-- APKs and pinned UI ZIP: `/Users/brian/.local/share/rusty-tak/rt28d-fixtures-20261209-v4/`
-- Key and password: `/Users/brian/.local/share/rusty-tak/rt28d-fixtures-20261209/signing/`
-- Independent replay: `/Users/brian/.local/share/rusty-tak/rt28d-fixtures-20261209-replay/`
+- APKs and pinned UI ZIP: `$HOME/.local/share/rusty-tak/rt28d-fixtures-20261209-v4/`
+- Key and password: `$HOME/.local/share/rusty-tak/rt28d-fixtures-20261209/signing/`
+- Independent replay: `$HOME/.local/share/rusty-tak/rt28d-fixtures-20261209-replay/`
 - Fresh SDK download/extraction: `/private/tmp/rt28d-fixtures-build/`; existing QA caches were not used or changed.
 
 ## Exact public inputs and toolchain
@@ -73,7 +73,7 @@ Supply the pinned Android packages and JDK above; compare their hashes with
 ```sh
 python3 tools/reference/plugin-fixtures/build.py \
   --sdk-zip /private/tmp/rt28d-fixtures-build/sdk.zip \
-  --android-sdk /Users/brian/Library/Android/sdk \
+  --android-sdk $HOME/Library/Android/sdk \
   --java-home /opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home \
   --output /private/tmp/rt28d-new-fixtures
 ```
@@ -81,7 +81,7 @@ python3 tools/reference/plugin-fixtures/build.py \
 The output directory must not exist and must be outside the checkout. Compilation
 uses a fresh temporary directory and leaves the APKs, key and public inspection
 logs in the output. The SDK archive and compile jar digests are enforced. Add
-`--signing-dir /Users/brian/.local/share/rusty-tak/rt28d-fixtures-20261209/signing`
+`--signing-dir $HOME/.local/share/rusty-tak/rt28d-fixtures-20261209/signing`
 to reuse this run's key. A fresh key intentionally changes the signature and APK
 hashes; the same retained key and pinned toolchain produced **byte-identical APKs
 in two independent builds**. ZIP entry timestamps are normalized before alignment

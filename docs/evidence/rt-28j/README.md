@@ -81,7 +81,7 @@ Crops omit the device's self-location, callsign and status bar. Map imagery is A
 
 ### Restoration
 
-`adb reverse` was restored to `tcp:18089 → tcp:18089`, and the unrelated `tcp:29789` mapping was untouched. ATAK was restarted, and the One Raven development app that held the foreground before the run was brought back. ATAK will reconnect to OTS when that reference stack runs again on port 18089.
+`adb reverse` was restored to `tcp:18089 → tcp:18089`, and the unrelated `tcp:29789` mapping was untouched. ATAK was restarted, and the previous foreground app was brought back. ATAK will reconnect to OTS when that reference stack runs again on port 18089.
 
 ## Comparison
 

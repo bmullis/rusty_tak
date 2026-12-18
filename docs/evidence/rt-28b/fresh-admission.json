@@ -1,5 +1,5 @@
 {
-  "workspace": "/var/folders/1b/pcqhkh6d7gq8r7_tg0nqgn9h0000gn/T/rt-28b-k4rqd9lv",
+  "workspace": "<TMP_DIR>/rt-28b-k4rqd9lv",
   "image": "osixia/openldap@sha256:18742e9c449c9c1afe129d3f2f3ee15fb34cc43e5f940a20f3399728f41d7c28",
   "observations": [
     "sender authentication granted (user.pass)",

@@ -1,6 +1,6 @@
 # RT-02 two-client relay evidence
 
-Observed 2026-12-09 in `/Users/brian/orca/workspaces/rusty_tak/rt-02-two-client-relay`, Darwin arm64, with rustc 1.94.1 (`e408947bf 2026-03-25`) and Cargo 1.94.1 (`29ea6fb6a 2026-03-24`). Baseline: `a5495167781aa38c142686f90e00feb1c2f4b33a`; implementation snapshot is the commit introducing this evidence file. Cargo.lock is unchanged (rustls 0.23.48, quick-xml 0.41.0, rcgen 0.14.12).
+Observed 2026-12-09 in `<REPO_ROOT>`, Darwin arm64, with rustc 1.94.1 (`e408947bf 2026-03-25`) and Cargo 1.94.1 (`29ea6fb6a 2026-03-24`). Baseline: `a5495167781aa38c142686f90e00feb1c2f4b33a`; implementation snapshot is the commit introducing this evidence file. Cargo.lock is unchanged (rustls 0.23.48, quick-xml 0.41.0, rcgen 0.14.12).
 
 ## Configuration and scripted clients
 

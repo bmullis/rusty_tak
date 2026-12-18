@@ -56,5 +56,5 @@
     Checking tokio-util v0.7.20
     Checking url v2.5.9
     Checking ldap3 v0.12.1
-    Checking rusty-tak v0.1.0 (/Users/brian/orca/workspaces/rusty_tak/rt-28a-tak-encodings)
+    Checking rusty-tak v0.1.0 (<REPO_ROOT>)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.72s
