@@ -4,7 +4,7 @@
       "pid": 7763,
       "port": 65185,
       "command": [
-        "/Users/brian/orca/workspaces/rusty_tak/rt-28c-browser-admin/target/debug/rusty-tak",
+        "<REPO_ROOT>/target/debug/rusty-tak",
         "--bind",
         "127.0.0.1:65185",
         "--cert",
@@ -21,7 +21,7 @@
       "pid": 6452,
       "port": 65186,
       "command": [
-        "/Users/brian/orca/workspaces/rusty_tak/rt-28c-browser-admin/target/debug/rusty-tak",
+        "<REPO_ROOT>/target/debug/rusty-tak",
         "admin",
         "--bind",
         "127.0.0.1:65186",

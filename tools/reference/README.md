@@ -105,7 +105,7 @@ For the OTS comparison, provision separate sender and recipient certificates and
 Executed from the repository root using the supplied environment:
 
 ```sh
-/var/folders/1b/pcqhkh6d7gq8r7_tg0nqgn9h0000gn/T/rusty-tak-ref.sDVNEkzEE4/sender/bin/python tools/reference/smoke_test.py
+<TMP_DIR>/rusty-tak-ref.sDVNEkzEE4/sender/bin/python tools/reference/smoke_test.py
 ```
 
 The smoke test uses `openssl` to create disposable CAs and server/client certificates, starts a Python TLS receiver bound to an ephemeral loopback port, invokes the sender as a subprocess, and deletes the credentials afterward. Run it with any Python environment containing the pinned dependency.

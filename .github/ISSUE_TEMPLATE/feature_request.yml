@@ -1,0 +1,29 @@
+name: Feature request
+description: Propose a new capability, TAK protocol feature, or operator workflow
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or operator need
+      description: What workflow, TAK client capability, or deployment requirement is missing?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the behavior, CLI/API interface, or UI workflow you have in mind.
+    validations:
+      required: true
+  - type: textarea
+    id: references
+    attributes:
+      label: Client or protocol references
+      description: Optional links to public TAK specifications, client versions (ATAK/WinTAK/iTAK), or interoperability observations.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any workarounds or alternative approaches you considered.

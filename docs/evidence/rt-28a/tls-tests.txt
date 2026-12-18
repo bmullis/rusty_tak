@@ -1,12 +1,12 @@
-   Compiling rusty-tak v0.1.0 (/Users/brian/orca/workspaces/rusty_tak/rt-28a-tak-encodings)
+   Compiling rusty-tak v0.1.0 (<REPO_ROOT>)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 1.14s
      Running tests/mtls.rs (target/debug/deps/mtls-80207fa909cc400a)
 
 running 4 tests
-RT28a temporary_directory=/var/folders/1b/pcqhkh6d7gq8r7_tg0nqgn9h0000gn/T/rt28a-failures-QcB4zN
-RT28a temporary_directory=/var/folders/1b/pcqhkh6d7gq8r7_tg0nqgn9h0000gn/T/rt28a-managed-a3lPaG
-RT28a temporary_directory=/var/folders/1b/pcqhkh6d7gq8r7_tg0nqgn9h0000gn/T/rt28a-encoding-QG7kbt
-RT28a temporary_directory=/var/folders/1b/pcqhkh6d7gq8r7_tg0nqgn9h0000gn/T/rt28a-timeout-trKXjZ
+RT28a temporary_directory=<TMP_DIR>/rt28a-failures-QcB4zN
+RT28a temporary_directory=<TMP_DIR>/rt28a-managed-a3lPaG
+RT28a temporary_directory=<TMP_DIR>/rt28a-encoding-QG7kbt
+RT28a temporary_directory=<TMP_DIR>/rt28a-timeout-trKXjZ
 audit_v1 timestamp_ms=1796858625314 event=device_store outcome=initialized actor=local_cli identity=unknown session=none
 monitor_v1 ready=true connection_limit=64 connections=0 sessions=0 accepted=0 closed=0 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0
 monitor_v1 ready=true connection_limit=64 connections=0 sessions=0 accepted=0 closed=0 capacity_rejected=0 authentication_rejected=0 authorization_rejected=0 deliveries=0 delivered=0 dropped=0 pending=0

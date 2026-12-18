@@ -1,4 +1,4 @@
-   Compiling rusty-tak v0.1.0 (/Users/brian/orca/workspaces/rusty_tak/rt-28a-tak-encodings)
+   Compiling rusty-tak v0.1.0 (<REPO_ROOT>)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 1.62s
      Running unittests src/lib.rs (target/debug/deps/rusty_tak-e179a2c756cd0506)
 

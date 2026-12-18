@@ -1,6 +1,6 @@
 # RT-03 bounded session evidence
 
-Observed 2026-12-09 in `/Users/brian/orca/workspaces/rusty_tak/rt-03-session-limits`, Darwin arm64, rustc 1.94.1 (`e408947bf 2026-03-25`), Cargo 1.94.1 (`29ea6fb6a 2026-03-24`). Integrated baseline: `48b077cd6b84421480492a54ba70bfb84a421890`; implementation snapshot is the commit introducing this file. Cargo.lock is unchanged: rustls 0.23.48, quick-xml 0.41.0, rcgen 0.14.12.
+Observed 2026-12-09 in `<REPO_ROOT>`, Darwin arm64, rustc 1.94.1 (`e408947bf 2026-03-25`), Cargo 1.94.1 (`29ea6fb6a 2026-03-24`). Integrated baseline: `48b077cd6b84421480492a54ba70bfb84a421890`; implementation snapshot is the commit introducing this file. Cargo.lock is unchanged: rustls 0.23.48, quick-xml 0.41.0, rcgen 0.14.12.
 
 ## Configuration and observations
 

@@ -84,7 +84,7 @@ Run from the repository root with the external fixtures retained locally:
 
 ```sh
 PYTHONDONTWRITEBYTECODE=1 python3 tools/reference/plugin_upload_reference.py \
-  --fixtures /Users/brian/.local/share/rusty-tak/rt28d-fixtures-20261209-v4
+  --fixtures $HOME/.local/share/rusty-tak/rt28d-fixtures-20261209-v4
 ```
 
 The harness tears down its own containers and volumes and deletes temporary

@@ -65,7 +65,7 @@ entry, and verifies aggregate capacity rejection leaves committed rows intact.
 Reproduce the optional signed-fixture test with the externally retained APKs:
 
 ```sh
-RT28D_FIXTURES=/Users/brian/.local/share/rusty-tak/rt28d-fixtures-20261209-v4 \
+RT28D_FIXTURES=$HOME/.local/share/rusty-tak/rt28d-fixtures-20261209-v4 \
   cargo test --locked --test plugins_http pinned_signed_catalog_https -- --ignored --nocapture
 ```
 

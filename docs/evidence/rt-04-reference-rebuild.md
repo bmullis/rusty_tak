@@ -27,7 +27,7 @@ Copy only the two harness files into an empty temporary directory. Run from
 `/tmp`, without access to an existing runtime config or credentials:
 
 ```sh
-python3 /var/folders/1b/pcqhkh6d7gq8r7_tg0nqgn9h0000gn/T/rustytak-rt04-clean-_o6_qxfb/rebuild_ots.py
+python3 <TMP_DIR>/rustytak-rt04-clean-_o6_qxfb/rebuild_ots.py
 ```
 
 The portable invocation from a clean checkout is

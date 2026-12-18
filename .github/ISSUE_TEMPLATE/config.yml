@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a Security Vulnerability
+    url: https://github.com/bmullis/rusty_tak/security/advisories/new
+    about: Do not open public issues for security bugs. Use GitHub Private Vulnerability Reporting (see SECURITY.md).
+  - name: Security Policy
+    url: https://github.com/bmullis/rusty_tak/blob/main/SECURITY.md
+    about: Review supported versions, disclosure instructions, and security boundaries.
