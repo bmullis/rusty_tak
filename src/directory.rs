@@ -179,7 +179,9 @@ fn connect(config: &serde_json::Value) -> io::Result<LdapConn> {
     )?)?)) {
         roots.add(cert?).map_err(error)?;
     }
-    let tls = rustls::ClientConfig::builder()
+    let tls = rustls::ClientConfig::builder_with_provider(crate::listener::crypto_provider())
+        .with_safe_default_protocol_versions()
+        .map_err(error)?
         .with_root_certificates(roots)
         .with_no_client_auth();
     LdapConn::with_settings(

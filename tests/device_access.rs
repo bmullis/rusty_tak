@@ -64,7 +64,10 @@ impl Fixture {
     fn client(&self, identity: Option<&(Certificate, KeyPair)>) -> Arc<ClientConfig> {
         let mut roots = RootCertStore::empty();
         roots.add(self.root.der().clone()).unwrap();
-        let builder = ClientConfig::builder().with_root_certificates(roots);
+        let builder = ClientConfig::builder_with_provider(rusty_tak::listener::crypto_provider())
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_root_certificates(roots);
         Arc::new(match identity {
             Some((cert, key)) => builder
                 .with_client_auth_cert(

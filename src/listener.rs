@@ -16,6 +16,12 @@ fn invalid(message: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message.into())
 }
 
+/// Shared TLS crypto provider backed by `ring`, matching the crate's `ring` feature.
+#[allow(deprecated)] // rustls 0.23.48+ deprecated ring::default_provider for lacking PQ support; this crate intentionally uses ring.
+pub fn crypto_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    Arc::new(rustls::crypto::ring::default_provider())
+}
+
 pub(crate) fn certificates(
     path: &Path,
 ) -> io::Result<Vec<rustls::pki_types::CertificateDer<'static>>> {
@@ -65,10 +71,14 @@ pub fn bind(
             ))
         })?;
     }
-    let verifier = WebPkiClientVerifier::builder(Arc::new(roots))
-        .build()
-        .map_err(|e| invalid(format!("invalid client trust bundle: {e}")))?;
-    let config = ServerConfig::builder()
+    let provider = crypto_provider();
+    let verifier =
+        WebPkiClientVerifier::builder_with_provider(Arc::new(roots), Arc::clone(&provider))
+            .build()
+            .map_err(|e| invalid(format!("invalid client trust bundle: {e}")))?;
+    let config = ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|e| invalid(format!("invalid TLS protocol versions: {e}")))?
         .with_client_cert_verifier(verifier)
         .with_single_cert(chain, key)
         .map_err(|e| invalid(format!("invalid server certificate/private key: {e}")))?;

@@ -136,7 +136,9 @@ impl Fixture {
     ) -> Client {
         let mut roots = RootCertStore::empty();
         roots.add(self.root.der().clone()).unwrap();
-        let config = ClientConfig::builder()
+        let config = ClientConfig::builder_with_provider(rusty_tak::listener::crypto_provider())
+            .with_safe_default_protocol_versions()
+            .unwrap()
             .with_root_certificates(roots)
             .with_client_auth_cert(
                 vec![identity.0.der().clone()],

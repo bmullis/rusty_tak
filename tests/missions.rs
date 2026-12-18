@@ -191,7 +191,9 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
         );
         let mut roots = RootCertStore::empty();
         roots.add(ca.der().clone()).unwrap();
-        let config = ClientConfig::builder()
+        let config = ClientConfig::builder_with_provider(rusty_tak::listener::crypto_provider())
+            .with_safe_default_protocol_versions()
+            .unwrap()
             .with_root_certificates(roots)
             .with_client_auth_cert(
                 vec![cert.der().clone()],
@@ -236,7 +238,9 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
     clients.push((
         String::new(),
         Arc::new(
-            ClientConfig::builder()
+            ClientConfig::builder_with_provider(rusty_tak::listener::crypto_provider())
+                .with_safe_default_protocol_versions()
+                .unwrap()
                 .with_root_certificates(roots)
                 .with_no_client_auth(),
         ),

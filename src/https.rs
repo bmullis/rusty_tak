@@ -122,11 +122,17 @@ pub fn bind_network(
     for ca in rustls_pemfile::certs(&mut io::BufReader::new(std::fs::File::open(client_ca)?)) {
         roots.add(ca?).map_err(io::Error::other)?;
     }
-    let verifier = rustls::server::WebPkiClientVerifier::builder(Arc::new(roots))
-        .allow_unauthenticated()
-        .build()
-        .map_err(io::Error::other)?;
-    let config = ServerConfig::builder()
+    let provider = crate::listener::crypto_provider();
+    let verifier = rustls::server::WebPkiClientVerifier::builder_with_provider(
+        Arc::new(roots),
+        Arc::clone(&provider),
+    )
+    .allow_unauthenticated()
+    .build()
+    .map_err(io::Error::other)?;
+    let config = ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(io::Error::other)?
         .with_client_cert_verifier(verifier)
         .with_single_cert(certs, key)
         .map_err(io::Error::other)?;
