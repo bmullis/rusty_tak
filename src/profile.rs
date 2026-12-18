@@ -134,17 +134,20 @@ impl Store {
                     let digest = device::identity(&bytes);
                     let (count, names) = match zip::ZipArchive::new(std::io::Cursor::new(&bytes)) {
                         Ok(zip) => {
-                            let names = zip
-                                .file_names()
-                                .filter(|entry| {
-                                    !entry.is_empty()
-                                        && entry.len() <= 255
-                                        && !entry.chars().any(char::is_control)
-                                })
-                                .take(64)
-                                .map(str::to_owned)
-                                .collect();
-                            (zip.len(), names)
+                            match zip.file_names().try_fold(Vec::new(), |mut names, entry| {
+                                let entry = entry?;
+                                if names.len() < 64
+                                    && !entry.is_empty()
+                                    && entry.len() <= 255
+                                    && !entry.chars().any(char::is_control)
+                                {
+                                    names.push(entry.into_owned());
+                                }
+                                Ok::<_, zip::result::ZipError>(names)
+                            }) {
+                                Ok(names) => (zip.len(), names),
+                                Err(_) => (0, Vec::new()),
+                            }
                         }
                         Err(_) => (0, Vec::new()),
                     };

@@ -104,7 +104,10 @@ fn validate_apk(bytes: &[u8]) -> io::Result<()> {
     let mut total = 0u64;
     for i in 0..zip.len() {
         let mut member = zip.by_index(i).map_err(error)?;
-        let name = member.name().to_owned();
+        let name = member
+            .name()
+            .map_err(|_| error("invalid APK member encoding"))?
+            .into_owned();
         if std::str::from_utf8(member.name_raw()).ok() != Some(name.as_str())
             || member.name_raw().contains(&0)
         {
