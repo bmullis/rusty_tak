@@ -68,6 +68,23 @@ target/debug/rusty-tak \
 
 Configure each TAK client for mutual TLS using a server hostname covered by the server certificate. The client must trust the server CA and present a registered client certificate and private key. Add `--encoding tak-v1` to enable TAK Protocol v1 negotiation alongside the default XML stream.
 
+### Rust client examples
+
+Two self-contained mTLS client examples live under [`examples/`](examples/) and support both XML and TAK Protocol v1 (`--tak-v1`):
+
+```sh
+# Receive CoT events (add --tak-v1 to negotiate TAK Protocol v1 protobuf)
+cargo run --locked --example cot_listener -- \
+  --addr 127.0.0.1:8089 --server-name localhost \
+  --ca /path/to/server-ca.pem --cert /path/to/listener.pem --key /path/to/listener.key
+
+# Send a CoT marker and wait for the session heartbeat echo
+cargo run --locked --example cot_sender -- \
+  --addr 127.0.0.1:8089 --server-name localhost \
+  --ca /path/to/server-ca.pem --cert /path/to/sender.pem --key /path/to/sender.key \
+  --uid rust-example-01 --callsign RUST-ALPHA --lat 35.003 --lon -109.992
+```
+
 ## Documentation
 
 Browse the full [documentation index](docs/README.md) for operator guides, architecture decisions, and interoperability evidence:

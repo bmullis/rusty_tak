@@ -15,6 +15,7 @@ Documentation for operating, developing, and verifying Rusty TAK.
 - [ATAK plugin catalog](plugin-catalog.md) — Hosting channel-scoped ATAK plugin APKs and compatibility metadata.
 - [Local durable state recovery](state-recovery.md) — Backing up and restoring SQLite stores and runtime state.
 - [Local release rehearsal](local-release.md) — Rehearsing reproducible local builds and verification checks.
+- [Rust client examples](../examples/) — Minimal mTLS CoT sender (`cargo run --locked --example cot_sender -- ...`) and receiver (`cargo run --locked --example cot_listener -- ...`) supporting XML and `--tak-v1` protobuf.
 
 ## Architecture & Design
 
