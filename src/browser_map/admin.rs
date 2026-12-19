@@ -135,6 +135,22 @@ fn mode_name(send: bool, receive: bool) -> Option<&'static str> {
     }
 }
 
+fn video_feed_json(feed: crate::video::Feed) -> Value {
+    json!({
+        "uid": feed.uid,
+        "alias": feed.alias,
+        "protocol": feed.protocol,
+        "url": feed.url,
+        "host": feed.host,
+        "port": feed.port,
+        "path": feed.path,
+        "active": feed.active,
+        "channel": feed.channel,
+        "createdAt": crate::shared_point::zulu(feed.created_at_ms),
+        "updatedAt": crate::shared_point::zulu(feed.updated_at_ms),
+    })
+}
+
 fn same_origin_json(request: &Request) -> bool {
     let same_origin = request
         .header("host")
@@ -260,6 +276,34 @@ impl BrowserMap {
         if target == "/map/api/admin/plugins" {
             return if request.method == "GET" {
                 self.admin_list_plugins(actor)
+            } else {
+                Response::empty(405)
+            };
+        }
+        if target == "/map/api/admin/videos" {
+            return match request.method.as_str() {
+                "GET" => self.admin_list_videos(actor),
+                "POST" => self.admin_upsert_video(request, actor),
+                _ => Response::empty(405),
+            };
+        }
+        if let Some(raw_uid) = target
+            .strip_prefix("/map/api/admin/videos/")
+            .and_then(|rest| rest.strip_suffix("/active"))
+            && !raw_uid.contains('/')
+        {
+            return if request.method == "POST" {
+                self.admin_set_video_active(request, raw_uid, actor)
+            } else {
+                Response::empty(405)
+            };
+        }
+        if let Some(raw_uid) = target.strip_prefix("/map/api/admin/videos/")
+            && !raw_uid.is_empty()
+            && !raw_uid.contains('/')
+        {
+            return if request.method == "DELETE" {
+                self.admin_delete_video(request, raw_uid, actor)
             } else {
                 Response::empty(405)
             };
@@ -405,11 +449,30 @@ impl BrowserMap {
                 }
             },
         };
+        let videos_count = match &self.videos {
+            None => json!({
+                "configured": false,
+                "total": 0,
+                "active": 0,
+            }),
+            Some(store) => match store.status() {
+                Ok(summary) => json!({
+                    "configured": true,
+                    "total": summary.total,
+                    "active": summary.active,
+                }),
+                Err(_) => {
+                    crate::audit::record("video_store", "unavailable", None, Some(actor));
+                    return error_response(503, "Video feed store is temporarily unavailable.");
+                }
+            },
+        };
         if let Some(obj) = counts.as_object_mut() {
             obj.insert("missions".into(), missions_count);
             obj.insert("packages".into(), packages_count);
             obj.insert("profiles".into(), profiles_count);
             obj.insert("plugins".into(), plugins_count);
+            obj.insert("videos".into(), videos_count);
             obj.insert("history".into(), history_count);
         }
         let snap = self.monitor.snapshot();
@@ -1409,6 +1472,174 @@ impl BrowserMap {
             .collect();
         crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
         json_response(200, json!({ "configured": true, "plugins": plugins }))
+    }
+
+    fn admin_list_videos(&self, actor: &str) -> Response {
+        let Some(store) = &self.videos else {
+            crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
+            return json_response(200, json!({ "configured": false, "feeds": [] }));
+        };
+        match store.list_all() {
+            Ok(feeds) => {
+                let items: Vec<Value> = feeds.into_iter().map(video_feed_json).collect();
+                crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
+                json_response(200, json!({ "configured": true, "feeds": items }))
+            }
+            Err(_) => {
+                crate::audit::record("video_store", "unavailable", None, Some(actor));
+                error_response(503, "Video feed store is temporarily unavailable.")
+            }
+        }
+    }
+
+    fn admin_upsert_video(&self, request: &Request, actor: &str) -> Response {
+        let fields =
+            match parse_json_object(&request.body, &["uid", "alias", "url", "channel", "active"]) {
+                Ok(fields) => fields,
+                Err(resp) => return resp,
+            };
+        let Some(uid) = fields.get("uid").and_then(Value::as_str).map(str::trim) else {
+            return error_response(400, "Provide a feed UID.");
+        };
+        let Some(alias) = fields.get("alias").and_then(Value::as_str).map(str::trim) else {
+            return error_response(400, "Provide a feed alias.");
+        };
+        let Some(url) = fields.get("url").and_then(Value::as_str) else {
+            return error_response(400, "Provide a stream URL.");
+        };
+        let Some(channel) = fields.get("channel").and_then(Value::as_str).map(str::trim) else {
+            return error_response(400, "Provide a channel name.");
+        };
+        let active = match fields.get("active") {
+            None => true,
+            Some(Value::Bool(b)) => *b,
+            Some(_) => return error_response(400, "active must be a boolean."),
+        };
+        let Some(store) = &self.videos else {
+            crate::audit::record("operator_video_upsert", "rejected", None, Some(actor));
+            return error_response(409, "Video feed catalog is not configured on this server.");
+        };
+        let input = crate::video::FeedInput {
+            uid: uid.to_owned(),
+            alias: alias.to_owned(),
+            url: url.to_owned(),
+            channel: channel.to_owned(),
+            active,
+        };
+        match store.upsert(&input) {
+            Ok((feed, created)) => {
+                crate::audit::record(
+                    "operator_video_upsert",
+                    "committed",
+                    Some(&device::identity(feed.uid.as_bytes())),
+                    Some(actor),
+                );
+                json_response(if created { 201 } else { 200 }, video_feed_json(feed))
+            }
+            Err(err) => {
+                let outcome = match err {
+                    crate::video::StoreError::Unavailable => "unavailable",
+                    _ => "rejected",
+                };
+                crate::audit::record("operator_video_upsert", outcome, None, Some(actor));
+                error_response(err.status(), err.message())
+            }
+        }
+    }
+
+    fn admin_set_video_active(&self, request: &Request, raw_uid: &str, actor: &str) -> Response {
+        let uid = match percent_decode(raw_uid, false) {
+            Ok(uid) => uid,
+            Err(resp) => return resp,
+        };
+        if let Err(msg) = crate::video::validate_uid(&uid) {
+            return error_response(400, &msg);
+        }
+        let fields = match parse_json_object(&request.body, &["active"]) {
+            Ok(fields) => fields,
+            Err(resp) => return resp,
+        };
+        let Some(active) = fields.get("active").and_then(Value::as_bool) else {
+            return error_response(400, "Provide boolean active.");
+        };
+        let Some(store) = &self.videos else {
+            crate::audit::record("operator_video_active", "rejected", None, Some(actor));
+            return error_response(409, "Video feed catalog is not configured on this server.");
+        };
+        let uid_hash = device::identity(uid.as_bytes());
+        match store.set_active(&uid, active) {
+            Ok(feed) => {
+                crate::audit::record(
+                    "operator_video_active",
+                    if active { "enabled" } else { "disabled" },
+                    Some(&uid_hash),
+                    Some(actor),
+                );
+                json_response(200, video_feed_json(feed))
+            }
+            Err(err) => {
+                let outcome = match err {
+                    crate::video::StoreError::Unavailable => "unavailable",
+                    _ => "rejected",
+                };
+                crate::audit::record(
+                    "operator_video_active",
+                    outcome,
+                    Some(&uid_hash),
+                    Some(actor),
+                );
+                error_response(err.status(), err.message())
+            }
+        }
+    }
+
+    fn admin_delete_video(&self, request: &Request, raw_uid: &str, actor: &str) -> Response {
+        let uid = match percent_decode(raw_uid, false) {
+            Ok(uid) => uid,
+            Err(resp) => return resp,
+        };
+        if let Err(msg) = crate::video::validate_uid(&uid) {
+            return error_response(400, &msg);
+        }
+        if !request.body.is_empty()
+            && let Err(resp) = parse_json_object(&request.body, &[])
+        {
+            return resp;
+        }
+        let Some(store) = &self.videos else {
+            crate::audit::record("operator_video_delete", "rejected", None, Some(actor));
+            return error_response(409, "Video feed catalog is not configured on this server.");
+        };
+        let uid_hash = device::identity(uid.as_bytes());
+        match store.delete(&uid) {
+            Ok(true) => {
+                crate::audit::record(
+                    "operator_video_delete",
+                    "removed",
+                    Some(&uid_hash),
+                    Some(actor),
+                );
+                json_response(200, json!({ "uid": uid, "deleted": true }))
+            }
+            Ok(false) => {
+                crate::audit::record(
+                    "operator_video_delete",
+                    "rejected",
+                    Some(&uid_hash),
+                    Some(actor),
+                );
+                error_response(404, "Unknown video feed.")
+            }
+            Err(err) => {
+                crate::audit::record(
+                    "operator_video_delete",
+                    "unavailable",
+                    Some(&uid_hash),
+                    Some(actor),
+                );
+                error_response(err.status(), err.message())
+            }
+        }
     }
 
     fn admin_history(&self, actor: &str) -> Response {

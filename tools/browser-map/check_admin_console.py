@@ -105,7 +105,7 @@ def run_stage1_and_unconfigured_checks(scenario, channel):
         expect(viewer.get_by_role("heading", name="Live map")).to_be_visible()
         expect(viewer.get_by_role("button", name="Admin", exact=True)).to_have_count(0)
         expect(viewer.get_by_role("button", name="Select FIELD-ONE on map")).to_be_visible()
-        for endpoint in ("status", "missions", "packages", "profiles", "plugins", "history", "audit"):
+        for endpoint in ("status", "missions", "packages", "profiles", "plugins", "videos", "history", "audit"):
             resp = viewer_ctx.request.get(
                 origin + f"/map/api/admin/{endpoint}",
                 headers={"Connection": "close"},
@@ -169,6 +169,7 @@ def run_stage1_and_unconfigured_checks(scenario, channel):
             ("Packages", "Data packages are not configured on this server."),
             ("Profiles", "Device profiles are not configured on this server."),
             ("Plugins", "ATAK plugins are not configured on this server."),
+            ("Video Feeds", "Video feed catalog is not configured on this server."),
             ("History", "Track history is not configured on this server."),
         ):
             nav.get_by_role("button", name=section).click()
@@ -277,7 +278,7 @@ def run_stage1_and_unconfigured_checks(scenario, channel):
 
         # 3. Handheld viewport (390x844): verify clean responsive stacking & 0 horizontal overflow
         page.set_viewport_size({"width": 390, "height": 844})
-        for section in ("Overview", "Devices", "Channels", "Enrollment", "Missions", "Packages", "Profiles", "Plugins", "History", "Audit Log"):
+        for section in ("Overview", "Devices", "Channels", "Enrollment", "Missions", "Packages", "Profiles", "Plugins", "Video Feeds", "History", "Audit Log"):
             nav_btn = nav.get_by_role("button", name=section)
             nav_btn.click()
             box = nav_btn.bounding_box()
@@ -492,6 +493,46 @@ def run_stage2_populated_checks(scenario, channel, hashes):
         expect(plug_inspector).to_contain_text(hashes["apk_hash"])
         check_no_overflow(page, "desktop populated plugins")
 
+        # 4b. Video Feeds: add a synthetic feed, verify /Marti/vcm visibility, toggle active, and delete with inline confirmation
+        nav.get_by_role("button", name="Video Feeds").click()
+        expect(page.get_by_role("heading", name="Video Feeds", exact=True)).to_be_visible()
+        page.get_by_role("button", name="Add feed").click()
+        add_video_region = page.get_by_role("region", name="Add video feed")
+        expect(add_video_region).to_be_visible()
+        add_video_region.get_by_label("Feed UID").fill("cam-north-e2e")
+        add_video_region.get_by_label("Alias").fill("North Gate <Test>")
+        add_video_region.get_by_label("Stream URL").fill("rtsp://10.10.0.50:8554/live/north")
+        add_video_region.get_by_label("Channel").select_option("ops")
+        add_video_region.get_by_role("button", name="Save feed").click()
+        expect(page.locator(".toast")).to_contain_text("Saved video feed North Gate <Test>.")
+        video_inspector = page.get_by_role("region", name="Video feed North Gate <Test>")
+        expect(video_inspector).to_be_visible()
+        expect(video_inspector).to_contain_text("rtsp://10.10.0.50:8554/live/north")
+        # Authorized ops receiver discovers the active feed over /Marti/vcm
+        vcm_status, vcm_body = https_call(scenario, "field-unit", "GET", "/Marti/vcm")
+        assert vcm_status == 200 and b"cam-north-e2e" in vcm_body and b"North Gate &lt;Test&gt;" in vcm_body, (vcm_status, vcm_body)
+        # Deactivate feed and verify it disappears from /Marti/vcm
+        video_inspector.get_by_role("button", name="Deactivate North Gate <Test>").click()
+        expect(page.locator(".toast")).to_contain_text("Deactivated North Gate <Test>.")
+        vcm_status, vcm_body = https_call(scenario, "field-unit", "GET", "/Marti/vcm")
+        assert vcm_status == 200 and b"cam-north-e2e" not in vcm_body, (vcm_status, vcm_body)
+        # Re-activate so handheld check can inspect it, then test delete on a temporary feed
+        video_inspector.get_by_role("button", name="Activate North Gate <Test>").click()
+        expect(page.locator(".toast")).to_contain_text("Activated North Gate <Test>.")
+        page.get_by_role("button", name="Add feed").click()
+        add_video_region.get_by_label("Feed UID").fill("cam-temp-del")
+        add_video_region.get_by_label("Alias").fill("Temp Delete Cam")
+        add_video_region.get_by_label("Stream URL").fill("https://media.example.test/hls/temp.m3u8")
+        add_video_region.get_by_label("Channel").select_option("ops")
+        add_video_region.get_by_role("button", name="Save feed").click()
+        expect(page.locator(".toast")).to_contain_text("Saved video feed Temp Delete Cam.")
+        del_inspector = page.get_by_role("region", name="Video feed Temp Delete Cam")
+        del_inspector.get_by_role("button", name="Delete Temp Delete Cam").click()
+        expect(page.get_by_text("Delete video feed Temp Delete Cam?")).to_be_visible()
+        del_inspector.get_by_role("button", name="Confirm delete Temp Delete Cam").click()
+        expect(page.locator(".toast")).to_contain_text("Deleted video feed Temp Delete Cam.")
+        check_no_overflow(page, "desktop populated videos")
+
         # 5. History: inspect recorded points, retention window, export triggers, and inline-confirmed prune
         nav.get_by_role("button", name="History").click()
         expect(page.get_by_role("heading", name="History", exact=True)).to_be_visible()
@@ -522,6 +563,7 @@ def run_stage2_populated_checks(scenario, channel, hashes):
             ("Packages", "team-overlay.zip"),
             ("Profiles", "north-field-kit"),
             ("Plugins", "Mesh Relay Plugin"),
+            ("Video Feeds", "North Gate <Test>"),
             ("History", False),
             ("Audit Log", None),
         ):
@@ -580,6 +622,7 @@ def main():
             packages="packages.sqlite",
             profiles="profiles.sqlite",
             plugins="plugins.sqlite",
+            videos="videos.sqlite",
             history="history.sqlite",
             history_retention_hours=24,
         )
@@ -587,7 +630,7 @@ def main():
             publish(scenario, "field-unit", "FIELD-HISTORY-1", uid="history-track-1")
             live = seed_live_mission_and_package(scenario)
             run_stage2_populated_checks(scenario, args.browser_channel, {**seeded, **live})
-            print("Admin Console E2E (Stages 1 & 2 + Track History): non-admin isolation, unconfigured states, Overview, Devices, Channels, Enrollment, Missions (channel bind), Packages, Profiles, Plugins, History (export + prune), Audit Log, and desktop+handheld responsive checks passed (0 console errors).")
+            print("Admin Console E2E (Stages 1 & 2 + Video Feeds + Track History): non-admin isolation, unconfigured states, Overview, Devices, Channels, Enrollment, Missions (channel bind), Packages, Profiles, Plugins, Video Feeds (add + toggle + /Marti/vcm + delete), History (export + prune), Audit Log, and desktop+handheld responsive checks passed (0 console errors).")
         finally:
             scenario.stop()
 

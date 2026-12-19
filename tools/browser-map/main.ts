@@ -8,10 +8,10 @@ import "./tokens.css"
 import "./style.css"
 import {
   AdminAuditPayload, AdminDraft, AdminSection, AdminSnapshot, AdminState, AuditFilter, ChannelMode,
-  CreatedEnrollmentSecret, GrantMode, defaultAuditFilter, downloadHistoryExport, fetchAdminSnapshot,
-  fetchAuditLog, initialAdminState, postCreateChannel, postCreateEnrollment, postDeviceStatus,
-  postDisableEnrollment, postPruneHistory, postRegisterDevice, putChannelGrant, putMissionChannel,
-  renderAdminWorkspace
+  CreatedEnrollmentSecret, GrantMode, defaultAuditFilter, deleteVideoFeed, downloadHistoryExport,
+  fetchAdminSnapshot, fetchAuditLog, initialAdminState, postCreateChannel, postCreateEnrollment,
+  postDeviceStatus, postDisableEnrollment, postPruneHistory, postRegisterDevice, postVideoActive,
+  postVideoFeed, putChannelGrant, putMissionChannel, renderAdminWorkspace
 } from "./admin"
 import type { ExpressionSpecification, GeoJSONSource } from "maplibre-gl"
 
@@ -561,6 +561,12 @@ const Message = UiSchema.TaggedEnum({
   AdminSubmittedMissionChannel: { name: Schema.String, channel: Schema.String },
   AdminCopiedHash: { hash: Schema.String, label: Schema.String },
   AdminCopyHashDone: { hash: Schema.String, label: Schema.String, ok: Schema.Boolean },
+  AdminUpdatedVideoDraft: { field: Schema.Literals(["uid", "alias", "url", "channel"]), value: Schema.String },
+  AdminToggledVideoDraftActive: { active: Schema.Boolean },
+  AdminSubmittedAddVideo: {},
+  AdminSucceededAddVideo: { uid: Schema.String, alias: Schema.String },
+  AdminToggledVideoActive: { uid: Schema.String, alias: Schema.String, active: Schema.Boolean },
+  AdminRequestedDeleteVideo: { uid: Schema.String, alias: Schema.String },
   AdminExportedHistory: { format: Schema.Literals(["kml", "geojson"]) },
   AdminExportHistoryDone: { format: Schema.Literals(["kml", "geojson"]), ok: Schema.Boolean, error: Schema.optional(Schema.String) },
   AdminRequestedPruneHistory: {},
@@ -664,6 +670,36 @@ const PruneAdminHistory = Command.make("admin/PruneHistory", { args: {} }, () =>
       ? Message.AdminMutationSucceeded({
         toast: `Pruned ${result.data.prunedCount} expired ${result.data.prunedCount === 1 ? "record" : "records"} (${result.data.remainingCount} remaining).`
       })
+      : Message.AdminMutationFailed({ reason: result.error }))))
+
+const SaveAdminVideo = Command.make("admin/SaveVideo", {
+  args: {
+    uid: Schema.String,
+    alias: Schema.String,
+    url: Schema.String,
+    channel: Schema.String,
+    active: Schema.Boolean
+  }
+}, ({ uid, alias, url, channel, active }) =>
+  Effect.promise(() => postVideoFeed(uid, alias, url, channel, active)).pipe(Effect.map((result) =>
+    result.ok
+      ? Message.AdminSucceededAddVideo({ uid: result.data.uid, alias: result.data.alias })
+      : Message.AdminMutationFailed({ reason: result.error }))))
+
+const ToggleAdminVideoActive = Command.make("admin/ToggleVideoActive", {
+  args: { uid: Schema.String, alias: Schema.String, active: Schema.Boolean }
+}, ({ uid, alias, active }) =>
+  Effect.promise(() => postVideoActive(uid, active)).pipe(Effect.map((result) =>
+    result.ok
+      ? Message.AdminMutationSucceeded({ toast: active ? `Activated ${alias}.` : `Deactivated ${alias}.` })
+      : Message.AdminMutationFailed({ reason: result.error }))))
+
+const DeleteAdminVideo = Command.make("admin/DeleteVideo", {
+  args: { uid: Schema.String, alias: Schema.String }
+}, ({ uid, alias }) =>
+  Effect.promise(() => deleteVideoFeed(uid)).pipe(Effect.map((result) =>
+    result.ok
+      ? Message.AdminMutationSucceeded({ toast: `Deleted video feed ${alias}.` })
       : Message.AdminMutationFailed({ reason: result.error }))))
 
 const ExportAdminHistory = Command.make("admin/ExportHistory", {
@@ -1049,6 +1085,7 @@ const Interface = Html.component({
         (prev.section === "packages" && snapshot.packages.some((p) => p.hash === prev.selectedId)) ||
         (prev.section === "profiles" && snapshot.profiles.some((p) => p.identity === prev.selectedId)) ||
         (prev.section === "plugins" && snapshot.plugins.some((p) => p.filename === prev.selectedId)) ||
+        (prev.section === "videos" && snapshot.videos.some((v) => v.uid === prev.selectedId)) ||
         (prev.section === "audit" && snapshot.audit.entries.some((e) => String(e.seq) === prev.selectedId))
       )
       return $.evolve({
@@ -1071,6 +1108,8 @@ const Interface = Html.component({
           profiles: snapshot.profiles,
           pluginsConfigured: snapshot.pluginsConfigured,
           plugins: snapshot.plugins,
+          videosConfigured: snapshot.videosConfigured,
+          videos: snapshot.videos,
           history: snapshot.history,
           auditEntries: snapshot.audit.entries,
           auditTotalBuffered: snapshot.audit.totalBuffered,
@@ -1296,6 +1335,41 @@ const Interface = Html.component({
       toast: ok ? `Copied ${label} to clipboard.` : `Clipboard unavailable. Copy the ${label} manually.`,
       admin: { ...$.model.admin, copiedHash: ok ? hash : null }
     }).run(DismissToast.make({})),
+    AdminUpdatedVideoDraft: ($, { field, value }) => {
+      if ($.model.admin.draft?.kind !== "add-video") return $.model
+      return $.evolve({ admin: { ...$.model.admin, draft: { ...$.model.admin.draft, [field]: value } } })
+    },
+    AdminToggledVideoDraftActive: ($, { active }) => {
+      if ($.model.admin.draft?.kind !== "add-video") return $.model
+      return $.evolve({ admin: { ...$.model.admin, draft: { ...$.model.admin.draft, active } } })
+    },
+    AdminSubmittedAddVideo: ($) => {
+      const draft = $.model.admin.draft
+      if (draft?.kind !== "add-video" || $.model.admin.busy !== null) return $.model
+      const uid = draft.uid.trim()
+      const alias = draft.alias.trim()
+      const url = draft.url.trim()
+      const channel = draft.channel.trim()
+      if (!uid || !alias || !url || !channel) return $.model
+      return $.evolve({
+        toast: "",
+        admin: { ...$.model.admin, busy: "add-video", error: "", errorSticky: false }
+      }).run(SaveAdminVideo.make({ uid, alias, url, channel, active: draft.active }))
+    },
+    AdminSucceededAddVideo: ($, { uid, alias }) => $.evolve({
+      toast: `Saved video feed ${alias}.`,
+      admin: { ...$.model.admin, busy: null, draft: null, selectedId: uid, error: "", errorSticky: false }
+    }).run(DismissToast.make({})).run(LoadAdminData.make({ auditFilter: $.model.admin.auditFilter })),
+    AdminToggledVideoActive: ($, { uid, alias, active }) => {
+      if ($.model.admin.busy !== null) return $.model
+      return $.evolve({
+        toast: "",
+        admin: { ...$.model.admin, busy: `video-active:${uid}`, confirm: null, error: "", errorSticky: false }
+      }).run(ToggleAdminVideoActive.make({ uid, alias, active }))
+    },
+    AdminRequestedDeleteVideo: ($, { uid, alias }) => $.evolve({
+      admin: { ...$.model.admin, confirm: { kind: "delete-video", uid, alias }, error: "", errorSticky: false }
+    }),
     AdminExportedHistory: ($, { format }) => {
       if ($.model.admin.busy !== null) return $.model
       return $.evolve({
@@ -1354,6 +1428,12 @@ const Interface = Html.component({
           toast: "",
           admin: { ...$.model.admin, busy: "prune-history", error: "", errorSticky: false }
         }).run(PruneAdminHistory.make({}))
+      }
+      if (confirm.kind === "delete-video") {
+        return $.evolve({
+          toast: "",
+          admin: { ...$.model.admin, busy: `video-delete:${confirm.uid}`, error: "", errorSticky: false }
+        }).run(DeleteAdminVideo.make({ uid: confirm.uid, alias: confirm.alias }))
       }
       return $.evolve({
         toast: "",
@@ -1484,6 +1564,11 @@ const Interface = Html.component({
           changeMissionChannel: (channel) => Message.AdminChangedMissionChannel({ channel }),
           submitMissionChannel: (name, channel) => Message.AdminSubmittedMissionChannel({ name, channel }),
           copyHash: (hash, label) => Message.AdminCopiedHash({ hash, label }),
+          updateVideoDraft: (field, value) => Message.AdminUpdatedVideoDraft({ field, value }),
+          toggleVideoDraftActive: (active) => Message.AdminToggledVideoDraftActive({ active }),
+          submitAddVideo: () => Message.AdminSubmittedAddVideo(),
+          toggleVideoActive: (uid, alias, active) => Message.AdminToggledVideoActive({ uid, alias, active }),
+          requestDeleteVideo: (uid, alias) => Message.AdminRequestedDeleteVideo({ uid, alias }),
           exportHistory: (format) => Message.AdminExportedHistory({ format }),
           requestPruneHistory: () => Message.AdminRequestedPruneHistory(),
           changeAuditFilter: (field, value) => Message.AdminChangedAuditFilter({ field, value }),

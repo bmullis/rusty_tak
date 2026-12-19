@@ -1,6 +1,6 @@
 use std::{collections::HashMap, env, net::SocketAddr, path::Path, process::ExitCode};
 
-const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 [--allow-non-loopback-bind] --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--directory-admission cached | --directory-admission fresh --directory-config PATH] [--encoding xml|tak-v1] [--health-bind 127.0.0.1:8090] [--udp-ingest LOOPBACK:PORT --udp-ingest-identity SHA256] [--history-store PATH [--history-retention-hours HOURS]] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH] [--missions enabled]] [--map-bind IP:8444 --map-assets DIST [--map-tiles URL | --map-basemap DIR] [--point-store PATH]] [--plugin-store PATH] [--package-store PATH --package-origin https://localhost:8443] (or: device init|create|disable|set-admin|list --store PATH; channel create|set|list --store PATH; history export|prune --store PATH ...; package init --store PATH; profile ...; directory ...; mission init|bind --store PATH ...; point init|list --store PATH; enrollment grant|grant-directory|disable --store PATH --name NAME ...)";
+const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 [--allow-non-loopback-bind] --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--directory-admission cached | --directory-admission fresh --directory-config PATH] [--encoding xml|tak-v1] [--health-bind 127.0.0.1:8090] [--udp-ingest LOOPBACK:PORT --udp-ingest-identity SHA256] [--history-store PATH [--history-retention-hours HOURS]] [--video-store PATH] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH] [--missions enabled]] [--map-bind IP:8444 --map-assets DIST [--map-tiles URL | --map-basemap DIR] [--point-store PATH]] [--plugin-store PATH] [--package-store PATH --package-origin https://localhost:8443] (or: device init|create|disable|set-admin|list --store PATH; channel create|set|list --store PATH; history export|prune --store PATH ...; video init|list|add|remove --store PATH ...; package init --store PATH; profile ...; directory ...; mission init|bind --store PATH ...; point init|list --store PATH; enrollment grant|grant-directory|disable --store PATH --name NAME ...)";
 
 fn run() -> Result<(), String> {
     let mut args = env::args().skip(1).peekable();
@@ -56,6 +56,10 @@ fn run() -> Result<(), String> {
         args.next();
         return rusty_tak::history::command(&args.collect::<Vec<_>>()).map_err(|e| e.to_string());
     }
+    if args.peek().is_some_and(|arg| arg == "video") {
+        args.next();
+        return rusty_tak::video::command(&args.collect::<Vec<_>>()).map_err(|e| e.to_string());
+    }
     if args.peek().is_some_and(|arg| arg == "--version") {
         args.next();
         if args.next().is_some() {
@@ -74,6 +78,9 @@ fn run() -> Result<(), String> {
         );
         println!(
             "Track history: --history-store PATH [--history-retention-hours 1..=8760] (opt-in SQLite WAL CoT track history; requires --device-store; default 168 hours when newly initialized)."
+        );
+        println!(
+            "Video feeds: --video-store PATH (opt-in SQLite WAL channel-scoped video feed catalog served via /Marti/vcm on --https-bind and managed in Admin Console; requires --device-store)."
         );
         println!(
             "Readiness probe: --health-bind LOOPBACK:PORT (loopback-only HTTP/1.1 GET /readyz returning 200 when ready, 503 otherwise)."
@@ -128,6 +135,7 @@ fn run() -> Result<(), String> {
             "--udp-ingest-identity",
             "--history-store",
             "--history-retention-hours",
+            "--video-store",
         ]
         .contains(&flag.as_str())
         {
@@ -376,6 +384,15 @@ fn run() -> Result<(), String> {
                 .map_err(|e| e.to_string())
         })
         .transpose()?;
+    let videos = options
+        .get("--video-store")
+        .map(|path| {
+            if policy.is_none() {
+                return Err("--video-store requires --device-store".to_string());
+            }
+            rusty_tak::video::Store::open_or_init(Path::new(path)).map_err(|e| e.to_string())
+        })
+        .transpose()?;
     let monitor = rusty_tak::monitor::Monitor::default();
     let browser_map = match (options.get("--map-bind"), options.get("--map-assets")) {
         (None, None)
@@ -400,7 +417,8 @@ fn run() -> Result<(), String> {
             .with_packages(packages.as_ref().map(|(store, _, _)| store.clone()))
             .with_profiles(profiles.clone())
             .with_plugins(plugins.clone())
-            .with_history(history.clone());
+            .with_history(history.clone())
+            .with_videos(videos.clone());
             // Every map route requires an admitted client certificate, so the
             // operator may expose it to the local network.
             let (listener, tls) = rusty_tak::https::bind_network(
@@ -541,6 +559,10 @@ fn run() -> Result<(), String> {
             configuration.extend(hours.to_string().as_bytes());
         }
     }
+    if let Some(path) = options.get("--video-store") {
+        configuration.extend(b"videos:");
+        configuration.extend(path.as_bytes());
+    }
     rusty_tak::audit::configuration(&configuration);
     println!(
         "Listening on {}",
@@ -562,6 +584,12 @@ fn run() -> Result<(), String> {
         std::thread::spawn(move || {
             if rusty_tak::https::serve(listener, config, move |request| {
                 let path = request.target.split('?').next().unwrap_or(&request.target);
+                if path == "/Marti/vcm" || path.starts_with("/Marti/vcm/") {
+                    return match &videos {
+                        Some(store) => store.route(&devices, &request),
+                        None => rusty_tak::https::Response::empty(404),
+                    };
+                }
                 if path == "/Marti/api/missions"
                     || path.starts_with("/Marti/api/missions/")
                     || path.starts_with("/Marti/api/cot/xml/")

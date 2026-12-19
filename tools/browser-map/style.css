@@ -691,6 +691,24 @@ time, .coordinates, .panel-count { font-variant-numeric: tabular-nums; }
   border-top: 1px solid var(--line);
 }
 .admin-subsection h3 { margin: 0; font-size: var(--text-body); font-weight: 650; color: var(--text); }
+.admin-checkbox {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  font-size: var(--text-body);
+  cursor: pointer;
+}
+.admin-checkbox input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
 .admin-hint { margin: 0; color: var(--muted); font-size: var(--text-caption); line-height: 1.45; }
 .admin-busy-note {
   display: flex;
