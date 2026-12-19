@@ -52,9 +52,9 @@ Databases and manifest are flushed before the completion marker is written and
 flushed. The tool uses a private umask and mode 0700 directory. Restart the
 original instance after backup. This recipe requires the three core stores
 (`devices`, `packages`, `profiles`) and optionally includes `history` when
-`--history` is passed; if packages or profiles are unused, initialize an empty
-corresponding store before adopting this recipe and record that configuration
-explicitly.
+`--history` is passed and `videos` when `--videos` is passed; if packages or
+profiles are unused, initialize an empty corresponding store before adopting
+this recipe and record that configuration explicitly.
 
 Snapshots include enrollment verifiers and mission bearer tokens; package and
 profile contents may also contain credentials. Protect/encrypt backups and keep

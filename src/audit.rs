@@ -96,6 +96,7 @@ fn emit(
         "server"
     } else if session.is_some()
         || event == "enrollment"
+        || event == "video_vcm"
         || shared_resource
         || event.starts_with("operator_")
     {

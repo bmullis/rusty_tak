@@ -279,6 +279,17 @@ fn vcm_marti_crud_directional_isolation_hijack_denial_and_revocation() {
         https_request(addr, fx.client_config(None), "GET", "/Marti/vcm", &[], b"");
     assert_eq!(status, 401);
     assert!(head.contains("Cache-Control: no-store"));
+    let unauth_audit = audit::recent(audit::Filter {
+        event: Some("video_vcm"),
+        outcome: Some("unauthenticated"),
+        actor: None,
+        limit: 10,
+    });
+    assert!(
+        !unauth_audit.entries.is_empty() && unauth_audit.entries.iter().all(|e| e.actor == "peer"),
+        "unauthenticated /Marti/vcm must be attributed to actor=peer, got {:?}",
+        unauth_audit.entries
+    );
 
     let (status, _, _) = https_request(
         addr,
