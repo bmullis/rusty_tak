@@ -105,12 +105,20 @@ def run_stage1_and_unconfigured_checks(scenario, channel):
         expect(viewer.get_by_role("heading", name="Live map")).to_be_visible()
         expect(viewer.get_by_role("button", name="Admin", exact=True)).to_have_count(0)
         expect(viewer.get_by_role("button", name="Select FIELD-ONE on map")).to_be_visible()
-        for endpoint in ("status", "missions", "packages", "profiles", "plugins", "audit"):
+        for endpoint in ("status", "missions", "packages", "profiles", "plugins", "history", "audit"):
             resp = viewer_ctx.request.get(
                 origin + f"/map/api/admin/{endpoint}",
                 headers={"Connection": "close"},
             )
             assert resp.status == 403, f"expected 403 for non-admin on {endpoint}, got {resp.status}"
+        # When history is unconfigured, /map/api/history returns 404 with configured:false and no Export button
+        expect(viewer.get_by_role("button", name="Export")).to_have_count(0)
+        unconfigured_history = viewer_ctx.request.get(
+            origin + "/map/api/history",
+            headers={"Connection": "close"},
+        )
+        assert unconfigured_history.status == 404, unconfigured_history.status
+        assert unconfigured_history.json()["configured"] is False
         viewer_ctx.close()
 
         # 2. Admin browser context at desktop viewport (1280x800)
@@ -161,6 +169,7 @@ def run_stage1_and_unconfigured_checks(scenario, channel):
             ("Packages", "Data packages are not configured on this server."),
             ("Profiles", "Device profiles are not configured on this server."),
             ("Plugins", "ATAK plugins are not configured on this server."),
+            ("History", "Track history is not configured on this server."),
         ):
             nav.get_by_role("button", name=section).click()
             expect(page.locator(".admin-unconfigured")).to_contain_text(expected_text)
@@ -268,7 +277,7 @@ def run_stage1_and_unconfigured_checks(scenario, channel):
 
         # 3. Handheld viewport (390x844): verify clean responsive stacking & 0 horizontal overflow
         page.set_viewport_size({"width": 390, "height": 844})
-        for section in ("Overview", "Devices", "Channels", "Enrollment", "Missions", "Packages", "Profiles", "Plugins", "Audit Log"):
+        for section in ("Overview", "Devices", "Channels", "Enrollment", "Missions", "Packages", "Profiles", "Plugins", "History", "Audit Log"):
             nav_btn = nav.get_by_role("button", name=section)
             nav_btn.click()
             box = nav_btn.bounding_box()
@@ -419,6 +428,17 @@ def run_stage2_populated_checks(scenario, channel, hashes):
         page.on("pageerror", lambda err: page_errors.append(str(err)))
         assert page.goto(url).status == 200
 
+        # Browser map surfaces Export popover when --history-store is configured
+        export_btn = page.get_by_role("button", name="Export", exact=True)
+        expect(export_btn).to_be_visible()
+        export_btn.click()
+        export_region = page.get_by_role("region", name="Export track history")
+        expect(export_region).to_be_visible()
+        expect(export_region.get_by_role("button", name="Export KML")).to_be_visible()
+        expect(export_region.get_by_role("button", name="Export GeoJSON")).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(export_region).to_have_count(0)
+
         page.get_by_role("button", name="Admin", exact=True).click()
         expect(page.get_by_role("heading", name="Overview", exact=True)).to_be_visible()
         expect(page.get_by_text("Configured mission store")).to_be_visible()
@@ -472,7 +492,20 @@ def run_stage2_populated_checks(scenario, channel, hashes):
         expect(plug_inspector).to_contain_text(hashes["apk_hash"])
         check_no_overflow(page, "desktop populated plugins")
 
-        # 5. Audit Log: filter to operator_mission_channel + inspect record
+        # 5. History: inspect recorded points, retention window, export triggers, and inline-confirmed prune
+        nav.get_by_role("button", name="History").click()
+        expect(page.get_by_role("heading", name="History", exact=True)).to_be_visible()
+        expect(page.get_by_text("Storage & retention")).to_be_visible()
+        expect(page.get_by_text("24 hours")).to_be_visible()
+        expect(page.get_by_role("button", name="Export KML")).to_be_visible()
+        expect(page.get_by_role("button", name="Export GeoJSON")).to_be_visible()
+        page.get_by_role("button", name="Prune expired").click()
+        expect(page.get_by_text("Prune expired track history records older than 24 hours?")).to_be_visible()
+        page.get_by_role("button", name="Confirm prune expired history").click()
+        expect(page.locator(".toast")).to_contain_text("Pruned 0 expired records")
+        check_no_overflow(page, "desktop populated history")
+
+        # 6. Audit Log: filter to operator_mission_channel + inspect record
         nav.get_by_role("button", name="Audit Log").click()
         expect(page.get_by_role("heading", name="Audit Log", exact=True)).to_be_visible()
         page.get_by_label("Filter by event").select_option("operator_mission_channel")
@@ -482,13 +515,14 @@ def run_stage2_populated_checks(scenario, channel, hashes):
         page.get_by_role("button", name="Clear").click()
         check_no_overflow(page, "desktop populated audit")
 
-        # 6. Handheld viewport (390x844) across all 5 Stage 2 populated views + inspectors
+        # 7. Handheld viewport (390x844) across all populated Content & Audit views + inspectors
         page.set_viewport_size({"width": 390, "height": 844})
         for section, row_text in (
             ("Missions", "alpha-ops"),
             ("Packages", "team-overlay.zip"),
             ("Profiles", "north-field-kit"),
             ("Plugins", "Mesh Relay Plugin"),
+            ("History", False),
             ("Audit Log", None),
         ):
             nav_btn = nav.get_by_role("button", name=section)
@@ -496,6 +530,8 @@ def run_stage2_populated_checks(scenario, channel, hashes):
             box = nav_btn.bounding_box()
             assert box and box["height"] >= 44, (section, box)
             check_no_overflow(page, f"handheld populated {section}")
+            if row_text is False:
+                continue
             row = page.locator(".admin-row", has_text=row_text).first if row_text else page.locator(".audit-row").first
             row.click()
             check_no_overflow(page, f"handheld populated {section} inspector")
@@ -536,7 +572,7 @@ def main():
         finally:
             scenario.stop()
 
-        # Pass 2: Restart with all Stage 2 optional stores configured and seeded
+        # Pass 2: Restart with all Stage 2 optional stores + track history configured and seeded
         seeded = seed_stage2_stores(scenario)
         scenario.start(
             https_port=0,
@@ -544,11 +580,14 @@ def main():
             packages="packages.sqlite",
             profiles="profiles.sqlite",
             plugins="plugins.sqlite",
+            history="history.sqlite",
+            history_retention_hours=24,
         )
         try:
+            publish(scenario, "field-unit", "FIELD-HISTORY-1", uid="history-track-1")
             live = seed_live_mission_and_package(scenario)
             run_stage2_populated_checks(scenario, args.browser_channel, {**seeded, **live})
-            print("Admin Console E2E (Stages 1 & 2): non-admin isolation, unconfigured states, Overview, Devices, Channels, Enrollment, Missions (channel bind), Packages, Profiles, Plugins, Audit Log, and desktop+handheld responsive checks passed (0 console errors).")
+            print("Admin Console E2E (Stages 1 & 2 + Track History): non-admin isolation, unconfigured states, Overview, Devices, Channels, Enrollment, Missions (channel bind), Packages, Profiles, Plugins, History (export + prune), Audit Log, and desktop+handheld responsive checks passed (0 console errors).")
         finally:
             scenario.stop()
 

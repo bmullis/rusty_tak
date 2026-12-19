@@ -1,6 +1,6 @@
 use std::{collections::HashMap, env, net::SocketAddr, path::Path, process::ExitCode};
 
-const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 [--allow-non-loopback-bind] --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--directory-admission cached | --directory-admission fresh --directory-config PATH] [--encoding xml|tak-v1] [--health-bind 127.0.0.1:8090] [--udp-ingest LOOPBACK:PORT --udp-ingest-identity SHA256] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH] [--missions enabled]] [--map-bind IP:8444 --map-assets DIST [--map-tiles URL | --map-basemap DIR] [--point-store PATH]] [--plugin-store PATH] [--package-store PATH --package-origin https://localhost:8443] (or: device init|create|disable|set-admin|list --store PATH; channel create|set|list --store PATH; package init --store PATH; profile ...; directory ...; mission init|bind --store PATH ...; point init|list --store PATH; enrollment grant|grant-directory|disable --store PATH --name NAME ...)";
+const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 [--allow-non-loopback-bind] --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--directory-admission cached | --directory-admission fresh --directory-config PATH] [--encoding xml|tak-v1] [--health-bind 127.0.0.1:8090] [--udp-ingest LOOPBACK:PORT --udp-ingest-identity SHA256] [--history-store PATH [--history-retention-hours HOURS]] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH] [--missions enabled]] [--map-bind IP:8444 --map-assets DIST [--map-tiles URL | --map-basemap DIR] [--point-store PATH]] [--plugin-store PATH] [--package-store PATH --package-origin https://localhost:8443] (or: device init|create|disable|set-admin|list --store PATH; channel create|set|list --store PATH; history export|prune --store PATH ...; package init --store PATH; profile ...; directory ...; mission init|bind --store PATH ...; point init|list --store PATH; enrollment grant|grant-directory|disable --store PATH --name NAME ...)";
 
 fn run() -> Result<(), String> {
     let mut args = env::args().skip(1).peekable();
@@ -52,6 +52,10 @@ fn run() -> Result<(), String> {
         args.next();
         return rusty_tak::device::command(&args.collect::<Vec<_>>()).map_err(|e| e.to_string());
     }
+    if args.peek().is_some_and(|arg| arg == "history") {
+        args.next();
+        return rusty_tak::history::command(&args.collect::<Vec<_>>()).map_err(|e| e.to_string());
+    }
     if args.peek().is_some_and(|arg| arg == "--version") {
         args.next();
         if args.next().is_some() {
@@ -67,6 +71,9 @@ fn run() -> Result<(), String> {
         );
         println!(
             "UDP ingest: --udp-ingest LOOPBACK:PORT --udp-ingest-identity SHA256 (loopback-only; requires --device-store and an enabled device with send grant on at least one channel)."
+        );
+        println!(
+            "Track history: --history-store PATH [--history-retention-hours 1..=8760] (opt-in SQLite WAL CoT track history; requires --device-store; default 168 hours when newly initialized)."
         );
         println!(
             "Readiness probe: --health-bind LOOPBACK:PORT (loopback-only HTTP/1.1 GET /readyz returning 200 when ready, 503 otherwise)."
@@ -119,6 +126,8 @@ fn run() -> Result<(), String> {
             "--federation-hostname",
             "--udp-ingest",
             "--udp-ingest-identity",
+            "--history-store",
+            "--history-retention-hours",
         ]
         .contains(&flag.as_str())
         {
@@ -341,6 +350,32 @@ fn run() -> Result<(), String> {
             .map_err(|e| e.to_string())?,
         )),
     };
+    let history_retention = options
+        .get("--history-retention-hours")
+        .map(|raw| {
+            if !options.contains_key("--history-store") {
+                return Err("--history-retention-hours requires --history-store".to_string());
+            }
+            raw.parse::<u32>()
+                .map_err(|_| {
+                    "invalid --history-retention-hours; expected integer between 1 and 8760"
+                        .to_string()
+                })
+                .and_then(|hours| {
+                    rusty_tak::history::validate_retention_hours(hours).map_err(|e| e.to_string())
+                })
+        })
+        .transpose()?;
+    let history = options
+        .get("--history-store")
+        .map(|path| {
+            if policy.is_none() {
+                return Err("--history-store requires --device-store".to_string());
+            }
+            rusty_tak::history::Store::open_or_init(Path::new(path), history_retention)
+                .map_err(|e| e.to_string())
+        })
+        .transpose()?;
     let monitor = rusty_tak::monitor::Monitor::default();
     let browser_map = match (options.get("--map-bind"), options.get("--map-assets")) {
         (None, None)
@@ -364,7 +399,8 @@ fn run() -> Result<(), String> {
             .with_missions(missions.clone())
             .with_packages(packages.as_ref().map(|(store, _, _)| store.clone()))
             .with_profiles(profiles.clone())
-            .with_plugins(plugins.clone());
+            .with_plugins(plugins.clone())
+            .with_history(history.clone());
             // Every map route requires an admitted client certificate, so the
             // operator may expose it to the local network.
             let (listener, tls) = rusty_tak::https::bind_network(
@@ -497,6 +533,14 @@ fn run() -> Result<(), String> {
         configuration.extend(b":");
         configuration.extend(ingest.identity().as_bytes());
     }
+    if let Some(path) = options.get("--history-store") {
+        configuration.extend(b"history:");
+        configuration.extend(path.as_bytes());
+        if let Some(hours) = history_retention {
+            configuration.extend(b":");
+            configuration.extend(hours.to_string().as_bytes());
+        }
+    }
     rusty_tak::audit::configuration(&configuration);
     println!(
         "Listening on {}",
@@ -614,6 +658,8 @@ fn run() -> Result<(), String> {
     };
     let udp_mission_events = mission_events.clone();
     let udp_map_events = map_events.clone();
+    let history_events = history.clone().zip(policy.clone());
+    let udp_history_events = history.zip(policy.clone());
     let serve_result = rusty_tak::server::serve_with_udp_ingest(
         listener,
         config,
@@ -636,6 +682,11 @@ fn run() -> Result<(), String> {
             if let Some(map) = &map_events {
                 let _ = map.observe(leaf, event);
             }
+            if let Some((history, devices)) = &history_events
+                && history.observe(devices, leaf, event).is_err()
+            {
+                eprintln!("Track history recording failed");
+            }
             println!("Accepted CoT event ({} bytes)", event.len());
         },
         move |identity, event| {
@@ -646,6 +697,11 @@ fn run() -> Result<(), String> {
             }
             if let Some(map) = &udp_map_events {
                 let _ = map.observe_identity(identity, event);
+            }
+            if let Some((history, devices)) = &udp_history_events
+                && history.observe_identity(devices, identity, event).is_err()
+            {
+                eprintln!("Track history recording failed");
             }
             println!("Accepted CoT event ({} bytes)", event.len());
         },

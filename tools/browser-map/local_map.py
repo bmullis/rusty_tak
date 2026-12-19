@@ -57,12 +57,15 @@ class LocalMap:
 
     def start(self, tiles=None, *, basemap=None, map_host="127.0.0.1", points=None, cot_port=0,
               map_port=0, https_port=None, missions=False, packages=None, profiles=None,
-              plugins=None, server=("server.pem", "server.key"), client_ca="ca.pem"):
+              plugins=None, history=None, history_retention_hours=None,
+              server=("server.pem", "server.key"), client_ca="ca.pem"):
         """Start Rusty TAK. Optional stores are passed through when configured."""
         self.start_options = dict(tiles=tiles, basemap=basemap, map_host=map_host, points=points,
                                   cot_port=cot_port, map_port=map_port, https_port=https_port,
                                   missions=missions, packages=packages, profiles=profiles,
-                                  plugins=plugins, server=server, client_ca=client_ca)
+                                  plugins=plugins, history=history,
+                                  history_retention_hours=history_retention_hours,
+                                  server=server, client_ca=client_ca)
         map_bind = f"[{map_host}]:{map_port}" if ":" in map_host else f"{map_host}:{map_port}"
         args = [
             self.binary, "--bind", f"127.0.0.1:{cot_port}", "--map-bind", map_bind,
@@ -87,6 +90,10 @@ class LocalMap:
             args.extend(("--profile-store", str(profiles)))
         if plugins:
             args.extend(("--plugin-store", str(plugins)))
+        if history:
+            args.extend(("--history-store", str(history)))
+            if history_retention_hours is not None:
+                args.extend(("--history-retention-hours", str(history_retention_hours)))
         stderr = (self.dir / "server.log").open("a")
         self.server = subprocess.Popen(args, cwd=self.dir, stdout=subprocess.PIPE,
                                        stderr=stderr, text=True)

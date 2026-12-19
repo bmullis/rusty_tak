@@ -4,7 +4,7 @@ import { Schema } from "effect"
 
 export const AdminSection = Schema.Literals([
   "overview", "devices", "channels", "enrollments",
-  "missions", "packages", "profiles", "plugins", "audit"
+  "missions", "packages", "profiles", "plugins", "history", "audit"
 ])
 export type AdminSection = typeof AdminSection.Type
 
@@ -64,6 +64,32 @@ export const OptionalCount = Schema.Struct({
   total: Schema.Number
 })
 export type OptionalCount = typeof OptionalCount.Type
+
+export const HistoryCount = Schema.Struct({
+  configured: Schema.Boolean,
+  total: Schema.Number,
+  tracks: Schema.Number,
+  retentionHours: Schema.NullOr(Schema.Number)
+})
+export type HistoryCount = typeof HistoryCount.Type
+
+export const AdminHistory = Schema.Struct({
+  configured: Schema.Boolean,
+  recordCount: Schema.Number,
+  trackCount: Schema.Number,
+  retentionHours: Schema.NullOr(Schema.Number),
+  maxRows: Schema.Number,
+  oldestAt: Schema.NullOr(Schema.String),
+  newestAt: Schema.NullOr(Schema.String)
+})
+export type AdminHistory = typeof AdminHistory.Type
+
+export const HistoryPruneResult = Schema.Struct({
+  prunedCount: Schema.Number,
+  remainingCount: Schema.Number,
+  retentionHours: Schema.Number
+})
+export type HistoryPruneResult = typeof HistoryPruneResult.Type
 
 export const MissionSubscription = Schema.Struct({
   identity: Schema.String,
@@ -213,7 +239,8 @@ export const AdminStatus = Schema.Struct({
     missions: OptionalCount,
     packages: OptionalCount,
     profiles: OptionalCount,
-    plugins: OptionalCount
+    plugins: OptionalCount,
+    history: HistoryCount
   })
 })
 export type AdminStatus = typeof AdminStatus.Type
@@ -231,6 +258,7 @@ export const AdminSnapshot = Schema.Struct({
   profiles: Schema.Array(AdminProfile),
   pluginsConfigured: Schema.Boolean,
   plugins: Schema.Array(AdminPlugin),
+  history: AdminHistory,
   audit: AdminAuditPayload,
   actor: Schema.String
 })
@@ -270,6 +298,9 @@ export const AdminConfirm = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("disable-enrollment"),
     name: Schema.String
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("prune-history")
   })
 ])
 export type AdminConfirm = typeof AdminConfirm.Type
@@ -301,6 +332,7 @@ export const AdminState = Schema.Struct({
   profiles: Schema.Array(AdminProfile),
   pluginsConfigured: Schema.Boolean,
   plugins: Schema.Array(AdminPlugin),
+  history: AdminHistory,
   auditEntries: Schema.Array(AdminAuditEntry),
   auditTotalBuffered: Schema.Number,
   auditCapacity: Schema.Number,
@@ -326,6 +358,16 @@ export const defaultAuditFilter: AuditFilter = {
   limit: 100
 }
 
+export const emptyAdminHistory: AdminHistory = {
+  configured: false,
+  recordCount: 0,
+  trackCount: 0,
+  retentionHours: null,
+  maxRows: 100000,
+  oldestAt: null,
+  newestAt: null
+}
+
 export const initialAdminState: AdminState = {
   section: "overview",
   loading: false,
@@ -345,6 +387,7 @@ export const initialAdminState: AdminState = {
   profiles: [],
   pluginsConfigured: false,
   plugins: [],
+  history: emptyAdminHistory,
   auditEntries: [],
   auditTotalBuffered: 0,
   auditCapacity: 500,
@@ -415,6 +458,8 @@ const decodeMissions = Schema.decodeUnknownSync(MissionsPayload)
 const decodePackages = Schema.decodeUnknownSync(PackagesPayload)
 const decodeProfiles = Schema.decodeUnknownSync(ProfilesPayload)
 const decodePlugins = Schema.decodeUnknownSync(PluginsPayload)
+const decodeHistory = Schema.decodeUnknownSync(AdminHistory)
+const decodeHistoryPrune = Schema.decodeUnknownSync(HistoryPruneResult)
 const decodeAudit = Schema.decodeUnknownSync(AdminAuditPayload)
 const decodeCreatedEnrollment = Schema.decodeUnknownSync(CreatedEnrollmentPayload)
 const decodeCreatedDevice = Schema.decodeUnknownSync(CreatedDevicePayload)
@@ -474,6 +519,7 @@ export async function fetchAdminSnapshot(
     packagesRes,
     profilesRes,
     pluginsRes,
+    historyRes,
     auditRes
   ] = await Promise.all([
     fetchJson("/map/api/admin/status"),
@@ -484,6 +530,7 @@ export async function fetchAdminSnapshot(
     fetchJson("/map/api/admin/packages"),
     fetchJson("/map/api/admin/profiles"),
     fetchJson("/map/api/admin/plugins"),
+    fetchJson("/map/api/admin/history"),
     fetchJson(auditQueryPath(auditFilter))
   ])
   if (!statusRes.ok) return statusRes
@@ -494,6 +541,7 @@ export async function fetchAdminSnapshot(
   if (!packagesRes.ok) return packagesRes
   if (!profilesRes.ok) return profilesRes
   if (!pluginsRes.ok) return pluginsRes
+  if (!historyRes.ok) return historyRes
   if (!auditRes.ok) return auditRes
   try {
     const status = decodeStatus(statusRes.data)
@@ -504,6 +552,7 @@ export async function fetchAdminSnapshot(
     const packagesPayload = decodePackages(packagesRes.data)
     const profilesPayload = decodeProfiles(profilesRes.data)
     const pluginsPayload = decodePlugins(pluginsRes.data)
+    const history = decodeHistory(historyRes.data)
     const audit = decodeAudit(auditRes.data)
     return {
       ok: true,
@@ -520,12 +569,57 @@ export async function fetchAdminSnapshot(
         profiles: profilesPayload.profiles,
         pluginsConfigured: pluginsPayload.configured,
         plugins: pluginsPayload.plugins,
+        history,
         audit,
         actor: devicesPayload.actor || status.actor
       }
     }
   } catch {
     return { ok: false, error: "Received unexpected admin payload from Rusty TAK." }
+  }
+}
+
+export async function postPruneHistory(retentionHours?: number): Promise<ApiResult<HistoryPruneResult>> {
+  const payload = retentionHours !== undefined ? { retentionHours } : {}
+  const res = await fetchJson("/map/api/admin/history/prune", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  })
+  if (!res.ok) return res
+  try {
+    return { ok: true, data: decodeHistoryPrune(res.data) }
+  } catch {
+    return { ok: false, error: "Received unexpected response pruning track history." }
+  }
+}
+
+export async function downloadHistoryExport(
+  format: "kml" | "geojson",
+  uid?: string
+): Promise<ApiResult<null>> {
+  try {
+    const params = new URLSearchParams({ format })
+    if (uid) params.set("uid", uid)
+    const response = await fetch(`/map/api/history?${params.toString()}`, {
+      signal: AbortSignal.timeout(10000)
+    })
+    if (!response.ok) {
+      return { ok: false, error: await readError(response), status: response.status }
+    }
+    const blob = await response.blob()
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement("a")
+    anchor.href = url
+    anchor.download = format === "kml" ? "rusty-tak-history.kml" : "rusty-tak-history.geojson"
+    anchor.style.display = "none"
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    return { ok: true, data: null }
+  } catch {
+    return { ok: false, error: "Rusty TAK did not answer. Try again." }
   }
 }
 
@@ -727,6 +821,8 @@ export interface AdminActions<M> {
   readonly changeMissionChannel: (channel: string) => M
   readonly submitMissionChannel: (name: string, channel: string) => M
   readonly copyHash: (hash: string, label: string) => M
+  readonly exportHistory: (format: "kml" | "geojson") => M
+  readonly requestPruneHistory: () => M
   readonly changeAuditFilter: (field: "event" | "outcome" | "actor", value: string) => M
   readonly clearAuditFilters: () => M
 }
@@ -847,6 +943,13 @@ function renderOverview<M>(
               h.span.class("inventory-label").children("ATAK plugins"),
               h.strong.class("metric-value").children(status.counts.plugins.configured ? String(status.counts.plugins.total) : "—"),
               h.small(status.counts.plugins.configured ? "Published catalog packages" : "Not configured on this server")
+            ),
+            h.button.class("inventory-tile").on("click", actions.selectSection("history")).children(
+              h.span.class("inventory-label").children("Track history"),
+              h.strong.class("metric-value").children(status.counts.history.configured ? String(status.counts.history.total) : "—"),
+              h.small(status.counts.history.configured
+                ? `${status.counts.history.tracks} ${status.counts.history.tracks === 1 ? "track" : "tracks"} · ${status.counts.history.retentionHours ?? 168}h retention`
+                : "Not configured on this server")
             ),
             h.button.class("inventory-tile").on("click", actions.selectSection("audit")).children(
               h.span.class("inventory-label").children("Audit log"),
@@ -1637,10 +1740,11 @@ export function renderAdminWorkspace<M>(
     { id: "packages", label: "Packages", count: state.packagesConfigured ? state.packages.length : undefined },
     { id: "profiles", label: "Profiles", count: state.profilesConfigured ? state.profiles.length : undefined },
     { id: "plugins", label: "Plugins", count: state.pluginsConfigured ? state.plugins.length : undefined },
+    { id: "history", label: "History", count: state.history.configured ? state.history.recordCount : undefined },
     { id: "audit", label: "Audit Log", count: state.auditTotalBuffered }
   ]
 
-  const hasInspector = state.section !== "overview"
+  const hasInspector = state.section !== "overview" && state.section !== "history"
   const inspectorOpen = hasInspector && (state.selectedId !== null || state.draft !== null || state.createdSecret !== null)
 
   let mainContent: View.Input<M>
@@ -1994,6 +2098,105 @@ export function renderAdminWorkspace<M>(
           )
         )
     )
+  } else if (state.section === "history") {
+    const hist = state.history
+    const pruning = state.busy === "prune-history"
+    const exportingKml = state.busy === "export-kml"
+    const exportingGeoJson = state.busy === "export-geojson"
+    const confirmingPrune = state.confirm?.kind === "prune-history"
+    mainContent = h.section.class("admin-main").attr("aria-label", "Track history").children(
+      sectionHeader(
+        h,
+        "History",
+        hist.configured
+          ? `Persisted CoT track history · ${hist.retentionHours ?? 168}h retention · max ${hist.maxRows.toLocaleString()} points`
+          : "Persisted CoT track history and KML/GeoJSON export",
+        null,
+        h.button.class("control", "quiet").disabled(state.busy !== null)
+          .on("click", actions.refresh()).children("Refresh")
+      ),
+      state.error && h.p.class("action-error").attr("role", "alert").children(state.error),
+      !hist.configured
+        ? unconfiguredNotice(
+          h,
+          "Track history not configured",
+          "Track history is not configured on this server. Start Rusty TAK with --history-store PATH and --device-store PATH."
+        )
+        : h.div.class("admin-overview-grid").children(
+          h.section.class("admin-card").attr("aria-label", "History storage and retention").children(
+            h.div.class("admin-card-head").children(
+              h.h2("Storage & retention"),
+              statusPill(h, "live", `${hist.retentionHours ?? 168}h window`)
+            ),
+            h.dl.class("admin-stat-grid").children(
+              h.div(h.dt("Stored points"), h.dd.class("metric-value").children(String(hist.recordCount))),
+              h.div(h.dt("Distinct tracks"), h.dd.class("metric-value").children(String(hist.trackCount))),
+              h.div(h.dt("Retention window"), h.dd.class("metric-value", "metric-small").children(`${hist.retentionHours ?? 168} hours`)),
+              h.div(h.dt("Row cap"), h.dd.class("metric-value", "metric-small").children(hist.maxRows.toLocaleString()))
+            ),
+            h.dl.class("inspector-facts").children(
+              h.div.class("time-fact").children(
+                h.dt("Oldest record"),
+                h.dd(
+                  isoTimestamp(h, hist.oldestAt, fmt),
+                  hist.oldestAt && h.small(isoTimestamp(h, hist.oldestAt, fmt, "utc"))
+                )
+              ),
+              h.div.class("time-fact").children(
+                h.dt("Newest record"),
+                h.dd(
+                  isoTimestamp(h, hist.newestAt, fmt),
+                  hist.newestAt && h.small(isoTimestamp(h, hist.newestAt, fmt, "utc"))
+                )
+              )
+            )
+          ),
+          h.section.class("admin-card").attr("aria-label", "Export history").children(
+            h.h2("Export track history"),
+            h.p.class("admin-hint").children(
+              "Exports are filtered strictly to channels where your current certificate holds a receive (OUT) grant."
+            ),
+            h.div.class("inspector-actions").children(
+              h.button.class("control", "primary", exportingKml && "is-pending")
+                .disabled(state.busy !== null)
+                .attr("aria-busy", `${exportingKml}`)
+                .on("click", actions.exportHistory("kml"))
+                .children(...(exportingKml ? fmt.pendingLabel(h, "Exporting KML…") : ["Export KML"])),
+              h.button.class("control", exportingGeoJson && "is-pending")
+                .disabled(state.busy !== null)
+                .attr("aria-busy", `${exportingGeoJson}`)
+                .on("click", actions.exportHistory("geojson"))
+                .children(...(exportingGeoJson ? fmt.pendingLabel(h, "Exporting GeoJSON…") : ["Export GeoJSON"]))
+            )
+          ),
+          h.section.class("admin-card").attr("aria-label", "Retention maintenance").children(
+            h.h2("Retention maintenance"),
+            h.p.class("admin-hint").children(
+              "Expired records are pruned automatically on startup and write cadence. Trigger an immediate prune below."
+            ),
+            confirmingPrune || pruning
+              ? h.div.class("inspector-confirm").children(
+                h.p(`Prune expired track history records older than ${hist.retentionHours ?? 168} hours?`),
+                h.div.class("inspector-actions").children(
+                  h.button.class("control", "danger", pruning && "is-pending")
+                    .disabled(state.busy !== null)
+                    .attr("aria-busy", `${pruning}`)
+                    .attr("aria-label", "Confirm prune expired history")
+                    .on("click", actions.confirmAction())
+                    .children(...(pruning ? fmt.pendingLabel(h, "Pruning…") : ["Confirm prune"])),
+                  h.button.class("control").disabled(pruning)
+                    .on("click", actions.cancelConfirm()).children("Cancel")
+                )
+              )
+              : h.div.class("inspector-actions").children(
+                h.button.class("control", "danger")
+                  .disabled(state.busy !== null)
+                  .on("click", actions.requestPruneHistory())
+                  .children("Prune expired")
+              )
+          )
+        )
+    )
   } else {
     inspectorContent = renderAuditInspector(h, state, fmt, actions)
     const eventOptions = Array.from(new Set([
@@ -2006,6 +2209,10 @@ export function renderAdminWorkspace<M>(
       "operator_enrollment_grant",
       "operator_enrollment_disable",
       "operator_mission_channel",
+      "operator_history_prune",
+      "history_export",
+      "history_prune",
+      "history_store",
       "connection",
       "authentication",
       "session",

@@ -23,7 +23,7 @@ const DEFAULT_ENROLLMENT_TTL_SECS: i64 = 90 * 86_400;
 const DEFAULT_AUDIT_LIMIT: usize = 100;
 const MAX_AUDIT_LIMIT: usize = 200;
 
-fn json_response(status: u16, body: Value) -> Response {
+pub(super) fn json_response(status: u16, body: Value) -> Response {
     Response {
         status,
         content_type: "application/json",
@@ -32,7 +32,7 @@ fn json_response(status: u16, body: Value) -> Response {
     }
 }
 
-fn error_response(status: u16, message: &str) -> Response {
+pub(super) fn error_response(status: u16, message: &str) -> Response {
     json_response(status, json!({ "error": message }))
 }
 
@@ -64,7 +64,10 @@ fn percent_decode(raw: &str, form: bool) -> Result<String, Response> {
     String::from_utf8(out).map_err(|_| error_response(400, "Invalid UTF-8 in URL."))
 }
 
-fn parse_query(query: &str, allowed: &[&str]) -> Result<BTreeMap<String, String>, Response> {
+pub(super) fn parse_query(
+    query: &str,
+    allowed: &[&str],
+) -> Result<BTreeMap<String, String>, Response> {
     let mut params = BTreeMap::new();
     for pair in query.split('&').filter(|p| !p.is_empty()) {
         let Some((raw_key, raw_value)) = pair.split_once('=') else {
@@ -261,6 +264,20 @@ impl BrowserMap {
                 Response::empty(405)
             };
         }
+        if target == "/map/api/admin/history" {
+            return if request.method == "GET" {
+                self.admin_history(actor)
+            } else {
+                Response::empty(405)
+            };
+        }
+        if target == "/map/api/admin/history/prune" {
+            return if request.method == "POST" {
+                self.admin_prune_history(request, actor)
+            } else {
+                Response::empty(405)
+            };
+        }
         if target == "/map/api/admin/audit" {
             return if request.method == "GET" {
                 self.admin_list_audit(request, actor)
@@ -368,11 +385,32 @@ impl BrowserMap {
             Ok(v) => v,
             Err(resp) => return resp,
         };
+        let history_count = match &self.history {
+            None => json!({
+                "configured": false,
+                "total": 0,
+                "tracks": 0,
+                "retentionHours": Value::Null,
+            }),
+            Some(store) => match store.status() {
+                Ok(summary) => json!({
+                    "configured": true,
+                    "total": summary.record_count,
+                    "tracks": summary.track_count,
+                    "retentionHours": summary.retention_hours,
+                }),
+                Err(_) => {
+                    crate::audit::record("history_store", "unavailable", None, Some(actor));
+                    return error_response(503, "Track history store is temporarily unavailable.");
+                }
+            },
+        };
         if let Some(obj) = counts.as_object_mut() {
             obj.insert("missions".into(), missions_count);
             obj.insert("packages".into(), packages_count);
             obj.insert("profiles".into(), profiles_count);
             obj.insert("plugins".into(), plugins_count);
+            obj.insert("history".into(), history_count);
         }
         let snap = self.monitor.snapshot();
         crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
@@ -1371,6 +1409,94 @@ impl BrowserMap {
             .collect();
         crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
         json_response(200, json!({ "configured": true, "plugins": plugins }))
+    }
+
+    fn admin_history(&self, actor: &str) -> Response {
+        let Some(store) = &self.history else {
+            crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
+            return json_response(
+                200,
+                json!({
+                    "configured": false,
+                    "recordCount": 0,
+                    "trackCount": 0,
+                    "retentionHours": Value::Null,
+                    "maxRows": crate::history::MAX_HISTORY_ROWS,
+                    "oldestAt": Value::Null,
+                    "newestAt": Value::Null,
+                }),
+            );
+        };
+        match store.status() {
+            Ok(summary) => {
+                crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
+                json_response(
+                    200,
+                    json!({
+                        "configured": true,
+                        "recordCount": summary.record_count,
+                        "trackCount": summary.track_count,
+                        "retentionHours": summary.retention_hours,
+                        "maxRows": summary.max_rows,
+                        "oldestAt": summary.oldest_at_ms.map(crate::shared_point::zulu),
+                        "newestAt": summary.newest_at_ms.map(crate::shared_point::zulu),
+                    }),
+                )
+            }
+            Err(_) => {
+                crate::audit::record("history_store", "unavailable", None, Some(actor));
+                error_response(503, "Track history store is temporarily unavailable.")
+            }
+        }
+    }
+
+    fn admin_prune_history(&self, request: &Request, actor: &str) -> Response {
+        let fields = if request.body.is_empty() {
+            serde_json::Map::new()
+        } else {
+            match parse_json_object(&request.body, &["retentionHours"]) {
+                Ok(fields) => fields,
+                Err(resp) => return resp,
+            }
+        };
+        let retention_hours = match fields.get("retentionHours") {
+            None | Some(Value::Null) => None,
+            Some(value) => match value
+                .as_u64()
+                .and_then(|n| u32::try_from(n).ok())
+                .and_then(|h| crate::history::validate_retention_hours(h).ok())
+            {
+                Some(hours) => Some(hours),
+                None => {
+                    crate::audit::record("operator_history_prune", "rejected", None, Some(actor));
+                    return error_response(
+                        400,
+                        "retentionHours must be an integer between 1 and 8760.",
+                    );
+                }
+            },
+        };
+        let Some(store) = &self.history else {
+            crate::audit::record("operator_history_prune", "rejected", None, Some(actor));
+            return error_response(409, "Track history is not configured on this server.");
+        };
+        match store.prune(retention_hours) {
+            Ok(report) => {
+                crate::audit::record("operator_history_prune", "committed", None, Some(actor));
+                json_response(
+                    200,
+                    json!({
+                        "prunedCount": report.pruned_count,
+                        "remainingCount": report.remaining_count,
+                        "retentionHours": report.retention_hours,
+                    }),
+                )
+            }
+            Err(_) => {
+                crate::audit::record("operator_history_prune", "unavailable", None, Some(actor));
+                error_response(503, "Track history store is temporarily unavailable.")
+            }
+        }
     }
 
     fn admin_list_audit(&self, request: &Request, actor: &str) -> Response {
