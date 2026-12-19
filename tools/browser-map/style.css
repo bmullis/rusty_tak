@@ -219,8 +219,121 @@ time, .coordinates, .panel-count { font-variant-numeric: tabular-nums; }
 
 .map-tools {
   grid-area: map; z-index: 1;
+  display: grid; gap: var(--space-2);
   justify-self: start; align-self: start; max-width: calc(100% - 62px);
   margin: var(--space-4) 0 0 var(--space-4);
+}
+.emergency-banner {
+  pointer-events: auto;
+  width: min(100%, 420px);
+  max-width: 100%;
+  border: 1px solid var(--danger-line-hover);
+  border-left: 3px solid var(--spot-red);
+  border-radius: var(--radius);
+  background: var(--danger-surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.emergency-banner-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--danger-line);
+  color: var(--danger);
+  font-size: var(--text-caption);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.emergency-badge {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius);
+  background: var(--spot-red);
+  color: var(--surface-base);
+  font-weight: 800;
+  font-size: 12px;
+  line-height: 1;
+}
+.emergency-list {
+  display: grid;
+  max-height: 196px;
+  overflow-y: auto;
+}
+.emergency-item {
+  width: 100%;
+  min-height: var(--control-height);
+  display: grid;
+  gap: 3px;
+  padding: 8px 10px;
+  border: 0;
+  border-top: 1px solid var(--danger-line);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+.emergency-item:first-child { border-top: 0; }
+.emergency-item:hover { background: var(--danger-hover); }
+.emergency-item-primary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-body);
+  overflow-wrap: anywhere;
+}
+.emergency-type {
+  color: var(--danger);
+  font-weight: 620;
+}
+.emergency-channel {
+  padding: 1px 6px;
+  border: 1px solid var(--danger-line);
+  border-radius: var(--radius);
+  background: var(--surface-base);
+  color: var(--muted);
+  font: 11px var(--mono);
+}
+.emergency-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+.emergency-marker {
+  display: grid;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  background: none;
+  width: 44px;
+  height: 44px;
+  z-index: 2;
+}
+.emergency-dot {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--surface-base);
+  border-radius: var(--radius);
+  background: var(--spot-red);
+  color: var(--surface-base);
+  font: 800 13px/1 var(--sans);
+  box-shadow: 0 1px 6px #000b;
+}
+.emergency-marker .marker-label {
+  top: 38px;
+  border-color: var(--spot-red);
+  color: var(--danger);
+  background: var(--danger-surface);
 }
 .map-toolbar {
   position: relative; display: flex; flex-wrap: wrap; gap: var(--space-1); padding: 4px; width: fit-content;
@@ -342,6 +455,8 @@ time, .coordinates, .panel-count { font-variant-numeric: tabular-nums; }
   .brand { gap: 5px; font-size: var(--text-label); }
   .link-status { padding: 4px 6px; }
   .map-tools { margin: 10px 0 0 10px; max-width: calc(100% - 58px); }
+  .emergency-banner { width: min(100%, 320px); }
+  .emergency-list { max-height: 128px; }
   .map-toolbar .control { padding-inline: 9px; }
 }
 

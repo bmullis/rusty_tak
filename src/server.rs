@@ -138,12 +138,48 @@ pub fn serve_with_udp_ingest(
     on_event: impl Fn(&[u8], &[u8]) + Send + Sync + 'static,
     on_udp_event: impl Fn(&str, &[u8]) + Send + Sync + 'static,
 ) -> io::Result<()> {
+    serve_with_emergencies(
+        listener,
+        config,
+        policy,
+        limits,
+        stop,
+        monitor,
+        federation,
+        points,
+        udp_ingest,
+        None,
+        on_event,
+        on_udp_event,
+    )
+}
+
+/// Bounded local relay with optional pinned federation, shared points,
+/// loopback-only UDP CoT ingest bridge, and persistent active emergency store.
+#[allow(clippy::too_many_arguments)]
+pub fn serve_with_emergencies(
+    listener: TcpListener,
+    config: Arc<ServerConfig>,
+    policy: Option<crate::device::Store>,
+    limits: Limits,
+    stop: Arc<AtomicBool>,
+    monitor: crate::monitor::Monitor,
+    federation: Option<crate::federation::Federation>,
+    points: Option<Arc<crate::shared_point::Points>>,
+    udp_ingest: Option<crate::udp_ingest::UdpIngest>,
+    emergencies: Option<Arc<crate::emergency::Store>>,
+    on_event: impl Fn(&[u8], &[u8]) + Send + Sync + 'static,
+    on_udp_event: impl Fn(&str, &[u8]) + Send + Sync + 'static,
+) -> io::Result<()> {
     limits.validate()?;
     if points.is_some() && policy.is_none() {
         return Err(io::Error::other("shared points require device policy"));
     }
     if udp_ingest.is_some() && policy.is_none() {
         return Err(io::Error::other("UDP ingest requires device policy"));
+    }
+    if emergencies.is_some() && policy.is_none() {
+        return Err(io::Error::other("emergencies require device policy"));
     }
     if let (Some(ingest), Some(fed)) = (&udp_ingest, &federation)
         && ingest.identity() == fed.peer.identity
@@ -166,6 +202,10 @@ pub fn serve_with_udp_ingest(
     };
     let channel = match points {
         Some(points) => channel.with_points(points),
+        None => channel,
+    };
+    let channel = match emergencies {
+        Some(emergencies) => channel.with_emergencies(emergencies),
         None => channel,
     };
     let udp_worker = udp_ingest.map(|ingest| {

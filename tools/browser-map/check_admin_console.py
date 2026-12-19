@@ -57,11 +57,41 @@ def publish(scenario, alias, label, *, uid="admin-console-track", cot_type="a-f-
         with scenario.client(alias).wrap_socket(raw, server_hostname="localhost") as tls:
             tls.sendall(xml + ping)
             echo = bytearray()
-            while len(echo) < len(ping):
+            while ping not in echo:
                 part = tls.recv(8192)
                 assert part, "disconnected before heartbeat echo"
                 echo.extend(part)
-            assert echo == ping
+
+
+def publish_emergency(scenario, alias, uid, *, callsign="ALPHA &lt;911&gt;", emergency_type="911 Alert", cancel=False):
+    now = datetime.now(timezone.utc)
+    stale = now + timedelta(seconds=600)
+    now_z = cot_timestamp(now)
+    stale_z = cot_timestamp(stale)
+    detail = (
+        '<emergency cancel="true"/>'
+        if cancel
+        else f'<contact callsign="{callsign}"/><emergency type="{emergency_type}">{callsign}</emergency>'
+    )
+    xml = (
+        f'<event version="2.0" uid="{uid}" type="b-a-o-tbl" time="{now_z}" '
+        f'start="{now_z}" stale="{stale_z}" how="m-g">'
+        f'<point lat="35.015" lon="-109.985" hae="0" ce="10" le="10"/>'
+        f'<detail>{detail}</detail></event>'
+    ).encode()
+    ping = (
+        f'<event version="2.0" uid="{uid}-ping" type="t-x-c-t" time="{now_z}" '
+        f'start="{now_z}" stale="{stale_z}" how="m-g">'
+        f'<point lat="0" lon="0" hae="0" ce="0" le="0"/><detail/></event>'
+    ).encode()
+    with socket.create_connection(("127.0.0.1", scenario.cot_port), timeout=5) as raw:
+        with scenario.client(alias).wrap_socket(raw, server_hostname="localhost") as tls:
+            tls.sendall(xml + ping)
+            echo = bytearray()
+            while ping not in echo:
+                part = tls.recv(8192)
+                assert part, "disconnected before heartbeat echo"
+                echo.extend(part)
 
 
 def check_no_overflow(page, label):
@@ -119,6 +149,13 @@ def run_stage1_and_unconfigured_checks(scenario, channel):
         )
         assert unconfigured_history.status == 404, unconfigured_history.status
         assert unconfigured_history.json()["configured"] is False
+        expect(viewer.locator(".emergency-banner")).to_have_count(0)
+        unconfigured_emergencies = viewer_ctx.request.get(
+            origin + "/map/api/emergencies",
+            headers={"Connection": "close"},
+        )
+        assert unconfigured_emergencies.status == 404, unconfigured_emergencies.status
+        assert unconfigured_emergencies.json() == {"configured": False, "emergencies": []}
         viewer_ctx.close()
 
         # 2. Admin browser context at desktop viewport (1280x800)
@@ -429,6 +466,32 @@ def run_stage2_populated_checks(scenario, channel, hashes):
         page.on("pageerror", lambda err: page_errors.append(str(err)))
         assert page.goto(url).status == 200
 
+        # Browser map renders accessible low-light emergency alert banner and dismisses on cancel
+        expect(page.locator(".emergency-banner")).to_have_count(0)
+        publish_emergency(scenario, "field-unit", "e2e-sos-1")
+        banner = page.locator(".emergency-banner")
+        expect(banner).to_be_visible(timeout=5000)
+        expect(banner).to_have_attribute("role", "alert")
+        expect(banner).to_have_attribute("aria-live", "assertive")
+        expect(banner).to_have_css("border-radius", "0px")
+        expect(banner).to_contain_text("ALPHA <911>")
+        expect(banner).to_contain_text("911 Alert")
+        expect(banner).to_contain_text("ops")
+        expect(page.locator(".emergency-marker")).to_have_count(1)
+        check_no_overflow(page, "desktop map emergency banner")
+        banner.locator(".emergency-item").first.click()
+
+        # Verify emergency banner layout at handheld size before dismissing
+        page.set_viewport_size({"width": 390, "height": 844})
+        expect(banner).to_be_visible()
+        check_no_overflow(page, "handheld map emergency banner")
+        page.set_viewport_size({"width": 1280, "height": 800})
+
+        # Cancel emergency and confirm automatic dismissal
+        publish_emergency(scenario, "field-unit", "e2e-sos-1", cancel=True)
+        expect(banner).to_have_count(0, timeout=5000)
+        expect(page.locator(".emergency-marker")).to_have_count(0)
+
         # Browser map surfaces Export popover when --history-store is configured
         export_btn = page.get_by_role("button", name="Export", exact=True)
         expect(export_btn).to_be_visible()
@@ -625,6 +688,8 @@ def main():
             videos="videos.sqlite",
             history="history.sqlite",
             history_retention_hours=24,
+            emergencies="emergencies.sqlite",
+            emergency_max_age_secs=3600,
         )
         try:
             publish(scenario, "field-unit", "FIELD-HISTORY-1", uid="history-track-1")

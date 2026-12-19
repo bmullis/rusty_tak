@@ -13,12 +13,14 @@ Use Python 3.11+ and the same Rusty TAK build for recovery.
 | `--profile-store` | `profiles` | Certificate-keyed assignments, names and complete archive BLOBs |
 | `--history-store` (optional) | `history` | Persisted retention policy (`history_meta`) and channel-tagged CoT track history (`track_history`) |
 | `--video-store` (optional) | `videos` | Channel-scoped video feed catalog metadata (`video_meta` and `video_feeds`) |
+| `--emergency-store` (optional) | `emergencies` | Persisted max-age policy (`emergency_meta`) and active channel-scoped emergency alerts (`active_emergencies`) |
 
 There is no separate package/profile blob directory in this build. Every table
 in each SQLite file is copied, including optional feature tables. Socket state,
-queues and ordinary relayed events are ephemeral; only mission event snapshots
-and opt-in `--history-store` track records are durable. Retain audit output
-separately through the operator's log system.
+queues and ordinary relayed events are ephemeral; only mission event snapshots,
+opt-in `--history-store` track records, and opt-in `--emergency-store` active
+alerts are durable. Retain audit output separately through the operator's log
+system.
 
 Stop the server and wait for process exit. Prevent **all** operator commands,
 directory refresh jobs and other processes from writing any store until backup
@@ -43,18 +45,20 @@ python3 tools/state_backup.py backup --writers-stopped \
   --profiles /srv/rusty-tak/current/profiles \
   --history /srv/rusty-tak/current/history \
   --videos /srv/rusty-tak/current/videos \
+  --emergencies /srv/rusty-tak/current/emergencies \
   /srv/rusty-tak/backups/snapshot-001
 ```
 
-Omit `--history` or `--videos` when `--history-store` or `--video-store` is not configured. The destination must
-not exist. Each database receives an integrity check and SHA-256 digest.
-Databases and manifest are flushed before the completion marker is written and
-flushed. The tool uses a private umask and mode 0700 directory. Restart the
-original instance after backup. This recipe requires the three core stores
-(`devices`, `packages`, `profiles`) and optionally includes `history` when
-`--history` is passed and `videos` when `--videos` is passed; if packages or
-profiles are unused, initialize an empty corresponding store before adopting
-this recipe and record that configuration explicitly.
+Omit `--history`, `--videos`, or `--emergencies` when the corresponding optional
+store is not configured. The destination must not exist. Each database receives
+an integrity check and SHA-256 digest. Databases and manifest are flushed before
+the completion marker is written and flushed. The tool uses a private umask and
+mode 0700 directory. Restart the original instance after backup. This recipe
+requires the three core stores (`devices`, `packages`, `profiles`) and
+optionally includes `history` (`--history`), `videos` (`--videos`), and
+`emergencies` (`--emergencies`); if packages or profiles are unused, initialize
+an empty corresponding store before adopting this recipe and record that
+configuration explicitly.
 
 Snapshots include enrollment verifiers and mission bearer tokens; package and
 profile contents may also contain credentials. Protect/encrypt backups and keep
@@ -77,9 +81,9 @@ marker. The server does not enforce this marker; activation is an operator step.
 Provision the separately held keys/configuration below. Stop the current server
 and all writers, preserve its dataset and launch configuration, then point
 **all configured** store options (`--device-store`, `--package-store`,
-`--profile-store`, and `--history-store` / `--video-store` if backed up) at the restored directory
-in one launch. Never mix generations. Validate on isolated loopback ports before
-allowing clients back:
+`--profile-store`, and `--history-store` / `--video-store` / `--emergency-store`
+if backed up) at the restored directory in one launch. Never mix generations.
+Validate on isolated loopback ports before allowing clients back:
 
 1. Download a known package and compare its recorded SHA-256.
 2. Compare mission metadata, subscription token/time, reconnect cursor/history
@@ -97,6 +101,10 @@ allowing clients back:
 7. When `--video-store` is restored, verify `/map/api/admin/videos` or
    `rusty-tak video list` returns the expected feed catalog and channel bindings,
    and that `/Marti/vcm` enforces current directional `receive` grants.
+8. When `--emergency-store` is restored, verify `/map/api/emergencies` returns
+   only non-expired active emergencies for the caller's current `receive`
+   channels, expired emergencies remain excluded, and a reconnecting authorized
+   mTLS client receives replay of active alerts.
 
 The automated test qualifies local cached admission. Live LDAP and native TAK
 client recovery remain separate work. Restoring older history can invalidate a

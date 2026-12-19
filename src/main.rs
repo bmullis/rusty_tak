@@ -1,6 +1,6 @@
 use std::{collections::HashMap, env, net::SocketAddr, path::Path, process::ExitCode};
 
-const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 [--allow-non-loopback-bind] --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--directory-admission cached | --directory-admission fresh --directory-config PATH] [--encoding xml|tak-v1] [--health-bind 127.0.0.1:8090] [--udp-ingest LOOPBACK:PORT --udp-ingest-identity SHA256] [--history-store PATH [--history-retention-hours HOURS]] [--video-store PATH] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH] [--missions enabled]] [--map-bind IP:8444 --map-assets DIST [--map-tiles URL | --map-basemap DIR] [--point-store PATH]] [--plugin-store PATH] [--package-store PATH --package-origin https://localhost:8443] (or: device init|create|disable|set-admin|list --store PATH; channel create|set|list --store PATH; history export|prune --store PATH ...; video init|list|add|remove --store PATH ...; package init --store PATH; profile ...; directory ...; mission init|bind --store PATH ...; point init|list --store PATH; enrollment grant|grant-directory|disable --store PATH --name NAME ...)";
+const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 [--allow-non-loopback-bind] --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--directory-admission cached | --directory-admission fresh --directory-config PATH] [--encoding xml|tak-v1] [--health-bind 127.0.0.1:8090] [--udp-ingest LOOPBACK:PORT --udp-ingest-identity SHA256] [--history-store PATH [--history-retention-hours HOURS]] [--video-store PATH] [--emergency-store PATH [--emergency-max-age-secs SECS]] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH] [--missions enabled]] [--map-bind IP:8444 --map-assets DIST [--map-tiles URL | --map-basemap DIR] [--point-store PATH]] [--plugin-store PATH] [--package-store PATH --package-origin https://localhost:8443] (or: device init|create|disable|set-admin|list --store PATH; channel create|set|list --store PATH; history export|prune --store PATH ...; video init|list|add|remove --store PATH ...; package init --store PATH; profile ...; directory ...; mission init|bind --store PATH ...; point init|list --store PATH; enrollment grant|grant-directory|disable --store PATH --name NAME ...)";
 
 fn run() -> Result<(), String> {
     let mut args = env::args().skip(1).peekable();
@@ -83,6 +83,9 @@ fn run() -> Result<(), String> {
             "Video feeds: --video-store PATH (opt-in SQLite WAL channel-scoped video feed catalog served via /Marti/vcm on --https-bind and managed in Admin Console; requires --device-store)."
         );
         println!(
+            "Persistent emergencies: --emergency-store PATH [--emergency-max-age-secs 60..=604800] (opt-in SQLite WAL active emergency persistence, late-joiner replay, and browser map alerts; requires --device-store; default 86400 seconds)."
+        );
+        println!(
             "Readiness probe: --health-bind LOOPBACK:PORT (loopback-only HTTP/1.1 GET /readyz returning 200 when ready, 503 otherwise)."
         );
         println!(
@@ -136,6 +139,8 @@ fn run() -> Result<(), String> {
             "--history-store",
             "--history-retention-hours",
             "--video-store",
+            "--emergency-store",
+            "--emergency-max-age-secs",
         ]
         .contains(&flag.as_str())
         {
@@ -393,6 +398,33 @@ fn run() -> Result<(), String> {
             rusty_tak::video::Store::open_or_init(Path::new(path)).map_err(|e| e.to_string())
         })
         .transpose()?;
+    let emergency_max_age = options
+        .get("--emergency-max-age-secs")
+        .map(|raw| {
+            if !options.contains_key("--emergency-store") {
+                return Err("--emergency-max-age-secs requires --emergency-store".to_string());
+            }
+            raw.parse::<u64>()
+                .map_err(|_| {
+                    "invalid --emergency-max-age-secs; expected integer between 60 and 604800"
+                        .to_string()
+                })
+                .and_then(|secs| {
+                    rusty_tak::emergency::validate_max_age_secs(secs).map_err(|e| e.to_string())
+                })
+        })
+        .transpose()?;
+    let emergencies = options
+        .get("--emergency-store")
+        .map(|path| {
+            if policy.is_none() {
+                return Err("--emergency-store requires --device-store".to_string());
+            }
+            rusty_tak::emergency::Store::open_or_init(Path::new(path), emergency_max_age)
+                .map(std::sync::Arc::new)
+                .map_err(|e| e.to_string())
+        })
+        .transpose()?;
     let monitor = rusty_tak::monitor::Monitor::default();
     let browser_map = match (options.get("--map-bind"), options.get("--map-assets")) {
         (None, None)
@@ -418,7 +450,8 @@ fn run() -> Result<(), String> {
             .with_profiles(profiles.clone())
             .with_plugins(plugins.clone())
             .with_history(history.clone())
-            .with_videos(videos.clone());
+            .with_videos(videos.clone())
+            .with_emergencies(emergencies.clone());
             // Every map route requires an admitted client certificate, so the
             // operator may expose it to the local network.
             let (listener, tls) = rusty_tak::https::bind_network(
@@ -563,6 +596,14 @@ fn run() -> Result<(), String> {
         configuration.extend(b"videos:");
         configuration.extend(path.as_bytes());
     }
+    if let Some(path) = options.get("--emergency-store") {
+        configuration.extend(b"emergencies:");
+        configuration.extend(path.as_bytes());
+        if let Some(secs) = emergency_max_age {
+            configuration.extend(b":");
+            configuration.extend(secs.to_string().as_bytes());
+        }
+    }
     rusty_tak::audit::configuration(&configuration);
     println!(
         "Listening on {}",
@@ -688,7 +729,7 @@ fn run() -> Result<(), String> {
     let udp_map_events = map_events.clone();
     let history_events = history.clone().zip(policy.clone());
     let udp_history_events = history.zip(policy.clone());
-    let serve_result = rusty_tak::server::serve_with_udp_ingest(
+    let serve_result = rusty_tak::server::serve_with_emergencies(
         listener,
         config,
         policy,
@@ -701,6 +742,7 @@ fn run() -> Result<(), String> {
         federation,
         points,
         udp_ingest,
+        emergencies,
         move |leaf, event| {
             if let Some(missions) = &mission_events
                 && missions.observe(leaf, event).is_err()
