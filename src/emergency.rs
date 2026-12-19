@@ -521,10 +521,14 @@ impl Store {
                 tx.commit().map_err(error)?;
                 if stored > 0 {
                     crate::audit::record("emergency", "activated", Some(sender), session);
-                    return Ok(ObserveOutcome::Activated(stored));
                 }
                 if capacity_exceeded {
                     crate::audit::record("emergency", "capacity_exceeded", Some(sender), session);
+                }
+                if stored > 0 {
+                    return Ok(ObserveOutcome::Activated(stored));
+                }
+                if capacity_exceeded {
                     return Ok(ObserveOutcome::CapacityExceeded);
                 }
                 Ok(ObserveOutcome::Ignored)

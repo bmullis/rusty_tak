@@ -405,8 +405,8 @@ function renderTracks(next: readonly Track[]) {
     }
     marker.getElement().classList.toggle("aged", !track.current)
   }
-  if (!tracks.length && !points.length) fitted = false
-  if ((tracks.length || points.length) && !fitted) {
+  if (!tracks.length && !points.length && !activeEmergencies.length) fitted = false
+  if ((tracks.length || points.length || activeEmergencies.length) && !fitted) {
     fitted = true
     fitTracks()
   }
@@ -434,12 +434,6 @@ function renderEmergencies(next: readonly Emergency[]) {
       button.type = "button"
       button.className = "emergency-marker"
       button.setAttribute("aria-label", description)
-      button.addEventListener("click", (event) => {
-        event.stopPropagation()
-        window.dispatchEvent(new CustomEvent("emergency-focused", {
-          detail: { latitude: emergency.latitude, longitude: emergency.longitude }
-        }))
-      })
       const dot = document.createElement("span")
       dot.className = "emergency-dot"
       dot.setAttribute("aria-hidden", "true")
@@ -448,9 +442,16 @@ function renderEmergencies(next: readonly Emergency[]) {
       label.className = "marker-label"
       label.textContent = `${emergency.callsign} · ${emergency.emergencyType}`
       button.append(dot, label)
-      marker = new Marker({ element: button, anchor: "center" })
+      const created = new Marker({ element: button, anchor: "center" })
         .setLngLat([emergency.longitude, emergency.latitude]).addTo(map)
-      emergencyMarkers.set(key, marker)
+      button.addEventListener("click", (event) => {
+        event.stopPropagation()
+        const { lat, lng } = created.getLngLat()
+        window.dispatchEvent(new CustomEvent("emergency-focused", {
+          detail: { latitude: lat, longitude: lng }
+        }))
+      })
+      emergencyMarkers.set(key, created)
     } else {
       marker.setLngLat([emergency.longitude, emergency.latitude])
       const element = marker.getElement()
@@ -473,8 +474,8 @@ const Draw = Command.make("map/Draw", {
   requestedBasemap = value.basemap
   updateImagery()
   renderPoints(value.points)
-  renderTracks(value.tracks)
   renderEmergencies(value.emergencies)
+  renderTracks(value.tracks)
   setSelected(value.selection)
   return Component.noop
 }))

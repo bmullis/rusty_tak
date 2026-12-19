@@ -1163,4 +1163,67 @@ fn runtime_store_corruption_fails_closed_with_503_and_bounded_capacity() {
     );
     let (_, active) = store.list_active_for_channels(&["ops".into()]).unwrap();
     assert_eq!(active.len(), 2);
+
+    // Partial multi-channel capacity hit: channel 1 succeeds and channel 2 exceeds cap -> emits both activated and capacity_exceeded
+    rusty_tak::channel::command(&[
+        "create".into(),
+        "--store".into(),
+        dev_path.to_str().unwrap().into(),
+        "--name".into(),
+        "bravo".into(),
+    ])
+    .unwrap();
+    rusty_tak::channel::command(&[
+        "set".into(),
+        "--store".into(),
+        dev_path.to_str().unwrap().into(),
+        "--name".into(),
+        "bravo".into(),
+        "--id".into(),
+        sender_id.clone(),
+        "--mode".into(),
+        "send".into(),
+    ])
+    .unwrap();
+    let multi_path = dir.path().join("bounded-multi.sqlite");
+    let multi_store = rusty_tak::emergency::Store::open_or_init(Path::new(&multi_path), Some(300))
+        .unwrap()
+        .with_max_active(3)
+        .unwrap();
+    assert_eq!(
+        multi_store
+            .observe_identity(&devices, &sender_id, None, &e1, None)
+            .unwrap(),
+        rusty_tak::emergency::ObserveOutcome::Activated(2)
+    );
+    let before = rusty_tak::audit::recent(rusty_tak::audit::Filter {
+        event: Some("emergency"),
+        outcome: Some("capacity_exceeded"),
+        actor: Some("peer"),
+        limit: 50,
+    })
+    .entries
+    .first()
+    .map(|e| e.seq)
+    .unwrap_or(0);
+    // Only 1 slot left out of 3, so e2 stores on 1 channel and exceeds cap on the 2nd channel
+    assert_eq!(
+        multi_store
+            .observe_identity(&devices, &sender_id, None, &e2, None)
+            .unwrap(),
+        rusty_tak::emergency::ObserveOutcome::Activated(1)
+    );
+    let after_cap = rusty_tak::audit::recent(rusty_tak::audit::Filter {
+        event: Some("emergency"),
+        outcome: Some("capacity_exceeded"),
+        actor: Some("peer"),
+        limit: 50,
+    });
+    assert!(
+        after_cap
+            .entries
+            .iter()
+            .any(|e| e.seq > before && e.identity == sender_id),
+        "expected capacity_exceeded audit record when partial multi-channel send hits cap"
+    );
 }
