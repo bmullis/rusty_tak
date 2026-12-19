@@ -12,6 +12,8 @@ import sqlite3
 
 
 STORES = ("devices", "packages", "profiles")
+OPTIONAL_STORES = ("history",)
+ALLOWED_STORES = STORES + OPTIONAL_STORES
 
 
 def digest(path):
@@ -53,9 +55,14 @@ def transfer(destination, write):
 
 
 def backup(args):
+    selected = list(STORES)
+    for name in OPTIONAL_STORES:
+        if getattr(args, name, None) is not None:
+            selected.append(name)
+
     def write(destination):
         manifest = {"format": 1, "sha256": {}}
-        for name in STORES:
+        for name in selected:
             source = getattr(args, name)
             target = destination / name
             # SQLite backup includes committed WAL data and recovers journals;
@@ -76,11 +83,17 @@ def restore(args):
     if (source / "COMPLETE").read_text() != "rusty-tak-state-v1\n":
         raise ValueError("backup is incomplete")
     manifest = json.loads((source / "manifest.json").read_text())
-    if manifest.get("format") != 1 or set(manifest["sha256"]) != set(STORES):
+    names = set(manifest.get("sha256", {}))
+    if (
+        manifest.get("format") != 1
+        or not set(STORES).issubset(names)
+        or not names.issubset(set(ALLOWED_STORES))
+    ):
         raise ValueError("unsupported backup manifest")
+    ordered = [name for name in ALLOWED_STORES if name in names]
 
     def write(destination):
-        for name in STORES:
+        for name in ordered:
             if (source / name).is_symlink():
                 raise ValueError("backup stores must be regular files")
             target = destination / name
@@ -101,6 +114,8 @@ def main():
     save = commands.add_parser("backup", help="requires all server and operator writers stopped")
     for name in STORES:
         save.add_argument("--" + name, type=Path, required=True)
+    for name in OPTIONAL_STORES:
+        save.add_argument("--" + name, type=Path, required=False, default=None)
     save.add_argument("--writers-stopped", action="store_true", required=True)
     load = commands.add_parser("restore", help="restore into a NEW directory; never overwrite live state")
     load.add_argument("source", type=Path)

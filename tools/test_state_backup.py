@@ -82,6 +82,35 @@ class RecoveryTests(unittest.TestCase):
                 for db in connections:
                     db.close()
 
+    def test_optional_history_store_backup_and_restore(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            sources = {}
+            connections = []
+            try:
+                for name in recovery.ALLOWED_STORES:
+                    path = root / name
+                    sources[name] = path
+                    db = sqlite3.connect(path)
+                    connections.append(db)
+                    db.execute("PRAGMA journal_mode=WAL")
+                    db.execute("CREATE TABLE fixture(value TEXT)")
+                    db.execute("INSERT INTO fixture VALUES(?)", (f"data-{name}",))
+                    db.commit()
+                snapshot = root / "backup-with-history"
+                recovery.backup(argparse.Namespace(destination=snapshot, **sources))
+                restored = root / "restored-with-history"
+                recovery.restore(argparse.Namespace(source=snapshot, destination=restored))
+                for name in recovery.ALLOWED_STORES:
+                    with sqlite3.connect(restored / name) as db:
+                        self.assertEqual(
+                            db.execute("SELECT value FROM fixture").fetchone()[0],
+                            f"data-{name}",
+                        )
+            finally:
+                for db in connections:
+                    db.close()
+
 
 if __name__ == "__main__":
     if len(sys.argv) == 4 and sys.argv[1] == "--interrupt":

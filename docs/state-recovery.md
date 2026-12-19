@@ -11,11 +11,13 @@ Use Python 3.11+ and the same Rusty TAK build for recovery.
 | `--device-store` | `devices` | Device enable/disable policy, directional memberships, enrollment scopes and certificate associations, directory leases if configured, mission identities, metadata, subscriptions, tokens, contents, event snapshots and change history |
 | `--package-store` | `packages` | Package metadata and complete archive BLOBs |
 | `--profile-store` | `profiles` | Certificate-keyed assignments, names and complete archive BLOBs |
+| `--history-store` (optional) | `history` | Persisted retention policy (`history_meta`) and channel-tagged CoT track history (`track_history`) |
 
 There is no separate package/profile blob directory in this build. Every table
 in each SQLite file is copied, including optional feature tables. Socket state,
 queues and ordinary relayed events are ephemeral; only mission event snapshots
-are durable. Retain audit output separately through the operator's log system.
+and opt-in `--history-store` track records are durable. Retain audit output
+separately through the operator's log system.
 
 Stop the server and wait for process exit. Prevent **all** operator commands,
 directory refresh jobs and other processes from writing any store until backup
@@ -38,15 +40,19 @@ python3 tools/state_backup.py backup --writers-stopped \
   --devices /srv/rusty-tak/current/devices \
   --packages /srv/rusty-tak/current/packages \
   --profiles /srv/rusty-tak/current/profiles \
+  --history /srv/rusty-tak/current/history \
   /srv/rusty-tak/backups/snapshot-001
 ```
 
-The destination must not exist. Each database receives an integrity check and
-SHA-256 digest. Databases and manifest are flushed before the completion marker
-is written and flushed. The tool uses a private umask and mode 0700 directory.
-Restart the original instance after backup. This recipe requires three stores;
-if packages or profiles are unused, initialize an empty corresponding store
-before adopting this recipe and record that configuration explicitly.
+Omit `--history` when `--history-store` is not configured. The destination must
+not exist. Each database receives an integrity check and SHA-256 digest.
+Databases and manifest are flushed before the completion marker is written and
+flushed. The tool uses a private umask and mode 0700 directory. Restart the
+original instance after backup. This recipe requires the three core stores
+(`devices`, `packages`, `profiles`) and optionally includes `history` when
+`--history` is passed; if packages or profiles are unused, initialize an empty
+corresponding store before adopting this recipe and record that configuration
+explicitly.
 
 Snapshots include enrollment verifiers and mission bearer tokens; package and
 profile contents may also contain credentials. Protect/encrypt backups and keep
@@ -68,8 +74,10 @@ marker. The server does not enforce this marker; activation is an operator step.
 
 Provision the separately held keys/configuration below. Stop the current server
 and all writers, preserve its dataset and launch configuration, then point
-**all three** store options at the restored directory in one launch. Never mix
-generations. Validate on isolated loopback ports before allowing clients back:
+**all configured** store options (`--device-store`, `--package-store`,
+`--profile-store`, and `--history-store` if backed up) at the restored directory
+in one launch. Never mix generations. Validate on isolated loopback ports before
+allowing clients back:
 
 1. Download a known package and compare its recorded SHA-256.
 2. Compare mission metadata, subscription token/time, reconnect cursor/history
@@ -81,6 +89,9 @@ generations. Validate on isolated loopback ports before allowing clients back:
    access: recovery rolls policy back too.
 5. For fresh-directory admission, verify authority connectivity and lease
    refresh. Expired cached leases must remain expired, not be extended by restore.
+6. When `--history-store` is restored, verify `/map/api/admin/history` or
+   `rusty-tak history export` returns the expected retention window and
+   channel-isolated records, and that expired rows remain excluded.
 
 The automated test qualifies local cached admission. Live LDAP and native TAK
 client recovery remain separate work. Restoring older history can invalidate a

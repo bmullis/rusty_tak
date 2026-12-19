@@ -8,9 +8,10 @@ import "./tokens.css"
 import "./style.css"
 import {
   AdminAuditPayload, AdminDraft, AdminSection, AdminSnapshot, AdminState, AuditFilter, ChannelMode,
-  CreatedEnrollmentSecret, GrantMode, defaultAuditFilter, fetchAdminSnapshot, fetchAuditLog,
-  initialAdminState, postCreateChannel, postCreateEnrollment, postDeviceStatus,
-  postDisableEnrollment, postRegisterDevice, putChannelGrant, putMissionChannel, renderAdminWorkspace
+  CreatedEnrollmentSecret, GrantMode, defaultAuditFilter, downloadHistoryExport, fetchAdminSnapshot,
+  fetchAuditLog, initialAdminState, postCreateChannel, postCreateEnrollment, postDeviceStatus,
+  postDisableEnrollment, postPruneHistory, postRegisterDevice, putChannelGrant, putMissionChannel,
+  renderAdminWorkspace
 } from "./admin"
 import type { ExpressionSpecification, GeoJSONSource } from "maplibre-gl"
 
@@ -65,7 +66,8 @@ const Sharing = Schema.Struct({
 const Snapshot = Schema.Struct({
   tiles: Schema.NullOr(Schema.String), basemap: Schema.NullOr(Basemap), tracks: Schema.Array(Track),
   sharing: Schema.optional(Schema.NullOr(Sharing)),
-  isAdmin: Schema.optional(Schema.Boolean)
+  isAdmin: Schema.optional(Schema.Boolean),
+  historyConfigured: Schema.optional(Schema.Boolean)
 })
 const SharedFields = { name: Schema.String, channel: Schema.String }
 const DraftFields = { ...SharedFields, lifetime: Schema.Number }
@@ -88,7 +90,7 @@ const pointsPanel = (point: SharedPoint) => point.geometry ? "objects" : "points
 const sharedItems = (sharing: typeof Sharing.Type | null | undefined) =>
   [...sharing?.points ?? [], ...sharing?.objects ?? []]
 const readSnapshot = Schema.decodeUnknownSync(Snapshot)
-const empty = { tiles: null, basemap: null, tracks: [], sharing: null, isAdmin: false }
+const empty = { tiles: null, basemap: null, tracks: [], sharing: null, isAdmin: false, historyConfigured: false }
 // Expiry choices offered before sharing; the server accepts one minute to seven days.
 const LIFETIMES = [
   [5 * 60, "5 minutes"], [15 * 60, "15 minutes"], [60 * 60, "1 hour"], [4 * 3600, "4 hours"],
@@ -509,7 +511,10 @@ const Workspace = Schema.Literals(["map", "admin"])
 const Message = UiSchema.TaggedEnum({
   Received: Feed.fields, PollFailed: {}, Searched: { query: Schema.String }, Selected: Selection.fields,
   OpenedPanel: { panel: Panel }, ClosedInspector: {}, RequestedWithdraw: {}, CancelledWithdraw: {},
-  Fitted: {}, ClickedLayers: {}, ToggledImagery: {}, DismissedMenu: {},
+  Fitted: {}, ClickedLayers: {}, ClickedExport: {}, ToggledImagery: {}, DismissedMenu: {},
+  RequestedHistoryExport: { format: Schema.Literals(["kml", "geojson"]), uid: Schema.optional(Schema.String) },
+  SucceededHistoryExport: { format: Schema.Literals(["kml", "geojson"]) },
+  FailedHistoryExport: { reason: Schema.String },
   ClickedSharePoint: {}, ClickedShareObject: {}, ChoseObject: { kind: ObjectKind }, UndoVertex: {}, ChoseSpot: { color: SpotColor }, ClickedCancelShare: {}, PickedMapLocation: Location.fields,
   MovedDraft: Location.fields, ClickedRename: {}, UpdatedPointName: { value: Schema.String },
   ChangedChannel: { value: Schema.String },
@@ -556,6 +561,9 @@ const Message = UiSchema.TaggedEnum({
   AdminSubmittedMissionChannel: { name: Schema.String, channel: Schema.String },
   AdminCopiedHash: { hash: Schema.String, label: Schema.String },
   AdminCopyHashDone: { hash: Schema.String, label: Schema.String, ok: Schema.Boolean },
+  AdminExportedHistory: { format: Schema.Literals(["kml", "geojson"]) },
+  AdminExportHistoryDone: { format: Schema.Literals(["kml", "geojson"]), ok: Schema.Boolean, error: Schema.optional(Schema.String) },
+  AdminRequestedPruneHistory: {},
   AdminChangedAuditFilter: { field: Schema.Literals(["event", "outcome", "actor"]), value: Schema.String },
   AdminClearedAuditFilters: {},
   AdminConfirmedAction: {},
@@ -649,6 +657,30 @@ const DisableAdminEnrollment = Command.make("admin/DisableEnrollment", {
     result.ok
       ? Message.AdminMutationSucceeded({ toast: `Disabled enrollment grant ${name}.` })
       : Message.AdminMutationFailed({ reason: result.error }))))
+
+const PruneAdminHistory = Command.make("admin/PruneHistory", { args: {} }, () =>
+  Effect.promise(() => postPruneHistory()).pipe(Effect.map((result) =>
+    result.ok
+      ? Message.AdminMutationSucceeded({
+        toast: `Pruned ${result.data.prunedCount} expired ${result.data.prunedCount === 1 ? "record" : "records"} (${result.data.remainingCount} remaining).`
+      })
+      : Message.AdminMutationFailed({ reason: result.error }))))
+
+const ExportAdminHistory = Command.make("admin/ExportHistory", {
+  args: { format: Schema.Literals(["kml", "geojson"]) }
+}, ({ format }) =>
+  Effect.promise(() => downloadHistoryExport(format)).pipe(Effect.map((result) =>
+    result.ok
+      ? Message.AdminExportHistoryDone({ format, ok: true })
+      : Message.AdminExportHistoryDone({ format, ok: false, error: result.error }))))
+
+const ExportMapHistory = Command.make("map/ExportHistory", {
+  args: { format: Schema.Literals(["kml", "geojson"]), uid: Schema.optional(Schema.String) }
+}, ({ format, uid }) =>
+  Effect.promise(() => downloadHistoryExport(format, uid)).pipe(Effect.map((result) =>
+    result.ok
+      ? Message.SucceededHistoryExport({ format })
+      : Message.FailedHistoryExport({ reason: result.error }))))
 
 const CopyAdminSecret = Command.make("admin/CopySecret", {
   args: { secret: Schema.String }
@@ -753,8 +785,8 @@ const Interface = Html.component({
   name: "MapWorkspace",
   model: Schema.Struct({
     ...Feed.fields, missedPolls: Schema.Number, query: Schema.String, panel: Panel, selection: Schema.NullOr(Selection), imagery: Schema.Boolean,
-    menu: Schema.NullOr(Schema.Literals(["spot", "objects", "layers"])), placement: Schema.NullOr(SpotColor), renaming: Schema.Boolean,
-    now: Schema.Number, draft: Schema.NullOr(Draft), sending: Schema.Boolean,
+    menu: Schema.NullOr(Schema.Literals(["spot", "objects", "layers", "export"])), placement: Schema.NullOr(SpotColor), renaming: Schema.Boolean,
+    now: Schema.Number, draft: Schema.NullOr(Draft), sending: Schema.Boolean, exportingHistory: Schema.Boolean,
     confirmWithdraw: Schema.Boolean, withdrawing: Schema.NullOr(Schema.String),
     awaitingWithdrawalSnapshot: Schema.Array(Schema.String), actionError: Schema.String, toast: Schema.String,
     workspace: Workspace, admin: AdminState
@@ -763,7 +795,7 @@ const Interface = Html.component({
 }).make({
   init: () => ({
     ...initial, missedPolls: 0, query: "", panel: "tracks", selection: null, imagery: true, now: Date.now(),
-    menu: null, placement: null, draft: null, renaming: false, sending: false,
+    menu: null, placement: null, draft: null, renaming: false, sending: false, exportingHistory: false,
     confirmWithdraw: false, withdrawing: null, awaitingWithdrawalSnapshot: [], actionError: "", toast: "",
     workspace: "map", admin: initialAdminState
   }),
@@ -795,12 +827,16 @@ const Interface = Html.component({
       let update = $.evolve({
         tracks: value.tracks, tiles: value.tiles, basemap: value.basemap, sharing, selection, awaitingWithdrawalSnapshot,
         isAdmin,
+        historyConfigured: value.status === "live" && Boolean(value.historyConfigured),
         workspace: lostAdmin ? "map" : $.model.workspace,
         admin: lostAdmin ? initialAdminState : $.model.admin,
         panel: value.status === "live" && !sharing ? "tracks" : $.model.panel,
         status: value.status, missedPolls: 0, now: Date.now(),
         draft: keepDraft ? $.model.draft : null, placement: canPlace ? $.model.placement : null,
-        menu: !canPlace && $.model.menu !== "layers" ? null : $.model.menu,
+        menu: (!canPlace && $.model.menu !== "layers" && $.model.menu !== "export")
+          || (!value.historyConfigured && $.model.menu === "export")
+          ? null
+          : $.model.menu,
         renaming: keepDraft && $.model.renaming,
         confirmWithdraw: Boolean(point?.canWithdraw && $.model.confirmWithdraw)
       }).run(Draw.make({ tracks: value.tracks, tiles: value.tiles, basemap: value.basemap, selection, points: sharedItems(sharing) }))
@@ -925,6 +961,21 @@ const Interface = Html.component({
     Fitted: ($) => $.evolve({ menu: null }).run(Fit.make({})),
     ClickedLayers: ($) => $.evolve({ menu: $.model.menu === "layers" ? null : "layers", placement: null })
       .run(PreviewPoint.make({ draft: $.model.draft })),
+    ClickedExport: ($) => $.evolve({ menu: $.model.menu === "export" ? null : "export", placement: null, actionError: "" })
+      .run(PreviewPoint.make({ draft: $.model.draft })),
+    RequestedHistoryExport: ($, { format, uid }) => {
+      if ($.model.exportingHistory || !$.model.historyConfigured) return $.model
+      return $.evolve({ menu: null, exportingHistory: true, actionError: "", toast: "" })
+        .run(ExportMapHistory.make({ format, uid }))
+    },
+    SucceededHistoryExport: ($, { format }) => $.evolve({
+      exportingHistory: false,
+      toast: `Exported track history (${format === "kml" ? "KML" : "GeoJSON"}).`
+    }).run(DismissToast.make({})),
+    FailedHistoryExport: ($, { reason }) => $.evolve({
+      exportingHistory: false,
+      actionError: reason
+    }),
     DismissedMenu: ($) => $.evolve({ menu: null, placement: null })
       .run(PreviewPoint.make({ draft: $.model.draft })),
     ToggledImagery: ($) => {
@@ -1020,6 +1071,7 @@ const Interface = Html.component({
           profiles: snapshot.profiles,
           pluginsConfigured: snapshot.pluginsConfigured,
           plugins: snapshot.plugins,
+          history: snapshot.history,
           auditEntries: snapshot.audit.entries,
           auditTotalBuffered: snapshot.audit.totalBuffered,
           auditCapacity: snapshot.audit.capacity,
@@ -1244,6 +1296,27 @@ const Interface = Html.component({
       toast: ok ? `Copied ${label} to clipboard.` : `Clipboard unavailable. Copy the ${label} manually.`,
       admin: { ...$.model.admin, copiedHash: ok ? hash : null }
     }).run(DismissToast.make({})),
+    AdminExportedHistory: ($, { format }) => {
+      if ($.model.admin.busy !== null) return $.model
+      return $.evolve({
+        toast: "",
+        admin: { ...$.model.admin, busy: `export-${format}`, error: "", errorSticky: false }
+      }).run(ExportAdminHistory.make({ format }))
+    },
+    AdminExportHistoryDone: ($, { format, ok, error }) => {
+      if (ok) {
+        return $.evolve({
+          toast: `Exported track history (${format === "kml" ? "KML" : "GeoJSON"}).`,
+          admin: { ...$.model.admin, busy: null, error: "", errorSticky: false }
+        }).run(DismissToast.make({}))
+      }
+      return $.evolve({
+        admin: { ...$.model.admin, busy: null, error: error ?? "Track history export failed.", errorSticky: true }
+      })
+    },
+    AdminRequestedPruneHistory: ($) => $.evolve({
+      admin: { ...$.model.admin, confirm: { kind: "prune-history" }, error: "", errorSticky: false }
+    }),
     AdminChangedAuditFilter: ($, { field, value }) => {
       const auditFilter = { ...$.model.admin.auditFilter, [field]: value }
       return $.evolve({
@@ -1275,6 +1348,12 @@ const Interface = Html.component({
           deviceLabel: confirm.deviceLabel,
           mode: "none"
         }))
+      }
+      if (confirm.kind === "prune-history") {
+        return $.evolve({
+          toast: "",
+          admin: { ...$.model.admin, busy: "prune-history", error: "", errorSticky: false }
+        }).run(PruneAdminHistory.make({}))
       }
       return $.evolve({
         toast: "",
@@ -1346,6 +1425,7 @@ const Interface = Html.component({
     const pickerOpen = channels.length > 0 && model.menu === "spot"
     const objectPickerOpen = channels.length > 0 && model.menu === "objects"
     const layersOpen = model.menu === "layers"
+    const exportOpen = Boolean(model.historyConfigured) && model.status === "live" && model.menu === "export"
     const layerName = model.basemap?.name ?? (model.tiles ? "Server imagery" : null)
     const withdrawing = model.withdrawing !== null
     const pending = model.sending ? "Sharing…" : withdrawing ? "Withdrawing…" : null
@@ -1404,6 +1484,8 @@ const Interface = Html.component({
           changeMissionChannel: (channel) => Message.AdminChangedMissionChannel({ channel }),
           submitMissionChannel: (name, channel) => Message.AdminSubmittedMissionChannel({ name, channel }),
           copyHash: (hash, label) => Message.AdminCopiedHash({ hash, label }),
+          exportHistory: (format) => Message.AdminExportedHistory({ format }),
+          requestPruneHistory: () => Message.AdminRequestedPruneHistory(),
           changeAuditFilter: (field, value) => Message.AdminChangedAuditFilter({ field, value }),
           clearAuditFilters: () => Message.AdminClearedAuditFilters()
         }
@@ -1566,6 +1648,20 @@ const Interface = Html.component({
                   layerName
                 )
                 : h.p.class("empty").children("No basemap configured")
+            )
+          ),
+          model.historyConfigured && model.status === "live" && !draft && h.div.class("toolbar-group").children(
+            h.button.class("control").attr("aria-expanded", `${exportOpen}`)
+              .disabled(model.exportingHistory)
+              .on("click", Message.ClickedExport()).children("Export", h.span.class("chevron").attr("aria-hidden", "true")),
+            exportOpen && h.section.class("toolbar-popover").attr("aria-label", "Export track history").children(
+              h.h2("Track history"),
+              h.div.class("export-choices").children(
+                h.button.class("control").disabled(model.exportingHistory)
+                  .on("click", Message.RequestedHistoryExport({ format: "kml" })).children("Export KML"),
+                h.button.class("control").disabled(model.exportingHistory)
+                  .on("click", Message.RequestedHistoryExport({ format: "geojson" })).children("Export GeoJSON")
+              )
             )
           )
         ),

@@ -238,6 +238,7 @@ pub struct BrowserMap {
     packages: Option<crate::package::Store>,
     profiles: Option<crate::profile::Store>,
     plugins: Option<crate::plugin::Store>,
+    history: Option<crate::history::Store>,
     csp: String,
 }
 
@@ -310,6 +311,7 @@ impl BrowserMap {
             packages: None,
             profiles: None,
             plugins: None,
+            history: None,
             csp,
         })
     }
@@ -347,6 +349,12 @@ impl BrowserMap {
     /// Wire optional ATAK plugin catalog storage for Stage 2 operator inspection.
     pub fn with_plugins(mut self, plugins: Option<crate::plugin::Store>) -> Self {
         self.plugins = plugins;
+        self
+    }
+
+    /// Wire optional persisted CoT track history storage for `/map/api/history` and Admin Console.
+    pub fn with_history(mut self, history: Option<crate::history::Store>) -> Self {
+        self.history = history;
         self
     }
 
@@ -471,6 +479,9 @@ impl BrowserMap {
         if point_write {
             return self.write_point(&request, target, &recipient);
         }
+        if target == "/map/api/history" {
+            return self.handle_history(&request, &recipient);
+        }
         if target == "/map/api/tracks" {
             let Ok(is_admin) = self.devices.is_admin(&recipient) else {
                 return Response::empty(503);
@@ -512,6 +523,7 @@ impl BrowserMap {
                 "basemap": self.basemap.as_ref().map(|b| &b.client),
                 "sharing": null,
                 "isAdmin": is_admin,
+                "historyConfigured": self.history.is_some(),
             });
             if let Some(points) = &self.points {
                 match points.view(&recipient) {
@@ -559,6 +571,161 @@ impl BrowserMap {
 }
 
 impl BrowserMap {
+    /// Authenticated, channel-scoped historical track export (`GET /map/api/history`).
+    fn handle_history(&self, request: &Request, recipient: &str) -> Response {
+        let Some(history) = &self.history else {
+            return admin::json_response(
+                404,
+                json!({
+                    "configured": false,
+                    "error": "Track history is not configured on this server.",
+                }),
+            );
+        };
+        let query = request.target.split_once('?').map(|(_, q)| q).unwrap_or("");
+        let params = match admin::parse_query(
+            query,
+            &["format", "channel", "uid", "since", "until", "limit"],
+        ) {
+            Ok(params) => params,
+            Err(resp) => return resp,
+        };
+        let format = match params.get("format").map(String::as_str) {
+            None | Some("") => crate::history::ExportFormat::Json,
+            Some(raw) => match crate::history::ExportFormat::parse(raw) {
+                Ok(fmt) => fmt,
+                Err(_) => {
+                    return admin::error_response(400, "format must be json, geojson, or kml.");
+                }
+            },
+        };
+        let requested_channel = match params.get("channel").map(String::as_str) {
+            None | Some("") => None,
+            Some(ch) => {
+                if let Err(err) = crate::channel::validate_name(ch) {
+                    return admin::error_response(400, &err.to_string());
+                }
+                Some(ch.to_owned())
+            }
+        };
+        let uid = match params.get("uid").map(String::as_str) {
+            None | Some("") => None,
+            Some(u) if u.len() <= 256 && !u.chars().any(char::is_control) => Some(u.to_owned()),
+            Some(_) => return admin::error_response(400, "Invalid uid parameter."),
+        };
+        let since_ms = match params.get("since").map(String::as_str) {
+            None | Some("") => None,
+            Some(raw) => match crate::history::parse_rfc3339_ms(raw) {
+                Ok(ms) => Some(ms),
+                Err(_) => {
+                    return admin::error_response(400, "since must be a valid RFC 3339 timestamp.");
+                }
+            },
+        };
+        let until_ms = match params.get("until").map(String::as_str) {
+            None | Some("") => None,
+            Some(raw) => match crate::history::parse_rfc3339_ms(raw) {
+                Ok(ms) => Some(ms),
+                Err(_) => {
+                    return admin::error_response(400, "until must be a valid RFC 3339 timestamp.");
+                }
+            },
+        };
+        if let (Some(since), Some(until)) = (since_ms, until_ms)
+            && since > until
+        {
+            return admin::error_response(400, "since must not be after until.");
+        }
+        let limit = match params.get("limit").map(String::as_str) {
+            None | Some("") => crate::history::DEFAULT_EXPORT_LIMIT,
+            Some(raw) => match raw.parse::<usize>() {
+                Ok(n) if (1..=crate::history::MAX_EXPORT_LIMIT).contains(&n) => n,
+                _ => {
+                    return admin::error_response(
+                        400,
+                        "limit must be an integer between 1 and 5000.",
+                    );
+                }
+            },
+        };
+
+        let Ok(viewer_grants) = self.devices.viewer_grants(recipient) else {
+            return admin::error_response(
+                503,
+                "Rusty TAK authorization is temporarily unavailable.",
+            );
+        };
+        let mut receive_channels: Vec<String> = viewer_grants
+            .grants
+            .into_iter()
+            .filter_map(|(ch, (_, receive))| receive.then_some(ch))
+            .collect();
+        receive_channels.sort();
+
+        let query_channels = if let Some(ch) = requested_channel {
+            if !receive_channels.iter().any(|allowed| allowed == &ch) {
+                crate::audit::record(
+                    "history_export",
+                    "forbidden",
+                    Some(recipient),
+                    Some(recipient),
+                );
+                return admin::error_response(
+                    403,
+                    "You do not have receive access to that channel.",
+                );
+            }
+            vec![ch]
+        } else {
+            receive_channels
+        };
+
+        let result = match history.query(&crate::history::Query {
+            channels: Some(query_channels),
+            uid,
+            since_ms,
+            until_ms,
+            limit,
+        }) {
+            Ok(result) => result,
+            Err(_) => {
+                crate::audit::record(
+                    "history_export",
+                    "unavailable",
+                    Some(recipient),
+                    Some(recipient),
+                );
+                return admin::error_response(
+                    503,
+                    "Track history store is temporarily unavailable.",
+                );
+            }
+        };
+
+        crate::audit::record(
+            "history_export",
+            "allowed",
+            Some(recipient),
+            Some(recipient),
+        );
+        let mut headers = Vec::new();
+        if matches!(
+            format,
+            crate::history::ExportFormat::GeoJson | crate::history::ExportFormat::Kml
+        ) {
+            headers.push((
+                "Content-Disposition",
+                format!("attachment; filename=\"{}\"", format.filename()),
+            ));
+        }
+        Response {
+            status: 200,
+            content_type: format.content_type(),
+            body: crate::history::render_export(&result, format),
+            headers,
+        }
+    }
+
     /// Shared-map writes. A client certificate is sent with cross-site
     /// requests too, so require a same-origin JSON request: a page elsewhere
     /// cannot send this without a CORS preflight, which is never granted.

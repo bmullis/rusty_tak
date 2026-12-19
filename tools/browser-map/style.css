@@ -238,6 +238,8 @@ time, .coordinates, .panel-count { font-variant-numeric: tabular-nums; }
 .toolbar-popover h2 { margin: 2px 4px 7px; font-size: var(--text-label); }
 .spot-choices { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1); }
 .spot-choices .control { justify-content: start; }
+.export-choices { display: grid; gap: var(--space-1); }
+.export-choices .control { justify-content: start; }
 .layer-option {
   display: flex; align-items: center; gap: 9px; padding: 0 6px; min-height: var(--control-height);
   border-radius: var(--radius); font-size: var(--text-body); cursor: pointer;
