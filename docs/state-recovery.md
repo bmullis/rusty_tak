@@ -12,6 +12,7 @@ Use Python 3.11+ and the same Rusty TAK build for recovery.
 | `--package-store` | `packages` | Package metadata and complete archive BLOBs |
 | `--profile-store` | `profiles` | Certificate-keyed assignments, names and complete archive BLOBs |
 | `--history-store` (optional) | `history` | Persisted retention policy (`history_meta`) and channel-tagged CoT track history (`track_history`) |
+| `--video-store` (optional) | `videos` | Channel-scoped video feed catalog metadata (`video_meta` and `video_feeds`) |
 
 There is no separate package/profile blob directory in this build. Every table
 in each SQLite file is copied, including optional feature tables. Socket state,
@@ -41,10 +42,11 @@ python3 tools/state_backup.py backup --writers-stopped \
   --packages /srv/rusty-tak/current/packages \
   --profiles /srv/rusty-tak/current/profiles \
   --history /srv/rusty-tak/current/history \
+  --videos /srv/rusty-tak/current/videos \
   /srv/rusty-tak/backups/snapshot-001
 ```
 
-Omit `--history` when `--history-store` is not configured. The destination must
+Omit `--history` or `--videos` when `--history-store` or `--video-store` is not configured. The destination must
 not exist. Each database receives an integrity check and SHA-256 digest.
 Databases and manifest are flushed before the completion marker is written and
 flushed. The tool uses a private umask and mode 0700 directory. Restart the
@@ -75,7 +77,7 @@ marker. The server does not enforce this marker; activation is an operator step.
 Provision the separately held keys/configuration below. Stop the current server
 and all writers, preserve its dataset and launch configuration, then point
 **all configured** store options (`--device-store`, `--package-store`,
-`--profile-store`, and `--history-store` if backed up) at the restored directory
+`--profile-store`, and `--history-store` / `--video-store` if backed up) at the restored directory
 in one launch. Never mix generations. Validate on isolated loopback ports before
 allowing clients back:
 
@@ -92,6 +94,9 @@ allowing clients back:
 6. When `--history-store` is restored, verify `/map/api/admin/history` or
    `rusty-tak history export` returns the expected retention window and
    channel-isolated records, and that expired rows remain excluded.
+7. When `--video-store` is restored, verify `/map/api/admin/videos` or
+   `rusty-tak video list` returns the expected feed catalog and channel bindings,
+   and that `/Marti/vcm` enforces current directional `receive` grants.
 
 The automated test qualifies local cached admission. Live LDAP and native TAK
 client recovery remain separate work. Restoring older history can invalidate a

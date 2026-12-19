@@ -4,7 +4,7 @@ import { Schema } from "effect"
 
 export const AdminSection = Schema.Literals([
   "overview", "devices", "channels", "enrollments",
-  "missions", "packages", "profiles", "plugins", "history", "audit"
+  "missions", "packages", "profiles", "plugins", "videos", "history", "audit"
 ])
 export type AdminSection = typeof AdminSection.Type
 
@@ -64,6 +64,28 @@ export const OptionalCount = Schema.Struct({
   total: Schema.Number
 })
 export type OptionalCount = typeof OptionalCount.Type
+
+export const VideoCount = Schema.Struct({
+  configured: Schema.Boolean,
+  total: Schema.Number,
+  active: Schema.Number
+})
+export type VideoCount = typeof VideoCount.Type
+
+export const AdminVideoFeed = Schema.Struct({
+  uid: Schema.String,
+  alias: Schema.String,
+  protocol: Schema.String,
+  url: Schema.String,
+  host: Schema.String,
+  port: Schema.NullOr(Schema.Number),
+  path: Schema.String,
+  active: Schema.Boolean,
+  channel: Schema.String,
+  createdAt: Schema.String,
+  updatedAt: Schema.String
+})
+export type AdminVideoFeed = typeof AdminVideoFeed.Type
 
 export const HistoryCount = Schema.Struct({
   configured: Schema.Boolean,
@@ -240,6 +262,7 @@ export const AdminStatus = Schema.Struct({
     packages: OptionalCount,
     profiles: OptionalCount,
     plugins: OptionalCount,
+    videos: VideoCount,
     history: HistoryCount
   })
 })
@@ -258,6 +281,8 @@ export const AdminSnapshot = Schema.Struct({
   profiles: Schema.Array(AdminProfile),
   pluginsConfigured: Schema.Boolean,
   plugins: Schema.Array(AdminPlugin),
+  videosConfigured: Schema.Boolean,
+  videos: Schema.Array(AdminVideoFeed),
   history: AdminHistory,
   audit: AdminAuditPayload,
   actor: Schema.String
@@ -279,6 +304,14 @@ export const AdminDraft = Schema.Union([
     name: Schema.String,
     uid: Schema.String,
     ttlSeconds: Schema.Number
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("add-video"),
+    uid: Schema.String,
+    alias: Schema.String,
+    url: Schema.String,
+    channel: Schema.String,
+    active: Schema.Boolean
   })
 ])
 export type AdminDraft = typeof AdminDraft.Type
@@ -298,6 +331,11 @@ export const AdminConfirm = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("disable-enrollment"),
     name: Schema.String
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("delete-video"),
+    uid: Schema.String,
+    alias: Schema.String
   }),
   Schema.Struct({
     kind: Schema.Literal("prune-history")
@@ -332,6 +370,8 @@ export const AdminState = Schema.Struct({
   profiles: Schema.Array(AdminProfile),
   pluginsConfigured: Schema.Boolean,
   plugins: Schema.Array(AdminPlugin),
+  videosConfigured: Schema.Boolean,
+  videos: Schema.Array(AdminVideoFeed),
   history: AdminHistory,
   auditEntries: Schema.Array(AdminAuditEntry),
   auditTotalBuffered: Schema.Number,
@@ -387,6 +427,8 @@ export const initialAdminState: AdminState = {
   profiles: [],
   pluginsConfigured: false,
   plugins: [],
+  videosConfigured: false,
+  videos: [],
   history: emptyAdminHistory,
   auditEntries: [],
   auditTotalBuffered: 0,
@@ -439,6 +481,10 @@ const PluginsPayload = Schema.Struct({
   configured: Schema.Boolean,
   plugins: Schema.Array(AdminPlugin)
 })
+const VideosPayload = Schema.Struct({
+  configured: Schema.Boolean,
+  feeds: Schema.Array(AdminVideoFeed)
+})
 const CreatedEnrollmentPayload = Schema.Struct({
   name: Schema.String,
   uid: Schema.String,
@@ -458,6 +504,8 @@ const decodeMissions = Schema.decodeUnknownSync(MissionsPayload)
 const decodePackages = Schema.decodeUnknownSync(PackagesPayload)
 const decodeProfiles = Schema.decodeUnknownSync(ProfilesPayload)
 const decodePlugins = Schema.decodeUnknownSync(PluginsPayload)
+const decodeVideos = Schema.decodeUnknownSync(VideosPayload)
+const decodeVideoFeed = Schema.decodeUnknownSync(AdminVideoFeed)
 const decodeHistory = Schema.decodeUnknownSync(AdminHistory)
 const decodeHistoryPrune = Schema.decodeUnknownSync(HistoryPruneResult)
 const decodeAudit = Schema.decodeUnknownSync(AdminAuditPayload)
@@ -519,6 +567,7 @@ export async function fetchAdminSnapshot(
     packagesRes,
     profilesRes,
     pluginsRes,
+    videosRes,
     historyRes,
     auditRes
   ] = await Promise.all([
@@ -530,6 +579,7 @@ export async function fetchAdminSnapshot(
     fetchJson("/map/api/admin/packages"),
     fetchJson("/map/api/admin/profiles"),
     fetchJson("/map/api/admin/plugins"),
+    fetchJson("/map/api/admin/videos"),
     fetchJson("/map/api/admin/history"),
     fetchJson(auditQueryPath(auditFilter))
   ])
@@ -541,6 +591,7 @@ export async function fetchAdminSnapshot(
   if (!packagesRes.ok) return packagesRes
   if (!profilesRes.ok) return profilesRes
   if (!pluginsRes.ok) return pluginsRes
+  if (!videosRes.ok) return videosRes
   if (!historyRes.ok) return historyRes
   if (!auditRes.ok) return auditRes
   try {
@@ -552,6 +603,7 @@ export async function fetchAdminSnapshot(
     const packagesPayload = decodePackages(packagesRes.data)
     const profilesPayload = decodeProfiles(profilesRes.data)
     const pluginsPayload = decodePlugins(pluginsRes.data)
+    const videosPayload = decodeVideos(videosRes.data)
     const history = decodeHistory(historyRes.data)
     const audit = decodeAudit(auditRes.data)
     return {
@@ -569,6 +621,8 @@ export async function fetchAdminSnapshot(
         profiles: profilesPayload.profiles,
         pluginsConfigured: pluginsPayload.configured,
         plugins: pluginsPayload.plugins,
+        videosConfigured: videosPayload.configured,
+        videos: videosPayload.feeds,
         history,
         audit,
         actor: devicesPayload.actor || status.actor
@@ -577,6 +631,48 @@ export async function fetchAdminSnapshot(
   } catch {
     return { ok: false, error: "Received unexpected admin payload from Rusty TAK." }
   }
+}
+
+export async function postVideoFeed(
+  uid: string,
+  alias: string,
+  url: string,
+  channel: string,
+  active: boolean
+): Promise<ApiResult<AdminVideoFeed>> {
+  const res = await fetchJson("/map/api/admin/videos", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ uid, alias, url, channel, active })
+  })
+  if (!res.ok) return res
+  try {
+    return { ok: true, data: decodeVideoFeed(res.data) }
+  } catch {
+    return { ok: false, error: "Received unexpected response saving video feed." }
+  }
+}
+
+export async function postVideoActive(uid: string, active: boolean): Promise<ApiResult<AdminVideoFeed>> {
+  const res = await fetchJson(`/map/api/admin/videos/${encodeURIComponent(uid)}/active`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ active })
+  })
+  if (!res.ok) return res
+  try {
+    return { ok: true, data: decodeVideoFeed(res.data) }
+  } catch {
+    return { ok: false, error: "Received unexpected response updating video feed." }
+  }
+}
+
+export async function deleteVideoFeed(uid: string): Promise<ApiResult<null>> {
+  const res = await fetchJson(`/map/api/admin/videos/${encodeURIComponent(uid)}`, {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" }
+  })
+  return res.ok ? { ok: true, data: null } : res
 }
 
 export async function postPruneHistory(retentionHours?: number): Promise<ApiResult<HistoryPruneResult>> {
@@ -821,6 +917,11 @@ export interface AdminActions<M> {
   readonly changeMissionChannel: (channel: string) => M
   readonly submitMissionChannel: (name: string, channel: string) => M
   readonly copyHash: (hash: string, label: string) => M
+  readonly updateVideoDraft: (field: "uid" | "alias" | "url" | "channel", value: string) => M
+  readonly toggleVideoDraftActive: (active: boolean) => M
+  readonly submitAddVideo: () => M
+  readonly toggleVideoActive: (uid: string, alias: string, active: boolean) => M
+  readonly requestDeleteVideo: (uid: string, alias: string) => M
   readonly exportHistory: (format: "kml" | "geojson") => M
   readonly requestPruneHistory: () => M
   readonly changeAuditFilter: (field: "event" | "outcome" | "actor", value: string) => M
@@ -943,6 +1044,13 @@ function renderOverview<M>(
               h.span.class("inventory-label").children("ATAK plugins"),
               h.strong.class("metric-value").children(status.counts.plugins.configured ? String(status.counts.plugins.total) : "—"),
               h.small(status.counts.plugins.configured ? "Published catalog packages" : "Not configured on this server")
+            ),
+            h.button.class("inventory-tile").on("click", actions.selectSection("videos")).children(
+              h.span.class("inventory-label").children("Video feeds"),
+              h.strong.class("metric-value").children(status.counts.videos.configured ? String(status.counts.videos.total) : "—"),
+              h.small(status.counts.videos.configured
+                ? `${status.counts.videos.active} active · ${status.counts.videos.total - status.counts.videos.active} inactive`
+                : "Not configured on this server")
             ),
             h.button.class("inventory-tile").on("click", actions.selectSection("history")).children(
               h.span.class("inventory-label").children("Track history"),
@@ -1635,6 +1743,163 @@ function renderPluginInspector<M>(
   )
 }
 
+function renderVideoInspector<M>(
+  h: Html.H<M>,
+  state: AdminState,
+  fmt: AdminFormatters<M>,
+  actions: AdminActions<M>
+) {
+  if (!state.videosConfigured) {
+    return h.section.class("admin-inspector-empty").attr("aria-label", "Video feed inspector").children(
+      h.p.class("empty").children("Video feed catalog is not configured on this server.")
+    )
+  }
+
+  if (state.draft?.kind === "add-video") {
+    const draft = state.draft
+    const pending = state.busy === "add-video"
+    const channelNames = state.channels.map((c) => c.name)
+    const canSubmit = !pending
+      && draft.uid.trim().length > 0
+      && draft.alias.trim().length > 0
+      && draft.url.trim().length > 0
+      && draft.channel.trim().length > 0
+    return h.section.class("inspector", "admin-inspector").attr("aria-label", "Add video feed")
+      .attr("aria-busy", `${pending}`).children(
+      h.div.class("inspector-heading").children(
+        h.h2("Add video feed"),
+        h.button.class("control", "quiet").disabled(pending).on("click", actions.cancelDraft()).children("Close")
+      ),
+      h.label.children(
+        "Feed UID",
+        h.input.class("field").attr("type", "text").attr("maxlength", "128")
+          .attr("placeholder", "e.g. cam-north-01")
+          .value(draft.uid).disabled(pending)
+          .on("input", ({ value }) => actions.updateVideoDraft("uid", value))
+      ),
+      h.label.children(
+        "Alias",
+        h.input.class("field").attr("type", "text").attr("maxlength", "128")
+          .attr("placeholder", "e.g. North Gate RTSP")
+          .value(draft.alias).disabled(pending)
+          .on("input", ({ value }) => actions.updateVideoDraft("alias", value))
+      ),
+      h.label.children(
+        "Stream URL",
+        h.input.class("field").attr("type", "url").attr("maxlength", "1024")
+          .attr("placeholder", "rtsp://10.10.0.50:8554/live/north")
+          .value(draft.url).disabled(pending)
+          .on("input", ({ value }) => actions.updateVideoDraft("url", value))
+      ),
+      channelNames.length > 0
+        ? h.label.children(
+          "Channel",
+          h.select.class("field").disabled(pending)
+            .on("change", ({ value }) => actions.updateVideoDraft("channel", value))
+            .children(
+              h.option.attr("value", "").selected(!draft.channel).children("Select a channel"),
+              ...channelNames.map((ch) =>
+                h.option.attr("value", ch).selected(draft.channel === ch).children(ch))
+            )
+        )
+        : h.label.children(
+          "Channel",
+          h.input.class("field").attr("type", "text").attr("maxlength", "64")
+            .attr("placeholder", "e.g. ops")
+            .value(draft.channel).disabled(pending)
+            .on("input", ({ value }) => actions.updateVideoDraft("channel", value))
+        ),
+      h.label.class("admin-checkbox").children(
+        h.input.attr("type", "checkbox").checked(draft.active).disabled(pending)
+          .on("change", () => actions.toggleVideoDraftActive(!draft.active)),
+        h.span("Active (discoverable via /Marti/vcm)")
+      ),
+      h.p.class("admin-hint").children(
+        "Supported schemes: rtsp, rtsps, http, https, rtmp, rtmps, srt, udp, tcp. Embedded URL credentials (user:pass@) are rejected."
+      ),
+      h.div.class("inspector-actions").children(
+        h.button.class("control", "primary", pending && "is-pending")
+          .disabled(!canSubmit).attr("aria-busy", `${pending}`)
+          .on("click", actions.submitAddVideo())
+          .children(...(pending ? fmt.pendingLabel(h, "Saving…") : ["Save feed"])),
+        h.button.class("control").disabled(pending).on("click", actions.cancelDraft()).children("Cancel")
+      )
+    )
+  }
+
+  const feed = state.selectedId ? state.videos.find((v) => v.uid === state.selectedId) : null
+  if (!feed) {
+    return h.section.class("admin-inspector-empty").attr("aria-label", "Video feed inspector").children(
+      h.p.class("empty").children("Select a video feed to inspect its stream endpoint, toggle active status, or delete it.")
+    )
+  }
+
+  const toggleBusy = state.busy === `video-active:${feed.uid}`
+  const deleteBusy = state.busy === `video-delete:${feed.uid}`
+  const confirmingDelete = state.confirm?.kind === "delete-video" && state.confirm.uid === feed.uid
+
+  return h.section.class("inspector", "admin-inspector").attr("aria-label", `Video feed ${feed.alias}`).children(
+    h.div.class("inspector-heading").children(
+      h.h2(feed.alias),
+      h.button.class("control", "quiet").on("click", actions.selectItem(null)).children("Close")
+    ),
+    h.div.class("pill-row").children(
+      statusPill(h, feed.active ? "live" : "warn", feed.active ? "Active" : "Inactive"),
+      statusPill(h, "brand", feed.channel),
+      statusPill(h, "neutral", feed.protocol.toUpperCase())
+    ),
+    h.dl.class("inspector-facts").children(
+      h.div(h.dt("Feed UID"), h.dd.class("coordinates", "fingerprint-full").children(feed.uid)),
+      h.div.class("time-fact").children(
+        h.dt("Stream URL"),
+        h.dd.class("coordinates", "fingerprint-full").children(feed.url)
+      ),
+      h.div(h.dt("Host"), h.dd.class("coordinates").children(feed.host)),
+      h.div(h.dt("Port"), h.dd.class("coordinates").children(feed.port !== null ? String(feed.port) : "Default")),
+      h.div(h.dt("Path"), h.dd.class("coordinates", "fingerprint-full").children(feed.path || "/")),
+      h.div(h.dt("Channel"), h.dd(feed.channel)),
+      h.div.class("time-fact").children(
+        h.dt("Created"),
+        h.dd(isoTimestamp(h, feed.createdAt, fmt), h.small(isoTimestamp(h, feed.createdAt, fmt, "utc")))
+      ),
+      h.div.class("time-fact").children(
+        h.dt("Updated"),
+        h.dd(isoTimestamp(h, feed.updatedAt, fmt), h.small(isoTimestamp(h, feed.updatedAt, fmt, "utc")))
+      )
+    ),
+    h.div.class("admin-subsection").children(
+      h.h3("Discovery & lifecycle"),
+      h.div.class("inspector-actions").children(
+        h.button.class("control", feed.active ? "quiet" : "primary", toggleBusy && "is-pending")
+          .disabled(state.busy !== null).attr("aria-busy", `${toggleBusy}`)
+          .attr("aria-label", feed.active ? `Deactivate ${feed.alias}` : `Activate ${feed.alias}`)
+          .on("click", actions.toggleVideoActive(feed.uid, feed.alias, !feed.active))
+          .children(...(toggleBusy
+            ? fmt.pendingLabel(h, feed.active ? "Deactivating…" : "Activating…")
+            : [feed.active ? "Deactivate feed" : "Activate feed"]))
+      ),
+      confirmingDelete || deleteBusy
+        ? h.div.class("inspector-confirm").children(
+          h.p(`Delete video feed ${feed.alias}? Clients will no longer discover it via /Marti/vcm.`),
+          h.div.class("inspector-actions").children(
+            h.button.class("control", "danger", deleteBusy && "is-pending")
+              .disabled(state.busy !== null).attr("aria-busy", `${deleteBusy}`)
+              .attr("aria-label", deleteBusy ? `Deleting ${feed.alias}` : `Confirm delete ${feed.alias}`)
+              .on("click", actions.confirmAction())
+              .children(...(deleteBusy ? fmt.pendingLabel(h, "Deleting…") : ["Delete feed"])),
+            h.button.class("control").disabled(deleteBusy).on("click", actions.cancelConfirm()).children("Cancel")
+          )
+        )
+        : h.div.class("inspector-actions").children(
+          h.button.class("control", "danger").disabled(state.busy !== null)
+            .attr("aria-label", `Delete ${feed.alias}`)
+            .on("click", actions.requestDeleteVideo(feed.uid, feed.alias))
+            .children("Delete feed")
+        )
+    )
+  )
+}
+
 function renderAuditInspector<M>(
   h: Html.H<M>,
   state: AdminState,
@@ -1722,6 +1987,11 @@ export function renderAdminWorkspace<M>(
       || p.channel.toLowerCase().includes(q) || p.repository.toLowerCase().includes(q)
       || p.hash.toLowerCase().includes(q)
   )
+  const filteredVideos = state.videos.filter((v) =>
+    !q || v.alias.toLowerCase().includes(q) || v.uid.toLowerCase().includes(q)
+      || v.url.toLowerCase().includes(q) || v.channel.toLowerCase().includes(q)
+      || v.protocol.toLowerCase().includes(q) || v.host.toLowerCase().includes(q)
+  )
   const filteredAudit = state.auditEntries.filter((e) =>
     !q || e.event.toLowerCase().includes(q) || e.outcome.toLowerCase().includes(q)
       || e.actor.toLowerCase().includes(q) || e.identity.toLowerCase().includes(q)
@@ -1740,6 +2010,7 @@ export function renderAdminWorkspace<M>(
     { id: "packages", label: "Packages", count: state.packagesConfigured ? state.packages.length : undefined },
     { id: "profiles", label: "Profiles", count: state.profilesConfigured ? state.profiles.length : undefined },
     { id: "plugins", label: "Plugins", count: state.pluginsConfigured ? state.plugins.length : undefined },
+    { id: "videos", label: "Video Feeds", count: state.videosConfigured ? state.videos.length : undefined },
     { id: "history", label: "History", count: state.history.configured ? state.history.recordCount : undefined },
     { id: "audit", label: "Audit Log", count: state.auditTotalBuffered }
   ]
@@ -2098,6 +2369,71 @@ export function renderAdminWorkspace<M>(
           )
         )
     )
+  } else if (state.section === "videos") {
+    inspectorContent = renderVideoInspector(h, state, fmt, actions)
+    const defaultChannel = state.channels.length === 1 ? state.channels[0].name : ""
+    mainContent = h.section.class("admin-main").attr("aria-label", "Video feeds").children(
+      sectionHeader(
+        h,
+        "Video Feeds",
+        "Channel-scoped live video endpoints served via /Marti/vcm",
+        state.videosConfigured
+          ? h.button.class("control", "primary").disabled(state.busy !== null)
+            .on("click", actions.openDraft({
+              kind: "add-video",
+              uid: "",
+              alias: "",
+              url: "",
+              channel: defaultChannel,
+              active: true
+            }))
+            .children(h.span.class("control-symbol").attr("aria-hidden", "true").children("+"), "Add feed")
+          : null,
+        h.button.class("control", "quiet").disabled(state.busy !== null)
+          .on("click", actions.refresh()).children("Refresh")
+      ),
+      state.error && h.p.class("action-error").attr("role", "alert").children(state.error),
+      !state.videosConfigured
+        ? unconfiguredNotice(
+          h,
+          "Video feeds not configured",
+          "Video feed catalog is not configured on this server. Start Rusty TAK with --video-store PATH and --device-store PATH."
+        )
+        : h.div.class("admin-section-body").children(
+          h.div.class("admin-search").children(
+            h.input.class("field").attr("type", "search")
+              .attr("placeholder", "Search video feeds by alias, UID, URL, protocol, or channel")
+              .attr("aria-label", "Search video feeds")
+              .value(state.query)
+              .on("input", ({ value }) => actions.search(value))
+          ),
+          h.div.class("item-list", "admin-list").children(
+            filteredVideos.length === 0
+              ? h.p.class("empty").children(state.videos.length ? "No matching video feeds" : "No video feeds configured yet")
+              : null,
+            ...filteredVideos.map((feed) =>
+              h.button.class("item-row", "admin-row")
+                .attr("aria-pressed", `${state.selectedId === feed.uid && state.draft === null}`)
+                .on("click", actions.selectItem(feed.uid))
+                .children(
+                  h.span.class("admin-row-main").children(
+                    h.span.class("admin-row-title").children(
+                      h.strong(feed.alias),
+                      h.span.class("coordinates", "row-fingerprint").children(feed.uid)
+                    ),
+                    h.small.class("coordinates").children(
+                      `${feed.protocol.toUpperCase()} · ${feed.url}`
+                    )
+                  ),
+                  h.span.class("admin-row-pills").children(
+                    statusPill(h, feed.active ? "live" : "warn", feed.active ? "Active" : "Inactive"),
+                    statusPill(h, "brand", feed.channel)
+                  )
+                )
+            )
+          )
+        )
+    )
   } else if (state.section === "history") {
     const hist = state.history
     const pruning = state.busy === "prune-history"
@@ -2209,7 +2545,14 @@ export function renderAdminWorkspace<M>(
       "operator_enrollment_grant",
       "operator_enrollment_disable",
       "operator_mission_channel",
+      "operator_video_upsert",
+      "operator_video_active",
+      "operator_video_delete",
       "operator_history_prune",
+      "video_vcm",
+      "video_feed_upsert",
+      "video_feed_delete",
+      "video_store",
       "history_export",
       "history_prune",
       "history_store",

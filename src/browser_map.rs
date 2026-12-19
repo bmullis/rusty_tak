@@ -239,6 +239,7 @@ pub struct BrowserMap {
     profiles: Option<crate::profile::Store>,
     plugins: Option<crate::plugin::Store>,
     history: Option<crate::history::Store>,
+    videos: Option<crate::video::Store>,
     csp: String,
 }
 
@@ -312,6 +313,7 @@ impl BrowserMap {
             profiles: None,
             plugins: None,
             history: None,
+            videos: None,
             csp,
         })
     }
@@ -355,6 +357,12 @@ impl BrowserMap {
     /// Wire optional persisted CoT track history storage for `/map/api/history` and Admin Console.
     pub fn with_history(mut self, history: Option<crate::history::Store>) -> Self {
         self.history = history;
+        self
+    }
+
+    /// Wire optional video feed catalog storage for Admin Console management.
+    pub fn with_videos(mut self, videos: Option<crate::video::Store>) -> Self {
+        self.videos = videos;
         self
     }
 
@@ -424,7 +432,7 @@ impl BrowserMap {
                         .is_some_and(|rest| rest.starts_with('/') && rest.ends_with("/withdraw"))
             });
         let allowed_method = if admin_api {
-            matches!(request.method.as_str(), "GET" | "POST" | "PUT")
+            matches!(request.method.as_str(), "GET" | "POST" | "PUT" | "DELETE")
         } else {
             request.method == "GET" || point_write
         };
