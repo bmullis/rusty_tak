@@ -1,0 +1,33 @@
+# Version control and CI/agent metadata
+.git
+.github
+.agents
+
+# Build outputs and local dependencies
+target
+tools/browser-map/node_modules
+tools/browser-map/dist
+
+# Documentation, tests, examples, and reference fixtures
+docs
+tests
+examples
+tools/reference
+
+# Local runtime state, secrets, certificates, and scratch files
+certs
+data
+tmp
+scratch
+.venv
+__pycache__
+*.pyc
+*.log
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.pem
+*.key
+*.csr
+*.p12
+.DS_Store

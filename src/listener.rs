@@ -39,7 +39,8 @@ pub(crate) fn certificates(
     Ok(certs)
 }
 
-/// Validates all TLS files before binding. The trust bundle contains client CA certificates.
+/// Validates all TLS files before binding on an explicit loopback address.
+/// The trust bundle contains client CA certificates.
 pub fn bind(
     address: SocketAddr,
     certificate: &Path,
@@ -48,9 +49,21 @@ pub fn bind(
 ) -> io::Result<(TcpListener, Arc<ServerConfig>)> {
     if !address.ip().is_loopback() {
         return Err(invalid(
-            "--bind must be an explicit loopback IP address and port",
+            "--bind must be an explicit loopback IP address and port (pass --allow-non-loopback-bind to bind a network interface)",
         ));
     }
+    bind_network(address, certificate, private_key, client_ca)
+}
+
+/// Validates all TLS files before binding on any local interface.
+/// Only invoke when the operator explicitly opts into non-loopback mTLS CoT ingress
+/// (for example, inside a container publishing a loopback-bound host port).
+pub fn bind_network(
+    address: SocketAddr,
+    certificate: &Path,
+    private_key: &Path,
+    client_ca: &Path,
+) -> io::Result<(TcpListener, Arc<ServerConfig>)> {
     let chain = certificates(certificate)?;
     let file = File::open(private_key)
         .map_err(|e| invalid(format!("read private key {}: {e}", private_key.display())))?;
