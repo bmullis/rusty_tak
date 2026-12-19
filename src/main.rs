@@ -595,6 +595,7 @@ fn run() -> Result<(), String> {
     let stopping = stop.clone();
     ctrlc::set_handler(move || stopping.store(true, std::sync::atomic::Ordering::Release))
         .map_err(|e| format!("install shutdown handler: {e}"))?;
+    let health_stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let health_worker = match health {
         Some(server) => {
             println!(
@@ -602,9 +603,9 @@ fn run() -> Result<(), String> {
                 server.local_addr().map_err(|e| e.to_string())?
             );
             let monitor = monitor.clone();
-            let stop = stop.clone();
+            let health_stop = health_stop.clone();
             Some(std::thread::spawn(move || {
-                if server.serve(monitor, stop).is_err() {
+                if server.serve(monitor, health_stop).is_err() {
                     eprintln!("Health probe listener stopped");
                 }
             }))
@@ -621,7 +622,7 @@ fn run() -> Result<(), String> {
             tak_v1,
             ..Default::default()
         },
-        stop.clone(),
+        stop,
         monitor,
         federation,
         points,
@@ -650,7 +651,7 @@ fn run() -> Result<(), String> {
         },
     )
     .map_err(|e| e.to_string());
-    stop.store(true, std::sync::atomic::Ordering::Release);
+    health_stop.store(true, std::sync::atomic::Ordering::Release);
     if let Some(worker) = health_worker {
         let _ = worker.join();
     }

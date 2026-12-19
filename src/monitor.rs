@@ -167,6 +167,7 @@ impl HealthServer {
     pub fn serve(self, monitor: Monitor, stop: Arc<AtomicBool>) -> io::Result<()> {
         let active = Arc::new(AtomicUsize::new(0));
         let mut workers: Vec<thread::JoinHandle<()>> = Vec::new();
+        let mut result = Ok(());
         while !stop.load(Ordering::Acquire) {
             workers.retain(|handle| !handle.is_finished());
             match self.listener.accept() {
@@ -197,14 +198,17 @@ impl HealthServer {
                     thread::sleep(Duration::from_millis(20));
                 }
                 Err(err) if err.kind() == ErrorKind::Interrupted => {}
-                Err(err) => return Err(err),
+                Err(err) => {
+                    result = Err(err);
+                    break;
+                }
             }
         }
         drop(self.listener);
         for worker in workers {
             let _ = worker.join();
         }
-        Ok(())
+        result
     }
 }
 
