@@ -79,6 +79,9 @@ pub(crate) enum Route {
     /// A shared point or its removal: the recipient's current receive grant
     /// on the point's channel and, for the point itself, that it is active.
     Point(crate::shared_point::Delivery),
+    /// A persisted active emergency replayed to a joining session: rechecked
+    /// just before writing for current receive grant and active non-expired state.
+    Emergency(crate::emergency::Delivery),
 }
 
 type Outgoing = mpsc::SyncSender<(Route, crate::monitor::Delivery)>;
@@ -97,13 +100,15 @@ struct Members {
 }
 
 /// Shared by all connections to a listener. Reconnect replay comes from the
-/// local point store, while ordinary and federated events are relayed live.
+/// local point and emergency stores, while ordinary and federated events are
+/// relayed live.
 #[derive(Clone, Default)]
 pub struct Channel(
     Arc<Mutex<Members>>,
     crate::monitor::Monitor,
     Option<FederationPeer>,
     Option<Arc<crate::shared_point::Points>>,
+    Option<Arc<crate::emergency::Store>>,
 );
 
 /// Server-originated delivery into the live sessions of one listener.
@@ -163,7 +168,7 @@ fn channel_allowed(
 
 impl Channel {
     pub(crate) fn monitored(monitor: crate::monitor::Monitor) -> Self {
-        Self(Arc::default(), monitor, None, None)
+        Self(Arc::default(), monitor, None, None, None)
     }
 
     /// Deliver shared points created in the browser and replay active ones to
@@ -175,6 +180,13 @@ impl Channel {
             federation: self.2.clone(),
         });
         self.3 = Some(points);
+        self
+    }
+
+    /// Persist active CoT emergency alerts and replay authorized non-expired
+    /// emergencies to each session as it joins or reconnects.
+    pub(crate) fn with_emergencies(mut self, emergencies: Arc<crate::emergency::Store>) -> Self {
+        self.4 = Some(emergencies);
         self
     }
 
@@ -229,7 +241,7 @@ impl Channel {
     }
 
     pub(crate) fn federated(monitor: crate::monitor::Monitor, peer: FederationPeer) -> Self {
-        Self(Arc::default(), monitor, Some(peer), None)
+        Self(Arc::default(), monitor, Some(peer), None, None)
     }
 
     pub(crate) fn receive_peer(
@@ -318,6 +330,7 @@ impl Channel {
         let frame_limit = limits.frame_bytes;
         let federation = self.2.clone();
         let points = self.3.clone();
+        let emergencies = self.4.clone();
         let monitor = self.1.clone();
         let id = {
             let mut members = self.0.lock().unwrap();
@@ -342,38 +355,68 @@ impl Channel {
         };
         let writer_members = self.0.clone();
         let writer = std::thread::spawn(move || {
-            // Join before reading the store so concurrent creates reach this
-            // session even if they miss its initial snapshot.
-            let replay_context = points.as_deref().zip(writer_policy.as_ref());
-            let mut replay = replay_context.map(|(points, (store, recipient))| {
-                let mut retry_at = Some(Instant::now() + OBJECT_REMOVAL_RETRY_DELAY);
-                let mut removals = Some(RemovalReplay::new(now_ms(), false));
-                let mut active = points.join_events(recipient).into_iter();
-                let federation = federation.as_ref();
-                move || {
-                    let queued =
-                        |route, event| (Route::Point(route), monitor.delivery(Arc::new(event)));
-                    if let Some((route, event)) = active.next() {
-                        return (Some(queued(route, event)), None);
-                    }
-                    if removals.is_none() && retry_at.is_some_and(|at| at <= Instant::now()) {
-                        retry_at = None;
-                        removals = Some(RemovalReplay::new(now_ms(), true));
-                    }
-                    if let Some(pass) = removals.as_mut() {
-                        if let Ok(Some(point)) = pass.next(points) {
-                            let allowed =
-                                channel_allowed(store, federation, recipient, &point.channel)
-                                    .unwrap_or(false);
-                            let delivery = allowed
-                                .then(|| queued(point.delivery(true), point.removal(now_ms())));
-                            return (delivery, Some(Instant::now()));
+            // Join before reading durable stores so concurrent updates reach
+            // this session even if they miss its initial snapshot.
+            let mut replay = writer_policy
+                .as_ref()
+                .filter(|_| points.is_some() || emergencies.is_some())
+                .map(|(store, recipient)| {
+                    let mut active_emergencies = match emergencies.as_deref() {
+                        Some(em) => match em.join_events(store, federation.as_ref(), recipient) {
+                            Ok(events) => events.into_iter(),
+                            Err(_) => {
+                                crate::audit::record("emergency_store", "unavailable", None, None);
+                                Vec::new().into_iter()
+                            }
+                        },
+                        None => Vec::new().into_iter(),
+                    };
+                    let mut retry_at = points
+                        .is_some()
+                        .then(|| Instant::now() + OBJECT_REMOVAL_RETRY_DELAY);
+                    let mut removals = points
+                        .is_some()
+                        .then(|| RemovalReplay::new(now_ms(), false));
+                    let mut active_points = points
+                        .as_deref()
+                        .map(|p| p.join_events(recipient).into_iter());
+                    let points = points.as_deref();
+                    let federation = federation.as_ref();
+                    move || {
+                        if let Some((route, event)) = active_emergencies.next() {
+                            return (
+                                Some((Route::Emergency(route), monitor.delivery(Arc::new(event)))),
+                                None,
+                            );
                         }
-                        removals = None;
+                        let Some(points) = points else {
+                            return (None, None);
+                        };
+                        let queued =
+                            |route, event| (Route::Point(route), monitor.delivery(Arc::new(event)));
+                        if let Some((route, event)) =
+                            active_points.as_mut().and_then(Iterator::next)
+                        {
+                            return (Some(queued(route, event)), None);
+                        }
+                        if removals.is_none() && retry_at.is_some_and(|at| at <= Instant::now()) {
+                            retry_at = None;
+                            removals = Some(RemovalReplay::new(now_ms(), true));
+                        }
+                        if let Some(pass) = removals.as_mut() {
+                            if let Ok(Some(point)) = pass.next(points) {
+                                let allowed =
+                                    channel_allowed(store, federation, recipient, &point.channel)
+                                        .unwrap_or(false);
+                                let delivery = allowed
+                                    .then(|| queued(point.delivery(true), point.removal(now_ms())));
+                                return (delivery, Some(Instant::now()));
+                            }
+                            removals = None;
+                        }
+                        (None, retry_at)
                     }
-                    (None, retry_at)
-                }
-            });
+                });
             let mut consecutive_live = 0;
             let connected = || writer_members.lock().unwrap().peers.contains_key(&id);
             while let Some((route, mut delivery)) =
@@ -390,8 +433,8 @@ impl Channel {
                 let allowed = match (&writer_policy, &route) {
                     (_, Route::Session) => Ok(true),
                     (None, Route::Relay(_)) => Ok(true),
-                    // Shared points exist only with a device store.
-                    (None, Route::Point(_)) => Ok(false),
+                    // Shared points and persistent emergencies exist only with a device store.
+                    (None, Route::Point(_) | Route::Emergency(_)) => Ok(false),
                     (Some((store, recipient)), Route::Relay(sender)) => store.can_relay_on(
                         sender,
                         recipient,
@@ -408,6 +451,42 @@ impl Channel {
                                 }
                                 _ => Ok(allowed),
                             })
+                    }
+                    (Some((store, recipient)), Route::Emergency(em)) => {
+                        match emergencies.as_deref() {
+                            Some(emergencies) => {
+                                let mut outcome = Ok(false);
+                                for ch in &em.channels {
+                                    match channel_allowed(store, federation.as_ref(), recipient, ch)
+                                    {
+                                        Ok(true) => match emergencies.is_active(&em.uid, ch) {
+                                            Ok(true) => {
+                                                outcome = Ok(true);
+                                                break;
+                                            }
+                                            Ok(false) => (),
+                                            Err(_) => {
+                                                crate::audit::record(
+                                                    "emergency_store",
+                                                    "unavailable",
+                                                    None,
+                                                    None,
+                                                );
+                                                outcome = Ok(false);
+                                                break;
+                                            }
+                                        },
+                                        Ok(false) => (),
+                                        Err(err) => {
+                                            outcome = Err(err);
+                                            break;
+                                        }
+                                    }
+                                }
+                                outcome
+                            }
+                            None => Ok(false),
+                        }
                     }
                 };
                 match allowed {
@@ -485,6 +564,23 @@ impl Channel {
                 }
                 let event = Arc::new(event);
                 let heartbeat = is_heartbeat(&event)?;
+                if !heartbeat
+                    && let Some((emergencies, (store, sender_id))) =
+                        self.4.as_deref().zip(policy.zip(device_id.as_deref()))
+                {
+                    let scope = self
+                        .2
+                        .as_ref()
+                        .filter(|p| p.identity == sender_id)
+                        .map(|p| p.channel.as_str());
+                    if emergencies
+                        .observe_identity(store, sender_id, scope, &event, Some(audit.session_id()))
+                        .is_err()
+                    {
+                        crate::audit::record("emergency_store", "unavailable", None, None);
+                        eprintln!("Emergency alert persistence failed");
+                    }
+                }
                 let mut members = self.0.lock().unwrap();
                 let Some(sender) = members.peers.get(&id) else {
                     break;
@@ -535,6 +631,14 @@ impl Channel {
         }
         if is_heartbeat(&event)? {
             return Ok(true);
+        }
+        if let Some(emergencies) = self.4.as_deref()
+            && emergencies
+                .observe_identity(policy, sender_id, None, &event, None)
+                .is_err()
+        {
+            crate::audit::record("emergency_store", "unavailable", None, None);
+            eprintln!("Emergency alert persistence failed");
         }
         let mut members = self.0.lock().unwrap();
         self.fan_out_locked(&mut members, None, sender_id, Some(policy), event);

@@ -24,6 +24,12 @@ const Track = Schema.Struct({
   updatedAt: Schema.Number, staleAt: Schema.Number, receivedAt: Schema.Number,
   current: Schema.Boolean
 })
+const Emergency = Schema.Struct({
+  uid: Schema.String, channel: Schema.String, callsign: Schema.String,
+  emergencyType: Schema.String, cotType: Schema.String,
+  latitude: Schema.Number, longitude: Schema.Number,
+  activatedAt: Schema.Number, expiresAt: Schema.Number
+})
 const Basemap = Schema.Struct({
   name: Schema.String, attribution: Schema.String, tiles: Schema.String,
   bounds: Schema.Array(Schema.Number), minzoom: Schema.Number, maxzoom: Schema.Number
@@ -65,6 +71,7 @@ const Sharing = Schema.Struct({
 })
 const Snapshot = Schema.Struct({
   tiles: Schema.NullOr(Schema.String), basemap: Schema.NullOr(Basemap), tracks: Schema.Array(Track),
+  emergencies: Schema.optional(Schema.Array(Emergency)),
   sharing: Schema.optional(Schema.NullOr(Sharing)),
   isAdmin: Schema.optional(Schema.Boolean),
   historyConfigured: Schema.optional(Schema.Boolean)
@@ -81,6 +88,7 @@ const ShareRequest = Schema.Union([
 ])
 const Feed = Schema.Struct({ ...Snapshot.fields, status: Schema.Literals(["live", "denied", "offline"]) })
 type Track = typeof Track.Type
+type Emergency = typeof Emergency.Type
 type Basemap = typeof Basemap.Type
 type SharedPoint = typeof SharedPoint.Type
 type Draft = typeof Draft.Type
@@ -90,7 +98,10 @@ const pointsPanel = (point: SharedPoint) => point.geometry ? "objects" : "points
 const sharedItems = (sharing: typeof Sharing.Type | null | undefined) =>
   [...sharing?.points ?? [], ...sharing?.objects ?? []]
 const readSnapshot = Schema.decodeUnknownSync(Snapshot)
-const empty = { tiles: null, basemap: null, tracks: [], sharing: null, isAdmin: false, historyConfigured: false }
+const empty = {
+  tiles: null, basemap: null, tracks: [], emergencies: [] as readonly Emergency[],
+  sharing: null, isAdmin: false, historyConfigured: false
+}
 // Expiry choices offered before sharing; the server accepts one minute to seven days.
 const LIFETIMES = [
   [5 * 60, "5 minutes"], [15 * 60, "15 minutes"], [60 * 60, "1 hour"], [4 * 3600, "4 hours"],
@@ -155,6 +166,7 @@ map.addControl(new NavigationControl({ showCompass: true }), "top-right")
 map.addControl(new ScaleControl({ unit: "metric" }), "bottom-left")
 const markers = new globalThis.Map<string, Marker>()
 const pointMarkers = new globalThis.Map<string, Marker>()
+const emergencyMarkers = new globalThis.Map<string, Marker>()
 let draftMarker: Marker | null = null
 let draftDragging = false
 function pickLocation(latitude: number, longitude: number) {
@@ -276,6 +288,7 @@ function renderDraft(view: Draft | null) {
 }
 let tracks: readonly Track[] = []
 let points: readonly SharedPoint[] = []
+let activeEmergencies: readonly Emergency[] = []
 let imagery = true
 let loaded = false
 let requestedTiles: string | null = null
@@ -338,10 +351,11 @@ let framedBasemap = false
 
 function fitTracks() {
   const draft = draftMarker?.getLngLat()
-  if (!tracks.length && !points.length && !draft && !geometryDraft?.vertices.length) return
+  if (!tracks.length && !points.length && !activeEmergencies.length && !draft && !geometryDraft?.vertices.length) return
   const bounds = new LngLatBounds()
   if (draft) bounds.extend(draft)
   for (const track of tracks) bounds.extend([track.longitude, track.latitude])
+  for (const emergency of activeEmergencies) bounds.extend([emergency.longitude, emergency.latitude])
   for (const point of points) {
     for (const location of point.geometry?.vertices ?? [point]) bounds.extend(mapPosition(location))
   }
@@ -398,9 +412,59 @@ function renderTracks(next: readonly Track[]) {
   }
 }
 
+function emergencyKey(emergency: Emergency) {
+  return `${emergency.channel}:${emergency.uid}`
+}
+
+function renderEmergencies(next: readonly Emergency[]) {
+  activeEmergencies = next
+  const keys = new Set(next.map(emergencyKey))
+  for (const [key, marker] of emergencyMarkers) {
+    if (!keys.has(key)) {
+      marker.remove()
+      emergencyMarkers.delete(key)
+    }
+  }
+  for (const emergency of next) {
+    const key = emergencyKey(emergency)
+    let marker = emergencyMarkers.get(key)
+    const description = `Focus emergency ${emergency.emergencyType} from ${emergency.callsign} on ${emergency.channel}`
+    if (!marker) {
+      const button = document.createElement("button")
+      button.type = "button"
+      button.className = "emergency-marker"
+      button.setAttribute("aria-label", description)
+      button.addEventListener("click", (event) => {
+        event.stopPropagation()
+        window.dispatchEvent(new CustomEvent("emergency-focused", {
+          detail: { latitude: emergency.latitude, longitude: emergency.longitude }
+        }))
+      })
+      const dot = document.createElement("span")
+      dot.className = "emergency-dot"
+      dot.setAttribute("aria-hidden", "true")
+      dot.textContent = "!"
+      const label = document.createElement("span")
+      label.className = "marker-label"
+      label.textContent = `${emergency.callsign} · ${emergency.emergencyType}`
+      button.append(dot, label)
+      marker = new Marker({ element: button, anchor: "center" })
+        .setLngLat([emergency.longitude, emergency.latitude]).addTo(map)
+      emergencyMarkers.set(key, marker)
+    } else {
+      marker.setLngLat([emergency.longitude, emergency.latitude])
+      const element = marker.getElement()
+      element.setAttribute("aria-label", description)
+      const label = element.querySelector(".marker-label")
+      if (label) label.textContent = `${emergency.callsign} · ${emergency.emergencyType}`
+    }
+  }
+}
+
 const Draw = Command.make("map/Draw", {
   args: {
     tiles: Snapshot.fields.tiles, basemap: Snapshot.fields.basemap, tracks: Snapshot.fields.tracks,
+    emergencies: Schema.Array(Emergency),
     points: Schema.Array(SharedPoint), selection: Schema.NullOr(Selection)
   },
   mode: "switch"
@@ -410,9 +474,15 @@ const Draw = Command.make("map/Draw", {
   updateImagery()
   renderPoints(value.points)
   renderTracks(value.tracks)
+  renderEmergencies(value.emergencies)
   setSelected(value.selection)
   return Component.noop
 }))
+const FocusEmergency = Command.make("map/FocusEmergency", { args: Location.fields },
+  ({ latitude, longitude }) => Effect.sync(() => {
+    map.easeTo({ center: [longitude, latitude], zoom: Math.max(map.getZoom(), 14), duration: 340 })
+    return Component.noop
+  }))
 const PreviewPoint = Command.make("map/PreviewPoint", { args: { draft: Schema.NullOr(Draft), placing: Schema.optional(Schema.Boolean) } },
   ({ draft, placing }) => Effect.sync(() => {
     placingPoint = placing ?? false
@@ -511,6 +581,7 @@ const Workspace = Schema.Literals(["map", "admin"])
 const Message = UiSchema.TaggedEnum({
   Received: Feed.fields, PollFailed: {}, Searched: { query: Schema.String }, Selected: Selection.fields,
   OpenedPanel: { panel: Panel }, ClosedInspector: {}, RequestedWithdraw: {}, CancelledWithdraw: {},
+  FocusedEmergency: Location.fields,
   Fitted: {}, ClickedLayers: {}, ClickedExport: {}, ToggledImagery: {}, DismissedMenu: {},
   RequestedHistoryExport: { format: Schema.Literals(["kml", "geojson"]), uid: Schema.optional(Schema.String) },
   SucceededHistoryExport: { format: Schema.Literals(["kml", "geojson"]) },
@@ -860,8 +931,9 @@ const Interface = Html.component({
       // clearing the selected channel or discarding work.
       const keepDraft = value.status !== "denied"
       const canPlace = value.status === "offline" || Boolean(sharing?.shareChannels.length)
+      const emergencies = value.emergencies ?? []
       let update = $.evolve({
-        tracks: value.tracks, tiles: value.tiles, basemap: value.basemap, sharing, selection, awaitingWithdrawalSnapshot,
+        tracks: value.tracks, emergencies, tiles: value.tiles, basemap: value.basemap, sharing, selection, awaitingWithdrawalSnapshot,
         isAdmin,
         historyConfigured: value.status === "live" && Boolean(value.historyConfigured),
         workspace: lostAdmin ? "map" : $.model.workspace,
@@ -875,7 +947,10 @@ const Interface = Html.component({
           : $.model.menu,
         renaming: keepDraft && $.model.renaming,
         confirmWithdraw: Boolean(point?.canWithdraw && $.model.confirmWithdraw)
-      }).run(Draw.make({ tracks: value.tracks, tiles: value.tiles, basemap: value.basemap, selection, points: sharedItems(sharing) }))
+      }).run(Draw.make({
+        tracks: value.tracks, emergencies, tiles: value.tiles, basemap: value.basemap,
+        selection, points: sharedItems(sharing)
+      }))
       if (lostAdmin) update = update.run(SetMapVisibility.make({ hidden: false }))
       return (!keepDraft && $.model.draft) || (!canPlace && $.model.placement !== null)
         ? update.run(PreviewPoint.make({ draft: null })) : update
@@ -889,9 +964,9 @@ const Interface = Html.component({
       // while keeping the basemap loaded and any private draft intact.
       const { tiles, basemap, selection } = $.model
       return $.evolve({
-        tracks: [], sharing: null, status: "offline", missedPolls, now: Date.now(),
+        tracks: [], emergencies: [], sharing: null, status: "offline", missedPolls, now: Date.now(),
         confirmWithdraw: false
-      }).run(Draw.make({ tracks: [], tiles, basemap, selection, points: [] }))
+      }).run(Draw.make({ tracks: [], emergencies: [], tiles, basemap, selection, points: [] }))
     },
     ClickedSharePoint: ($) => $.evolve({ menu: $.model.menu === "spot" ? null : "spot", placement: null, actionError: "" })
       .run(PreviewPoint.make({ draft: null })),
@@ -973,7 +1048,7 @@ const Interface = Html.component({
       return $.evolve({ actionError: "", toast: "", withdrawing: uid }).run(WithdrawPoint.make({ uid, name, panel: pointsPanel(point) }))
     },
     SucceededWithdrawPoint: ($, { uid, name }) => {
-      const { tracks, tiles, basemap, sharing, selection, awaitingWithdrawalSnapshot } = $.model
+      const { tracks, emergencies, tiles, basemap, sharing, selection, awaitingWithdrawalSnapshot } = $.model
       const remaining = sharing && {
         ...sharing, points: sharing.points.filter((point) => point.uid !== uid),
         objects: sharing.objects?.filter((point) => point.uid !== uid)
@@ -982,7 +1057,9 @@ const Interface = Html.component({
       return $.evolve({
         sharing: remaining, selection: selected, withdrawing: null, confirmWithdraw: false,
         awaitingWithdrawalSnapshot: [...awaitingWithdrawalSnapshot, uid], toast: `Withdrew ${name}.`
-      }).run(Draw.make({ tracks, tiles, basemap, selection: selected, points: sharedItems(remaining) }))
+      }).run(Draw.make({
+        tracks, emergencies: emergencies ?? [], tiles, basemap, selection: selected, points: sharedItems(remaining)
+      }))
         .run(DismissToast.make({}))
     },
     FailedWithdrawPoint: ($, { reason }) => $.evolve({ withdrawing: null, confirmWithdraw: false, actionError: reason }),
@@ -994,6 +1071,7 @@ const Interface = Html.component({
     Selected: ($, selection) => $.model.draft ? $.model : $.evolve({
       panel: selection.panel, selection, menu: null, confirmWithdraw: false, actionError: ""
     }).run(Focus.make({ selection })),
+    FocusedEmergency: ($, location) => $.evolve({ menu: null }).run(FocusEmergency.make(location)),
     Fitted: ($) => $.evolve({ menu: null }).run(Fit.make({})),
     ClickedLayers: ($) => $.evolve({ menu: $.model.menu === "layers" ? null : "layers", placement: null })
       .run(PreviewPoint.make({ draft: $.model.draft })),
@@ -1485,10 +1563,13 @@ const Interface = Html.component({
     Subscription.make("map-picked", null, () => Stream.fromEventListener<CustomEvent<{ latitude: number, longitude: number }>>(window, "map-picked")
       .pipe(Stream.map(({ detail }) => Message.PickedMapLocation(detail)))),
     Subscription.make("draft-moved", null, () => Stream.fromEventListener<CustomEvent<typeof Location.Type>>(window, "draft-moved")
-      .pipe(Stream.map(({ detail }) => Message.MovedDraft(detail))))
+      .pipe(Stream.map(({ detail }) => Message.MovedDraft(detail)))),
+    Subscription.make("emergency-focused", null, () => Stream.fromEventListener<CustomEvent<typeof Location.Type>>(window, "emergency-focused")
+      .pipe(Stream.map(({ detail }) => Message.FocusedEmergency(detail))))
   ],
   view: (h, model) => {
     const { sharing, selection, draft, panel } = model
+    const emergencies = model.emergencies ?? []
     const visibleTracks = ordered(model.tracks.filter((t) => t.label.toLowerCase().includes(model.query.trim().toLowerCase())))
     const sharedPoints = [...(sharing?.points ?? [])].sort((a, b) => a.expiresAt - b.expiresAt)
     const track = selection?.panel === "tracks" && model.tracks.find(({ id }) => id === selection.id)
@@ -1691,6 +1772,38 @@ const Interface = Html.component({
         )
       ),
       !inAdmin && h.div.class("map-tools", (placement !== null || (draft !== null && draft.kind !== "spot")) && "placing").children(
+        emergencies.length > 0 && h.section
+          .class("emergency-banner")
+          .attr("role", "alert")
+          .attr("aria-live", "assertive")
+          .attr("aria-label", "Active emergency alerts")
+          .children(
+            h.div.class("emergency-banner-header").children(
+              h.span.class("emergency-badge").attr("aria-hidden", "true").children("!"),
+              h.strong(emergencies.length === 1 ? "Active emergency" : `${emergencies.length} active emergencies`)
+            ),
+            h.div.class("emergency-list").children(
+              ...emergencies.map((emergency) => h.button
+                .class("emergency-item")
+                .attr("type", "button")
+                .attr("aria-label", `Focus emergency ${emergency.emergencyType} from ${emergency.callsign} on ${emergency.channel}`)
+                .on("click", Message.FocusedEmergency({
+                  latitude: emergency.latitude,
+                  longitude: emergency.longitude
+                }))
+                .children(
+                  h.span.class("emergency-item-primary").children(
+                    h.strong(emergency.callsign),
+                    h.span.class("emergency-type").children(emergency.emergencyType),
+                    h.span.class("emergency-channel").children(emergency.channel)
+                  ),
+                  h.span.class("emergency-item-meta").children(
+                    timestamp(h, emergency.activatedAt),
+                    h.span.class("coordinates").children(`${emergency.latitude.toFixed(4)}, ${emergency.longitude.toFixed(4)}`)
+                  )
+                ))
+            )
+          ),
         h.div.class("map-toolbar").attr("role", "group").attr("aria-label", "Map tools").children(
           channels.length > 0 && !draft && h.div.class("toolbar-group").children(
             h.button.class("control", "primary").attr("aria-expanded", `${pickerOpen}`)

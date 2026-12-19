@@ -19,6 +19,7 @@ Rusty TAK is a Team Awareness Kit (TAK) server written in Rust. It relays Cursor
 - **Loopback-only UDP CoT ingest:** Opt-in loopback UDP bridge (`--udp-ingest` + `--udp-ingest-identity`) for local sensor gateways (ADS-B, AIS, mesh bridges) with per-datagram fail-closed channel authorization ([UDP ingest guide](docs/udp-ingest.md)).
 - **CoT track history & KML/GeoJSON export:** Opt-in SQLite WAL track persistence (`--history-store`, `--history-retention-hours`) with bounded retention, channel-scoped `/map/api/history` KML/GeoJSON/JSON exports, Admin Console visibility, and CLI export/prune subcommands ([track history guide](docs/track-history.md)).
 - **Channel-scoped video feed catalog (`/Marti/vcm`):** Opt-in SQLite WAL video feed catalog (`--video-store`) serving ATAK-compatible `/Marti/vcm` XML over mTLS with directional channel isolation, strict URL scheme & credential validation, Admin Console management, and CLI subcommands ([video feeds guide](docs/video-feeds.md)).
+- **Persistent active emergency alerts:** Opt-in SQLite WAL emergency store (`--emergency-store`, `--emergency-max-age-secs`) persisting active `<emergency>` CoT alerts across restarts, replaying to late-joining authorized mTLS clients, enforcing channel-scoped cancellation, and rendering an accessible low-light alert banner in the browser map ([emergencies guide](docs/emergencies.md)).
 - **Directional channels:** Fine-grained per-device send (`IN`), receive (`OUT`), or bidirectional channel grants enforced atomically in SQLite.
 - **Authenticated browser map & object sharing:** Low-light Field atlas map (`MapLibre GL` + `@effect/ui`) with live team tracks, last-report visibility, offline dark topographic basemaps, and expiring shared points, polygons, routes, and Locations synced with ATAK.
 - **Integrated Operator Admin Console (`Map | Admin`):** Built into the browser workspace for CLI-designated admins (`device set-admin`), covering Overview metrics, Devices, Channels, Enrollment grants, Missions, Data Packages, Device Profiles, ATAK Plugins, and a filterable `audit_v1` log ([admin guide](docs/browser-admin.md)).
@@ -105,6 +106,7 @@ Browse the full [documentation index](docs/README.md) for operator guides, archi
 - [Loopback-only UDP CoT ingest](docs/udp-ingest.md)
 - [CoT track history & KML/GeoJSON export](docs/track-history.md)
 - [Channel-scoped video feed catalog (`/Marti/vcm`)](docs/video-feeds.md)
+- [Persistent active emergency alerts](docs/emergencies.md)
 - [Backup and restore](docs/state-recovery.md)
 - [Tested client versions and workflows](docs/parity.md)
 

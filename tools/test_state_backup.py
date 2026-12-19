@@ -82,12 +82,13 @@ class RecoveryTests(unittest.TestCase):
                 for db in connections:
                     db.close()
 
-    def test_optional_history_store_backup_and_restore(self):
+    def test_optional_stores_backup_and_restore(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             sources = {}
             connections = []
             try:
+                self.assertIn("emergencies", recovery.OPTIONAL_STORES)
                 for name in recovery.ALLOWED_STORES:
                     path = root / name
                     sources[name] = path
@@ -97,9 +98,9 @@ class RecoveryTests(unittest.TestCase):
                     db.execute("CREATE TABLE fixture(value TEXT)")
                     db.execute("INSERT INTO fixture VALUES(?)", (f"data-{name}",))
                     db.commit()
-                snapshot = root / "backup-with-history"
+                snapshot = root / "backup-with-optional-stores"
                 recovery.backup(argparse.Namespace(destination=snapshot, **sources))
-                restored = root / "restored-with-history"
+                restored = root / "restored-with-optional-stores"
                 recovery.restore(argparse.Namespace(source=snapshot, destination=restored))
                 for name in recovery.ALLOWED_STORES:
                     with sqlite3.connect(restored / name) as db:

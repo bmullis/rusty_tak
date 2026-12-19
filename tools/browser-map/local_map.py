@@ -58,6 +58,7 @@ class LocalMap:
     def start(self, tiles=None, *, basemap=None, map_host="127.0.0.1", points=None, cot_port=0,
               map_port=0, https_port=None, missions=False, packages=None, profiles=None,
               plugins=None, videos=None, history=None, history_retention_hours=None,
+              emergencies=None, emergency_max_age_secs=None,
               server=("server.pem", "server.key"), client_ca="ca.pem"):
         """Start Rusty TAK. Optional stores are passed through when configured."""
         self.start_options = dict(tiles=tiles, basemap=basemap, map_host=map_host, points=points,
@@ -65,6 +66,8 @@ class LocalMap:
                                   missions=missions, packages=packages, profiles=profiles,
                                   plugins=plugins, videos=videos, history=history,
                                   history_retention_hours=history_retention_hours,
+                                  emergencies=emergencies,
+                                  emergency_max_age_secs=emergency_max_age_secs,
                                   server=server, client_ca=client_ca)
         map_bind = f"[{map_host}]:{map_port}" if ":" in map_host else f"{map_host}:{map_port}"
         args = [
@@ -96,6 +99,10 @@ class LocalMap:
             args.extend(("--history-store", str(history)))
             if history_retention_hours is not None:
                 args.extend(("--history-retention-hours", str(history_retention_hours)))
+        if emergencies:
+            args.extend(("--emergency-store", str(emergencies)))
+            if emergency_max_age_secs is not None:
+                args.extend(("--emergency-max-age-secs", str(emergency_max_age_secs)))
         stderr = (self.dir / "server.log").open("a")
         self.server = subprocess.Popen(args, cwd=self.dir, stdout=subprocess.PIPE,
                                        stderr=stderr, text=True)

@@ -88,15 +88,16 @@ fn emit(
     let ts = timestamp();
     let actor = if event == "access"
         || event == "udp_ingest"
-        || (matches!(event, "history_store" | "video_store")
+        || (matches!(event, "history_store" | "video_store" | "emergency_store")
             && outcome == "unavailable"
             && session.is_none())
-        || (shared_resource && outcome == "expired")
+        || ((shared_resource || event == "emergency") && outcome == "expired")
     {
         "server"
     } else if session.is_some()
         || event == "enrollment"
         || event == "video_vcm"
+        || event == "emergency"
         || shared_resource
         || event.starts_with("operator_")
     {
@@ -208,6 +209,9 @@ impl Session {
     pub fn open(&mut self) {
         self.opened = true;
         self.record("session", "opened");
+    }
+    pub(crate) fn session_id(&self) -> &str {
+        &self.id
     }
 }
 

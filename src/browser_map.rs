@@ -240,6 +240,7 @@ pub struct BrowserMap {
     plugins: Option<crate::plugin::Store>,
     history: Option<crate::history::Store>,
     videos: Option<crate::video::Store>,
+    emergencies: Option<Arc<crate::emergency::Store>>,
     csp: String,
 }
 
@@ -314,6 +315,7 @@ impl BrowserMap {
             plugins: None,
             history: None,
             videos: None,
+            emergencies: None,
             csp,
         })
     }
@@ -363,6 +365,13 @@ impl BrowserMap {
     /// Wire optional video feed catalog storage for Admin Console management.
     pub fn with_videos(mut self, videos: Option<crate::video::Store>) -> Self {
         self.videos = videos;
+        self
+    }
+
+    /// Wire optional persistent active emergency alert storage for `/map/api/tracks`
+    /// and `/map/api/emergencies`.
+    pub fn with_emergencies(mut self, emergencies: Option<Arc<crate::emergency::Store>>) -> Self {
+        self.emergencies = emergencies;
         self
     }
 
@@ -490,6 +499,9 @@ impl BrowserMap {
         if target == "/map/api/history" {
             return self.handle_history(&request, &recipient);
         }
+        if target == "/map/api/emergencies" {
+            return self.handle_emergencies(&recipient);
+        }
         if target == "/map/api/tracks" {
             let Ok(is_admin) = self.devices.is_admin(&recipient) else {
                 return Response::empty(503);
@@ -525,8 +537,26 @@ impl BrowserMap {
                     event.json(&identity(format!("{sender}:{uid}").as_bytes()), now)
                 })
                 .collect();
+            let emergencies = if let Some(store) = &self.emergencies {
+                let Ok(receive_channels) = self.viewer_receive_channels(&recipient) else {
+                    return Response::empty(503);
+                };
+                match store.list_active_for_channels(&receive_channels) {
+                    Ok((_, active)) => active
+                        .iter()
+                        .map(crate::emergency::ActiveEmergency::json)
+                        .collect::<Vec<_>>(),
+                    Err(_) => {
+                        crate::audit::record("emergency_store", "unavailable", None, None);
+                        return Response::empty(503);
+                    }
+                }
+            } else {
+                Vec::new()
+            };
             let mut body = json!({
                 "tracks": tracks,
+                "emergencies": emergencies,
                 "tiles": self.tiles,
                 "basemap": self.basemap.as_ref().map(|b| &b.client),
                 "sharing": null,
@@ -579,6 +609,53 @@ impl BrowserMap {
 }
 
 impl BrowserMap {
+    fn viewer_receive_channels(&self, recipient: &str) -> io::Result<Vec<String>> {
+        let viewer_grants = self.devices.viewer_grants(recipient)?;
+        let mut receive_channels: Vec<String> = viewer_grants
+            .grants
+            .into_iter()
+            .filter_map(|(ch, (_, receive))| receive.then_some(ch))
+            .collect();
+        receive_channels.sort();
+        Ok(receive_channels)
+    }
+
+    /// Authenticated, channel-scoped active emergencies listing (`GET /map/api/emergencies`).
+    fn handle_emergencies(&self, recipient: &str) -> Response {
+        let Some(store) = &self.emergencies else {
+            return admin::json_response(
+                404,
+                json!({
+                    "configured": false,
+                    "emergencies": [],
+                }),
+            );
+        };
+        let Ok(receive_channels) = self.viewer_receive_channels(recipient) else {
+            return admin::error_response(
+                503,
+                "Rusty TAK authorization is temporarily unavailable.",
+            );
+        };
+        match store.list_active_for_channels(&receive_channels) {
+            Ok((max_age_secs, active)) => admin::json_response(
+                200,
+                json!({
+                    "configured": true,
+                    "maxAgeSecs": max_age_secs,
+                    "emergencies": active
+                        .iter()
+                        .map(crate::emergency::ActiveEmergency::json)
+                        .collect::<Vec<_>>(),
+                }),
+            ),
+            Err(_) => {
+                crate::audit::record("emergency_store", "unavailable", None, None);
+                admin::error_response(503, "Emergency alert store is temporarily unavailable.")
+            }
+        }
+    }
+
     /// Authenticated, channel-scoped historical track export (`GET /map/api/history`).
     fn handle_history(&self, request: &Request, recipient: &str) -> Response {
         let Some(history) = &self.history else {

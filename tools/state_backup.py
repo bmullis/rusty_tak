@@ -12,7 +12,7 @@ import sqlite3
 
 
 STORES = ("devices", "packages", "profiles")
-OPTIONAL_STORES = ("history", "videos")
+OPTIONAL_STORES = ("history", "videos", "emergencies")
 ALLOWED_STORES = STORES + OPTIONAL_STORES
 
 

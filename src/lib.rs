@@ -5,6 +5,7 @@ pub mod browser_map;
 pub mod channel;
 pub mod device;
 pub mod directory;
+pub mod emergency;
 pub mod encoding;
 pub mod enrollment;
 pub mod federation;
