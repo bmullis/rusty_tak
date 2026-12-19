@@ -95,6 +95,7 @@ cargo run --locked --example cot_sender -- \
 Browse the full [documentation index](docs/README.md) for operator guides, architecture decisions, and interoperability evidence:
 
 - [Documentation index](docs/README.md)
+- [Deployment guide](docs/deployment.md) (prebuilt binaries, Docker, and Compose)
 - [Operator Admin Console](docs/browser-admin.md)
 - [Authenticated browser map](tools/browser-map/README.md)
 - [Certificate enrollment and renewal](docs/enrollment.md)

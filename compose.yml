@@ -1,0 +1,70 @@
+# Example Docker Compose configuration for Rusty TAK.
+#
+# All published host ports are bound to loopback (127.0.0.1) by default.
+# Before starting, provision your own TLS certificates under ./certs and
+# initialize ./data/devices.sqlite (see docs/deployment.md).
+
+services:
+  rusty-tak:
+    image: ghcr.io/bmullis/rusty_tak:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=16m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    ports:
+      # mTLS CoT listener (XML or TAK Protocol v1) — loopback-bound on the host.
+      - "127.0.0.1:8089:8089"
+      # Optional authenticated browser map & Operator Admin Console (uncomment
+      # --map-bind and --map-assets below to enable).
+      - "127.0.0.1:8444:8444"
+    volumes:
+      # Operator-provisioned server cert/key and client CA bundle (read-only).
+      - ./certs:/etc/rusty-tak/certs:ro
+      # Persistent SQLite stores (devices.sqlite and optional points/packages/profiles).
+      - ./data:/var/lib/rusty-tak
+    environment:
+      # Matches --health-bind below so Docker's HEALTHCHECK polls GET /readyz.
+      RUSTY_TAK_HEALTH_URL: http://127.0.0.1:8090/readyz
+    command:
+      # Bind inside the container bridge namespace while keeping host publication
+      # restricted to 127.0.0.1:8089 above.
+      - "--bind"
+      - "0.0.0.0:8089"
+      - "--allow-non-loopback-bind"
+      - "--cert"
+      - "/etc/rusty-tak/certs/server.pem"
+      - "--key"
+      - "/etc/rusty-tak/certs/server.key"
+      - "--client-ca"
+      - "/etc/rusty-tak/certs/client-ca.pem"
+      - "--device-store"
+      - "/var/lib/rusty-tak/devices.sqlite"
+      # Loopback-only HTTP/1.1 GET /readyz probe consumed by Docker HEALTHCHECK.
+      - "--health-bind"
+      - "127.0.0.1:8090"
+      # Optional: advertise and negotiate TAK Protocol v1 protobuf alongside XML.
+      # - "--encoding"
+      # - "tak-v1"
+      # Optional: enable the authenticated browser map & integrated Admin Console.
+      # Prebuilt static assets are bundled at /usr/share/rusty-tak/map-assets.
+      # - "--map-bind"
+      # - "0.0.0.0:8444"
+      # - "--map-assets"
+      # - "/usr/share/rusty-tak/map-assets"
+      # - "--point-store"
+      # - "/var/lib/rusty-tak/points.sqlite"
+      # Optional: loopback-only UDP CoT ingest bridge (strictly 127.0.0.1 / ::1
+      # inside the container network namespace, e.g. for a co-located sensor
+      # sidecar using `network_mode: service:rusty-tak`).
+      # - "--udp-ingest"
+      # - "127.0.0.1:4242"
+      # - "--udp-ingest-identity"
+      # - "<64-char-lowercase-sha256-device-id>"
+    restart: unless-stopped

@@ -4,6 +4,7 @@ Documentation for operating, developing, and verifying Rusty TAK.
 
 ## Operator Guides
 
+- [Deployment guide](deployment.md) — Prebuilt GitHub Release binaries (`SHA256SUMS`), multi-stage Docker image (`ghcr.io/bmullis/rusty_tak`), loopback-bound `compose.yml`, and readiness health checks.
 - [Rusty TAK CLI and MCP](local-cli.md) — Local `./tak` launcher, isolated workspaces, JSON output, and stdio MCP integration.
 - [Local device authorization](device-access.md) — SQLite device store setup, client certificate registration, disablement, and admin roles.
 - [Local directional channels](channels.md) — Creating channels and assigning directional send/receive (`IN`/`OUT`) grants.

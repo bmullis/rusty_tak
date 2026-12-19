@@ -1,6 +1,6 @@
 use std::{collections::HashMap, env, net::SocketAddr, path::Path, process::ExitCode};
 
-const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--directory-admission cached | --directory-admission fresh --directory-config PATH] [--encoding xml|tak-v1] [--udp-ingest LOOPBACK:PORT --udp-ingest-identity SHA256] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH] [--missions enabled]] [--map-bind IP:8444 --map-assets DIST [--map-tiles URL | --map-basemap DIR] [--point-store PATH]] [--plugin-store PATH] [--package-store PATH --package-origin https://localhost:8443] (or: device init|create|disable|set-admin|list --store PATH; channel create|set|list --store PATH; package init --store PATH; profile ...; directory ...; mission init|bind --store PATH ...; point init|list --store PATH; enrollment grant|grant-directory|disable --store PATH --name NAME ...)";
+const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 [--allow-non-loopback-bind] --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--directory-admission cached | --directory-admission fresh --directory-config PATH] [--encoding xml|tak-v1] [--health-bind 127.0.0.1:8090] [--udp-ingest LOOPBACK:PORT --udp-ingest-identity SHA256] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH] [--missions enabled]] [--map-bind IP:8444 --map-assets DIST [--map-tiles URL | --map-basemap DIR] [--point-store PATH]] [--plugin-store PATH] [--package-store PATH --package-origin https://localhost:8443] (or: device init|create|disable|set-admin|list --store PATH; channel create|set|list --store PATH; package init --store PATH; profile ...; directory ...; mission init|bind --store PATH ...; point init|list --store PATH; enrollment grant|grant-directory|disable --store PATH --name NAME ...)";
 
 fn run() -> Result<(), String> {
     let mut args = env::args().skip(1).peekable();
@@ -68,10 +68,24 @@ fn run() -> Result<(), String> {
         println!(
             "UDP ingest: --udp-ingest LOOPBACK:PORT --udp-ingest-identity SHA256 (loopback-only; requires --device-store and an enabled device with send grant on at least one channel)."
         );
+        println!(
+            "Readiness probe: --health-bind LOOPBACK:PORT (loopback-only HTTP/1.1 GET /readyz returning 200 when ready, 503 otherwise)."
+        );
+        println!(
+            "Container networking: --allow-non-loopback-bind allows --bind to listen on a non-loopback interface for bridged container ports; --health-bind and --udp-ingest remain loopback-only."
+        );
         return Ok(());
     }
     let mut options = HashMap::new();
+    let mut allow_non_loopback_bind = false;
     while let Some(flag) = args.next() {
+        if flag == "--allow-non-loopback-bind" {
+            if allow_non_loopback_bind {
+                return Err("duplicate option --allow-non-loopback-bind".into());
+            }
+            allow_non_loopback_bind = true;
+            continue;
+        }
         if ![
             "--bind",
             "--cert",
@@ -81,6 +95,7 @@ fn run() -> Result<(), String> {
             "--directory-admission",
             "--directory-config",
             "--encoding",
+            "--health-bind",
             "--https-bind",
             "--enrollment-ca-key",
             "--profile-store",
@@ -363,16 +378,41 @@ fn run() -> Result<(), String> {
         }
         _ => return Err("--map-bind and --map-assets must be supplied together".into()),
     };
-    let (listener, config) = rusty_tak::listener::bind(
-        address,
-        Path::new(&options["--cert"]),
-        Path::new(&options["--key"]),
-        Path::new(&options["--client-ca"]),
-    )
+    let health = options
+        .get("--health-bind")
+        .map(|address| {
+            let addr: SocketAddr = address.parse().map_err(|e| {
+                format!("invalid --health-bind address: {e}; use a loopback IP:port")
+            })?;
+            rusty_tak::monitor::HealthServer::bind(addr).map_err(|e| e.to_string())
+        })
+        .transpose()?;
+    let (listener, config) = if allow_non_loopback_bind {
+        rusty_tak::listener::bind_network(
+            address,
+            Path::new(&options["--cert"]),
+            Path::new(&options["--key"]),
+            Path::new(&options["--client-ca"]),
+        )
+    } else {
+        rusty_tak::listener::bind(
+            address,
+            Path::new(&options["--cert"]),
+            Path::new(&options["--key"]),
+            Path::new(&options["--client-ca"]),
+        )
+    }
     .map_err(|e| e.to_string())?;
     let mut configuration = std::fs::read(&options["--cert"]).map_err(|e| e.to_string())?;
     configuration.extend(std::fs::read(&options["--client-ca"]).map_err(|e| e.to_string())?);
     configuration.extend(address.to_string().as_bytes());
+    if allow_non_loopback_bind {
+        configuration.extend(b"non_loopback_bind");
+    }
+    if let Some(address) = options.get("--health-bind") {
+        configuration.extend(b"health_bind:");
+        configuration.extend(address.as_bytes());
+    }
     configuration.extend(if tak_v1 {
         b"tak-v1".as_slice()
     } else {
@@ -555,9 +595,25 @@ fn run() -> Result<(), String> {
     let stopping = stop.clone();
     ctrlc::set_handler(move || stopping.store(true, std::sync::atomic::Ordering::Release))
         .map_err(|e| format!("install shutdown handler: {e}"))?;
+    let health_worker = match health {
+        Some(server) => {
+            println!(
+                "Health probe listening on {}",
+                server.local_addr().map_err(|e| e.to_string())?
+            );
+            let monitor = monitor.clone();
+            let stop = stop.clone();
+            Some(std::thread::spawn(move || {
+                if server.serve(monitor, stop).is_err() {
+                    eprintln!("Health probe listener stopped");
+                }
+            }))
+        }
+        None => None,
+    };
     let udp_mission_events = mission_events.clone();
     let udp_map_events = map_events.clone();
-    rusty_tak::server::serve_with_udp_ingest(
+    let serve_result = rusty_tak::server::serve_with_udp_ingest(
         listener,
         config,
         policy,
@@ -565,7 +621,7 @@ fn run() -> Result<(), String> {
             tak_v1,
             ..Default::default()
         },
-        stop,
+        stop.clone(),
         monitor,
         federation,
         points,
@@ -593,7 +649,12 @@ fn run() -> Result<(), String> {
             println!("Accepted CoT event ({} bytes)", event.len());
         },
     )
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| e.to_string());
+    stop.store(true, std::sync::atomic::Ordering::Release);
+    if let Some(worker) = health_worker {
+        let _ = worker.join();
+    }
+    serve_result?;
     Ok(())
 }
 
