@@ -110,7 +110,7 @@ fn local_user_names(db: &Connection) -> rusqlite::Result<HashMap<String, String>
     Ok(names)
 }
 
-fn parse_json_object(
+pub(super) fn parse_json_object(
     body: &[u8],
     allowed: &[&str],
 ) -> Result<serde_json::Map<String, Value>, Response> {
@@ -413,7 +413,7 @@ fn video_feed_json(feed: crate::video::Feed) -> Value {
     })
 }
 
-fn same_origin_json(request: &Request) -> bool {
+pub(super) fn same_origin_json(request: &Request) -> bool {
     let same_origin = request
         .header("host")
         .zip(request.header("origin"))

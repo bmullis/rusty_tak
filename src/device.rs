@@ -585,6 +585,28 @@ impl Store {
             .map_err(error)
     }
 
+    /// Return the local user display name for `id` when registered via local users, if any.
+    pub fn local_user_name(&self, id: &str) -> io::Result<Option<String>> {
+        let db = self.connect(false)?;
+        let has_local_users: bool = db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='local_users')",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(error)?;
+        if !has_local_users {
+            return Ok(None);
+        }
+        db.query_row(
+            "SELECT name FROM local_users WHERE device = ?1",
+            params![id],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(error)
+    }
+
     pub fn list_with_roles(&self) -> io::Result<Vec<(String, bool, bool)>> {
         let db = self.connect(false)?;
         let has_roles: bool = db

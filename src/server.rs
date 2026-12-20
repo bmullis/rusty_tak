@@ -207,6 +207,44 @@ pub fn serve_with_sessions(
     on_event: impl Fn(&[u8], &[u8]) + Send + Sync + 'static,
     on_udp_event: impl Fn(&str, &[u8]) + Send + Sync + 'static,
 ) -> io::Result<()> {
+    serve_with_broadcaster(
+        listener,
+        config,
+        policy,
+        limits,
+        stop,
+        monitor,
+        federation,
+        points,
+        udp_ingest,
+        emergencies,
+        session_registry,
+        None,
+        on_event,
+        on_udp_event,
+    )
+}
+
+/// Bounded local relay with optional pinned federation, shared points,
+/// loopback-only UDP CoT ingest bridge, persistent active emergency store,
+/// live-session registry, and a channel broadcaster for browser GeoChat.
+#[allow(clippy::too_many_arguments)]
+pub fn serve_with_broadcaster(
+    listener: TcpListener,
+    config: Arc<ServerConfig>,
+    policy: Option<crate::device::Store>,
+    limits: Limits,
+    stop: Arc<AtomicBool>,
+    monitor: crate::monitor::Monitor,
+    federation: Option<crate::federation::Federation>,
+    points: Option<Arc<crate::shared_point::Points>>,
+    udp_ingest: Option<crate::udp_ingest::UdpIngest>,
+    emergencies: Option<Arc<crate::emergency::Store>>,
+    session_registry: Option<crate::relay::SessionRegistry>,
+    broadcaster: Option<crate::relay::Broadcaster>,
+    on_event: impl Fn(&[u8], &[u8]) + Send + Sync + 'static,
+    on_udp_event: impl Fn(&str, &[u8]) + Send + Sync + 'static,
+) -> io::Result<()> {
     limits.validate()?;
     if points.is_some() && policy.is_none() {
         return Err(io::Error::other("shared points require device policy"));
@@ -248,6 +286,9 @@ pub fn serve_with_sessions(
         Some(sessions) => channel.with_sessions(sessions),
         None => channel,
     };
+    if let Some(broadcaster) = broadcaster {
+        channel.attach_broadcaster(&broadcaster);
+    }
     let udp_worker = udp_ingest.map(|ingest| {
         let channel = channel.clone();
         let policy = policy.clone().expect("UDP ingest policy");

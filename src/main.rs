@@ -423,6 +423,7 @@ fn run() -> Result<(), String> {
         .transpose()?;
     let monitor = rusty_tak::monitor::Monitor::default();
     let sessions = rusty_tak::relay::SessionRegistry::default();
+    let broadcaster = rusty_tak::relay::Broadcaster::default();
     let ca_pem_bytes = std::fs::read(&options["--client-ca"]).map_err(|e| e.to_string())?;
     let browser_map = match (options.get("--map-bind"), options.get("--map-assets")) {
         (None, None)
@@ -444,6 +445,7 @@ fn run() -> Result<(), String> {
             .with_points(points.clone())
             .with_monitor(monitor.clone())
             .with_sessions(sessions.clone())
+            .with_broadcaster(broadcaster.clone())
             .with_ca_pem(ca_pem_bytes)
             .with_missions(missions.clone())
             .with_packages(packages.as_ref().map(|(store, _, _)| store.clone()))
@@ -729,7 +731,7 @@ fn run() -> Result<(), String> {
     let udp_map_events = map_events.clone();
     let history_events = history.clone().zip(policy.clone());
     let udp_history_events = history.zip(policy.clone());
-    let serve_result = rusty_tak::server::serve_with_sessions(
+    let serve_result = rusty_tak::server::serve_with_broadcaster(
         listener,
         config,
         policy,
@@ -744,6 +746,7 @@ fn run() -> Result<(), String> {
         udp_ingest,
         emergencies,
         Some(sessions),
+        Some(broadcaster),
         move |leaf, event| {
             if let Some(missions) = &mission_events
                 && missions.observe(leaf, event).is_err()

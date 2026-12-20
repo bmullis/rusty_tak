@@ -157,6 +157,17 @@ export function formatZuluDtg(date: Date): string {
 }
 
 /**
+ * Format a UTC time as `HH:MM:SSZ` (e.g. `13:05:42Z`).
+ */
+export function formatZuluTime(date: Date): string {
+  if (!Number.isFinite(date.getTime())) return "--:--:--Z"
+  const hour = String(date.getUTCHours()).padStart(2, "0")
+  const minute = String(date.getUTCMinutes()).padStart(2, "0")
+  const second = String(date.getUTCSeconds()).padStart(2, "0")
+  return `${hour}:${minute}:${second}Z`
+}
+
+/**
  * Compute geodesic distance (meters, km, nm) and initial true azimuth
  * (degrees in [0, 360) and NATO 6400 mils in [0, 6400)) between two WGS84 coordinates.
  */
@@ -227,4 +238,125 @@ export function measurePolyline(
     lastLeg,
     legCount: points.length - 1
   }
+}
+
+export interface GeoPoint {
+  readonly latitude: number
+  readonly longitude: number
+}
+
+/**
+ * Compute the spherical geodesic destination point given a start WGS84 coordinate,
+ * distance in meters, and initial true bearing in degrees clockwise from North.
+ */
+export function destinationPoint(
+  lat: number,
+  lon: number,
+  distanceMeters: number,
+  bearingDeg: number
+): GeoPoint {
+  if (
+    !Number.isFinite(lat) || !Number.isFinite(lon)
+    || !Number.isFinite(distanceMeters) || !Number.isFinite(bearingDeg)
+    || distanceMeters <= 0
+  ) {
+    return { latitude: lat, longitude: lon }
+  }
+  const phi1 = lat * DEG_TO_RAD
+  const lambda1 = lon * DEG_TO_RAD
+  const theta = bearingDeg * DEG_TO_RAD
+  const delta = distanceMeters / MEAN_EARTH_RADIUS_M
+
+  const sinPhi1 = Math.sin(phi1)
+  const cosPhi1 = Math.cos(phi1)
+  const sinDelta = Math.sin(delta)
+  const cosDelta = Math.cos(delta)
+
+  const sinPhi2 = Math.max(-1, Math.min(1, sinPhi1 * cosDelta + cosPhi1 * sinDelta * Math.cos(theta)))
+  const phi2 = Math.asin(sinPhi2)
+  const lambda2 = lambda1 + Math.atan2(
+    Math.sin(theta) * sinDelta * cosPhi1,
+    cosDelta - sinPhi1 * sinPhi2
+  )
+
+  const lat2 = phi2 * RAD_TO_DEG
+  const rawLon2 = lambda2 * RAD_TO_DEG
+  const lon2 = rawLon2 === 180 ? 180 : (((rawLon2 + 180) % 360) + 360) % 360 - 180
+  return { latitude: lat2, longitude: lon2 }
+}
+
+/**
+ * Build a closed GeoJSON LinearRing (`[lon, lat][]`, length `steps + 1`)
+ * approximating a geodesic circle of `radiusMeters` around `(lat, lon)`.
+ */
+export function buildRangeRingPolygon(
+  lat: number,
+  lon: number,
+  radiusMeters: number,
+  steps = 64
+): [number, number][] {
+  if (
+    !Number.isFinite(lat) || !Number.isFinite(lon)
+    || !Number.isFinite(radiusMeters) || radiusMeters <= 0
+    || lat < -85 || lat > 85 || lon < -180 || lon > 180
+  ) {
+    return []
+  }
+  const count = Math.max(16, Math.min(360, Math.round(Number.isFinite(steps) ? steps : 64)))
+  const ring: [number, number][] = []
+  for (let i = 0; i < count; i += 1) {
+    const bearing = (i / count) * 360
+    const pt = destinationPoint(lat, lon, radiusMeters, bearing)
+    ring.push([pt.longitude, pt.latitude])
+  }
+  if (ring.length > 0) {
+    ring.push([ring[0][0], ring[0][1]])
+  }
+  return ring
+}
+
+/**
+ * Format a range ring radius in meters into a compact tactical label (e.g. `500 m`, `1 km`, `2.5 km`).
+ */
+export function formatRangeRadius(meters: number): string {
+  if (!Number.isFinite(meters) || meters <= 0) return "0 m"
+  if (meters < 1000) return `${Math.round(meters)} m`
+  const km = meters / 1000
+  const formatted = Number.isInteger(km) ? String(km) : String(Number(km.toFixed(2)))
+  return `${formatted} km`
+}
+
+const MIN_RING_METERS = 10
+const MAX_RING_METERS = 500_000
+const MAX_RING_COUNT = 6
+
+/**
+ * Parse a comma- or semicolon-separated list of range ring radii (e.g. `"500m, 1km, 5km"`,
+ * `"500, 1000, 5000"`, `"1.5nm"`) into sorted unique positive meter values (1..=6 rings).
+ * Returns `null` if the input contains invalid tokens or yields no valid radii.
+ */
+export function parseRangeRadii(raw: string): number[] | null {
+  const parts = raw
+    .split(/[,;]+/)
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0)
+  if (parts.length === 0 || parts.length > MAX_RING_COUNT) return null
+  const values = new Set<number>()
+  for (const part of parts) {
+    const match = /^(\d+(?:\.\d+)?)\s*(m|km|nm)?$/i.exec(part)
+    if (!match) return null
+    const num = Number(match[1])
+    if (!Number.isFinite(num) || num <= 0) return null
+    const unit = (match[2] ?? "m").toLowerCase()
+    const meters = unit === "km"
+      ? num * 1000
+      : unit === "nm"
+        ? num * METERS_PER_NAUTICAL_MILE
+        : num
+    const rounded = Math.round(meters)
+    if (rounded < MIN_RING_METERS || rounded > MAX_RING_METERS) return null
+    values.add(rounded)
+  }
+  if (values.size === 0) return null
+  return [...values].sort((a, b) => a - b)
 }

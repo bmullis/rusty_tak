@@ -98,6 +98,7 @@ fn emit(
         || event == "enrollment"
         || event == "video_vcm"
         || event == "emergency"
+        || event == "browser_chat"
         || shared_resource
         || event.starts_with("operator_")
     {
@@ -256,5 +257,16 @@ mod tests {
             limit: 10,
         });
         assert!(unbuffered.entries.is_empty());
+
+        record("browser_chat", "sent", Some("abc123"), None);
+        let chat_audit = recent(Filter {
+            event: Some("browser_chat"),
+            outcome: Some("sent"),
+            actor: Some("peer"),
+            limit: 5,
+        });
+        assert!(!chat_audit.entries.is_empty());
+        assert_eq!(chat_audit.entries[0].actor, "peer");
+        assert_eq!(chat_audit.entries[0].identity, "abc123");
     }
 }

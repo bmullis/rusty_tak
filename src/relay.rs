@@ -11,7 +11,7 @@ use std::{
     io::{self, Read, Write},
     net::{Shutdown, TcpStream},
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, OnceLock,
         atomic::{AtomicBool, Ordering},
         mpsc,
     },
@@ -82,6 +82,9 @@ pub(crate) enum Route {
     /// A persisted active emergency replayed to a joining session: rechecked
     /// just before writing for current receive grant and active non-expired state.
     Emergency(crate::emergency::Delivery),
+    /// A server-originated single-channel event (such as browser GeoChat):
+    /// rechecked just before writing for current receive grant on the channel.
+    Channel(String),
 }
 
 type Outgoing = mpsc::SyncSender<(Route, crate::monitor::Delivery)>;
@@ -266,6 +269,58 @@ impl Hub {
             }
         });
     }
+
+    /// Queue a server-originated single-channel event (such as browser GeoChat)
+    /// for every connected session currently authorized to receive on `channel`.
+    /// The session writer rechecks that receive grant just before writing.
+    pub(crate) fn publish_channel(
+        &self,
+        store: &device::Store,
+        channel: &str,
+        event: Arc<Vec<u8>>,
+    ) {
+        let mut members = self.members.lock().unwrap();
+        members.peers.retain(|_, peer| {
+            let recipient = device::identity(&peer.identity);
+            if !channel_allowed(store, self.federation.as_ref(), &recipient, channel)
+                .unwrap_or(false)
+            {
+                return true;
+            }
+            if peer
+                .outgoing
+                .try_send((
+                    Route::Channel(channel.to_owned()),
+                    self.monitor.delivery(event.clone()),
+                ))
+                .is_ok()
+            {
+                true
+            } else {
+                let _ = peer.socket.shutdown(Shutdown::Both);
+                false
+            }
+        });
+    }
+}
+
+/// Thread-safe handle allowing the browser map listener to publish strictly
+/// channel-scoped events (such as TOC GeoChat) into the live CoT relay.
+#[derive(Clone, Default)]
+pub struct Broadcaster(Arc<OnceLock<Hub>>);
+
+impl Broadcaster {
+    pub(crate) fn attach(&self, hub: Hub) {
+        let _ = self.0.set(hub);
+    }
+
+    /// Queue a single-channel CoT event for every connected peer currently
+    /// authorized to receive on `channel`.
+    pub fn publish_channel(&self, store: &device::Store, channel: &str, event: Arc<Vec<u8>>) {
+        if let Some(hub) = self.0.get() {
+            hub.publish_channel(store, channel, event);
+        }
+    }
 }
 
 /// A federation peer receives server-originated events only for its own channel.
@@ -302,6 +357,16 @@ impl Channel {
     /// Access the live-session registry for this relay channel.
     pub fn sessions(&self) -> SessionRegistry {
         self.5.clone()
+    }
+
+    /// Attach a shared broadcaster handle so browser GeoChat can publish into
+    /// connected sessions strictly scoped to a single channel.
+    pub(crate) fn attach_broadcaster(&self, broadcaster: &Broadcaster) {
+        broadcaster.attach(Hub {
+            members: self.0.clone(),
+            monitor: self.1.clone(),
+            federation: self.2.clone(),
+        });
     }
 
     /// Deliver shared points created in the browser and replay active ones to
@@ -582,8 +647,11 @@ impl Channel {
                 let allowed = match (&writer_policy, &route) {
                     (_, Route::Session) => Ok(true),
                     (None, Route::Relay(_)) => Ok(true),
-                    // Shared points and persistent emergencies exist only with a device store.
-                    (None, Route::Point(_) | Route::Emergency(_)) => Ok(false),
+                    // Shared points, persistent emergencies, and channel broadcasts exist only with a device store.
+                    (None, Route::Point(_) | Route::Emergency(_) | Route::Channel(_)) => Ok(false),
+                    (Some((store, recipient)), Route::Channel(ch)) => {
+                        channel_allowed(store, federation.as_ref(), recipient, ch)
+                    }
                     (Some((store, recipient)), Route::Relay(sender)) => store.can_relay_on(
                         sender,
                         recipient,
