@@ -62,34 +62,4 @@ cargo build --locked
 uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/check_admin_console.py target/debug/rusty-tak --browser-channel chrome
 ```
 
----
-
-## Legacy standalone `rusty-tak admin` listener
-
-For deployments that want a separate loopback-only HTTPS process authenticated with static bearer tokens instead of mTLS browser certificates, Rusty TAK retains the standalone `rusty-tak admin` subcommand.
-
-Generate a random token of at least 32 bytes for each operator and store only its lowercase SHA-256 hex digest in a private JSON file mapping digests to `"admin"` or `"non-admin"`:
-
-```python
-import hashlib, json, os
-from pathlib import Path
-os.umask(0o077)
-token = os.urandom(32).hex()
-Path("admin.token").write_text(token)
-Path("operators.json").write_text(json.dumps({hashlib.sha256(token.encode()).hexdigest(): "admin"}))
-```
-
-```sh
-rusty-tak admin --bind 127.0.0.1:9443 --cert server.pem --key server.key \
-  --client-ca ca.pem --device-store devices.sqlite --operators operators.json
-```
-
-Open `https://localhost:9443/admin` and enter the bearer token. Tokens are held only in page memory (no cookies or browser storage), and operator config changes take effect on process restart.
-
-| Endpoint | Standalone administrator operation |
-| --- | --- |
-| `GET /admin/api/users` | List local names, certificate identities, enabled state, and memberships |
-| `POST /admin/api/users` | Register a local username with a CA-issued client leaf PEM certificate |
-| `PUT /admin/api/groups` | Replace a user's directional access (`send`, `receive`, `both`, `none`) on a group |
-
-All requests require `Authorization: Bearer TOKEN`; mutations require `Content-Type: application/json`. See the [RT-28c evidence](evidence/rt-28c-browser-admin.md) for synthetic browser and direct HTTPS verification.
+> **Historical note:** The integrated Operator Admin Console supersedes the earlier standalone bearer-token `rusty-tak admin` listener originally verified in [RT-28c](evidence/rt-28c-browser-admin.md), which has been removed.
