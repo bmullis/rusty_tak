@@ -36,6 +36,12 @@
   --geometry-route: #ae91ff;
   --geometry-location: #a8db96;
   --geometry-vertex-outline: #17232b;
+  --aff-friendly: #4ea1ff;
+  --aff-hostile: #f87171;
+  --aff-neutral: #4ade80;
+  --aff-unknown: #facc15;
+  --aff-other: #a1a1aa;
+  --ruler-line: #ffd285;
 
   --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --mono: ui-monospace, "SF Mono", Consolas, monospace;

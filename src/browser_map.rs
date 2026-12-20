@@ -32,6 +32,7 @@ const MAX_BASEMAP_ZOOM: u8 = 20;
 
 struct Track {
     uid: String,
+    cot_type: String,
     label: String,
     latitude: f64,
     longitude: f64,
@@ -43,9 +44,15 @@ impl Track {
     fn parse(event: &[u8]) -> Option<Self> {
         let document = Document::parse(std::str::from_utf8(event).ok()?).ok()?;
         let event = document.root_element();
-        if !event.has_tag_name("event") || !event.attribute("type")?.starts_with("a-") {
+        let raw_type = event.attribute("type")?.trim();
+        if !event.has_tag_name("event") || !raw_type.starts_with("a-") {
             return None;
         }
+        let cot_type: String = raw_type
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(96)
+            .collect();
         let uid = event.attribute("uid")?;
         if uid.is_empty() || uid.len() > 256 {
             return None;
@@ -77,6 +84,7 @@ impl Track {
             .collect();
         Some(Self {
             uid: uid.into(),
+            cot_type,
             label,
             latitude,
             longitude,
@@ -102,11 +110,13 @@ impl Publication {
         self.received.elapsed() < RETAIN_FOR
     }
 
-    fn json(&self, key: &str, now: OffsetDateTime) -> Value {
+    fn json(&self, key: &str, visible_channels: &[&str], now: OffsetDateTime) -> Value {
         let timestamp = |time: OffsetDateTime| time.unix_timestamp_nanos() as f64 / 1e9;
         json!({
             "id": key,
             "uid": self.track.uid,
+            "cotType": self.track.cot_type,
+            "channels": visible_channels,
             "label": self.track.label,
             "latitude": self.track.latitude,
             "longitude": self.track.longitude,
@@ -506,6 +516,9 @@ impl BrowserMap {
             let Ok(is_admin) = self.devices.is_admin(&recipient) else {
                 return Response::empty(503);
             };
+            let Ok(receive_channels) = self.viewer_receive_channels(&recipient) else {
+                return Response::empty(503);
+            };
             let tracks: Vec<_> = self
                 .tracks
                 .lock()
@@ -527,20 +540,27 @@ impl BrowserMap {
             let now = OffsetDateTime::now_utc();
             let tracks: Vec<_> = tracks
                 .iter()
-                .filter(|((sender, _), event)| {
-                    event.retained()
-                        && current
-                            .get(sender)
-                            .is_some_and(|channels| !channels.is_disjoint(&event.channels))
-                })
-                .map(|((sender, uid), event)| {
-                    event.json(&identity(format!("{sender}:{uid}").as_bytes()), now)
+                .filter_map(|((sender, uid), event)| {
+                    if !event.retained() {
+                        return None;
+                    }
+                    let channels = current.get(sender)?;
+                    let visible_channels: Vec<&str> = event
+                        .channels
+                        .intersection(channels)
+                        .map(String::as_str)
+                        .collect();
+                    if visible_channels.is_empty() {
+                        return None;
+                    }
+                    Some(event.json(
+                        &identity(format!("{sender}:{uid}").as_bytes()),
+                        &visible_channels,
+                        now,
+                    ))
                 })
                 .collect();
             let emergencies = if let Some(store) = &self.emergencies {
-                let Ok(receive_channels) = self.viewer_receive_channels(&recipient) else {
-                    return Response::empty(503);
-                };
                 match store.list_active_for_channels(&receive_channels) {
                     Ok((_, active)) => active
                         .iter()
@@ -556,6 +576,7 @@ impl BrowserMap {
             };
             let mut body = json!({
                 "tracks": tracks,
+                "channels": receive_channels,
                 "emergencies": emergencies,
                 "tiles": self.tiles,
                 "basemap": self.basemap.as_ref().map(|b| &b.client),
@@ -976,5 +997,34 @@ mod tests {
         ] {
             assert!(basemap(metadata).1.is_err(), "{metadata}");
         }
+    }
+
+    #[test]
+    fn track_parse_and_json_preserve_cot_type_and_visible_channels() {
+        let now = OffsetDateTime::now_utc();
+        let time_str = now.format(&Rfc3339).unwrap();
+        let stale_str = (now + Duration::from_secs(120)).format(&Rfc3339).unwrap();
+        let xml = format!(
+            r#"<event version="2.0" uid="AIR-1" type="a-h-A-M-F" time="{time_str}" start="{time_str}" stale="{stale_str}" how="m-g"><point lat="35.003" lon="-109.992" hae="0" ce="10" le="10"/><detail><contact callsign="BANDIT-1"/></detail></event>"#
+        );
+        let track = Track::parse(xml.as_bytes()).expect("valid a-h-A-M-F track");
+        assert_eq!(track.uid, "AIR-1");
+        assert_eq!(track.cot_type, "a-h-A-M-F");
+        assert_eq!(track.label, "BANDIT-1");
+
+        let pub_record = Publication {
+            channels: BTreeSet::from(["alpha".to_owned(), "secret".to_owned()]),
+            received: Instant::now(),
+            received_at: now,
+            track,
+        };
+        let payload = pub_record.json("track-key", &["alpha"], now);
+        assert_eq!(payload["cotType"], "a-h-A-M-F");
+        assert_eq!(payload["channels"], json!(["alpha"]));
+        assert_eq!(payload["label"], "BANDIT-1");
+        assert_eq!(payload["current"], true);
+
+        let non_atom = xml.replace(r#"type="a-h-A-M-F""#, r#"type="b-m-p-s-m""#);
+        assert!(Track::parse(non_atom.as_bytes()).is_none());
     }
 }

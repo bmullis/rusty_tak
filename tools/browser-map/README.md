@@ -78,6 +78,22 @@ Pass the resulting directory to `--map-basemap`. [Low-light design](../../docs/b
 
 Use **Tracks**, **Shared points**, and **Shared objects** to browse map items. Selecting a row or its map representation opens the same inspector. **Layers** shows the server’s configured basemap, and **Fit** frames visible map items. Times are formatted in the browser’s locale, with UTC available in the inspector.
 
+### TOC Tactical COP essentials (RT-36)
+
+- **Pluggable affiliation symbology (`cot_symbol.ts`)**: Renders CoT tracks through `renderCotSymbol(cotType, options)` using zero-dependency SVG (`document.createElementNS`, no `innerHTML`). Maps CoT affiliation prefixes (`a-f-*` Friendly blue rectangle, `a-h-*` Hostile coral diamond, `a-n-*` Neutral green square, `a-u-*` Unknown amber quatrefoil) and primary domain cues (air, ground, unit, sea, subsurface) with dashed stale/overdue styling, while keeping Spot Map shared points and emergency markers intact behind a replaceable `CotSymbolRenderer` interface.
+- **COP filters & summary counts**: Filter tracks by callsign/UID, authorized **Channel**, **Affiliation**, and **Freshness** (`All`, `Live`, `Stale`) alongside compact tabular counts (`F`, `H`, `N`, `U`, `Stale`). Filters update both the Tracks rail and map markers without mutating server snapshots.
+- **Live Zulu DTG clock & WGS84 MGRS (`mgrs.ts`)**: Displays a live `DDHHMMZ MON YY` UTC clock in the header, a live cursor/center **MGRS + Lat/Lon** HUD with click-to-copy MGRS, and MGRS coordinates with click-to-copy in the Inspector for selected tracks, shared points, shared objects, and active emergencies.
+- **Distance & Bearing ruler**: Activate **Ruler** from the map toolbar or **Measure from here** from any Inspector to measure two or more clicked points, displaying total and last-leg distance (`m`, `km`, `nm`) and true azimuth (`deg°` and `6400` NATO mils) with **Undo**, **Clear**, and `Esc` exit.
+- **TOC Big Board mode**: Toggle **Big Board** (or press `Esc` to exit) to collapse the side rail and placement chrome for wall displays while preserving the Zulu DTG clock, affiliation/channel/stale summary counts, MGRS HUD, and active emergency banner.
+
+Run the pure-Node COP unit tests and Chrome E2E suite:
+
+```sh
+node --test tools/browser-map/cop.test.ts
+uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/check_cop.py \
+  target/debug/rusty-tak --browser-channel chrome
+```
+
 ## Shared points
 
 A coordinator can share a named point with exactly one channel. Initialize a point store once, then start the server with it alongside the map listener:

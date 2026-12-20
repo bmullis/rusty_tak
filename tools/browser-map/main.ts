@@ -1,4 +1,5 @@
 import { Command, Component, Subscription, UiSchema } from "@effect/ui"
+import type { View } from "@effect/ui"
 import { BrowserHost, Html } from "@effect/ui/html"
 import { Effect, Layer, Schema, Stream } from "effect"
 import { LngLatBounds, Map as MapView, Marker, NavigationControl, ScaleControl, setWorkerUrl } from "maplibre-gl"
@@ -14,12 +15,20 @@ import {
   postVideoFeed, putChannelGrant, putMissionChannel, renderAdminWorkspace
 } from "./admin"
 import type { ExpressionSpecification, GeoJSONSource } from "maplibre-gl"
+import {
+  AFFILIATION_LABELS, DOMAIN_LABELS, classifyCotAffiliation, classifyCotDomain, describeCotSymbol,
+  getCotSymbolRenderer, renderCotSymbol
+} from "./cot_symbol"
+import type { CotAffiliation, CotSymbolOptions } from "./cot_symbol"
+import { formatZuluDtg, latLonToMgrs, measurePolyline } from "./mgrs"
 
 type FeatureCollection = Extract<Parameters<GeoJSONSource["setData"]>[0], { type: "FeatureCollection" }>
 type Feature = FeatureCollection["features"][number]
 
 const Track = Schema.Struct({
   id: Schema.String, uid: Schema.String, label: Schema.String,
+  cotType: Schema.optional(Schema.String),
+  channels: Schema.optional(Schema.Array(Schema.String)),
   latitude: Schema.Number, longitude: Schema.Number,
   updatedAt: Schema.Number, staleAt: Schema.Number, receivedAt: Schema.Number,
   current: Schema.Boolean
@@ -71,11 +80,22 @@ const Sharing = Schema.Struct({
 })
 const Snapshot = Schema.Struct({
   tiles: Schema.NullOr(Schema.String), basemap: Schema.NullOr(Basemap), tracks: Schema.Array(Track),
+  channels: Schema.optional(Schema.Array(Schema.String)),
   emergencies: Schema.optional(Schema.Array(Emergency)),
   sharing: Schema.optional(Schema.NullOr(Sharing)),
   isAdmin: Schema.optional(Schema.Boolean),
   historyConfigured: Schema.optional(Schema.Boolean)
 })
+const AffiliationFilter = Schema.Literals(["all", "friendly", "hostile", "neutral", "unknown", "other"])
+type AffiliationFilter = typeof AffiliationFilter.Type
+const FreshnessFilter = Schema.Literals(["all", "live", "stale"])
+type FreshnessFilter = typeof FreshnessFilter.Type
+const CursorPosition = Schema.Struct({
+  latitude: Schema.Number,
+  longitude: Schema.Number,
+  source: Schema.Literals(["cursor", "center"])
+})
+type CursorPosition = typeof CursorPosition.Type
 const SharedFields = { name: Schema.String, channel: Schema.String }
 const DraftFields = { ...SharedFields, lifetime: Schema.Number }
 const Draft = Schema.Union([
@@ -99,7 +119,7 @@ const sharedItems = (sharing: typeof Sharing.Type | null | undefined) =>
   [...sharing?.points ?? [], ...sharing?.objects ?? []]
 const readSnapshot = Schema.decodeUnknownSync(Snapshot)
 const empty = {
-  tiles: null, basemap: null, tracks: [], emergencies: [] as readonly Emergency[],
+  tiles: null, basemap: null, tracks: [], channels: [] as readonly string[], emergencies: [] as readonly Emergency[],
   sharing: null, isAdmin: false, historyConfigured: false
 }
 // Expiry choices offered before sharing; the server accepts one minute to seven days.
@@ -144,8 +164,68 @@ function relativeLabel(seconds: number, now: number) {
   if (magnitude < 86400) return relativeTime.format(Math.round(difference / 3600), "hour")
   return relativeTime.format(Math.round(difference / 86400), "day")
 }
-const markerName = (track: Track) =>
-  `Select ${track.label} on map${track.current ? "" : ", no current report"}`
+const markerName = (track: Track) => {
+  const describe = getCotSymbolRenderer().describe ?? describeCotSymbol
+  return `Select ${track.label} on map${track.current ? "" : ", no current report"}, ${describe(track.cotType ?? "")}`
+}
+
+function authorizedChannelList(channels: readonly string[] | undefined, list: readonly Track[]): string[] {
+  const set = new Set<string>(channels ?? [])
+  for (const track of list) {
+    for (const ch of track.channels ?? []) set.add(ch)
+  }
+  return [...set].sort()
+}
+
+function filterTracks(
+  list: readonly Track[],
+  query: string,
+  channelFilter: string,
+  affiliationFilter: AffiliationFilter,
+  freshnessFilter: FreshnessFilter
+): Track[] {
+  const q = query.trim().toLowerCase()
+  return ordered(list.filter((track) => {
+    if (q && !track.label.toLowerCase().includes(q) && !track.uid.toLowerCase().includes(q)) return false
+    if (channelFilter && !(track.channels ?? []).includes(channelFilter)) return false
+    if (affiliationFilter !== "all" && classifyCotAffiliation(track.cotType ?? "") !== affiliationFilter) return false
+    if (freshnessFilter === "live" && !track.current) return false
+    if (freshnessFilter === "stale" && track.current) return false
+    return true
+  }))
+}
+
+interface CopCounts {
+  friendly: number
+  hostile: number
+  neutral: number
+  unknown: number
+  other: number
+  stale: number
+  total: number
+}
+
+function computeCopCounts(list: readonly Track[], channelFilter: string): CopCounts {
+  const counts: CopCounts = { friendly: 0, hostile: 0, neutral: 0, unknown: 0, other: 0, stale: 0, total: 0 }
+  for (const track of list) {
+    if (channelFilter && !(track.channels ?? []).includes(channelFilter)) continue
+    counts.total += 1
+    const aff: CotAffiliation = classifyCotAffiliation(track.cotType ?? "")
+    counts[aff] += 1
+    if (!track.current) counts.stale += 1
+  }
+  return counts
+}
+
+function formatDistanceMeters(meters: number): string {
+  return `${Math.round(meters).toLocaleString("en-US")} m`
+}
+
+function formatAzimuth(degrees: number, natoMils: number): string {
+  const deg = String(Math.round(degrees) % 360).padStart(3, "0")
+  const mils = String(natoMils).padStart(4, "0")
+  return `${deg}° (${mils} mils)`
+}
 const initial = { ...empty, status: "offline" as const }
 // Keep the last live snapshot through brief poll hiccups before switching to Reconnecting.
 const OFFLINE_AFTER_FAILURES = 3
@@ -174,8 +254,34 @@ function pickLocation(latitude: number, longitude: number) {
 }
 let geometryDraft: typeof Geometry.Type | null = null
 let placingPoint = false
+let rulerMode = false
+let rulerCoords: readonly Location[] = []
+let rulerData = ""
+let selectedTrackId: string | null = null
+
+let pendingCursor: CursorPosition | null = null
+let cursorRaf = 0
+function scheduleCursorEvent(latitude: number, longitude: number, source: "cursor" | "center") {
+  pendingCursor = { latitude, longitude, source }
+  if (cursorRaf) return
+  cursorRaf = requestAnimationFrame(() => {
+    cursorRaf = 0
+    if (!pendingCursor) return
+    window.dispatchEvent(new CustomEvent("cursor-moved", { detail: pendingCursor }))
+    pendingCursor = null
+  })
+}
+
+map.on("mousemove", ({ lngLat }) => {
+  const wrapped = lngLat.wrap()
+  scheduleCursorEvent(wrapped.lat, wrapped.lng, "cursor")
+})
+map.on("moveend", () => {
+  const center = map.getCenter().wrap()
+  scheduleCursorEvent(center.lat, center.lng, "center")
+})
 map.on("click", ({ lngLat, point }) => {
-  if (!placingPoint && !geometryDraft && map.getLayer("objects-edge")) {
+  if (!placingPoint && !geometryDraft && !rulerMode && map.getLayer("objects-edge")) {
     const uid = map.queryRenderedFeatures(
       [[point.x - 5, point.y - 5], [point.x + 5, point.y + 5]],
       { layers: ["objects-edge", "objects-fill", "objects-vertex"] }
@@ -329,6 +435,61 @@ function drawObjects() {
   map.getSource<GeoJSONSource>("map-objects")?.setData(data)
 }
 
+function drawRuler() {
+  if (!loaded) return
+  const features: Feature[] = []
+  const coordinates = rulerCoords.map(mapPosition)
+  if (coordinates.length >= 2) {
+    features.push({
+      type: "Feature",
+      properties: { role: "line" },
+      geometry: { type: "LineString", coordinates }
+    })
+  }
+  for (let i = 0; i < coordinates.length; i += 1) {
+    features.push({
+      type: "Feature",
+      properties: { index: i },
+      geometry: { type: "Point", coordinates: coordinates[i] }
+    })
+  }
+  const data: FeatureCollection = { type: "FeatureCollection", features }
+  const key = JSON.stringify(data)
+  if (key === rulerData) return
+  rulerData = key
+  map.getSource<GeoJSONSource>("map-ruler")?.setData(data)
+}
+
+function installRulerLayers() {
+  const tokens = getComputedStyle(document.documentElement)
+  const colorToken = (name: string) => tokens.getPropertyValue(name).trim()
+  map.addSource("map-ruler", { type: "geojson", data: { type: "FeatureCollection", features: [] } })
+  map.addLayer({
+    id: "ruler-line",
+    type: "line",
+    source: "map-ruler",
+    filter: ["==", ["geometry-type"], "LineString"],
+    paint: {
+      "line-color": colorToken("--ruler-line") || "#ffd285",
+      "line-width": 2.5,
+      "line-dasharray": [3, 2]
+    }
+  })
+  map.addLayer({
+    id: "ruler-vertex",
+    type: "circle",
+    source: "map-ruler",
+    filter: ["==", ["geometry-type"], "Point"],
+    paint: {
+      "circle-color": colorToken("--ruler-line") || "#ffd285",
+      "circle-radius": 5,
+      "circle-stroke-color": colorToken("--surface-base") || "#101012",
+      "circle-stroke-width": 2
+    }
+  })
+  drawRuler()
+}
+
 function installObjectLayers() {
   const tokens = getComputedStyle(document.documentElement)
   const colorToken = (name: string) => tokens.getPropertyValue(name).trim()
@@ -346,6 +507,7 @@ function installObjectLayers() {
     filter: ["==", ["geometry-type"], "Point"],
     paint: { "circle-color": [...color], "circle-radius": 5, "circle-stroke-color": colorToken("--geometry-vertex-outline"), "circle-stroke-width": 2 } })
   drawObjects()
+  installRulerLayers()
 }
 let framedBasemap = false
 
@@ -363,9 +525,28 @@ function fitTracks() {
   map.fitBounds(bounds, { padding: { top: 70, right: 48, bottom: 44, left: 48 }, maxZoom: 14, duration: 400 })
 }
 
+function syncTrackSymbol(button: HTMLElement, track: Track, selected: boolean) {
+  const cotType = track.cotType ?? ""
+  const stale = !track.current
+  const symbolKey = `${cotType}|${stale}|${selected}`
+  if (button.dataset.symbolKey === symbolKey) return
+  button.dataset.symbolKey = symbolKey
+  button.dataset.affiliation = classifyCotAffiliation(cotType)
+  button.dataset.domain = classifyCotDomain(cotType)
+  const host = button.querySelector(".marker-symbol")
+  if (host) {
+    host.replaceChildren(renderCotSymbol(cotType, { size: 28, stale, selected, decorative: true }))
+  }
+}
+
 function setSelected(selection: Selection | null) {
+  selectedTrackId = selection?.panel === "tracks" ? selection.id : null
   for (const [id, marker] of markers) {
-    marker.getElement().setAttribute("aria-pressed", String(selection?.panel === "tracks" && selection.id === id))
+    const isSelected = selectedTrackId === id
+    const el = marker.getElement()
+    el.setAttribute("aria-pressed", String(isSelected))
+    const track = tracks.find((t) => t.id === id)
+    if (track) syncTrackSymbol(el, track, isSelected)
   }
   for (const [id, marker] of pointMarkers) {
     marker.getElement().setAttribute("aria-pressed", String(selection?.panel !== "tracks" && selection?.id === id))
@@ -384,24 +565,29 @@ function renderTracks(next: readonly Track[]) {
   }
   for (const track of next) {
     let marker = markers.get(track.id)
+    const isSelected = selectedTrackId === track.id
     if (!marker) {
       const button = document.createElement("button")
       button.className = "track-marker"
       button.setAttribute("aria-label", markerName(track))
       selectOnMap(button, { panel: "tracks", id: track.id })
-      const dot = document.createElement("span")
-      dot.className = "marker-dot"
+      const symbolHost = document.createElement("span")
+      symbolHost.className = "marker-symbol"
+      symbolHost.setAttribute("aria-hidden", "true")
       const label = document.createElement("span")
       label.className = "marker-label"
       label.textContent = track.label
-      button.append(dot, label)
+      button.append(symbolHost, label)
+      syncTrackSymbol(button, track, isSelected)
       marker = new Marker({ element: button, anchor: "center" }).setLngLat([track.longitude, track.latitude]).addTo(map)
       markers.set(track.id, marker)
     } else {
       marker.setLngLat([track.longitude, track.latitude])
-      marker.getElement().setAttribute("aria-label", markerName(track))
-      const label = marker.getElement().querySelector(".marker-label")
+      const el = marker.getElement()
+      el.setAttribute("aria-label", markerName(track))
+      const label = el.querySelector(".marker-label")
       if (label) label.textContent = track.label
+      syncTrackSymbol(el, track, isSelected)
     }
     marker.getElement().classList.toggle("aged", !track.current)
   }
@@ -448,7 +634,7 @@ function renderEmergencies(next: readonly Emergency[]) {
         event.stopPropagation()
         const { lat, lng } = created.getLngLat()
         window.dispatchEvent(new CustomEvent("emergency-focused", {
-          detail: { latitude: lat, longitude: lng }
+          detail: { key, latitude: lat, longitude: lng }
         }))
       })
       emergencyMarkers.set(key, created)
@@ -577,12 +763,41 @@ const SetMapVisibility = Command.make("workspace/SetMapVisibility", { args: { hi
     return Component.noop
   }))
 
+const SetBigBoard = Command.make("workspace/SetBigBoard", { args: { enabled: Schema.Boolean } },
+  ({ enabled }) => Effect.sync(() => {
+    const workspace = document.querySelector(".workspace")
+    workspace?.classList.toggle("big-board", enabled)
+    requestAnimationFrame(() => map.resize())
+    return Component.noop
+  }))
+
+const DrawRuler = Command.make("map/DrawRuler", {
+  args: { points: Schema.Array(Location), active: Schema.Boolean }
+}, ({ points: nextPoints, active }) => Effect.sync(() => {
+  rulerMode = active
+  rulerCoords = nextPoints
+  drawRuler()
+  return Component.noop
+}))
+
 const Workspace = Schema.Literals(["map", "admin"])
 
 const Message = UiSchema.TaggedEnum({
-  Received: Feed.fields, PollFailed: {}, Searched: { query: Schema.String }, Selected: Selection.fields,
+  Received: Feed.fields, PollFailed: {}, ClockTick: { now: Schema.Number },
+  Searched: { query: Schema.String },
+  ChangedChannelFilter: { value: Schema.String },
+  ChangedAffiliationFilter: { value: AffiliationFilter },
+  ChangedFreshnessFilter: { value: FreshnessFilter },
+  ClearedCopFilters: {},
+  Selected: Selection.fields,
   OpenedPanel: { panel: Panel }, ClosedInspector: {}, RequestedWithdraw: {}, CancelledWithdraw: {},
-  FocusedEmergency: Location.fields,
+  FocusedEmergency: { key: Schema.String, latitude: Schema.Number, longitude: Schema.Number },
+  ClosedEmergencyInspector: {},
+  CursorMoved: CursorPosition.fields,
+  ClickedCopyMgrs: { mgrs: Schema.String },
+  CopiedMgrsDone: { mgrs: Schema.String, ok: Schema.Boolean },
+  ClickedRuler: {}, StartedRulerFrom: Location.fields, UndoRulerPoint: {}, ClearedRuler: {}, ExitedRuler: {},
+  ToggledBigBoard: {}, ExitedBigBoard: {},
   Fitted: {}, ClickedLayers: {}, ClickedExport: {}, ToggledImagery: {}, DismissedMenu: {},
   RequestedHistoryExport: { format: Schema.Literals(["kml", "geojson"]), uid: Schema.optional(Schema.String) },
   SucceededHistoryExport: { format: Schema.Literals(["kml", "geojson"]) },
@@ -802,6 +1017,18 @@ const CopyAdminSecret = Command.make("admin/CopySecret", {
     }
   }))
 
+const CopyMgrs = Command.make("map/CopyMgrs", {
+  args: { mgrs: Schema.String }
+}, ({ mgrs }) =>
+  Effect.promise(async () => {
+    try {
+      await navigator.clipboard.writeText(mgrs)
+      return Message.CopiedMgrsDone({ mgrs, ok: true })
+    } catch {
+      return Message.CopiedMgrsDone({ mgrs, ok: false })
+    }
+  }))
+
 const CreatePoint = Command.make("map/CreatePoint", { args: { item: ShareRequest } }, ({ item }) => {
   const panel = "kind" in item ? "objects" : "points"
   return Effect.promise(() => postJson(`/map/api/${panel}`, item)).pipe(Effect.map((reason) =>
@@ -826,24 +1053,123 @@ function timestamp(h: WorkspaceHtml, seconds: number, zone: "local" | "utc" = "l
     .children(zone === "utc" ? utcLabel(seconds) : localLabel(seconds))
 }
 
-function inspectorHeading(h: WorkspaceHtml, title: string) {
+function svgElementToHtml(h: WorkspaceHtml, el: Element): View.Input<typeof Message.Type> {
+  const attrs: Record<string, string> = {}
+  for (const attr of Array.from(el.attributes)) {
+    attrs[attr.name] = attr.value
+  }
+  const children = Array.from(el.children)
+    .map((child) => svgElementToHtml(h, child))
+    .filter((child) => child !== null)
+  switch (el.tagName.toLowerCase()) {
+    case "svg": return h.svg.attrs(attrs).children(...children)
+    case "g": return h.g.attrs(attrs).children(...children)
+    case "path": return h.path.attrs(attrs)
+    case "rect": return h.rect.attrs(attrs)
+    case "polygon": return h.polygon.attrs(attrs)
+    case "polyline": return h.polyline.attrs(attrs)
+    case "line": return h.line.attrs(attrs)
+    case "circle": return h.circle.attrs(attrs)
+    case "ellipse": return h.ellipse.attrs(attrs)
+    default: return null
+  }
+}
+
+function renderCotSymbolView(h: WorkspaceHtml, cotType: string, options?: CotSymbolOptions) {
+  return svgElementToHtml(h, renderCotSymbol(cotType, options))
+}
+
+function copSummaryBadges(h: WorkspaceHtml, counts: CopCounts) {
+  return h.div.class("cop-summary").attr("role", "group").attr("aria-label", "COP summary counts").children(
+    h.span.class("cop-badge", "friendly").attr("data-cop-count", "friendly").attr("title", `Friendly: ${counts.friendly}`).children(
+      h.span.class("cop-badge-dot").attr("aria-hidden", "true"), `F ${counts.friendly}`
+    ),
+    h.span.class("cop-badge", "hostile").attr("data-cop-count", "hostile").attr("title", `Hostile: ${counts.hostile}`).children(
+      h.span.class("cop-badge-dot").attr("aria-hidden", "true"), `H ${counts.hostile}`
+    ),
+    h.span.class("cop-badge", "neutral").attr("data-cop-count", "neutral").attr("title", `Neutral: ${counts.neutral}`).children(
+      h.span.class("cop-badge-dot").attr("aria-hidden", "true"), `N ${counts.neutral}`
+    ),
+    h.span.class("cop-badge", "unknown").attr("data-cop-count", "unknown").attr("title", `Unknown: ${counts.unknown}`).children(
+      h.span.class("cop-badge-dot").attr("aria-hidden", "true"), `U ${counts.unknown}`
+    ),
+    h.span.class("cop-badge", "stale", counts.stale > 0 && "has-stale").attr("data-cop-count", "stale").attr("title", `Stale or overdue: ${counts.stale}`).children(
+      h.span.class("cop-badge-dot").attr("aria-hidden", "true"), `Stale ${counts.stale}`
+    )
+  )
+}
+
+function mgrsFact(h: WorkspaceHtml, latitude: number, longitude: number, label: string) {
+  const mgrs = latLonToMgrs(latitude, longitude, 5)
+  return h.div(
+    h.dt("MGRS"),
+    h.dd.class("coordinates", "inspector-mgrs-row").children(
+      h.span(mgrs),
+      h.button.class("control", "quiet", "inspector-copy-btn")
+        .attr("type", "button")
+        .attr("aria-label", `Copy MGRS for ${label}`)
+        .on("click", Message.ClickedCopyMgrs({ mgrs }))
+        .children("Copy")
+    )
+  )
+}
+
+function inspectorHeading(h: WorkspaceHtml, title: string, leading?: View.Input<typeof Message.Type>) {
   return h.div.class("inspector-heading").children(
-    h.h2(title),
+    h.h2.children(leading ?? null, h.span(title)),
     h.button.class("control", "quiet").on("click", Message.ClosedInspector()).children("Close")
   )
 }
 
 function trackDetails(h: WorkspaceHtml, track: Track, now: number) {
+  const cotType = track.cotType ?? ""
+  const aff = AFFILIATION_LABELS[classifyCotAffiliation(cotType)]
+  const dom = DOMAIN_LABELS[classifyCotDomain(cotType)]
+  const channels = track.channels ?? []
   return h.section.class("inspector").attr("aria-label", "Selected track").children(
-    inspectorHeading(h, track.label),
+    inspectorHeading(h, track.label, renderCotSymbolView(h, cotType, { size: 22, stale: !track.current, decorative: true })),
     h.dl.class("inspector-facts").children(
       h.div(h.dt("Status"), h.dd(track.current ? "Current" : "No current report")),
+      h.div(h.dt("Classification"), h.dd(dom === "Other" ? aff : `${aff} · ${dom}`)),
+      cotType && h.div(h.dt("CoT type"), h.dd.class("coordinates").children(cotType)),
+      channels.length > 0 && h.div(h.dt("Channels"), h.dd(channels.join(", "))),
+      mgrsFact(h, track.latitude, track.longitude, track.label),
       h.div(h.dt("Position"), h.dd.class("coordinates").children(`${track.latitude.toFixed(6)}, ${track.longitude.toFixed(6)}`)),
       h.div.class("time-fact").children(h.dt("Last report"),
         h.dd(timestamp(h, track.updatedAt), h.small(timestamp(h, track.updatedAt, "utc")), h.small(relativeLabel(track.updatedAt, now)))
       ),
       h.div.class("time-fact").children(h.dt("CoT stale"),
         h.dd(timestamp(h, track.staleAt), h.small(timestamp(h, track.staleAt, "utc"))))
+    ),
+    h.div.class("inspector-actions").children(
+      h.button.class("control").attr("type", "button")
+        .on("click", Message.StartedRulerFrom({ latitude: track.latitude, longitude: track.longitude }))
+        .children("Measure from here")
+    )
+  )
+}
+
+function emergencyDetails(h: WorkspaceHtml, emergency: Emergency, now: number) {
+  return h.section.class("inspector").attr("aria-label", "Selected emergency").children(
+    h.div.class("inspector-heading").children(
+      h.h2.children(h.span.class("emergency-badge").attr("aria-hidden", "true").children("!"), h.span(emergency.callsign)),
+      h.button.class("control", "quiet").on("click", Message.ClosedEmergencyInspector()).children("Close")
+    ),
+    h.dl.class("inspector-facts").children(
+      h.div(h.dt("Alert"), h.dd.class("emergency-type").children(emergency.emergencyType)),
+      h.div(h.dt("Channel"), h.dd(emergency.channel)),
+      h.div(h.dt("CoT type"), h.dd.class("coordinates").children(emergency.cotType)),
+      mgrsFact(h, emergency.latitude, emergency.longitude, emergency.callsign),
+      h.div(h.dt("Position"), h.dd.class("coordinates").children(`${emergency.latitude.toFixed(6)}, ${emergency.longitude.toFixed(6)}`)),
+      h.div.class("time-fact").children(h.dt("Activated"),
+        h.dd(timestamp(h, emergency.activatedAt), h.small(timestamp(h, emergency.activatedAt, "utc")), h.small(relativeLabel(emergency.activatedAt, now)))),
+      h.div.class("time-fact").children(h.dt("Expires"),
+        h.dd(timestamp(h, emergency.expiresAt), h.small(timestamp(h, emergency.expiresAt, "utc"))))
+    ),
+    h.div.class("inspector-actions").children(
+      h.button.class("control").attr("type", "button")
+        .on("click", Message.StartedRulerFrom({ latitude: emergency.latitude, longitude: emergency.longitude }))
+        .children("Measure from here")
     )
   )
 }
@@ -858,10 +1184,16 @@ function pointDetails(h: WorkspaceHtml, point: SharedPoint, confirmWithdraw: boo
       geometry ? h.div(h.dt("Type"), h.dd(label))
         : h.div(h.dt("Spot Map color"), h.dd(spotName(point.color ?? SPOTS[0].color))),
       h.div(h.dt("Channel"), h.dd(point.channel)),
+      mgrsFact(h, point.latitude, point.longitude, point.name),
       geometry && geometry.kind !== "location"
         ? h.div.class("geometry-fact").children(h.dt(geometry.kind === "route" ? "Waypoints" : "Vertices"), h.dd(coordinateList(h, geometry.vertices)))
         : h.div(h.dt("Position"), h.dd.class("coordinates").children(coordinates(point))),
       h.div.class("time-fact").children(h.dt("Expires"), h.dd(timestamp(h, point.expiresAt), h.small(timestamp(h, point.expiresAt, "utc"))))
+    ),
+    h.div.class("inspector-actions").children(
+      h.button.class("control").attr("type", "button")
+        .on("click", Message.StartedRulerFrom({ latitude: point.latitude, longitude: point.longitude }))
+        .children("Measure from here")
     ),
     point.mine && !point.canWithdraw && h.p.class("point-locked").children(`Send access to ${point.channel} is needed to withdraw`),
     (point.canWithdraw || withdrawing) && (confirmWithdraw || withdrawing
@@ -892,7 +1224,11 @@ function coordinateList(h: WorkspaceHtml, vertices: readonly Location[]) {
 const Interface = Html.component({
   name: "MapWorkspace",
   model: Schema.Struct({
-    ...Feed.fields, missedPolls: Schema.Number, query: Schema.String, panel: Panel, selection: Schema.NullOr(Selection), imagery: Schema.Boolean,
+    ...Feed.fields, missedPolls: Schema.Number, query: Schema.String,
+    channelFilter: Schema.String, affiliationFilter: AffiliationFilter, freshnessFilter: FreshnessFilter,
+    panel: Panel, selection: Schema.NullOr(Selection), selectedEmergency: Schema.NullOr(Schema.String),
+    cursor: CursorPosition, rulerActive: Schema.Boolean, rulerPoints: Schema.Array(Location), bigBoard: Schema.Boolean,
+    imagery: Schema.Boolean,
     menu: Schema.NullOr(Schema.Literals(["spot", "objects", "layers", "export"])), placement: Schema.NullOr(SpotColor), renaming: Schema.Boolean,
     now: Schema.Number, draft: Schema.NullOr(Draft), sending: Schema.Boolean, exportingHistory: Schema.Boolean,
     confirmWithdraw: Schema.Boolean, withdrawing: Schema.NullOr(Schema.String),
@@ -902,12 +1238,17 @@ const Interface = Html.component({
   message: Message
 }).make({
   init: () => ({
-    ...initial, missedPolls: 0, query: "", panel: "tracks", selection: null, imagery: true, now: Date.now(),
+    ...initial, missedPolls: 0, query: "",
+    channelFilter: "", affiliationFilter: "all", freshnessFilter: "all",
+    panel: "tracks", selection: null, selectedEmergency: null,
+    cursor: { latitude: 20, longitude: 0, source: "center" }, rulerActive: false, rulerPoints: [], bigBoard: false,
+    imagery: true, now: Date.now(),
     menu: null, placement: null, draft: null, renaming: false, sending: false, exportingHistory: false,
     confirmWithdraw: false, withdrawing: null, awaitingWithdrawalSnapshot: [], actionError: "", toast: "",
     workspace: "map", admin: initialAdminState
   }),
   update: {
+    ClockTick: ($, { now }) => $.evolve({ now }),
     Received: ($, value) => {
       const snapshot = value.sharing ?? null
       const isAdmin = value.status === "live" && Boolean(value.isAdmin)
@@ -922,10 +1263,21 @@ const Interface = Html.component({
         ...snapshot, points: snapshot.points.filter(({ uid }) => !awaitingWithdrawalSnapshot.includes(uid)),
         objects: snapshot.objects?.filter(({ uid }) => !awaitingWithdrawalSnapshot.includes(uid))
       }
+      const authorizedChannels = authorizedChannelList(value.channels, value.tracks)
+      const channelFilter = $.model.channelFilter && !authorizedChannels.includes($.model.channelFilter)
+        ? ""
+        : $.model.channelFilter
+      const visibleTracks = filterTracks(
+        value.tracks,
+        $.model.query,
+        channelFilter,
+        $.model.affiliationFilter,
+        $.model.freshnessFilter
+      )
       const previous = $.model.selection
       const point = previous && sharedItems(sharing).find(({ uid }) => uid === previous.id)
       const selectionVisible = previous?.panel === "tracks"
-        ? value.tracks.some(({ id }) => id === previous.id)
+        ? visibleTracks.some(({ id }) => id === previous.id)
         : Boolean(point)
       const selection = value.status === "offline" || selectionVisible ? previous : null
       // A draft is private. Losing a channel grant gates submission without
@@ -933,8 +1285,13 @@ const Interface = Html.component({
       const keepDraft = value.status !== "denied"
       const canPlace = value.status === "offline" || Boolean(sharing?.shareChannels.length)
       const emergencies = value.emergencies ?? []
+      const selectedEmergency = $.model.selectedEmergency && emergencies.some((e) => emergencyKey(e) === $.model.selectedEmergency)
+        ? $.model.selectedEmergency
+        : null
       let update = $.evolve({
-        tracks: value.tracks, emergencies, tiles: value.tiles, basemap: value.basemap, sharing, selection, awaitingWithdrawalSnapshot,
+        tracks: value.tracks, channels: value.channels ?? [], channelFilter,
+        emergencies, selectedEmergency,
+        tiles: value.tiles, basemap: value.basemap, sharing, selection, awaitingWithdrawalSnapshot,
         isAdmin,
         historyConfigured: value.status === "live" && Boolean(value.historyConfigured),
         workspace: lostAdmin ? "map" : $.model.workspace,
@@ -949,7 +1306,7 @@ const Interface = Html.component({
         renaming: keepDraft && $.model.renaming,
         confirmWithdraw: Boolean(point?.canWithdraw && $.model.confirmWithdraw)
       }).run(Draw.make({
-        tracks: value.tracks, emergencies, tiles: value.tiles, basemap: value.basemap,
+        tracks: visibleTracks, emergencies, tiles: value.tiles, basemap: value.basemap,
         selection, points: sharedItems(sharing)
       }))
       if (lostAdmin) update = update.run(SetMapVisibility.make({ hidden: false }))
@@ -965,22 +1322,26 @@ const Interface = Html.component({
       // while keeping the basemap loaded and any private draft intact.
       const { tiles, basemap, selection } = $.model
       return $.evolve({
-        tracks: [], emergencies: [], sharing: null, status: "offline", missedPolls, now: Date.now(),
+        tracks: [], channels: [], emergencies: [], selectedEmergency: null, sharing: null, status: "offline", missedPolls, now: Date.now(),
         confirmWithdraw: false
       }).run(Draw.make({ tracks: [], emergencies: [], tiles, basemap, selection, points: [] }))
     },
-    ClickedSharePoint: ($) => $.evolve({ menu: $.model.menu === "spot" ? null : "spot", placement: null, actionError: "" })
-      .run(PreviewPoint.make({ draft: null })),
-    ClickedShareObject: ($) => $.evolve({ menu: $.model.menu === "objects" ? null : "objects", placement: null, actionError: "" })
-      .run(PreviewPoint.make({ draft: null })),
+    ClickedSharePoint: ($) => $.evolve({
+      menu: $.model.menu === "spot" ? null : "spot", placement: null, actionError: "",
+      rulerActive: false, rulerPoints: []
+    }).run(PreviewPoint.make({ draft: null })).run(DrawRuler.make({ points: [], active: false })),
+    ClickedShareObject: ($) => $.evolve({
+      menu: $.model.menu === "objects" ? null : "objects", placement: null, actionError: "",
+      rulerActive: false, rulerPoints: []
+    }).run(PreviewPoint.make({ draft: null })).run(DrawRuler.make({ points: [], active: false })),
     ChoseObject: ($, { kind }) => {
       const channels = $.model.sharing?.shareChannels
       if (!channels?.length || $.model.draft) return $.model
       const now = Date.now()
       const draft = { kind, vertices: [], name: `${objectName(kind)} · ${localTime.format(now)}`,
         channel: channels.length === 1 ? channels[0] : "", lifetime: 3600 }
-      return $.evolve({ menu: null, placement: null, draft, now })
-        .run(PreviewPoint.make({ draft })).run(FocusCanvas.make({}))
+      return $.evolve({ menu: null, placement: null, draft, now, rulerActive: false, rulerPoints: [] })
+        .run(PreviewPoint.make({ draft })).run(DrawRuler.make({ points: [], active: false })).run(FocusCanvas.make({}))
     },
     UndoVertex: ($) => {
       const { draft, sending } = $.model
@@ -988,12 +1349,19 @@ const Interface = Html.component({
       const next = { ...draft, vertices: draft.vertices.slice(0, -1) }
       return $.evolve({ draft: next, actionError: "" }).run(PreviewPoint.make({ draft: next }))
     },
-    ChoseSpot: ($, { color }) => $.evolve({ menu: null, placement: color })
-      .run(PreviewPoint.make({ draft: null, placing: true })).run(FocusCanvas.make({})),
+    ChoseSpot: ($, { color }) => $.evolve({ menu: null, placement: color, rulerActive: false, rulerPoints: [] })
+      .run(PreviewPoint.make({ draft: null, placing: true })).run(DrawRuler.make({ points: [], active: false })).run(FocusCanvas.make({})),
     ClickedCancelShare: ($) => $.evolve({ draft: null, menu: null, placement: null, renaming: false, actionError: "" })
       .run(PreviewPoint.make({ draft: null })),
     PickedMapLocation: ($, { latitude, longitude }) => {
       const location = { latitude, longitude }
+      if ($.model.rulerActive) {
+        if (Math.abs(location.latitude) > 85.051129 || Math.abs(location.longitude) > 180 || $.model.rulerPoints.length >= 64) {
+          return $.model
+        }
+        const rulerPoints = [...$.model.rulerPoints, location]
+        return $.evolve({ rulerPoints, menu: null }).run(DrawRuler.make({ points: rulerPoints, active: true }))
+      }
       const { draft: current, placement, sharing, sending } = $.model
       const channels = sharing?.shareChannels
       if (current && current.kind !== "spot") {
@@ -1055,24 +1423,148 @@ const Interface = Html.component({
         objects: sharing.objects?.filter((point) => point.uid !== uid)
       }
       const selected = selection?.panel !== "tracks" && selection?.id === uid ? null : selection
+      const visibleTracks = filterTracks(
+        tracks,
+        $.model.query,
+        $.model.channelFilter,
+        $.model.affiliationFilter,
+        $.model.freshnessFilter
+      )
       return $.evolve({
         sharing: remaining, selection: selected, withdrawing: null, confirmWithdraw: false,
         awaitingWithdrawalSnapshot: [...awaitingWithdrawalSnapshot, uid], toast: `Withdrew ${name}.`
       }).run(Draw.make({
-        tracks, emergencies: emergencies ?? [], tiles, basemap, selection: selected, points: sharedItems(remaining)
+        tracks: visibleTracks, emergencies: emergencies ?? [], tiles, basemap, selection: selected, points: sharedItems(remaining)
       }))
         .run(DismissToast.make({}))
     },
     FailedWithdrawPoint: ($, { reason }) => $.evolve({ withdrawing: null, confirmWithdraw: false, actionError: reason }),
     DismissedToast: ($) => $.evolve({ toast: "" }),
-    Searched: ($, { query }) => $.evolve({ query, selection: null }).run(Focus.make({ selection: null })),
-    OpenedPanel: ($, { panel }) => $.evolve({ panel, selection: null, confirmWithdraw: false, actionError: "" })
+    Searched: ($, { query }) => {
+      const visibleTracks = filterTracks(
+        $.model.tracks,
+        query,
+        $.model.channelFilter,
+        $.model.affiliationFilter,
+        $.model.freshnessFilter
+      )
+      return $.evolve({ query, selection: null }).run(Draw.make({
+        tracks: visibleTracks, emergencies: $.model.emergencies ?? [],
+        tiles: $.model.tiles, basemap: $.model.basemap, selection: null, points: sharedItems($.model.sharing)
+      })).run(Focus.make({ selection: null }))
+    },
+    ChangedChannelFilter: ($, { value }) => {
+      const visibleTracks = filterTracks(
+        $.model.tracks,
+        $.model.query,
+        value,
+        $.model.affiliationFilter,
+        $.model.freshnessFilter
+      )
+      const selection = $.model.selection?.panel === "tracks" && !visibleTracks.some((t) => t.id === $.model.selection?.id)
+        ? null
+        : $.model.selection
+      return $.evolve({ channelFilter: value, selection }).run(Draw.make({
+        tracks: visibleTracks, emergencies: $.model.emergencies ?? [],
+        tiles: $.model.tiles, basemap: $.model.basemap, selection, points: sharedItems($.model.sharing)
+      }))
+    },
+    ChangedAffiliationFilter: ($, { value }) => {
+      const visibleTracks = filterTracks(
+        $.model.tracks,
+        $.model.query,
+        $.model.channelFilter,
+        value,
+        $.model.freshnessFilter
+      )
+      const selection = $.model.selection?.panel === "tracks" && !visibleTracks.some((t) => t.id === $.model.selection?.id)
+        ? null
+        : $.model.selection
+      return $.evolve({ affiliationFilter: value, selection }).run(Draw.make({
+        tracks: visibleTracks, emergencies: $.model.emergencies ?? [],
+        tiles: $.model.tiles, basemap: $.model.basemap, selection, points: sharedItems($.model.sharing)
+      }))
+    },
+    ChangedFreshnessFilter: ($, { value }) => {
+      const visibleTracks = filterTracks(
+        $.model.tracks,
+        $.model.query,
+        $.model.channelFilter,
+        $.model.affiliationFilter,
+        value
+      )
+      const selection = $.model.selection?.panel === "tracks" && !visibleTracks.some((t) => t.id === $.model.selection?.id)
+        ? null
+        : $.model.selection
+      return $.evolve({ freshnessFilter: value, selection }).run(Draw.make({
+        tracks: visibleTracks, emergencies: $.model.emergencies ?? [],
+        tiles: $.model.tiles, basemap: $.model.basemap, selection, points: sharedItems($.model.sharing)
+      }))
+    },
+    ClearedCopFilters: ($) => {
+      const visibleTracks = filterTracks($.model.tracks, "", "", "all", "all")
+      return $.evolve({
+        query: "", channelFilter: "", affiliationFilter: "all", freshnessFilter: "all"
+      }).run(Draw.make({
+        tracks: visibleTracks, emergencies: $.model.emergencies ?? [],
+        tiles: $.model.tiles, basemap: $.model.basemap, selection: $.model.selection, points: sharedItems($.model.sharing)
+      }))
+    },
+    OpenedPanel: ($, { panel }) => $.evolve({ panel, selection: null, selectedEmergency: null, confirmWithdraw: false, actionError: "" })
       .run(Focus.make({ selection: null })),
-    ClosedInspector: ($) => $.evolve({ selection: null, confirmWithdraw: false, actionError: "" }).run(Focus.make({ selection: null })),
+    ClosedInspector: ($) => $.evolve({ selection: null, selectedEmergency: null, confirmWithdraw: false, actionError: "" }).run(Focus.make({ selection: null })),
     Selected: ($, selection) => $.model.draft ? $.model : $.evolve({
-      panel: selection.panel, selection, menu: null, confirmWithdraw: false, actionError: ""
+      panel: selection.panel, selection, selectedEmergency: null, menu: null, confirmWithdraw: false, actionError: ""
     }).run(Focus.make({ selection })),
-    FocusedEmergency: ($, location) => $.evolve({ menu: null }).run(FocusEmergency.make(location)),
+    FocusedEmergency: ($, { key, latitude, longitude }) => $.evolve({
+      menu: null,
+      selectedEmergency: key,
+      selection: null,
+      panel: "tracks"
+    }).run(Focus.make({ selection: null })).run(FocusEmergency.make({ latitude, longitude })),
+    ClosedEmergencyInspector: ($) => $.evolve({ selectedEmergency: null }),
+    CursorMoved: ($, cursor) => $.evolve({ cursor }),
+    ClickedCopyMgrs: ($, { mgrs }) => $.evolve({}).run(CopyMgrs.make({ mgrs })),
+    CopiedMgrsDone: ($, { mgrs, ok }) => $.evolve({
+      toast: ok ? `Copied MGRS ${mgrs}.` : `Clipboard unavailable. MGRS: ${mgrs}`
+    }).run(DismissToast.make({})),
+    ClickedRuler: ($) => {
+      if ($.model.rulerActive) {
+        return $.evolve({ rulerActive: false, rulerPoints: [] })
+          .run(DrawRuler.make({ points: [], active: false }))
+      }
+      return $.evolve({
+        rulerActive: true, menu: null, placement: null, draft: null, renaming: false, actionError: ""
+      }).run(PreviewPoint.make({ draft: null, placing: false }))
+        .run(DrawRuler.make({ points: $.model.rulerPoints, active: true }))
+        .run(FocusCanvas.make({}))
+    },
+    StartedRulerFrom: ($, location) => {
+      const rulerPoints = [location]
+      return $.evolve({
+        rulerActive: true, rulerPoints, menu: null, placement: null, draft: null, renaming: false, actionError: ""
+      }).run(PreviewPoint.make({ draft: null, placing: false }))
+        .run(DrawRuler.make({ points: rulerPoints, active: true }))
+        .run(FocusCanvas.make({}))
+    },
+    UndoRulerPoint: ($) => {
+      const rulerPoints = $.model.rulerPoints.slice(0, -1)
+      return $.evolve({ rulerPoints }).run(DrawRuler.make({ points: rulerPoints, active: $.model.rulerActive }))
+    },
+    ClearedRuler: ($) => $.evolve({ rulerPoints: [] })
+      .run(DrawRuler.make({ points: [], active: $.model.rulerActive })),
+    ExitedRuler: ($) => $.evolve({ rulerActive: false, rulerPoints: [] })
+      .run(DrawRuler.make({ points: [], active: false })),
+    ToggledBigBoard: ($) => {
+      const next = !$.model.bigBoard
+      if (next) {
+        return $.evolve({
+          bigBoard: true, menu: null, placement: null, draft: null, renaming: false, actionError: ""
+        }).run(PreviewPoint.make({ draft: null, placing: false })).run(SetBigBoard.make({ enabled: true }))
+      }
+      return $.evolve({ bigBoard: false }).run(SetBigBoard.make({ enabled: false }))
+    },
+    ExitedBigBoard: ($) => $.evolve({ bigBoard: false }).run(SetBigBoard.make({ enabled: false })),
     Fitted: ($) => $.evolve({ menu: null }).run(Fit.make({})),
     ClickedLayers: ($) => $.evolve({ menu: $.model.menu === "layers" ? null : "layers", placement: null })
       .run(PreviewPoint.make({ draft: $.model.draft })),
@@ -1091,8 +1583,19 @@ const Interface = Html.component({
       exportingHistory: false,
       actionError: reason
     }),
-    DismissedMenu: ($) => $.evolve({ menu: null, placement: null })
-      .run(PreviewPoint.make({ draft: $.model.draft })),
+    DismissedMenu: ($) => {
+      if ($.model.menu !== null || $.model.placement !== null) {
+        return $.evolve({ menu: null, placement: null }).run(PreviewPoint.make({ draft: $.model.draft }))
+      }
+      if ($.model.rulerActive || $.model.rulerPoints.length > 0) {
+        return $.evolve({ rulerActive: false, rulerPoints: [] })
+          .run(DrawRuler.make({ points: [], active: false }))
+      }
+      if ($.model.bigBoard) {
+        return $.evolve({ bigBoard: false }).run(SetBigBoard.make({ enabled: false }))
+      }
+      return $.model
+    },
     ToggledImagery: ($) => {
       const enabled = !$.model.imagery
       return $.evolve({ imagery: enabled }).run(LayerStyle.make({ enabled }))
@@ -1101,12 +1604,19 @@ const Interface = Html.component({
       if (workspace === "admin" && !$.model.isAdmin) return $.model
       if (workspace === $.model.workspace) return $.model
       if (workspace === "admin") {
-        return $.evolve({
+        let update = $.evolve({
           workspace: "admin",
           menu: null,
           placement: null,
+          bigBoard: false,
+          rulerActive: false,
+          rulerPoints: [],
           admin: { ...$.model.admin, loading: true, error: "", errorSticky: false }
-        }).run(SetMapVisibility.make({ hidden: true })).run(LoadAdminData.make({ auditFilter: $.model.admin.auditFilter }))
+        }).run(SetMapVisibility.make({ hidden: true }))
+          .run(DrawRuler.make({ points: [], active: false }))
+          .run(LoadAdminData.make({ auditFilter: $.model.admin.auditFilter }))
+        if ($.model.bigBoard) update = update.run(SetBigBoard.make({ enabled: false }))
+        return update
       }
       return $.evolve({
         workspace: "map",
@@ -1554,6 +2064,9 @@ const Interface = Html.component({
         }
       }))
     )),
+    Subscription.make("clock", null, () => Stream.tick("1 second").pipe(
+      Stream.map(() => Message.ClockTick({ now: Date.now() }))
+    )),
     Subscription.make("admin-refresh", null, () => Stream.tick("5 seconds").pipe(
       Stream.map(() => Message.AdminTick())
     )),
@@ -1565,39 +2078,63 @@ const Interface = Html.component({
       .pipe(Stream.map(({ detail }) => Message.PickedMapLocation(detail)))),
     Subscription.make("draft-moved", null, () => Stream.fromEventListener<CustomEvent<typeof Location.Type>>(window, "draft-moved")
       .pipe(Stream.map(({ detail }) => Message.MovedDraft(detail)))),
-    Subscription.make("emergency-focused", null, () => Stream.fromEventListener<CustomEvent<typeof Location.Type>>(window, "emergency-focused")
+    Subscription.make("cursor-moved", null, () => Stream.fromEventListener<CustomEvent<CursorPosition>>(window, "cursor-moved")
+      .pipe(Stream.map(({ detail }) => Message.CursorMoved(detail)))),
+    Subscription.make("emergency-focused", null, () => Stream.fromEventListener<CustomEvent<{ key: string, latitude: number, longitude: number }>>(window, "emergency-focused")
       .pipe(Stream.map(({ detail }) => Message.FocusedEmergency(detail))))
   ],
   view: (h, model) => {
     const { sharing, selection, draft, panel } = model
     const emergencies = model.emergencies ?? []
-    const visibleTracks = ordered(model.tracks.filter((t) => t.label.toLowerCase().includes(model.query.trim().toLowerCase())))
+    const authorizedChannels = authorizedChannelList(model.channels, model.tracks)
+    const copCounts = computeCopCounts(model.tracks, model.channelFilter)
+    const visibleTracks = filterTracks(
+      model.tracks,
+      model.query,
+      model.channelFilter,
+      model.affiliationFilter,
+      model.freshnessFilter
+    )
+    const hasActiveFilters = Boolean(
+      model.query.trim() || model.channelFilter || model.affiliationFilter !== "all" || model.freshnessFilter !== "all"
+    )
     const sharedPoints = [...(sharing?.points ?? [])].sort((a, b) => a.expiresAt - b.expiresAt)
-    const track = selection?.panel === "tracks" && model.tracks.find(({ id }) => id === selection.id)
+    const track = selection?.panel === "tracks" && visibleTracks.find(({ id }) => id === selection.id)
+    const selectedEmergencyObj = model.selectedEmergency
+      ? emergencies.find((e) => emergencyKey(e) === model.selectedEmergency) ?? null
+      : null
     const objects = [...sharing?.objects ?? []].sort((a, b) => a.expiresAt - b.expiresAt)
     const listed = panel === "objects" ? objects : sharedPoints
     const point = panel !== "tracks" && selection?.panel === panel && listed.find(({ uid }) => uid === selection.id)
     const sharedLabel = panel === "objects" ? "Shared objects" : "Shared points"
-    const lapsed = model.tracks.filter((t) => !t.current).length
+    const lapsed = visibleTracks.filter((t) => !t.current).length
     const channels = sharing?.shareChannels ?? []
     const objectDraft = draft && draft.kind !== "spot" ? OBJECT_TYPES[draft.kind] : null
     const expiry = draft && draftExpiry(model.now, draft)
     const canShare = draft !== null && channels.includes(draft.channel)
     const placement = channels.length > 0 ? model.placement : null
-    const pickerOpen = channels.length > 0 && model.menu === "spot"
-    const objectPickerOpen = channels.length > 0 && model.menu === "objects"
+    const pickerOpen = !model.bigBoard && channels.length > 0 && model.menu === "spot"
+    const objectPickerOpen = !model.bigBoard && channels.length > 0 && model.menu === "objects"
     const layersOpen = model.menu === "layers"
-    const exportOpen = Boolean(model.historyConfigured) && model.status === "live" && model.menu === "export"
+    const exportOpen = !model.bigBoard && Boolean(model.historyConfigured) && model.status === "live" && model.menu === "export"
     const layerName = model.basemap?.name ?? (model.tiles ? "Server imagery" : null)
     const withdrawing = model.withdrawing !== null
     const pending = model.sending ? "Sharing…" : withdrawing ? "Withdrawing…" : null
     const showPendingToast = pending && (model.sending ? !draft : !point || point.uid !== model.withdrawing)
 
     const inAdmin = model.workspace === "admin" && Boolean(model.isAdmin)
+    const inBigBoard = !inAdmin && model.bigBoard
+    const zuluDtg = formatZuluDtg(new Date(model.now))
+    const cursorMgrs = latLonToMgrs(model.cursor.latitude, model.cursor.longitude, 5)
+    const rulerMeasurement = measurePolyline(model.rulerPoints)
+    const rulerOpen = model.rulerActive || model.rulerPoints.length > 0
 
-    return h.div.class("interface-frame", inAdmin && "admin-active").children(
+    return h.div.class("interface-frame", inAdmin && "admin-active", inBigBoard && "big-board-active").children(
       h.header.class("top-bar").children(
-        h.div.class("brand").children(h.span.class("brand-mark").attr("aria-hidden", "true").children(h.span()), h.span("Rusty TAK")),
+        h.div.class("brand").children(
+          h.span.class("brand-mark").attr("aria-hidden", "true").children(h.span()),
+          h.span.class("brand-name").children("Rusty TAK")
+        ),
         model.isAdmin
           ? h.nav.class("workspace-nav").attr("aria-label", "Workspace").children(
             h.button.attr("aria-current", !inAdmin ? "page" : "false")
@@ -1606,9 +2143,16 @@ const Interface = Html.component({
               .on("click", Message.SwitchedWorkspace({ workspace: "admin" })).children("Admin")
           )
           : h.h1("Live map"),
-        h.div.class("link-status", model.status).attr("role", "status").children(
-          h.span.class("status-light"),
-          model.status === "live" ? "Connected" : model.status === "denied" ? "Access denied" : "Reconnecting"
+        h.div.class("top-bar-status").children(
+          h.time.class("zulu-clock")
+            .attr("datetime", new Date(model.now).toISOString())
+            .attr("aria-label", `Zulu time ${zuluDtg}`)
+            .attr("title", "UTC Date-Time Group (DDHHMMZ MON YY)")
+            .children(zuluDtg),
+          h.div.class("link-status", model.status).attr("role", "status").children(
+            h.span.class("status-light"),
+            model.status === "live" ? "Connected" : model.status === "denied" ? "Access denied" : "Reconnecting"
+          )
         )
       ),
       inAdmin && renderAdminWorkspace(
@@ -1657,7 +2201,7 @@ const Interface = Html.component({
           clearAuditFilters: () => Message.AdminClearedAuditFilters()
         }
       ),
-      !inAdmin && h.aside.class("workspace-rail", draft !== null && "draft-active").attr("aria-label", "Map items").children(
+      !inAdmin && !inBigBoard && h.aside.class("workspace-rail", draft !== null && "draft-active").attr("aria-label", "Map items").children(
         !draft && h.nav.class("workspace-panels").attr("aria-label", "Browse map items").children(
           h.button.attr("aria-pressed", `${panel === "tracks"}`).on("click", Message.OpenedPanel({ panel: "tracks" }))
             .children("Tracks", h.span.class("panel-count").attr("aria-hidden", "true").children(String(model.tracks.length))),
@@ -1670,7 +2214,36 @@ const Interface = Html.component({
         ),
         !draft && panel === "tracks" && h.div.class("rail-search").children(
           h.input.attr("type", "search").class("field").attr("placeholder", "Search tracks").attr("aria-label", "Search tracks")
-            .value(model.query).on("input", ({ value }) => Message.Searched({ query: value }))
+            .value(model.query).on("input", ({ value }) => Message.Searched({ query: value })),
+          copSummaryBadges(h, copCounts),
+          h.div.class("cop-filters").attr("role", "group").attr("aria-label", "COP track filters").children(
+            h.select.class("field", "cop-filter-select").attr("aria-label", "Filter by channel")
+              .on("change", ({ value }) => Message.ChangedChannelFilter({ value })).children(
+                h.option.attr("value", "").selected(model.channelFilter === "").children("All ch"),
+                ...authorizedChannels.map((ch) =>
+                  h.option.attr("value", ch).selected(model.channelFilter === ch).children(ch))
+              ),
+            h.select.class("field", "cop-filter-select").attr("aria-label", "Filter by affiliation")
+              .on("change", ({ value }) => Message.ChangedAffiliationFilter({ value: value as AffiliationFilter })).children(
+                h.option.attr("value", "all").selected(model.affiliationFilter === "all").children("All aff"),
+                h.option.attr("value", "friendly").selected(model.affiliationFilter === "friendly").children("Friendly"),
+                h.option.attr("value", "hostile").selected(model.affiliationFilter === "hostile").children("Hostile"),
+                h.option.attr("value", "neutral").selected(model.affiliationFilter === "neutral").children("Neutral"),
+                h.option.attr("value", "unknown").selected(model.affiliationFilter === "unknown").children("Unknown"),
+                h.option.attr("value", "other").selected(model.affiliationFilter === "other").children("Other")
+              ),
+            h.select.class("field", "cop-filter-select").attr("aria-label", "Filter by freshness")
+              .on("change", ({ value }) => Message.ChangedFreshnessFilter({ value: value as FreshnessFilter })).children(
+                h.option.attr("value", "all").selected(model.freshnessFilter === "all").children("All"),
+                h.option.attr("value", "live").selected(model.freshnessFilter === "live").children("Live"),
+                h.option.attr("value", "stale").selected(model.freshnessFilter === "stale").children("Stale")
+              )
+          ),
+          hasActiveFilters && h.div.class("cop-filter-meta").children(
+            h.span(`Showing ${visibleTracks.length} of ${model.tracks.length}`),
+            h.button.class("control", "quiet", "cop-filter-reset").attr("type", "button")
+              .on("click", Message.ClearedCopFilters()).children("Reset filters")
+          )
         ),
         h.div.class("rail-content").children(
           model.actionError && h.p.class("action-error").attr("role", "alert").children(model.actionError),
@@ -1732,23 +2305,39 @@ const Interface = Html.component({
             )
           ),
           !draft && panel === "tracks" && h.section.attr("aria-label", "Tracks").children(
+            selectedEmergencyObj && emergencyDetails(h, selectedEmergencyObj, model.now),
             track && trackDetails(h, track, model.now),
             lapsed > 0 && h.p.class("lapsed-summary").children(`${lapsed} without a current report`),
             h.div.class("item-list").children(
               visibleTracks.length === 0 && h.p.class("empty").children(model.tracks.length ? "No matching tracks" : "No visible tracks"),
-              ...visibleTracks.map((track) => h.button
-                .class("item-row", "track-row", !track.current && "aged")
-                .attr("aria-pressed", `${selection?.panel === "tracks" && selection.id === track.id}`)
-                .on("click", Message.Selected({ panel: "tracks", id: track.id }))
-                .children(
-                  h.span.class("item-symbol", "track-icon").attr("aria-hidden", "true").children(track.current ? "◆" : "◇"),
-                  h.span.class("item-body").children(
-                    h.strong(track.label),
-                    track.current
-                      ? h.small.class("coordinates").children(`${track.latitude.toFixed(4)}, ${track.longitude.toFixed(4)}`)
-                      : h.small.class("last-report").children(h.span("No current report"), timestamp(h, track.updatedAt))
+              ...visibleTracks.map((track) => {
+                const cotType = track.cotType ?? ""
+                const affiliation = classifyCotAffiliation(cotType)
+                const chLabel = track.channels?.length ? track.channels.join(", ") : ""
+                return h.button
+                  .class("item-row", "track-row", !track.current && "aged")
+                  .attr("data-affiliation", affiliation)
+                  .attr("aria-pressed", `${selection?.panel === "tracks" && selection.id === track.id}`)
+                  .on("click", Message.Selected({ panel: "tracks", id: track.id }))
+                  .children(
+                    h.span.class("item-symbol", "track-icon").attr("aria-hidden", "true").children(
+                      renderCotSymbolView(h, cotType, { size: 22, stale: !track.current, decorative: true })
+                    ),
+                    h.span.class("item-body").children(
+                      h.strong(track.label),
+                      track.current
+                        ? h.small.class("coordinates").children(
+                          latLonToMgrs(track.latitude, track.longitude, 5),
+                          chLabel && " · ",
+                          chLabel && h.span.class("cop-channel-pill").children(chLabel)
+                        )
+                        : h.small.class("last-report").children(
+                          h.span("No current report"),
+                          timestamp(h, track.updatedAt)
+                        )
+                    )
                   )
-                ))
+              })
             )
           ),
           !draft && panel !== "tracks" && h.section.attr("aria-label", sharedLabel).children(
@@ -1772,7 +2361,7 @@ const Interface = Html.component({
           )
         )
       ),
-      !inAdmin && h.div.class("map-tools", (placement !== null || (draft !== null && draft.kind !== "spot")) && "placing").children(
+      !inAdmin && h.div.class("map-tools", (placement !== null || model.rulerActive || (draft !== null && draft.kind !== "spot")) && "placing").children(
         emergencies.length > 0 && h.section
           .class("emergency-banner")
           .attr("role", "alert")
@@ -1789,6 +2378,7 @@ const Interface = Html.component({
                 .attr("type", "button")
                 .attr("aria-label", `Focus emergency ${emergency.emergencyType} from ${emergency.callsign} on ${emergency.channel}`)
                 .on("click", Message.FocusedEmergency({
+                  key: emergencyKey(emergency),
                   latitude: emergency.latitude,
                   longitude: emergency.longitude
                 }))
@@ -1800,13 +2390,21 @@ const Interface = Html.component({
                   ),
                   h.span.class("emergency-item-meta").children(
                     timestamp(h, emergency.activatedAt),
-                    h.span.class("coordinates").children(`${emergency.latitude.toFixed(4)}, ${emergency.longitude.toFixed(4)}`)
+                    h.span.class("coordinates").children(latLonToMgrs(emergency.latitude, emergency.longitude, 5))
                   )
                 ))
             )
           ),
+        inBigBoard && h.section.class("big-board-strip").attr("aria-label", "Big Board COP summary").children(
+          copSummaryBadges(h, copCounts),
+          model.channelFilter
+            ? h.span.class("big-board-channel-tag").children(`CH ${model.channelFilter}`)
+            : authorizedChannels.length > 0 && h.span.class("big-board-channel-tag").children(
+              `${authorizedChannels.length} ${authorizedChannels.length === 1 ? "CH" : "CHS"}`
+            )
+        ),
         h.div.class("map-toolbar").attr("role", "group").attr("aria-label", "Map tools").children(
-          channels.length > 0 && !draft && h.div.class("toolbar-group").children(
+          !inBigBoard && channels.length > 0 && !draft && h.div.class("toolbar-group").children(
             h.button.class("control", "primary").attr("aria-expanded", `${pickerOpen}`)
               .on("click", Message.ClickedSharePoint())
               .children(h.span.class("control-symbol").attr("aria-hidden", "true").children("+"), "Share a point"),
@@ -1819,7 +2417,7 @@ const Interface = Html.component({
               )
             )
           ),
-          sharing?.objects && channels.length > 0 && !draft && h.div.class("toolbar-group").children(
+          !inBigBoard && sharing?.objects && channels.length > 0 && !draft && h.div.class("toolbar-group").children(
             h.button.class("control", "object-picker").attr("aria-expanded", `${objectPickerOpen}`)
               .attr("aria-label", "Share an object").attr("title", "Share an object")
               .on("click", Message.ClickedShareObject()).children(
@@ -1836,6 +2434,8 @@ const Interface = Html.component({
           h.button.class("control").attr("aria-label", "Fit to map items").on("click", Message.Fitted()).children(
             h.span.class("control-symbol").attr("aria-hidden", "true").children("⤢"), "Fit"
           ),
+          !draft && h.button.class("control").attr("type", "button").attr("aria-pressed", `${model.rulerActive}`)
+            .on("click", Message.ClickedRuler()).children("Ruler"),
           h.div.class("toolbar-group").children(
             h.button.class("control").attr("aria-expanded", `${layersOpen}`)
               .on("click", Message.ClickedLayers()).children("Layers", h.span.class("chevron").attr("aria-hidden", "true")),
@@ -1849,7 +2449,7 @@ const Interface = Html.component({
                 : h.p.class("empty").children("No basemap configured")
             )
           ),
-          model.historyConfigured && model.status === "live" && !draft && h.div.class("toolbar-group").children(
+          !inBigBoard && model.historyConfigured && model.status === "live" && !draft && h.div.class("toolbar-group").children(
             h.button.class("control").attr("aria-expanded", `${exportOpen}`)
               .disabled(model.exportingHistory)
               .on("click", Message.ClickedExport()).children("Export", h.span.class("chevron").attr("aria-hidden", "true")),
@@ -1862,18 +2462,65 @@ const Interface = Html.component({
                   .on("click", Message.RequestedHistoryExport({ format: "geojson" })).children("Export GeoJSON")
               )
             )
+          ),
+          !draft && h.button.class("control").attr("type", "button").attr("aria-pressed", `${inBigBoard}`)
+            .on("click", Message.ToggledBigBoard()).children(inBigBoard ? "Exit Big Board" : "Big Board")
+        ),
+        rulerOpen && h.section.class("ruler-panel").attr("aria-label", "Distance and bearing ruler").children(
+          h.div.class("ruler-header").children(
+            h.strong("Distance & bearing"),
+            h.span.class("panel-count").children(`${model.rulerPoints.length} ${model.rulerPoints.length === 1 ? "pt" : "pts"}`)
+          ),
+          model.rulerPoints.length === 0 && h.p.class("ruler-hint").children(
+            "Click or tap the map to place the start point. Press Enter for map center, Esc to exit."
+          ),
+          model.rulerPoints.length === 1 && h.p.class("ruler-hint").children(
+            `Origin: ${latLonToMgrs(model.rulerPoints[0].latitude, model.rulerPoints[0].longitude, 5)}. Click another point to measure.`
+          ),
+          rulerMeasurement.lastLeg && h.dl.class("ruler-metrics").children(
+            h.div(
+              h.dt(rulerMeasurement.legCount > 1 ? "Total distance" : "Distance"),
+              h.dd(`${formatDistanceMeters(rulerMeasurement.totalMeters)} · ${rulerMeasurement.totalKilometers.toFixed(2)} km · ${rulerMeasurement.totalNauticalMiles.toFixed(2)} nm`)
+            ),
+            rulerMeasurement.legCount > 1 && h.div(
+              h.dt("Last leg"),
+              h.dd(`${formatDistanceMeters(rulerMeasurement.lastLeg.meters)} · ${rulerMeasurement.lastLeg.kilometers.toFixed(2)} km · ${rulerMeasurement.lastLeg.nauticalMiles.toFixed(2)} nm`)
+            ),
+            h.div(
+              h.dt("True azimuth"),
+              h.dd(formatAzimuth(rulerMeasurement.lastLeg.degrees, rulerMeasurement.lastLeg.natoMils))
+            )
+          ),
+          h.div.class("ruler-actions").children(
+            model.rulerPoints.length > 0 && h.button.class("control", "quiet").attr("type", "button")
+              .on("click", Message.UndoRulerPoint()).children("Undo"),
+            model.rulerPoints.length > 0 && h.button.class("control", "quiet").attr("type", "button")
+              .on("click", Message.ClearedRuler()).children("Clear"),
+            h.button.class("control").attr("type", "button")
+              .on("click", Message.ExitedRuler()).children("Done")
           )
         ),
-        placement !== null && h.div.class("map-instruction").children(
+        !inBigBoard && placement !== null && h.div.class("map-instruction").children(
           h.span.attr("role", "status").children(
             `Click or tap the map to drop a ${spotName(placement).toLowerCase()} pin. Press Enter on the map to place it at the center.`),
           h.button.class("control", "quiet").on("click", Message.ClickedCancelShare()).children("Cancel")
         ),
-        draft && h.p.class("map-instruction").children(draft.kind === "spot"
+        !inBigBoard && draft && h.p.class("map-instruction").children(draft.kind === "spot"
           ? "Drag the pin or use the arrow keys to adjust"
           : draft.kind === "location"
             ? "Click or tap to set the location. Press Enter on the map to use its center."
             : `Click or tap to add ${objectDraft?.vertices}. Press Enter on the map to add one at the center.`)
+      ),
+      !inAdmin && h.div.class("map-hud").attr("aria-label", "Map coordinates HUD").children(
+        h.button.class("mgrs-hud-button").attr("type", "button")
+          .attr("aria-label", `Copy MGRS coordinate ${cursorMgrs}`)
+          .on("click", Message.ClickedCopyMgrs({ mgrs: cursorMgrs }))
+          .children(
+            h.span.class("mgrs-hud-tag").children("MGRS"),
+            h.span.class("mgrs-hud-value").children(cursorMgrs),
+            h.span.class("mgrs-hud-latlon").children(`${model.cursor.latitude.toFixed(5)}, ${model.cursor.longitude.toFixed(5)}`),
+            h.span.class("mgrs-hud-copy").attr("aria-hidden", "true").children("Copy")
+          )
       ),
       h.div.class("workspace-toasts").attr("role", "status").attr("aria-atomic", "true").children(
         showPendingToast
