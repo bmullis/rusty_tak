@@ -16,7 +16,8 @@ import {
 } from "./admin"
 import type { ExpressionSpecification, GeoJSONSource } from "maplibre-gl"
 import {
-  AFFILIATION_LABELS, DOMAIN_LABELS, classifyCotAffiliation, classifyCotDomain, describeCotSymbol, renderCotSymbol
+  AFFILIATION_LABELS, DOMAIN_LABELS, classifyCotAffiliation, classifyCotDomain, describeCotSymbol,
+  getCotSymbolRenderer, renderCotSymbol
 } from "./cot_symbol"
 import type { CotAffiliation, CotSymbolOptions } from "./cot_symbol"
 import { formatZuluDtg, latLonToMgrs, measurePolyline } from "./mgrs"
@@ -163,8 +164,10 @@ function relativeLabel(seconds: number, now: number) {
   if (magnitude < 86400) return relativeTime.format(Math.round(difference / 3600), "hour")
   return relativeTime.format(Math.round(difference / 86400), "day")
 }
-const markerName = (track: Track) =>
-  `Select ${track.label} on map${track.current ? "" : ", no current report"}, ${describeCotSymbol(track.cotType ?? "")}`
+const markerName = (track: Track) => {
+  const describe = getCotSymbolRenderer().describe ?? describeCotSymbol
+  return `Select ${track.label} on map${track.current ? "" : ", no current report"}, ${describe(track.cotType ?? "")}`
+}
 
 function authorizedChannelList(channels: readonly string[] | undefined, list: readonly Track[]): string[] {
   const set = new Set<string>(channels ?? [])

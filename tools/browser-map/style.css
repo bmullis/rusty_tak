@@ -643,9 +643,9 @@ time, .coordinates, .panel-count { font-variant-numeric: tabular-nums; }
   gap: 6px;
 }
 .inspector-copy-btn {
-  min-height: 32px;
-  padding: 2px 8px;
-  font-size: 11px;
+  min-height: var(--control-height);
+  padding: 0 10px;
+  font-size: var(--text-caption);
 }
 /* MapLibre's built-in navigation and attribution share the application surfaces. */
 #map .maplibregl-ctrl-group,

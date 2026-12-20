@@ -222,6 +222,7 @@ def run_cop_checks(scenario, channel):
         expect(track_inspector).to_contain_text("12S WD 91979 73839")
         expect(track_inspector).to_contain_text("Friendly · Air")
         expect(track_inspector).to_contain_text("a-f-A-M-F")
+        assert_min_target_height(track_inspector.locator(".inspector-copy-btn"), "desktop inspector Copy MGRS button")
         expect(track_inspector.get_by_role("button", name="Measure from here")).to_be_visible()
 
         # Shared point inspector MGRS
