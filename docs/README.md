@@ -12,7 +12,7 @@ Documentation for operating, developing, and verifying Rusty TAK.
 - [CoT track history & KML/GeoJSON export](track-history.md) — Opt-in SQLite WAL track history (`--history-store`), persisted retention, channel-scoped `/map/api/history` export, and CLI export/prune.
 - [Channel-scoped video feed catalog (`/Marti/vcm`)](video-feeds.md) — Opt-in SQLite WAL video feed catalog (`--video-store`), mTLS `/Marti/vcm` ATAK discovery with directional channel isolation, Admin Console management, and CLI subcommands.
 - [Persistent active emergency alerts](emergencies.md) — Opt-in SQLite WAL emergency persistence (`--emergency-store`, `--emergency-max-age-secs`), late-joiner mTLS replay, channel-scoped cancellation, `/map/api/emergencies`, and accessible browser map alert banner.
-- [Operator Admin Console](browser-admin.md) — Integrated `Map | Admin` browser console (`@effect/ui`) and legacy standalone `rusty-tak admin` listener.
+- [Operator Admin Console](browser-admin.md) — Integrated `Map | Admin` browser console (`@effect/ui`) with mTLS authentication and SQLite admin roles.
 - [Authenticated browser map](../tools/browser-map/README.md) — Running the live browser map with your own devices, offline basemaps, and shared objects.
 - [Certificate enrollment and renewal](enrollment.md) — Marti-compatible CSR signing, renewal, and one-time enrollment grants.
 - [Missions](missions.md) — Mission creation, subscriptions, channel binding, and reconnect change sync.
