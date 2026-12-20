@@ -1,11 +1,17 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import {
+  buildRangeRingPolygon,
+  destinationPoint,
   distanceAndBearing,
+  formatRangeRadius,
   formatZuluDtg,
+  formatZuluTime,
   latLonToMgrs,
-  measurePolyline
+  measurePolyline,
+  parseRangeRadii
 } from "./mgrs.ts"
+import { computePlaybackFrame } from "./playback.ts"
 import {
   classifyCotAffiliation,
   classifyCotDomain,
@@ -57,12 +63,16 @@ describe("latLonToMgrs", () => {
   })
 })
 
-describe("formatZuluDtg", () => {
-  it("formats UTC dates as DDHHMMZ MON YY", () => {
+describe("formatZuluDtg & formatZuluTime", () => {
+  it("formats UTC dates as DDHHMMZ MON YY and HH:MM:SSZ", () => {
     assert.equal(formatZuluDtg(new Date("2026-12-20T13:05:42Z")), "201305Z DEC 26")
     assert.equal(formatZuluDtg(new Date("2026-01-03T00:00:00Z")), "030000Z JAN 26")
     assert.equal(formatZuluDtg(new Date("2030-07-09T23:59:59Z")), "092359Z JUL 30")
     assert.equal(formatZuluDtg(new Date(Number.NaN)), "-- ----Z --- --")
+
+    assert.equal(formatZuluTime(new Date("2026-12-20T13:05:42Z")), "13:05:42Z")
+    assert.equal(formatZuluTime(new Date("2026-01-03T00:00:00Z")), "00:00:00Z")
+    assert.equal(formatZuluTime(new Date(Number.NaN)), "--:--:--Z")
   })
 })
 
@@ -192,5 +202,104 @@ describe("cot_symbol classification & pluggable renderer", () => {
     } finally {
       setCotSymbolRenderer(original)
     }
+  })
+})
+
+describe("destinationPoint, buildRangeRingPolygon & radii parsing", () => {
+  it("round-trips destinationPoint against distanceAndBearing on cardinal headings", () => {
+    const originLat = 35.003
+    const originLon = -109.992
+    for (const [bearing, distance] of [
+      [0, 500],
+      [90, 1000],
+      [180, 5000],
+      [270, 2500],
+      [45, 10000]
+    ] as const) {
+      const dest = destinationPoint(originLat, originLon, distance, bearing)
+      const measured = distanceAndBearing(originLat, originLon, dest.latitude, dest.longitude)
+      assert.ok(
+        Math.abs(measured.meters - distance) < 1.0,
+        `bearing=${bearing} expected=${distance} got=${measured.meters}`
+      )
+      const deltaDeg = Math.abs(((measured.degrees - bearing + 540) % 360) - 180)
+      assert.ok(deltaDeg < 0.05, `bearing=${bearing} got=${measured.degrees}`)
+    }
+
+    // Zero or negative distance returns start point unchanged
+    assert.deepEqual(destinationPoint(35, -110, 0, 90), { latitude: 35, longitude: -110 })
+    assert.deepEqual(destinationPoint(35, -110, -100, 90), { latitude: 35, longitude: -110 })
+  })
+
+  it("builds a closed geodesic range ring polygon with uniform radius", () => {
+    const centerLat = 35.003
+    const centerLon = -109.992
+    const ring = buildRangeRingPolygon(centerLat, centerLon, 1000, 64)
+    assert.equal(ring.length, 65)
+    assert.deepEqual(ring[0], ring[ring.length - 1])
+    for (const [lon, lat] of ring) {
+      const d = distanceAndBearing(centerLat, centerLon, lat, lon).meters
+      assert.ok(Math.abs(d - 1000) < 1.0, `ring vertex radius drift: ${d}`)
+    }
+
+    // Invalid inputs return empty ring
+    assert.deepEqual(buildRangeRingPolygon(35, -110, 0), [])
+    assert.deepEqual(buildRangeRingPolygon(35, -110, -50), [])
+    assert.deepEqual(buildRangeRingPolygon(Number.NaN, -110, 500), [])
+  })
+
+  it("formats and parses range radii strings cleanly", () => {
+    assert.equal(formatRangeRadius(500), "500 m")
+    assert.equal(formatRangeRadius(1000), "1 km")
+    assert.equal(formatRangeRadius(2500), "2.5 km")
+    assert.equal(formatRangeRadius(5000), "5 km")
+
+    assert.deepEqual(parseRangeRadii("500m, 1km, 5km"), [500, 1000, 5000])
+    assert.deepEqual(parseRangeRadii("5km, 500 m, 1 km, 1000m"), [500, 1000, 5000])
+    assert.deepEqual(parseRangeRadii("1nm, 2km"), [1852, 2000])
+    assert.equal(parseRangeRadii(""), null)
+    assert.equal(parseRangeRadii("0m"), null)
+    assert.equal(parseRangeRadii("abc"), null)
+    assert.equal(parseRangeRadii("100m,200m,300m,400m,500m,600m,700m"), null)
+  })
+})
+
+describe("computePlaybackFrame", () => {
+  it("replays track positions and trails up to cursorMs while respecting COP filters", () => {
+    const t0 = 1_766_200_000_000
+    const records = [
+      {
+        channel: "ops", uid: "u-1", callsign: "ALPHA-1", cotType: "a-f-G-U-C",
+        lat: 35.001, lon: -109.995, hae: 100, recordedAtMs: t0, staleAtMs: t0 + 180_000
+      },
+      {
+        channel: "ops", uid: "u-1", callsign: "ALPHA-1", cotType: "a-f-G-U-C",
+        lat: 35.005, lon: -109.990, hae: 100, recordedAtMs: t0 + 30_000, staleAtMs: t0 + 210_000
+      },
+      {
+        channel: "recon", uid: "u-2", callsign: "BANDIT-1", cotType: "a-h-A-M-F",
+        lat: 35.020, lon: -109.970, hae: 500, recordedAtMs: t0 + 15_000, staleAtMs: t0 + 180_000
+      }
+    ]
+    const allFilters = { query: "", channelFilter: "", affiliationFilter: "all" as const, freshnessFilter: "all" as const }
+
+    // At t0: only ALPHA-1 at first point, no trail yet
+    const frame0 = computePlaybackFrame(records, t0, allFilters)
+    assert.equal(frame0.tracks.length, 1)
+    assert.equal(frame0.tracks[0].latitude, 35.001)
+    assert.equal(frame0.trails.length, 0)
+
+    // At t0 + 30s: both ALPHA-1 (moved, with 2-pt trail) and BANDIT-1
+    const frame1 = computePlaybackFrame(records, t0 + 30_000, allFilters)
+    assert.equal(frame1.tracks.length, 2)
+    assert.equal(frame1.trails.length, 1)
+    assert.equal(frame1.trails[0].geometry.coordinates.length, 2)
+    assert.equal(frame1.trails[0].properties.affiliation, "friendly")
+
+    // Channel filter isolates recon
+    const reconOnly = computePlaybackFrame(records, t0 + 30_000, { ...allFilters, channelFilter: "recon" })
+    assert.equal(reconOnly.tracks.length, 1)
+    assert.equal(reconOnly.tracks[0].label, "BANDIT-1")
+    assert.equal(reconOnly.trails.length, 0)
   })
 })

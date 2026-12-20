@@ -94,6 +94,20 @@ uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/check_c
   target/debug/rusty-tak --browser-channel chrome
 ```
 
+### TOC Command & AAR Playback (RT-38)
+
+- **Live Breadcrumb Trails**: Open **Layers** and select **Trails** (`Off`, `15m`, `1h`, `4h`). Powered by `/map/api/history?format=geojson&since=<ISO>&limit=5000`, trails stay strictly scoped to the viewer's current `receive` (`OUT`) channels, follow active COP Channel, Affiliation, Freshness, and Search filters, render affiliation-colored MapLibre GeoJSON `LineString` tracks behind markers, and display a clean disabled/unconfigured state when `--history-store` is omitted.
+- **Exercise / AAR Timeline Playback**: Activate **Playback** in the map toolbar (enabled when `--history-store` is configured) to open a bottom Field Atlas scrubber bar with time window (`15m`, `1h`, `4h`, `24h`), `Play` / `Pause`, speed (`1x`, `2x`, `10x`), timeline range scrubber, tabular Zulu timestamp (`DDHHMMZ MON YY · HH:MM:SSZ`), and one-click **Return to Live** (or `Esc`). Queries `/map/api/history?format=json&since=<ISO>&limit=5000` and replays positions and trails across authorized channels without interrupting live server ingestion.
+- **Concentric Range Rings**: Activate **Rings** in the map toolbar and click/tap the map, or click **Range Rings** in the Inspector for any selected track, shared point/object, or active emergency. Computes geodesic rings via pure-TS `destinationPoint()` and `buildRangeRingPolygon()` in `mgrs.ts` (default `500 m, 1 km, 5 km`, with presets and editable custom radii), renders crisp rings with radius labels, and provides **Clear Rings** and `Esc` exit (mutually exclusive with Ruler and placement drafts).
+- **Authenticated Channel GeoChat**: Open the **Chat** tab in the Map items rail to view recent channel-scoped GeoChat messages (`GET /map/api/chat`, strictly filtered to the caller's current `receive` grants) from both inbound authorized mTLS/UDP `b-t-f` CoT events and browser TOC broadcasts. Users with `send` (`IN`) grants can broadcast via `POST /map/api/chat` (mTLS, same-origin `Origin` CSRF check, `Content-Type: application/json`, strict unknown-field rejection, 1–500 char message bounds, strict XML escaping, ATAK-compatible `b-t-f` CoT relay fan-out scoped to the target channel, and sanitized `audit_v1` `browser_chat` logging with `actor=peer` and zero message-body leakage). Viewers without `send` grants see a clean read-only notice.
+
+Run the Wave 3 Chrome E2E verification:
+
+```sh
+uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/check_toc_wave3.py \
+  target/debug/rusty-tak --browser-channel chrome
+```
+
 ## Shared points
 
 A coordinator can share a named point with exactly one channel. Initialize a point store once, then start the server with it alongside the map listener:

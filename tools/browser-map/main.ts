@@ -24,7 +24,12 @@ import {
   getCotSymbolRenderer, renderCotSymbol
 } from "./cot_symbol"
 import type { CotAffiliation, CotSymbolOptions } from "./cot_symbol"
-import { formatZuluDtg, latLonToMgrs, measurePolyline } from "./mgrs"
+import {
+  buildRangeRingPolygon, destinationPoint, formatRangeRadius, formatZuluDtg, formatZuluTime,
+  latLonToMgrs, measurePolyline, parseRangeRadii
+} from "./mgrs"
+import { computePlaybackFrame } from "./playback"
+import type { HistoryPointRecord, PlaybackTrailFeature } from "./playback"
 
 type FeatureCollection = Extract<Parameters<GeoJSONSource["setData"]>[0], { type: "FeatureCollection" }>
 type Feature = FeatureCollection["features"][number]
@@ -57,9 +62,54 @@ const SPOTS = [
 const SpotColor = Schema.Literals(SPOTS.map((spot) => spot.color))
 const spotName = (color: number) => (SPOTS.find((spot) => spot.color === color) ?? SPOTS[0]).name
 const spotClass = (color: number) => `spot-${spotName(color).toLowerCase()}`
-const Panel = Schema.Literals(["tracks", "points", "objects"])
+const Panel = Schema.Literals(["tracks", "points", "objects", "chat"])
 const Selection = Schema.Struct({ panel: Panel, id: Schema.String })
 type Selection = typeof Selection.Type
+const TrailWindow = Schema.Literals(["off", "15m", "1h", "4h"])
+type TrailWindow = typeof TrailWindow.Type
+const TRAIL_WINDOWS = [["off", "Off"], ["15m", "15m"], ["1h", "1h"], ["4h", "4h"]] as const
+const TRAIL_WINDOW_MS: Record<Exclude<TrailWindow, "off">, number> = {
+  "15m": 15 * 60_000,
+  "1h": 60 * 60_000,
+  "4h": 4 * 60 * 60_000
+}
+const PlaybackWindow = Schema.Literals(["15m", "1h", "4h", "24h"])
+type PlaybackWindow = typeof PlaybackWindow.Type
+const PLAYBACK_WINDOWS = [["15m", "15m"], ["1h", "1h"], ["4h", "4h"], ["24h", "24h"]] as const
+const PLAYBACK_WINDOW_MS: Record<PlaybackWindow, number> = {
+  "15m": 15 * 60_000,
+  "1h": 60 * 60_000,
+  "4h": 4 * 60 * 60_000,
+  "24h": 24 * 60 * 60_000
+}
+const PlaybackSpeed = Schema.Literals([1, 2, 10])
+type PlaybackSpeed = typeof PlaybackSpeed.Type
+const PLAYBACK_SPEEDS = [1, 2, 10] as const
+const DEFAULT_RING_RADII: readonly number[] = [500, 1000, 5000]
+const DEFAULT_RING_INPUT = "500m, 1km, 5km"
+const RING_PRESETS = [
+  { label: "500m / 1km / 5km", value: "500m, 1km, 5km", radii: [500, 1000, 5000] },
+  { label: "1km / 2km / 5km", value: "1km, 2km, 5km", radii: [1000, 2000, 5000] },
+  { label: "2km / 5km / 10km", value: "2km, 5km, 10km", radii: [2000, 5000, 10000] }
+] as const
+const ChatMessage = Schema.Struct({
+  id: Schema.String,
+  channel: Schema.String,
+  channels: Schema.Array(Schema.String),
+  callsign: Schema.String,
+  message: Schema.String,
+  sentAt: Schema.Number,
+  source: Schema.String
+})
+type ChatMessage = typeof ChatMessage.Type
+const ChatSnapshot = Schema.Struct({
+  messages: Schema.Array(ChatMessage),
+  channels: Schema.Array(Schema.String),
+  sendChannels: Schema.Array(Schema.String),
+  maxMessageLength: Schema.Number
+})
+type ChatSnapshot = typeof ChatSnapshot.Type
+const readChatSnapshot = Schema.decodeUnknownSync(ChatSnapshot)
 const Location = Schema.Struct({ latitude: Schema.Number, longitude: Schema.Number })
 const DraftMarker = Schema.Struct({ ...Location.fields, name: Schema.String, color: SpotColor })
 const OBJECT_KINDS = ["polygon", "route", "location"] as const
@@ -261,6 +311,14 @@ let placingPoint = false
 let rulerMode = false
 let rulerCoords: readonly Location[] = []
 let rulerData = ""
+let ringsPlacingMode = false
+let ringsCenterLoc: Location | null = null
+let ringsRadiiList: readonly number[] = DEFAULT_RING_RADII
+let ringsData = ""
+const ringLabelMarkers: Marker[] = []
+let trailsData = ""
+let rawLiveTrails: readonly PlaybackTrailFeature[] = []
+let rawPlaybackRecords: readonly HistoryPointRecord[] = []
 let selectedTrackId: string | null = null
 
 let pendingCursor: CursorPosition | null = null
@@ -285,7 +343,7 @@ map.on("moveend", () => {
   scheduleCursorEvent(center.lat, center.lng, "center")
 })
 map.on("click", ({ lngLat, point }) => {
-  if (!placingPoint && !geometryDraft && !rulerMode && map.getLayer("objects-edge")) {
+  if (!placingPoint && !geometryDraft && !rulerMode && !ringsPlacingMode && map.getLayer("objects-edge")) {
     const uid = map.queryRenderedFeatures(
       [[point.x - 5, point.y - 5], [point.x + 5, point.y + 5]],
       { layers: ["objects-edge", "objects-fill", "objects-vertex"] }
@@ -439,6 +497,152 @@ function drawObjects() {
   map.getSource<GeoJSONSource>("map-objects")?.setData(data)
 }
 
+function setTrailsFeatures(features: readonly PlaybackTrailFeature[]) {
+  document.getElementById("map")?.setAttribute("data-trails-count", String(features.length))
+  if (!loaded) return
+  const data: FeatureCollection = {
+    type: "FeatureCollection",
+    features: features.map((f) => ({
+      type: "Feature",
+      properties: f.properties,
+      geometry: f.geometry
+    }))
+  }
+  const key = JSON.stringify(data)
+  if (key === trailsData) return
+  trailsData = key
+  map.getSource<GeoJSONSource>("map-trails")?.setData(data)
+}
+
+function filterLiveTrails(
+  list: readonly PlaybackTrailFeature[],
+  query: string,
+  channelFilter: string,
+  affiliationFilter: AffiliationFilter,
+  freshnessFilter: FreshnessFilter,
+  liveTracks: readonly Track[]
+): PlaybackTrailFeature[] {
+  const q = query.trim().toLowerCase()
+  const freshnessByUid = new globalThis.Map<string, boolean>()
+  for (const t of liveTracks) {
+    freshnessByUid.set(t.uid, t.current)
+  }
+  return list.filter((feature) => {
+    const p = feature.properties
+    if (channelFilter && p.channel !== channelFilter) return false
+    if (affiliationFilter !== "all" && p.affiliation !== affiliationFilter) return false
+    if (q && !p.callsign.toLowerCase().includes(q) && !p.uid.toLowerCase().includes(q)) return false
+    if (freshnessFilter !== "all" && freshnessByUid.has(p.uid)) {
+      const isCurrent = freshnessByUid.get(p.uid) === true
+      if (freshnessFilter === "live" && !isCurrent) return false
+      if (freshnessFilter === "stale" && isCurrent) return false
+    }
+    return true
+  })
+}
+
+function drawRings() {
+  for (const marker of ringLabelMarkers) marker.remove()
+  ringLabelMarkers.length = 0
+  const count = ringsCenterLoc ? ringsRadiiList.length : 0
+  document.getElementById("map")?.setAttribute("data-rings-count", String(count))
+  if (!loaded) return
+  const features: Feature[] = []
+  if (ringsCenterLoc && ringsRadiiList.length > 0) {
+    features.push({
+      type: "Feature",
+      properties: { role: "center" },
+      geometry: { type: "Point", coordinates: [ringsCenterLoc.longitude, ringsCenterLoc.latitude] }
+    })
+    for (const radius of ringsRadiiList) {
+      const ring = buildRangeRingPolygon(ringsCenterLoc.latitude, ringsCenterLoc.longitude, radius, 72)
+      if (ring.length >= 4) {
+        features.push({
+          type: "Feature",
+          properties: { role: "ring", radius, label: formatRangeRadius(radius) },
+          geometry: { type: "Polygon", coordinates: [ring] }
+        })
+        const north = destinationPoint(ringsCenterLoc.latitude, ringsCenterLoc.longitude, radius, 0)
+        const el = document.createElement("span")
+        el.className = "range-ring-label"
+        el.setAttribute("aria-hidden", "true")
+        el.textContent = formatRangeRadius(radius)
+        const labelMarker = new Marker({ element: el, anchor: "bottom" })
+          .setLngLat([north.longitude, north.latitude])
+          .addTo(map)
+        ringLabelMarkers.push(labelMarker)
+      }
+    }
+  }
+  const data: FeatureCollection = { type: "FeatureCollection", features }
+  const key = JSON.stringify(data)
+  if (key === ringsData) return
+  ringsData = key
+  map.getSource<GeoJSONSource>("map-rings")?.setData(data)
+}
+
+function installTrailAndRingLayers() {
+  const tokens = getComputedStyle(document.documentElement)
+  const colorToken = (name: string) => tokens.getPropertyValue(name).trim()
+  map.addSource("map-trails", { type: "geojson", data: { type: "FeatureCollection", features: [] } })
+  map.addLayer({
+    id: "trails-line",
+    type: "line",
+    source: "map-trails",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: {
+      "line-color": [
+        "match",
+        ["get", "affiliation"],
+        "friendly", colorToken("--aff-friendly") || "#4ea1ff",
+        "hostile", colorToken("--aff-hostile") || "#f87171",
+        "neutral", colorToken("--aff-neutral") || "#4ade80",
+        "unknown", colorToken("--aff-unknown") || "#facc15",
+        colorToken("--aff-other") || "#a1a1aa"
+      ],
+      "line-width": 2.5,
+      "line-opacity": 0.78
+    }
+  })
+
+  map.addSource("map-rings", { type: "geojson", data: { type: "FeatureCollection", features: [] } })
+  const ringColor = colorToken("--range-ring-line") || "#62dbea"
+  map.addLayer({
+    id: "rings-fill",
+    type: "fill",
+    source: "map-rings",
+    filter: ["==", ["geometry-type"], "Polygon"],
+    paint: {
+      "fill-color": ringColor,
+      "fill-opacity": 0.05
+    }
+  })
+  map.addLayer({
+    id: "rings-line",
+    type: "line",
+    source: "map-rings",
+    filter: ["==", ["geometry-type"], "Polygon"],
+    paint: {
+      "line-color": ringColor,
+      "line-width": 1.75,
+      "line-dasharray": [5, 3],
+      "line-opacity": 0.9
+    }
+  })
+  map.addLayer({
+    id: "rings-center",
+    type: "circle",
+    source: "map-rings",
+    filter: ["==", ["geometry-type"], "Point"],
+    paint: {
+      "circle-color": ringColor,
+      "circle-radius": 4.5,
+      "circle-stroke-color": colorToken("--surface-base") || "#101012",
+      "circle-stroke-width": 2
+    }
+  })
+}
+
 function drawRuler() {
   if (!loaded) return
   const features: Feature[] = []
@@ -495,6 +699,7 @@ function installRulerLayers() {
 }
 
 function installObjectLayers() {
+  installTrailAndRingLayers()
   const tokens = getComputedStyle(document.documentElement)
   const colorToken = (name: string) => tokens.getPropertyValue(name).trim()
   map.addSource("map-objects", { type: "geojson", data: { type: "FeatureCollection", features: [] } })
@@ -511,6 +716,7 @@ function installObjectLayers() {
     filter: ["==", ["geometry-type"], "Point"],
     paint: { "circle-color": [...color], "circle-radius": 5, "circle-stroke-color": colorToken("--geometry-vertex-outline"), "circle-stroke-width": 2 } })
   drawObjects()
+  drawRings()
   installRulerLayers()
 }
 let framedBasemap = false
@@ -718,7 +924,8 @@ function updateBasemap() {
       minzoom: requestedBasemap.minzoom, maxzoom: requestedBasemap.maxzoom,
       attribution: requestedBasemap.attribution
     })
-    map.addLayer({ id: "basemap", type: "raster", source: "basemap" }, map.getLayer("objects-fill") ? "objects-fill" : undefined)
+    map.addLayer({ id: "basemap", type: "raster", source: "basemap" },
+      map.getLayer("trails-line") ? "trails-line" : map.getLayer("objects-fill") ? "objects-fill" : undefined)
     if (!framedBasemap && !tracks.length) {
       framedBasemap = true
       map.fitBounds([[west, south], [east, north]], { padding: 48, duration: 0 })
@@ -740,7 +947,8 @@ function updateImagery() {
         type: "raster", tileSize: 256, maxzoom: 17,
         tiles: [requestedTiles], attribution: "Server-configured imagery"
       })
-      map.addLayer({ id: "imagery", type: "raster", source: "imagery" }, map.getLayer("objects-fill") ? "objects-fill" : undefined)
+      map.addLayer({ id: "imagery", type: "raster", source: "imagery" },
+        map.getLayer("trails-line") ? "trails-line" : map.getLayer("objects-fill") ? "objects-fill" : undefined)
     }
     appliedTiles = requestedTiles
   }
@@ -784,6 +992,43 @@ const DrawRuler = Command.make("map/DrawRuler", {
   return Component.noop
 }))
 
+const DrawRings = Command.make("map/DrawRings", {
+  args: { center: Schema.NullOr(Location), radii: Schema.Array(Schema.Number), placing: Schema.Boolean }
+}, ({ center, radii, placing }) => Effect.sync(() => {
+  ringsPlacingMode = placing
+  ringsCenterLoc = center
+  ringsRadiiList = radii
+  drawRings()
+  return Component.noop
+}))
+
+const DrawTrails = Command.make("map/DrawTrails", {
+  args: {
+    mode: Schema.Literals(["off", "live", "playback"]),
+    query: Schema.String,
+    channelFilter: Schema.String,
+    affiliationFilter: AffiliationFilter,
+    freshnessFilter: FreshnessFilter,
+    liveTracks: Schema.Array(Track),
+    playbackCursorMs: Schema.Number
+  }
+}, ({ mode, query, channelFilter, affiliationFilter, freshnessFilter, liveTracks, playbackCursorMs }) => Effect.sync(() => {
+  if (mode === "off") {
+    setTrailsFeatures([])
+    return Component.noop
+  }
+  if (mode === "playback") {
+    const frame = computePlaybackFrame(rawPlaybackRecords, playbackCursorMs, {
+      query, channelFilter, affiliationFilter, freshnessFilter
+    })
+    setTrailsFeatures(frame.trails)
+    return Component.noop
+  }
+  const filtered = filterLiveTrails(rawLiveTrails, query, channelFilter, affiliationFilter, freshnessFilter, liveTracks)
+  setTrailsFeatures(filtered)
+  return Component.noop
+}))
+
 const Workspace = Schema.Literals(["map", "admin"])
 
 const Message = UiSchema.TaggedEnum({
@@ -801,6 +1046,35 @@ const Message = UiSchema.TaggedEnum({
   ClickedCopyMgrs: { mgrs: Schema.String },
   CopiedMgrsDone: { mgrs: Schema.String, ok: Schema.Boolean },
   ClickedRuler: {}, StartedRulerFrom: Location.fields, UndoRulerPoint: {}, ClearedRuler: {}, ExitedRuler: {},
+  SelectedTrailWindow: { window: TrailWindow },
+  TrailsRefreshTick: {},
+  LiveTrailsLoaded: { count: Schema.Number },
+  LiveTrailsFailed: {},
+  ToggledPlayback: {},
+  ChangedPlaybackWindow: { window: PlaybackWindow },
+  PlaybackLoaded: { startMs: Schema.Number, endMs: Schema.Number, count: Schema.Number },
+  PlaybackLoadFailed: { reason: Schema.String },
+  ToggledPlaybackPlaying: {},
+  ChangedPlaybackSpeed: { speed: PlaybackSpeed },
+  ScrubbedPlayback: { cursorMs: Schema.Number },
+  PlaybackTick: {},
+  ReturnedToLive: {},
+  ClickedRings: {},
+  StartedRingsAt: { ...Location.fields, label: Schema.String },
+  UpdatedRingsInput: { value: Schema.String },
+  AppliedRingsInput: {},
+  SelectedRingsPreset: { value: Schema.String, radii: Schema.Array(Schema.Number) },
+  ClearedRings: {},
+  DonePlacingRings: {},
+  ChatTick: {},
+  ChatLoaded: { snapshot: ChatSnapshot },
+  ChatLoadFailed: {},
+  ChangedChatChannel: { channel: Schema.String },
+  UpdatedChatCallsign: { value: Schema.String },
+  UpdatedChatMessage: { value: Schema.String },
+  SubmittedChat: {},
+  SucceededSendChat: { message: ChatMessage },
+  FailedSendChat: { reason: Schema.String },
   ToggledBigBoard: {}, ExitedBigBoard: {},
   Fitted: {}, ClickedLayers: {}, ClickedExport: {}, ToggledImagery: {}, DismissedMenu: {},
   RequestedHistoryExport: { format: Schema.Literals(["kml", "geojson"]), uid: Schema.optional(Schema.String) },
@@ -1139,6 +1413,143 @@ const CopyMgrs = Command.make("map/CopyMgrs", {
     }
   }))
 
+const FetchLiveTrails = Command.make("map/FetchLiveTrails", {
+  args: { window: Schema.Literals(["15m", "1h", "4h"]) },
+  mode: "switch"
+}, ({ window: win }) => Effect.promise(async () => {
+  try {
+    const since = new Date(Date.now() - TRAIL_WINDOW_MS[win]).toISOString()
+    const response = await fetch(`/map/api/history?format=geojson&since=${encodeURIComponent(since)}&limit=5000`, {
+      signal: AbortSignal.timeout(5000)
+    })
+    if (!response.ok) {
+      rawLiveTrails = []
+      return Message.LiveTrailsFailed()
+    }
+    const data = await response.json() as { features?: Array<{ geometry?: { type?: string; coordinates?: unknown }; properties?: Record<string, unknown> }> }
+    const next: PlaybackTrailFeature[] = []
+    for (const f of data.features ?? []) {
+      if (f.geometry?.type !== "LineString" || !Array.isArray(f.geometry.coordinates)) continue
+      const p = f.properties ?? {}
+      if (p.kind !== "track") continue
+      const coords: [number, number][] = []
+      for (const c of f.geometry.coordinates) {
+        if (Array.isArray(c) && typeof c[0] === "number" && typeof c[1] === "number") {
+          coords.push([c[0], c[1]])
+        }
+      }
+      if (coords.length < 2) continue
+      const cotType = typeof p.cotType === "string" ? p.cotType : ""
+      next.push({
+        type: "Feature",
+        geometry: { type: "LineString", coordinates: coords },
+        properties: {
+          kind: "track",
+          channel: typeof p.channel === "string" ? p.channel : "",
+          uid: typeof p.uid === "string" ? p.uid : "",
+          callsign: typeof p.callsign === "string" ? p.callsign : "",
+          cotType,
+          affiliation: classifyCotAffiliation(cotType)
+        }
+      })
+    }
+    rawLiveTrails = next
+    return Message.LiveTrailsLoaded({ count: next.length })
+  } catch {
+    return Message.LiveTrailsFailed()
+  }
+}))
+
+const FetchPlaybackHistory = Command.make("map/FetchPlaybackHistory", {
+  args: { window: PlaybackWindow },
+  mode: "switch"
+}, ({ window: win }) => Effect.promise(async () => {
+  try {
+    const now = Date.now()
+    const since = new Date(now - PLAYBACK_WINDOW_MS[win]).toISOString()
+    const response = await fetch(`/map/api/history?format=json&since=${encodeURIComponent(since)}&limit=5000`, {
+      signal: AbortSignal.timeout(5000)
+    })
+    if (!response.ok) {
+      const reply = await response.json().catch(() => null) as { error?: string } | null
+      rawPlaybackRecords = []
+      return Message.PlaybackLoadFailed({ reason: reply?.error ?? `History query failed (${response.status}).` })
+    }
+    const payload = await response.json() as {
+      records?: Array<{
+        channel?: string; uid?: string; callsign?: string; cotType?: string;
+        lat?: number; lon?: number; hae?: number | null;
+        recordedAt?: string; staleAt?: string | null
+      }>
+    }
+    const parsed: HistoryPointRecord[] = []
+    for (const r of payload.records ?? []) {
+      if (typeof r.channel !== "string" || typeof r.uid !== "string" || typeof r.lat !== "number" || typeof r.lon !== "number" || typeof r.recordedAt !== "string") continue
+      const recordedAtMs = Date.parse(r.recordedAt)
+      if (!Number.isFinite(recordedAtMs)) continue
+      const staleAtMs = typeof r.staleAt === "string" ? Date.parse(r.staleAt) : null
+      parsed.push({
+        channel: r.channel,
+        uid: r.uid,
+        callsign: typeof r.callsign === "string" && r.callsign ? r.callsign : r.uid,
+        cotType: typeof r.cotType === "string" ? r.cotType : "",
+        lat: r.lat,
+        lon: r.lon,
+        hae: typeof r.hae === "number" ? r.hae : null,
+        recordedAtMs,
+        staleAtMs: staleAtMs !== null && Number.isFinite(staleAtMs) ? staleAtMs : null
+      })
+    }
+    parsed.sort((a, b) => a.recordedAtMs - b.recordedAtMs)
+    rawPlaybackRecords = parsed
+    if (parsed.length === 0) {
+      return Message.PlaybackLoaded({ startMs: now - PLAYBACK_WINDOW_MS[win], endMs: now, count: 0 })
+    }
+    const first = parsed[0].recordedAtMs
+    const last = parsed[parsed.length - 1].recordedAtMs
+    const startMs = first === last ? last - 60_000 : first
+    return Message.PlaybackLoaded({ startMs, endMs: last, count: parsed.length })
+  } catch {
+    return Message.PlaybackLoadFailed({ reason: "Unable to load track history." })
+  }
+}))
+
+const LoadChat = Command.make("map/LoadChat", { args: {}, mode: "switch" }, () =>
+  Effect.promise(async () => {
+    try {
+      const response = await fetch("/map/api/chat", { signal: AbortSignal.timeout(3000) })
+      if (!response.ok) return Message.ChatLoadFailed()
+      const snapshot = readChatSnapshot(await response.json())
+      return Message.ChatLoaded({ snapshot })
+    } catch {
+      return Message.ChatLoadFailed()
+    }
+  }))
+
+const SendChat = Command.make("map/SendChat", {
+  args: { channel: Schema.String, message: Schema.String, callsign: Schema.optional(Schema.String) }
+}, ({ channel, message, callsign }) =>
+  Effect.promise(async () => {
+    try {
+      const body: Record<string, string> = { channel, message }
+      if (callsign) body.callsign = callsign
+      const response = await fetch("/map/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(5000)
+      })
+      if (response.ok) {
+        const created = Schema.decodeUnknownSync(ChatMessage)(await response.json())
+        return Message.SucceededSendChat({ message: created })
+      }
+      const reply = await response.json().catch(() => null) as { error?: string } | null
+      return Message.FailedSendChat({ reason: reply?.error ?? `GeoChat refused (${response.status}).` })
+    } catch {
+      return Message.FailedSendChat({ reason: "Rusty TAK did not answer. Try again." })
+    }
+  }))
+
 const CreatePoint = Command.make("map/CreatePoint", { args: { item: ShareRequest } }, ({ item }) => {
   const panel = "kind" in item ? "objects" : "points"
   return Effect.promise(() => postJson(`/map/api/${panel}`, item)).pipe(Effect.map((reason) =>
@@ -1254,7 +1665,10 @@ function trackDetails(h: WorkspaceHtml, track: Track, now: number) {
     h.div.class("inspector-actions").children(
       h.button.class("control").attr("type", "button")
         .on("click", Message.StartedRulerFrom({ latitude: track.latitude, longitude: track.longitude }))
-        .children("Measure from here")
+        .children("Measure from here"),
+      h.button.class("control").attr("type", "button")
+        .on("click", Message.StartedRingsAt({ latitude: track.latitude, longitude: track.longitude, label: track.label }))
+        .children("Range Rings")
     )
   )
 }
@@ -1279,7 +1693,10 @@ function emergencyDetails(h: WorkspaceHtml, emergency: Emergency, now: number) {
     h.div.class("inspector-actions").children(
       h.button.class("control").attr("type", "button")
         .on("click", Message.StartedRulerFrom({ latitude: emergency.latitude, longitude: emergency.longitude }))
-        .children("Measure from here")
+        .children("Measure from here"),
+      h.button.class("control").attr("type", "button")
+        .on("click", Message.StartedRingsAt({ latitude: emergency.latitude, longitude: emergency.longitude, label: emergency.callsign }))
+        .children("Range Rings")
     )
   )
 }
@@ -1303,7 +1720,10 @@ function pointDetails(h: WorkspaceHtml, point: SharedPoint, confirmWithdraw: boo
     h.div.class("inspector-actions").children(
       h.button.class("control").attr("type", "button")
         .on("click", Message.StartedRulerFrom({ latitude: point.latitude, longitude: point.longitude }))
-        .children("Measure from here")
+        .children("Measure from here"),
+      h.button.class("control").attr("type", "button")
+        .on("click", Message.StartedRingsAt({ latitude: point.latitude, longitude: point.longitude, label: point.name }))
+        .children("Range Rings")
     ),
     point.mine && !point.canWithdraw && h.p.class("point-locked").children(`Send access to ${point.channel} is needed to withdraw`),
     (point.canWithdraw || withdrawing) && (confirmWithdraw || withdrawing
@@ -1338,6 +1758,16 @@ const Interface = Html.component({
     channelFilter: Schema.String, affiliationFilter: AffiliationFilter, freshnessFilter: FreshnessFilter,
     panel: Panel, selection: Schema.NullOr(Selection), selectedEmergency: Schema.NullOr(Schema.String),
     cursor: CursorPosition, rulerActive: Schema.Boolean, rulerPoints: Schema.Array(Location), bigBoard: Schema.Boolean,
+    trailWindow: TrailWindow, trailsLoading: Schema.Boolean, trailCount: Schema.Number,
+    playbackActive: Schema.Boolean, playbackPlaying: Schema.Boolean, playbackLoading: Schema.Boolean,
+    playbackWindow: PlaybackWindow, playbackSpeed: PlaybackSpeed,
+    playbackStartMs: Schema.Number, playbackEndMs: Schema.Number, playbackCursorMs: Schema.Number,
+    playbackRecordCount: Schema.Number, playbackError: Schema.String,
+    ringsPlacing: Schema.Boolean, ringsCenter: Schema.NullOr(Location), ringsCenterLabel: Schema.String,
+    ringsRadii: Schema.Array(Schema.Number), ringsInput: Schema.String, ringsError: Schema.String,
+    chatMessages: Schema.Array(ChatMessage), chatSendChannels: Schema.Array(Schema.String),
+    chatMaxLength: Schema.Number, chatChannel: Schema.String, chatCallsign: Schema.String,
+    chatDraftText: Schema.String, chatSending: Schema.Boolean, chatError: Schema.String,
     imagery: Schema.Boolean,
     menu: Schema.NullOr(Schema.Literals(["spot", "objects", "layers", "export"])), placement: Schema.NullOr(SpotColor), renaming: Schema.Boolean,
     now: Schema.Number, draft: Schema.NullOr(Draft), sending: Schema.Boolean, exportingHistory: Schema.Boolean,
@@ -1352,6 +1782,15 @@ const Interface = Html.component({
     channelFilter: "", affiliationFilter: "all", freshnessFilter: "all",
     panel: "tracks", selection: null, selectedEmergency: null,
     cursor: { latitude: 20, longitude: 0, source: "center" }, rulerActive: false, rulerPoints: [], bigBoard: false,
+    trailWindow: "off", trailsLoading: false, trailCount: 0,
+    playbackActive: false, playbackPlaying: false, playbackLoading: false,
+    playbackWindow: "1h", playbackSpeed: 1,
+    playbackStartMs: 0, playbackEndMs: 0, playbackCursorMs: 0,
+    playbackRecordCount: 0, playbackError: "",
+    ringsPlacing: false, ringsCenter: null, ringsCenterLabel: "",
+    ringsRadii: [...DEFAULT_RING_RADII], ringsInput: DEFAULT_RING_INPUT, ringsError: "",
+    chatMessages: [], chatSendChannels: [], chatMaxLength: 500,
+    chatChannel: "", chatCallsign: "", chatDraftText: "", chatSending: false, chatError: "",
     imagery: true, now: Date.now(),
     menu: null, placement: null, draft: null, renaming: false, sending: false, exportingHistory: false,
     confirmWithdraw: false, withdrawing: null, awaitingWithdrawalSnapshot: [], actionError: "", toast: "",
@@ -1363,6 +1802,8 @@ const Interface = Html.component({
       const snapshot = value.sharing ?? null
       const isAdmin = value.status === "live" && Boolean(value.isAdmin)
       const lostAdmin = $.model.workspace === "admin" && !isAdmin
+      const becameLive = value.status === "live" && $.model.status !== "live"
+      const historyConfigured = value.status === "live" && Boolean(value.historyConfigured)
       // A poll can start before withdrawal commits and finish after the response.
       const awaitingWithdrawalSnapshot = value.status === "denied"
         ? []
@@ -1377,13 +1818,23 @@ const Interface = Html.component({
       const channelFilter = $.model.channelFilter && !authorizedChannels.includes($.model.channelFilter)
         ? ""
         : $.model.channelFilter
-      const visibleTracks = filterTracks(
-        value.tracks,
-        $.model.query,
-        channelFilter,
-        $.model.affiliationFilter,
-        $.model.freshnessFilter
-      )
+      const playbackActive = $.model.playbackActive && historyConfigured
+      const trailWindow = historyConfigured ? $.model.trailWindow : "off"
+      if (!historyConfigured) rawLiveTrails = []
+      const visibleTracks = playbackActive
+        ? computePlaybackFrame(rawPlaybackRecords, $.model.playbackCursorMs, {
+          query: $.model.query,
+          channelFilter,
+          affiliationFilter: $.model.affiliationFilter,
+          freshnessFilter: $.model.freshnessFilter
+        }).tracks
+        : filterTracks(
+          value.tracks,
+          $.model.query,
+          channelFilter,
+          $.model.affiliationFilter,
+          $.model.freshnessFilter
+        )
       const previous = $.model.selection
       const point = previous && sharedItems(sharing).find(({ uid }) => uid === previous.id)
       const selectionVisible = previous?.panel === "tracks"
@@ -1398,27 +1849,48 @@ const Interface = Html.component({
       const selectedEmergency = $.model.selectedEmergency && emergencies.some((e) => emergencyKey(e) === $.model.selectedEmergency)
         ? $.model.selectedEmergency
         : null
+      const nextPanel = value.status === "live" && !sharing && ($.model.panel === "points" || $.model.panel === "objects")
+        ? "tracks"
+        : $.model.panel
+      const trailMode = playbackActive ? "playback" : trailWindow !== "off" ? "live" : "off"
+      const trailCount = trailMode === "live"
+        ? filterLiveTrails(rawLiveTrails, $.model.query, channelFilter, $.model.affiliationFilter, $.model.freshnessFilter, value.tracks).length
+        : 0
       let update = $.evolve({
         tracks: value.tracks, channels: value.channels ?? [], channelFilter,
         emergencies, selectedEmergency,
         tiles: value.tiles, basemap: value.basemap, sharing, selection, awaitingWithdrawalSnapshot,
         isAdmin,
-        historyConfigured: value.status === "live" && Boolean(value.historyConfigured),
+        historyConfigured,
+        trailWindow,
+        trailCount,
+        playbackActive,
+        playbackPlaying: playbackActive && $.model.playbackPlaying,
         workspace: lostAdmin ? "map" : $.model.workspace,
         admin: lostAdmin ? initialAdminState : $.model.admin,
-        panel: value.status === "live" && !sharing ? "tracks" : $.model.panel,
+        panel: nextPanel,
         status: value.status, missedPolls: 0, now: Date.now(),
         draft: keepDraft ? $.model.draft : null, placement: canPlace ? $.model.placement : null,
         menu: (!canPlace && $.model.menu !== "layers" && $.model.menu !== "export")
-          || (!value.historyConfigured && $.model.menu === "export")
+          || (!historyConfigured && $.model.menu === "export")
           ? null
           : $.model.menu,
         renaming: keepDraft && $.model.renaming,
-        confirmWithdraw: Boolean(point?.canWithdraw && $.model.confirmWithdraw)
+        confirmWithdraw: Boolean(point?.canWithdraw && $.model.confirmWithdraw),
+        ...(value.status === "denied" ? { chatMessages: [], chatSendChannels: [] } : {})
       }).run(Draw.make({
         tracks: visibleTracks, emergencies, tiles: value.tiles, basemap: value.basemap,
         selection, points: sharedItems(sharing)
+      })).run(DrawTrails.make({
+        mode: trailMode,
+        query: $.model.query,
+        channelFilter,
+        affiliationFilter: $.model.affiliationFilter,
+        freshnessFilter: $.model.freshnessFilter,
+        liveTracks: value.tracks,
+        playbackCursorMs: $.model.playbackCursorMs
       }))
+      if (becameLive) update = update.run(LoadChat.make({}))
       if (lostAdmin) update = update.run(SetMapVisibility.make({ hidden: false }))
       return (!keepDraft && $.model.draft) || (!canPlace && $.model.placement !== null)
         ? update.run(PreviewPoint.make({ draft: null })) : update
@@ -1431,27 +1903,43 @@ const Interface = Html.component({
       // Once genuinely offline, show Reconnecting and clear live server items
       // while keeping the basemap loaded and any private draft intact.
       const { tiles, basemap, selection } = $.model
+      rawLiveTrails = []
       return $.evolve({
         tracks: [], channels: [], emergencies: [], selectedEmergency: null, sharing: null, status: "offline", missedPolls, now: Date.now(),
+        playbackActive: false, playbackPlaying: false, trailWindow: "off", trailCount: 0,
         confirmWithdraw: false
       }).run(Draw.make({ tracks: [], emergencies: [], tiles, basemap, selection, points: [] }))
+        .run(DrawTrails.make({
+          mode: "off", query: "", channelFilter: "", affiliationFilter: "all", freshnessFilter: "all",
+          liveTracks: [], playbackCursorMs: 0
+        }))
     },
     ClickedSharePoint: ($) => $.evolve({
       menu: $.model.menu === "spot" ? null : "spot", placement: null, actionError: "",
-      rulerActive: false, rulerPoints: []
-    }).run(PreviewPoint.make({ draft: null })).run(DrawRuler.make({ points: [], active: false })),
+      rulerActive: false, rulerPoints: [], ringsPlacing: false, playbackActive: false, playbackPlaying: false
+    }).run(PreviewPoint.make({ draft: null }))
+      .run(DrawRuler.make({ points: [], active: false }))
+      .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false })),
     ClickedShareObject: ($) => $.evolve({
       menu: $.model.menu === "objects" ? null : "objects", placement: null, actionError: "",
-      rulerActive: false, rulerPoints: []
-    }).run(PreviewPoint.make({ draft: null })).run(DrawRuler.make({ points: [], active: false })),
+      rulerActive: false, rulerPoints: [], ringsPlacing: false, playbackActive: false, playbackPlaying: false
+    }).run(PreviewPoint.make({ draft: null }))
+      .run(DrawRuler.make({ points: [], active: false }))
+      .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false })),
     ChoseObject: ($, { kind }) => {
       const channels = $.model.sharing?.shareChannels
       if (!channels?.length || $.model.draft) return $.model
       const now = Date.now()
       const draft = { kind, vertices: [], name: `${objectName(kind)} · ${localTime.format(now)}`,
         channel: channels.length === 1 ? channels[0] : "", lifetime: 3600 }
-      return $.evolve({ menu: null, placement: null, draft, now, rulerActive: false, rulerPoints: [] })
-        .run(PreviewPoint.make({ draft })).run(DrawRuler.make({ points: [], active: false })).run(FocusCanvas.make({}))
+      return $.evolve({
+        menu: null, placement: null, draft, now,
+        rulerActive: false, rulerPoints: [], ringsPlacing: false, playbackActive: false, playbackPlaying: false
+      })
+        .run(PreviewPoint.make({ draft }))
+        .run(DrawRuler.make({ points: [], active: false }))
+        .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false }))
+        .run(FocusCanvas.make({}))
     },
     UndoVertex: ($) => {
       const { draft, sending } = $.model
@@ -1459,12 +1947,29 @@ const Interface = Html.component({
       const next = { ...draft, vertices: draft.vertices.slice(0, -1) }
       return $.evolve({ draft: next, actionError: "" }).run(PreviewPoint.make({ draft: next }))
     },
-    ChoseSpot: ($, { color }) => $.evolve({ menu: null, placement: color, rulerActive: false, rulerPoints: [] })
-      .run(PreviewPoint.make({ draft: null, placing: true })).run(DrawRuler.make({ points: [], active: false })).run(FocusCanvas.make({})),
+    ChoseSpot: ($, { color }) => $.evolve({
+      menu: null, placement: color,
+      rulerActive: false, rulerPoints: [], ringsPlacing: false, playbackActive: false, playbackPlaying: false
+    })
+      .run(PreviewPoint.make({ draft: null, placing: true }))
+      .run(DrawRuler.make({ points: [], active: false }))
+      .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false }))
+      .run(FocusCanvas.make({})),
     ClickedCancelShare: ($) => $.evolve({ draft: null, menu: null, placement: null, renaming: false, actionError: "" })
       .run(PreviewPoint.make({ draft: null })),
     PickedMapLocation: ($, { latitude, longitude }) => {
       const location = { latitude, longitude }
+      if ($.model.ringsPlacing) {
+        if (Math.abs(location.latitude) > 85.051129 || Math.abs(location.longitude) > 180) {
+          return $.model
+        }
+        return $.evolve({
+          ringsCenter: location,
+          ringsCenterLabel: "Map point",
+          ringsPlacing: false,
+          menu: null
+        }).run(DrawRings.make({ center: location, radii: $.model.ringsRadii, placing: false }))
+      }
       if ($.model.rulerActive) {
         if (Math.abs(location.latitude) > 85.051129 || Math.abs(location.longitude) > 180 || $.model.rulerPoints.length >= 64) {
           return $.model
@@ -1551,77 +2056,151 @@ const Interface = Html.component({
     FailedWithdrawPoint: ($, { reason }) => $.evolve({ withdrawing: null, confirmWithdraw: false, actionError: reason }),
     DismissedToast: ($) => $.evolve({ toast: "" }),
     Searched: ($, { query }) => {
-      const visibleTracks = filterTracks(
-        $.model.tracks,
-        query,
-        $.model.channelFilter,
-        $.model.affiliationFilter,
-        $.model.freshnessFilter
-      )
-      return $.evolve({ query, selection: null }).run(Draw.make({
+      const visibleTracks = $.model.playbackActive
+        ? computePlaybackFrame(rawPlaybackRecords, $.model.playbackCursorMs, {
+          query,
+          channelFilter: $.model.channelFilter,
+          affiliationFilter: $.model.affiliationFilter,
+          freshnessFilter: $.model.freshnessFilter
+        }).tracks
+        : filterTracks(
+          $.model.tracks,
+          query,
+          $.model.channelFilter,
+          $.model.affiliationFilter,
+          $.model.freshnessFilter
+        )
+      const trailMode = $.model.playbackActive ? "playback" : $.model.trailWindow !== "off" ? "live" : "off"
+      const trailCount = trailMode === "live"
+        ? filterLiveTrails(rawLiveTrails, query, $.model.channelFilter, $.model.affiliationFilter, $.model.freshnessFilter, $.model.tracks).length
+        : $.model.trailCount
+      return $.evolve({ query, selection: null, trailCount }).run(Draw.make({
         tracks: visibleTracks, emergencies: $.model.emergencies ?? [],
         tiles: $.model.tiles, basemap: $.model.basemap, selection: null, points: sharedItems($.model.sharing)
+      })).run(DrawTrails.make({
+        mode: trailMode, query, channelFilter: $.model.channelFilter,
+        affiliationFilter: $.model.affiliationFilter, freshnessFilter: $.model.freshnessFilter,
+        liveTracks: $.model.tracks, playbackCursorMs: $.model.playbackCursorMs
       })).run(Focus.make({ selection: null }))
     },
     ChangedChannelFilter: ($, { value }) => {
-      const visibleTracks = filterTracks(
-        $.model.tracks,
-        $.model.query,
-        value,
-        $.model.affiliationFilter,
-        $.model.freshnessFilter
-      )
+      const visibleTracks = $.model.playbackActive
+        ? computePlaybackFrame(rawPlaybackRecords, $.model.playbackCursorMs, {
+          query: $.model.query,
+          channelFilter: value,
+          affiliationFilter: $.model.affiliationFilter,
+          freshnessFilter: $.model.freshnessFilter
+        }).tracks
+        : filterTracks(
+          $.model.tracks,
+          $.model.query,
+          value,
+          $.model.affiliationFilter,
+          $.model.freshnessFilter
+        )
       const selection = $.model.selection?.panel === "tracks" && !visibleTracks.some((t) => t.id === $.model.selection?.id)
         ? null
         : $.model.selection
-      return $.evolve({ channelFilter: value, selection }).run(Draw.make({
+      const trailMode = $.model.playbackActive ? "playback" : $.model.trailWindow !== "off" ? "live" : "off"
+      const trailCount = trailMode === "live"
+        ? filterLiveTrails(rawLiveTrails, $.model.query, value, $.model.affiliationFilter, $.model.freshnessFilter, $.model.tracks).length
+        : $.model.trailCount
+      return $.evolve({ channelFilter: value, selection, trailCount }).run(Draw.make({
         tracks: visibleTracks, emergencies: $.model.emergencies ?? [],
         tiles: $.model.tiles, basemap: $.model.basemap, selection, points: sharedItems($.model.sharing)
+      })).run(DrawTrails.make({
+        mode: trailMode, query: $.model.query, channelFilter: value,
+        affiliationFilter: $.model.affiliationFilter, freshnessFilter: $.model.freshnessFilter,
+        liveTracks: $.model.tracks, playbackCursorMs: $.model.playbackCursorMs
       }))
     },
     ChangedAffiliationFilter: ($, { value }) => {
-      const visibleTracks = filterTracks(
-        $.model.tracks,
-        $.model.query,
-        $.model.channelFilter,
-        value,
-        $.model.freshnessFilter
-      )
+      const visibleTracks = $.model.playbackActive
+        ? computePlaybackFrame(rawPlaybackRecords, $.model.playbackCursorMs, {
+          query: $.model.query,
+          channelFilter: $.model.channelFilter,
+          affiliationFilter: value,
+          freshnessFilter: $.model.freshnessFilter
+        }).tracks
+        : filterTracks(
+          $.model.tracks,
+          $.model.query,
+          $.model.channelFilter,
+          value,
+          $.model.freshnessFilter
+        )
       const selection = $.model.selection?.panel === "tracks" && !visibleTracks.some((t) => t.id === $.model.selection?.id)
         ? null
         : $.model.selection
-      return $.evolve({ affiliationFilter: value, selection }).run(Draw.make({
+      const trailMode = $.model.playbackActive ? "playback" : $.model.trailWindow !== "off" ? "live" : "off"
+      const trailCount = trailMode === "live"
+        ? filterLiveTrails(rawLiveTrails, $.model.query, $.model.channelFilter, value, $.model.freshnessFilter, $.model.tracks).length
+        : $.model.trailCount
+      return $.evolve({ affiliationFilter: value, selection, trailCount }).run(Draw.make({
         tracks: visibleTracks, emergencies: $.model.emergencies ?? [],
         tiles: $.model.tiles, basemap: $.model.basemap, selection, points: sharedItems($.model.sharing)
+      })).run(DrawTrails.make({
+        mode: trailMode, query: $.model.query, channelFilter: $.model.channelFilter,
+        affiliationFilter: value, freshnessFilter: $.model.freshnessFilter,
+        liveTracks: $.model.tracks, playbackCursorMs: $.model.playbackCursorMs
       }))
     },
     ChangedFreshnessFilter: ($, { value }) => {
-      const visibleTracks = filterTracks(
-        $.model.tracks,
-        $.model.query,
-        $.model.channelFilter,
-        $.model.affiliationFilter,
-        value
-      )
+      const visibleTracks = $.model.playbackActive
+        ? computePlaybackFrame(rawPlaybackRecords, $.model.playbackCursorMs, {
+          query: $.model.query,
+          channelFilter: $.model.channelFilter,
+          affiliationFilter: $.model.affiliationFilter,
+          freshnessFilter: value
+        }).tracks
+        : filterTracks(
+          $.model.tracks,
+          $.model.query,
+          $.model.channelFilter,
+          $.model.affiliationFilter,
+          value
+        )
       const selection = $.model.selection?.panel === "tracks" && !visibleTracks.some((t) => t.id === $.model.selection?.id)
         ? null
         : $.model.selection
-      return $.evolve({ freshnessFilter: value, selection }).run(Draw.make({
+      const trailMode = $.model.playbackActive ? "playback" : $.model.trailWindow !== "off" ? "live" : "off"
+      const trailCount = trailMode === "live"
+        ? filterLiveTrails(rawLiveTrails, $.model.query, $.model.channelFilter, $.model.affiliationFilter, value, $.model.tracks).length
+        : $.model.trailCount
+      return $.evolve({ freshnessFilter: value, selection, trailCount }).run(Draw.make({
         tracks: visibleTracks, emergencies: $.model.emergencies ?? [],
         tiles: $.model.tiles, basemap: $.model.basemap, selection, points: sharedItems($.model.sharing)
+      })).run(DrawTrails.make({
+        mode: trailMode, query: $.model.query, channelFilter: $.model.channelFilter,
+        affiliationFilter: $.model.affiliationFilter, freshnessFilter: value,
+        liveTracks: $.model.tracks, playbackCursorMs: $.model.playbackCursorMs
       }))
     },
     ClearedCopFilters: ($) => {
-      const visibleTracks = filterTracks($.model.tracks, "", "", "all", "all")
+      const visibleTracks = $.model.playbackActive
+        ? computePlaybackFrame(rawPlaybackRecords, $.model.playbackCursorMs, {
+          query: "", channelFilter: "", affiliationFilter: "all", freshnessFilter: "all"
+        }).tracks
+        : filterTracks($.model.tracks, "", "", "all", "all")
+      const trailMode = $.model.playbackActive ? "playback" : $.model.trailWindow !== "off" ? "live" : "off"
+      const trailCount = trailMode === "live"
+        ? filterLiveTrails(rawLiveTrails, "", "", "all", "all", $.model.tracks).length
+        : $.model.trailCount
       return $.evolve({
-        query: "", channelFilter: "", affiliationFilter: "all", freshnessFilter: "all"
+        query: "", channelFilter: "", affiliationFilter: "all", freshnessFilter: "all", trailCount
       }).run(Draw.make({
         tracks: visibleTracks, emergencies: $.model.emergencies ?? [],
         tiles: $.model.tiles, basemap: $.model.basemap, selection: $.model.selection, points: sharedItems($.model.sharing)
+      })).run(DrawTrails.make({
+        mode: trailMode, query: "", channelFilter: "", affiliationFilter: "all", freshnessFilter: "all",
+        liveTracks: $.model.tracks, playbackCursorMs: $.model.playbackCursorMs
       }))
     },
-    OpenedPanel: ($, { panel }) => $.evolve({ panel, selection: null, selectedEmergency: null, confirmWithdraw: false, actionError: "" })
-      .run(Focus.make({ selection: null })),
+    OpenedPanel: ($, { panel }) => {
+      const next = $.evolve({ panel, selection: null, selectedEmergency: null, confirmWithdraw: false, actionError: "" })
+        .run(Focus.make({ selection: null }))
+      return panel === "chat" && $.model.status === "live" ? next.run(LoadChat.make({})) : next
+    },
     ClosedInspector: ($) => $.evolve({ selection: null, selectedEmergency: null, confirmWithdraw: false, actionError: "" }).run(Focus.make({ selection: null })),
     Selected: ($, selection) => $.model.draft ? $.model : $.evolve({
       panel: selection.panel, selection, selectedEmergency: null, menu: null, confirmWithdraw: false, actionError: ""
@@ -1644,16 +2223,18 @@ const Interface = Html.component({
           .run(DrawRuler.make({ points: [], active: false }))
       }
       return $.evolve({
-        rulerActive: true, menu: null, placement: null, draft: null, renaming: false, actionError: ""
+        rulerActive: true, ringsPlacing: false, menu: null, placement: null, draft: null, renaming: false, actionError: ""
       }).run(PreviewPoint.make({ draft: null, placing: false }))
+        .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false }))
         .run(DrawRuler.make({ points: $.model.rulerPoints, active: true }))
         .run(FocusCanvas.make({}))
     },
     StartedRulerFrom: ($, location) => {
       const rulerPoints = [location]
       return $.evolve({
-        rulerActive: true, rulerPoints, menu: null, placement: null, draft: null, renaming: false, actionError: ""
+        rulerActive: true, rulerPoints, ringsPlacing: false, menu: null, placement: null, draft: null, renaming: false, actionError: ""
       }).run(PreviewPoint.make({ draft: null, placing: false }))
+        .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false }))
         .run(DrawRuler.make({ points: rulerPoints, active: true }))
         .run(FocusCanvas.make({}))
     },
@@ -1665,6 +2246,287 @@ const Interface = Html.component({
       .run(DrawRuler.make({ points: [], active: $.model.rulerActive })),
     ExitedRuler: ($) => $.evolve({ rulerActive: false, rulerPoints: [] })
       .run(DrawRuler.make({ points: [], active: false })),
+    SelectedTrailWindow: ($, { window: win }) => {
+      if (win === "off" || !$.model.historyConfigured || $.model.status !== "live") {
+        rawLiveTrails = []
+        return $.evolve({ trailWindow: "off", trailsLoading: false, trailCount: 0 }).run(DrawTrails.make({
+          mode: $.model.playbackActive ? "playback" : "off",
+          query: $.model.query,
+          channelFilter: $.model.channelFilter,
+          affiliationFilter: $.model.affiliationFilter,
+          freshnessFilter: $.model.freshnessFilter,
+          liveTracks: $.model.tracks,
+          playbackCursorMs: $.model.playbackCursorMs
+        }))
+      }
+      return $.evolve({ trailWindow: win, trailsLoading: true })
+        .run(FetchLiveTrails.make({ window: win }))
+    },
+    TrailsRefreshTick: ($) => {
+      if ($.model.workspace !== "map" || $.model.status !== "live" || !$.model.historyConfigured
+        || $.model.playbackActive || $.model.trailWindow === "off") return $.model
+      return $.evolve({}).run(FetchLiveTrails.make({ window: $.model.trailWindow }))
+    },
+    LiveTrailsLoaded: ($) => {
+      const trailMode = $.model.playbackActive ? "playback" : $.model.trailWindow !== "off" ? "live" : "off"
+      const trailCount = trailMode === "live"
+        ? filterLiveTrails(rawLiveTrails, $.model.query, $.model.channelFilter, $.model.affiliationFilter, $.model.freshnessFilter, $.model.tracks).length
+        : 0
+      return $.evolve({ trailsLoading: false, trailCount }).run(DrawTrails.make({
+        mode: trailMode,
+        query: $.model.query,
+        channelFilter: $.model.channelFilter,
+        affiliationFilter: $.model.affiliationFilter,
+        freshnessFilter: $.model.freshnessFilter,
+        liveTracks: $.model.tracks,
+        playbackCursorMs: $.model.playbackCursorMs
+      }))
+    },
+    LiveTrailsFailed: ($) => $.evolve({ trailsLoading: false, trailCount: 0 }).run(DrawTrails.make({
+      mode: $.model.playbackActive ? "playback" : "off",
+      query: $.model.query,
+      channelFilter: $.model.channelFilter,
+      affiliationFilter: $.model.affiliationFilter,
+      freshnessFilter: $.model.freshnessFilter,
+      liveTracks: $.model.tracks,
+      playbackCursorMs: $.model.playbackCursorMs
+    })),
+    ToggledPlayback: ($) => {
+      if ($.model.playbackActive) {
+        const visibleTracks = filterTracks(
+          $.model.tracks, $.model.query, $.model.channelFilter, $.model.affiliationFilter, $.model.freshnessFilter
+        )
+        const trailMode = $.model.trailWindow !== "off" ? "live" : "off"
+        return $.evolve({
+          playbackActive: false, playbackPlaying: false, playbackLoading: false, playbackError: "", selection: null
+        }).run(Draw.make({
+          tracks: visibleTracks, emergencies: $.model.emergencies ?? [],
+          tiles: $.model.tiles, basemap: $.model.basemap, selection: null, points: sharedItems($.model.sharing)
+        })).run(DrawTrails.make({
+          mode: trailMode, query: $.model.query, channelFilter: $.model.channelFilter,
+          affiliationFilter: $.model.affiliationFilter, freshnessFilter: $.model.freshnessFilter,
+          liveTracks: $.model.tracks, playbackCursorMs: 0
+        }))
+      }
+      if (!$.model.historyConfigured || $.model.status !== "live") return $.model
+      return $.evolve({
+        playbackActive: true, playbackPlaying: false, playbackLoading: true, playbackError: "",
+        menu: null, placement: null, draft: null, renaming: false, selection: null, selectedEmergency: null
+      }).run(PreviewPoint.make({ draft: null, placing: false }))
+        .run(FetchPlaybackHistory.make({ window: $.model.playbackWindow }))
+    },
+    ChangedPlaybackWindow: ($, { window: win }) => {
+      if (!$.model.playbackActive || !$.model.historyConfigured) return $.model
+      return $.evolve({ playbackWindow: win, playbackPlaying: false, playbackLoading: true, playbackError: "" })
+        .run(FetchPlaybackHistory.make({ window: win }))
+    },
+    PlaybackLoaded: ($, { startMs, endMs, count }) => {
+      if (!$.model.playbackActive) return $.model
+      const cursorMs = endMs
+      const frame = computePlaybackFrame(rawPlaybackRecords, cursorMs, {
+        query: $.model.query,
+        channelFilter: $.model.channelFilter,
+        affiliationFilter: $.model.affiliationFilter,
+        freshnessFilter: $.model.freshnessFilter
+      })
+      return $.evolve({
+        playbackLoading: false, playbackPlaying: false, playbackStartMs: startMs,
+        playbackEndMs: endMs, playbackCursorMs: cursorMs, playbackRecordCount: count,
+        playbackError: "", selection: null
+      }).run(Draw.make({
+        tracks: frame.tracks, emergencies: $.model.emergencies ?? [],
+        tiles: $.model.tiles, basemap: $.model.basemap, selection: null, points: sharedItems($.model.sharing)
+      })).run(DrawTrails.make({
+        mode: "playback", query: $.model.query, channelFilter: $.model.channelFilter,
+        affiliationFilter: $.model.affiliationFilter, freshnessFilter: $.model.freshnessFilter,
+        liveTracks: $.model.tracks, playbackCursorMs: cursorMs
+      }))
+    },
+    PlaybackLoadFailed: ($, { reason }) => $.evolve({
+      playbackLoading: false, playbackPlaying: false, playbackError: reason, playbackRecordCount: 0
+    }),
+    ToggledPlaybackPlaying: ($) => {
+      if (!$.model.playbackActive || $.model.playbackRecordCount === 0) return $.model
+      if ($.model.playbackPlaying) {
+        return $.evolve({ playbackPlaying: false })
+      }
+      const restart = $.model.playbackCursorMs >= $.model.playbackEndMs
+      const nextCursor = restart ? $.model.playbackStartMs : $.model.playbackCursorMs
+      const frame = computePlaybackFrame(rawPlaybackRecords, nextCursor, {
+        query: $.model.query,
+        channelFilter: $.model.channelFilter,
+        affiliationFilter: $.model.affiliationFilter,
+        freshnessFilter: $.model.freshnessFilter
+      })
+      return $.evolve({ playbackPlaying: true, playbackCursorMs: nextCursor }).run(Draw.make({
+        tracks: frame.tracks, emergencies: $.model.emergencies ?? [],
+        tiles: $.model.tiles, basemap: $.model.basemap, selection: $.model.selection, points: sharedItems($.model.sharing)
+      })).run(DrawTrails.make({
+        mode: "playback", query: $.model.query, channelFilter: $.model.channelFilter,
+        affiliationFilter: $.model.affiliationFilter, freshnessFilter: $.model.freshnessFilter,
+        liveTracks: $.model.tracks, playbackCursorMs: nextCursor
+      }))
+    },
+    ChangedPlaybackSpeed: ($, { speed }) => $.evolve({ playbackSpeed: speed }),
+    ScrubbedPlayback: ($, { cursorMs }) => {
+      if (!$.model.playbackActive) return $.model
+      const clamped = Math.max($.model.playbackStartMs, Math.min($.model.playbackEndMs, cursorMs))
+      const frame = computePlaybackFrame(rawPlaybackRecords, clamped, {
+        query: $.model.query,
+        channelFilter: $.model.channelFilter,
+        affiliationFilter: $.model.affiliationFilter,
+        freshnessFilter: $.model.freshnessFilter
+      })
+      return $.evolve({ playbackCursorMs: clamped, playbackPlaying: false }).run(Draw.make({
+        tracks: frame.tracks, emergencies: $.model.emergencies ?? [],
+        tiles: $.model.tiles, basemap: $.model.basemap, selection: $.model.selection, points: sharedItems($.model.sharing)
+      })).run(DrawTrails.make({
+        mode: "playback", query: $.model.query, channelFilter: $.model.channelFilter,
+        affiliationFilter: $.model.affiliationFilter, freshnessFilter: $.model.freshnessFilter,
+        liveTracks: $.model.tracks, playbackCursorMs: clamped
+      }))
+    },
+    PlaybackTick: ($) => {
+      if (!$.model.playbackActive || !$.model.playbackPlaying || $.model.playbackEndMs <= $.model.playbackStartMs) {
+        return $.model
+      }
+      const stepMs = 250 * $.model.playbackSpeed
+      const nextCursor = Math.min($.model.playbackEndMs, $.model.playbackCursorMs + stepMs)
+      const finished = nextCursor >= $.model.playbackEndMs
+      const frame = computePlaybackFrame(rawPlaybackRecords, nextCursor, {
+        query: $.model.query,
+        channelFilter: $.model.channelFilter,
+        affiliationFilter: $.model.affiliationFilter,
+        freshnessFilter: $.model.freshnessFilter
+      })
+      return $.evolve({ playbackCursorMs: nextCursor, playbackPlaying: !finished }).run(Draw.make({
+        tracks: frame.tracks, emergencies: $.model.emergencies ?? [],
+        tiles: $.model.tiles, basemap: $.model.basemap, selection: $.model.selection, points: sharedItems($.model.sharing)
+      })).run(DrawTrails.make({
+        mode: "playback", query: $.model.query, channelFilter: $.model.channelFilter,
+        affiliationFilter: $.model.affiliationFilter, freshnessFilter: $.model.freshnessFilter,
+        liveTracks: $.model.tracks, playbackCursorMs: nextCursor
+      }))
+    },
+    ReturnedToLive: ($) => {
+      if (!$.model.playbackActive) return $.model
+      const visibleTracks = filterTracks(
+        $.model.tracks, $.model.query, $.model.channelFilter, $.model.affiliationFilter, $.model.freshnessFilter
+      )
+      const trailMode = $.model.trailWindow !== "off" ? "live" : "off"
+      return $.evolve({
+        playbackActive: false, playbackPlaying: false, playbackLoading: false, playbackError: "", selection: null
+      }).run(Draw.make({
+        tracks: visibleTracks, emergencies: $.model.emergencies ?? [],
+        tiles: $.model.tiles, basemap: $.model.basemap, selection: null, points: sharedItems($.model.sharing)
+      })).run(DrawTrails.make({
+        mode: trailMode, query: $.model.query, channelFilter: $.model.channelFilter,
+        affiliationFilter: $.model.affiliationFilter, freshnessFilter: $.model.freshnessFilter,
+        liveTracks: $.model.tracks, playbackCursorMs: 0
+      }))
+    },
+    ClickedRings: ($) => {
+      if ($.model.ringsPlacing) {
+        return $.evolve({ ringsPlacing: false })
+          .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false }))
+      }
+      return $.evolve({
+        ringsPlacing: true, rulerActive: false, rulerPoints: [],
+        menu: null, placement: null, draft: null, renaming: false, actionError: "", ringsError: ""
+      }).run(PreviewPoint.make({ draft: null, placing: false }))
+        .run(DrawRuler.make({ points: [], active: false }))
+        .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: true }))
+        .run(FocusCanvas.make({}))
+    },
+    StartedRingsAt: ($, { latitude, longitude, label }) => {
+      const center = { latitude, longitude }
+      return $.evolve({
+        ringsCenter: center,
+        ringsCenterLabel: label,
+        ringsPlacing: false,
+        ringsError: "",
+        rulerActive: false,
+        rulerPoints: [],
+        menu: null,
+        placement: null,
+        draft: null,
+        renaming: false,
+        actionError: ""
+      }).run(PreviewPoint.make({ draft: null, placing: false }))
+        .run(DrawRuler.make({ points: [], active: false }))
+        .run(DrawRings.make({ center, radii: $.model.ringsRadii, placing: false }))
+        .run(FocusEmergency.make({ latitude, longitude }))
+    },
+    UpdatedRingsInput: ($, { value }) => $.evolve({ ringsInput: value, ringsError: "" }),
+    AppliedRingsInput: ($) => {
+      const parsed = parseRangeRadii($.model.ringsInput)
+      if (!parsed) {
+        return $.evolve({ ringsError: "Enter 1–6 radii (e.g. 500m, 1km, 5km)." })
+      }
+      return $.evolve({ ringsRadii: parsed, ringsError: "" })
+        .run(DrawRings.make({ center: $.model.ringsCenter, radii: parsed, placing: $.model.ringsPlacing }))
+    },
+    SelectedRingsPreset: ($, { value, radii }) => $.evolve({
+      ringsInput: value,
+      ringsRadii: radii,
+      ringsError: ""
+    }).run(DrawRings.make({ center: $.model.ringsCenter, radii, placing: $.model.ringsPlacing })),
+    ClearedRings: ($) => $.evolve({
+      ringsPlacing: false, ringsCenter: null, ringsCenterLabel: "", ringsError: ""
+    }).run(DrawRings.make({ center: null, radii: $.model.ringsRadii, placing: false })),
+    DonePlacingRings: ($) => $.evolve({ ringsPlacing: false })
+      .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false })),
+    ChatTick: ($) => {
+      if ($.model.workspace !== "map" || $.model.status !== "live") return $.model
+      return $.evolve({}).run(LoadChat.make({}))
+    },
+    ChatLoaded: ($, { snapshot }) => {
+      const sendChannels = snapshot.sendChannels
+      const chatChannel = $.model.chatChannel && sendChannels.includes($.model.chatChannel)
+        ? $.model.chatChannel
+        : (sendChannels[0] ?? "")
+      return $.evolve({
+        chatMessages: snapshot.messages,
+        chatSendChannels: sendChannels,
+        chatMaxLength: snapshot.maxMessageLength,
+        chatChannel
+      })
+    },
+    ChatLoadFailed: ($) => $.model,
+    ChangedChatChannel: ($, { channel }) => $.evolve({ chatChannel: channel, chatError: "" }),
+    UpdatedChatCallsign: ($, { value }) => $.evolve({ chatCallsign: value, chatError: "" }),
+    UpdatedChatMessage: ($, { value }) => $.evolve({ chatDraftText: value, chatError: "" }),
+    SubmittedChat: ($) => {
+      const channel = $.model.chatChannel || ($.model.chatSendChannels[0] ?? "")
+      const message = $.model.chatDraftText.trim()
+      const callsign = $.model.chatCallsign.trim()
+      if ($.model.chatSending || !channel || !$.model.chatSendChannels.includes(channel) || !message) {
+        return $.model
+      }
+      if (Array.from(message).length > $.model.chatMaxLength) {
+        return $.evolve({ chatError: `Message exceeds ${$.model.chatMaxLength} characters.` })
+      }
+      return $.evolve({ chatSending: true, chatError: "", toast: "" })
+        .run(SendChat.make({
+          channel,
+          message,
+          ...(callsign ? { callsign } : {})
+        }))
+    },
+    SucceededSendChat: ($, { message }) => {
+      const existing = $.model.chatMessages.some((m) => m.id === message.id)
+      const chatMessages = existing
+        ? $.model.chatMessages
+        : [...$.model.chatMessages, message].slice(-200)
+      return $.evolve({
+        chatSending: false,
+        chatDraftText: "",
+        chatError: "",
+        chatMessages,
+        toast: `Sent GeoChat to ${message.channel}.`
+      }).run(DismissToast.make({})).run(LoadChat.make({}))
+    },
+    FailedSendChat: ($, { reason }) => $.evolve({ chatSending: false, chatError: reason }),
     ToggledBigBoard: ($) => {
       const next = !$.model.bigBoard
       if (next) {
@@ -1701,6 +2563,26 @@ const Interface = Html.component({
         return $.evolve({ rulerActive: false, rulerPoints: [] })
           .run(DrawRuler.make({ points: [], active: false }))
       }
+      if ($.model.ringsPlacing || $.model.ringsCenter !== null) {
+        return $.evolve({ ringsPlacing: false, ringsCenter: null, ringsCenterLabel: "", ringsError: "" })
+          .run(DrawRings.make({ center: null, radii: $.model.ringsRadii, placing: false }))
+      }
+      if ($.model.playbackActive) {
+        const visibleTracks = filterTracks(
+          $.model.tracks, $.model.query, $.model.channelFilter, $.model.affiliationFilter, $.model.freshnessFilter
+        )
+        const trailMode = $.model.trailWindow !== "off" ? "live" : "off"
+        return $.evolve({
+          playbackActive: false, playbackPlaying: false, playbackLoading: false, playbackError: "", selection: null
+        }).run(Draw.make({
+          tracks: visibleTracks, emergencies: $.model.emergencies ?? [],
+          tiles: $.model.tiles, basemap: $.model.basemap, selection: null, points: sharedItems($.model.sharing)
+        })).run(DrawTrails.make({
+          mode: trailMode, query: $.model.query, channelFilter: $.model.channelFilter,
+          affiliationFilter: $.model.affiliationFilter, freshnessFilter: $.model.freshnessFilter,
+          liveTracks: $.model.tracks, playbackCursorMs: 0
+        }))
+      }
       if ($.model.bigBoard) {
         return $.evolve({ bigBoard: false }).run(SetBigBoard.make({ enabled: false }))
       }
@@ -1721,9 +2603,12 @@ const Interface = Html.component({
           bigBoard: false,
           rulerActive: false,
           rulerPoints: [],
+          ringsPlacing: false,
+          playbackPlaying: false,
           admin: { ...$.model.admin, loading: true, error: "", errorSticky: false }
         }).run(SetMapVisibility.make({ hidden: true }))
           .run(DrawRuler.make({ points: [], active: false }))
+          .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false }))
           .run(LoadAdminData.make({ auditFilter: $.model.admin.auditFilter }))
         if ($.model.bigBoard) update = update.run(SetBigBoard.make({ enabled: false }))
         return update
@@ -2409,6 +3294,15 @@ const Interface = Html.component({
     Subscription.make("admin-refresh", null, () => Stream.tick("5 seconds").pipe(
       Stream.map(() => Message.AdminTick())
     )),
+    Subscription.make("trails-refresh", null, () => Stream.tick("10 seconds").pipe(
+      Stream.map(() => Message.TrailsRefreshTick())
+    )),
+    Subscription.make("playback-tick", null, () => Stream.tick("250 millis").pipe(
+      Stream.map(() => Message.PlaybackTick())
+    )),
+    Subscription.make("chat-refresh", null, () => Stream.tick("2 seconds").pipe(
+      Stream.map(() => Message.ChatTick())
+    )),
     Subscription.make("map-selected", null, () => Stream.fromEventListener<CustomEvent<Selection>>(window, "map-selected")
       .pipe(Stream.map(({ detail }) => Message.Selected(detail)))),
     Subscription.make("dismiss-menu", null, () => Stream.fromEventListener<KeyboardEvent>(window, "keydown")
@@ -2425,15 +3319,30 @@ const Interface = Html.component({
   view: (h, model) => {
     const { sharing, selection, draft, panel } = model
     const emergencies = model.emergencies ?? []
-    const authorizedChannels = authorizedChannelList(model.channels, model.tracks)
-    const copCounts = computeCopCounts(model.tracks, model.channelFilter)
-    const visibleTracks = filterTracks(
-      model.tracks,
-      model.query,
-      model.channelFilter,
-      model.affiliationFilter,
-      model.freshnessFilter
-    )
+    const activePlaybackFrame = model.playbackActive
+      ? computePlaybackFrame(rawPlaybackRecords, model.playbackCursorMs, {
+        query: model.query,
+        channelFilter: model.channelFilter,
+        affiliationFilter: model.affiliationFilter,
+        freshnessFilter: model.freshnessFilter
+      })
+      : null
+    const sourceTracks = model.playbackActive
+      ? computePlaybackFrame(rawPlaybackRecords, model.playbackCursorMs, {
+        query: "", channelFilter: "", affiliationFilter: "all", freshnessFilter: "all"
+      }).tracks
+      : model.tracks
+    const authorizedChannels = authorizedChannelList(model.channels, sourceTracks)
+    const copCounts = computeCopCounts(sourceTracks, model.channelFilter)
+    const visibleTracks = activePlaybackFrame
+      ? activePlaybackFrame.tracks
+      : filterTracks(
+        model.tracks,
+        model.query,
+        model.channelFilter,
+        model.affiliationFilter,
+        model.freshnessFilter
+      )
     const hasActiveFilters = Boolean(
       model.query.trim() || model.channelFilter || model.affiliationFilter !== "all" || model.freshnessFilter !== "all"
     )
@@ -2444,7 +3353,7 @@ const Interface = Html.component({
       : null
     const objects = [...sharing?.objects ?? []].sort((a, b) => a.expiresAt - b.expiresAt)
     const listed = panel === "objects" ? objects : sharedPoints
-    const point = panel !== "tracks" && selection?.panel === panel && listed.find(({ uid }) => uid === selection.id)
+    const point = (panel === "points" || panel === "objects") && selection?.panel === panel && listed.find(({ uid }) => uid === selection.id)
     const sharedLabel = panel === "objects" ? "Shared objects" : "Shared points"
     const lapsed = visibleTracks.filter((t) => !t.current).length
     const channels = sharing?.shareChannels ?? []
@@ -2467,8 +3376,17 @@ const Interface = Html.component({
     const cursorMgrs = latLonToMgrs(model.cursor.latitude, model.cursor.longitude, 5)
     const rulerMeasurement = measurePolyline(model.rulerPoints)
     const rulerOpen = model.rulerActive || model.rulerPoints.length > 0
+    const ringsOpen = model.ringsPlacing || model.ringsCenter !== null
+    const playbackSpanMs = Math.max(0, model.playbackEndMs - model.playbackStartMs)
+    const playbackSliderValue = playbackSpanMs > 0
+      ? Math.round(((model.playbackCursorMs - model.playbackStartMs) / playbackSpanMs) * 1000)
+      : 1000
+    const playbackCursorDate = new Date(model.playbackCursorMs || model.now)
+    const playbackDtg = formatZuluDtg(playbackCursorDate)
+    const playbackTimeZ = formatZuluTime(playbackCursorDate)
+    const chatCharCount = Array.from(model.chatDraftText.trim()).length
 
-    return h.div.class("interface-frame", inAdmin && "admin-active", inBigBoard && "big-board-active").children(
+    return h.div.class("interface-frame", inAdmin && "admin-active", inBigBoard && "big-board-active", model.playbackActive && "playback-active").children(
       h.header.class("top-bar").children(
         h.div.class("brand").children(
           h.span.class("brand-mark").attr("aria-hidden", "true").children(h.span()),
@@ -2565,13 +3483,15 @@ const Interface = Html.component({
       !inAdmin && !inBigBoard && h.aside.class("workspace-rail", draft !== null && "draft-active").attr("aria-label", "Map items").children(
         !draft && h.nav.class("workspace-panels").attr("aria-label", "Browse map items").children(
           h.button.attr("aria-pressed", `${panel === "tracks"}`).on("click", Message.OpenedPanel({ panel: "tracks" }))
-            .children("Tracks", h.span.class("panel-count").attr("aria-hidden", "true").children(String(model.tracks.length))),
+            .children("Tracks", h.span.class("panel-count").attr("aria-hidden", "true").children(String(sourceTracks.length))),
           (sharing || panel === "points") && h.button.attr("aria-pressed", `${panel === "points"}`)
             .on("click", Message.OpenedPanel({ panel: "points" }))
             .children("Shared points", h.span.class("panel-count").attr("aria-hidden", "true").children(String(sharedPoints.length))),
           (sharing?.objects || panel === "objects") && h.button.attr("aria-pressed", `${panel === "objects"}`)
             .on("click", Message.OpenedPanel({ panel: "objects" }))
-            .children("Shared objects", h.span.class("panel-count").attr("aria-hidden", "true").children(String(objects.length)))
+            .children("Shared objects", h.span.class("panel-count").attr("aria-hidden", "true").children(String(objects.length))),
+          h.button.attr("aria-pressed", `${panel === "chat"}`).on("click", Message.OpenedPanel({ panel: "chat" }))
+            .children("Chat", h.span.class("panel-count").attr("aria-hidden", "true").children(String(model.chatMessages.length)))
         ),
         !draft && panel === "tracks" && h.div.class("rail-search").children(
           h.input.attr("type", "search").class("field").attr("placeholder", "Search tracks").attr("aria-label", "Search tracks")
@@ -2601,7 +3521,7 @@ const Interface = Html.component({
               )
           ),
           hasActiveFilters && h.div.class("cop-filter-meta").children(
-            h.span(`Showing ${visibleTracks.length} of ${model.tracks.length}`),
+            h.span(`Showing ${visibleTracks.length} of ${sourceTracks.length}`),
             h.button.class("control", "quiet", "cop-filter-reset").attr("type", "button")
               .on("click", Message.ClearedCopFilters()).children("Reset filters")
           )
@@ -2670,7 +3590,7 @@ const Interface = Html.component({
             track && trackDetails(h, track, model.now),
             lapsed > 0 && h.p.class("lapsed-summary").children(`${lapsed} without a current report`),
             h.div.class("item-list").children(
-              visibleTracks.length === 0 && h.p.class("empty").children(model.tracks.length ? "No matching tracks" : "No visible tracks"),
+              visibleTracks.length === 0 && h.p.class("empty").children(sourceTracks.length ? "No matching tracks" : "No visible tracks"),
               ...visibleTracks.map((track) => {
                 const cotType = track.cotType ?? ""
                 const affiliation = classifyCotAffiliation(cotType)
@@ -2701,7 +3621,7 @@ const Interface = Html.component({
               })
             )
           ),
-          !draft && panel !== "tracks" && h.section.attr("aria-label", sharedLabel).children(
+          !draft && (panel === "points" || panel === "objects") && h.section.attr("aria-label", sharedLabel).children(
             point && pointDetails(h, point, model.confirmWithdraw, model.withdrawing),
             h.div.class("item-list").children(
               ...listed.map((point) => h.button.class("item-row", point.geometry ? "object-row" : "point-row").attr("data-uid", point.uid)
@@ -2719,10 +3639,70 @@ const Interface = Html.component({
                 )),
               listed.length === 0 && h.p.class("empty").children(`No active ${sharedLabel.toLowerCase()}`)
             )
+          ),
+          !draft && panel === "chat" && h.section.class("chat-panel").attr("aria-label", "Channel GeoChat").children(
+            h.div.class("chat-feed").attr("role", "log").attr("aria-live", "polite").children(
+              model.chatMessages.length === 0 && h.p.class("empty").children("No recent channel messages"),
+              ...model.chatMessages.map((msg) => {
+                const msgDate = new Date(msg.sentAt * 1000)
+                return h.article.class("chat-message").attr("data-chat-id", msg.id).children(
+                  h.div.class("chat-message-head").children(
+                    h.strong.class("chat-sender").children(msg.callsign),
+                    h.span.class("chat-channel-badge").children(msg.channel),
+                    h.time.class("chat-time")
+                      .attr("datetime", msgDate.toISOString())
+                      .attr("title", utcLabel(msg.sentAt))
+                      .children(formatZuluTime(msgDate))
+                  ),
+                  h.p.class("chat-message-body").children(msg.message)
+                )
+              })
+            ),
+            model.chatSendChannels.length === 0
+              ? h.p.class("chat-readonly-notice").children(
+                "Read-only access. A channel send grant is required to broadcast GeoChat."
+              )
+              : h.div.class("chat-compose").attr("role", "form").attr("aria-label", "Send channel GeoChat").children(
+                model.chatError && h.p.class("action-error").attr("role", "alert").children(model.chatError),
+                h.div.class("chat-compose-row").children(
+                  h.select.class("field", "chat-channel-select").attr("aria-label", "Chat channel")
+                    .disabled(model.chatSending)
+                    .on("change", ({ value }) => Message.ChangedChatChannel({ channel: value }))
+                    .children(
+                      ...model.chatSendChannels.map((ch) =>
+                        h.option.attr("value", ch).selected(ch === (model.chatChannel || model.chatSendChannels[0])).children(ch))
+                    ),
+                  h.input.class("field", "chat-callsign-input").attr("type", "text")
+                    .attr("aria-label", "Chat callsign")
+                    .attr("placeholder", "Callsign (optional)")
+                    .attr("maxlength", "64")
+                    .disabled(model.chatSending)
+                    .value(model.chatCallsign)
+                    .on("input", ({ value }) => Message.UpdatedChatCallsign({ value }))
+                ),
+                h.textarea.class("field", "chat-message-input")
+                  .attr("aria-label", "Chat message")
+                  .attr("placeholder", "Broadcast GeoChat to channel…")
+                  .attr("maxlength", String(model.chatMaxLength))
+                  .attr("rows", "2")
+                  .disabled(model.chatSending)
+                  .value(model.chatDraftText)
+                  .on("input", ({ value }) => Message.UpdatedChatMessage({ value })),
+                h.div.class("chat-compose-footer").children(
+                  h.span.class("chat-counter", chatCharCount > model.chatMaxLength && "over-limit")
+                    .children(`${chatCharCount} / ${model.chatMaxLength}`),
+                  h.button.class("control", "primary", "chat-send-btn", model.chatSending && "is-pending")
+                    .attr("type", "button")
+                    .attr("aria-busy", `${model.chatSending}`)
+                    .disabled(model.chatSending || chatCharCount === 0 || chatCharCount > model.chatMaxLength || !model.chatSendChannels.length)
+                    .on("click", Message.SubmittedChat())
+                    .children(...(model.chatSending ? pendingLabel(h, "Sending…") : ["Send"]))
+                )
+              )
           )
         )
       ),
-      !inAdmin && h.div.class("map-tools", (placement !== null || model.rulerActive || (draft !== null && draft.kind !== "spot")) && "placing").children(
+      !inAdmin && h.div.class("map-tools", (placement !== null || model.rulerActive || model.ringsPlacing || (draft !== null && draft.kind !== "spot")) && "placing").children(
         emergencies.length > 0 && h.section
           .class("emergency-banner")
           .attr("role", "alert")
@@ -2797,8 +3777,10 @@ const Interface = Html.component({
           ),
           !draft && h.button.class("control").attr("type", "button").attr("aria-pressed", `${model.rulerActive}`)
             .on("click", Message.ClickedRuler()).children("Ruler"),
+          !draft && h.button.class("control").attr("type", "button").attr("aria-pressed", `${ringsOpen}`)
+            .on("click", Message.ClickedRings()).children("Rings"),
           h.div.class("toolbar-group").children(
-            h.button.class("control").attr("aria-expanded", `${layersOpen}`)
+            h.button.class("control", model.trailWindow !== "off" && "has-active-trails").attr("aria-expanded", `${layersOpen}`)
               .on("click", Message.ClickedLayers()).children("Layers", h.span.class("chevron").attr("aria-hidden", "true")),
             layersOpen && h.section.class("toolbar-popover").attr("aria-label", "Map layers").children(
               h.h2("Basemap"),
@@ -2807,9 +3789,31 @@ const Interface = Html.component({
                   h.input.attr("type", "checkbox").checked(model.imagery).on("change", Message.ToggledImagery()),
                   layerName
                 )
-                : h.p.class("empty").children("No basemap configured")
+                : h.p.class("empty").children("No basemap configured"),
+              h.div.class("layers-divider"),
+              h.h2("Trails"),
+              h.div.class("trail-window-group").attr("role", "group").attr("aria-label", "Breadcrumb trail window").children(
+                ...TRAIL_WINDOWS.map(([win, label]) =>
+                  h.button.class("control", "trail-window-btn").attr("type", "button")
+                    .disabled(!model.historyConfigured || model.status !== "live")
+                    .attr("aria-pressed", `${model.trailWindow === win}`)
+                    .on("click", Message.SelectedTrailWindow({ window: win }))
+                    .children(label))
+              ),
+              !model.historyConfigured
+                ? h.p.class("layers-note").children("Track history not configured (--history-store).")
+                : model.trailWindow !== "off" && h.p.class("layers-note").children(
+                  model.trailsLoading
+                    ? "Loading trails…"
+                    : `${model.trailCount} active ${model.trailCount === 1 ? "trail" : "trails"}`
+                )
             )
           ),
+          !draft && h.button.class("control").attr("type", "button")
+            .disabled(!model.historyConfigured || model.status !== "live")
+            .attr("aria-pressed", `${model.playbackActive}`)
+            .attr("title", model.historyConfigured ? "Exercise / AAR timeline playback" : "Requires --history-store on server")
+            .on("click", Message.ToggledPlayback()).children("Playback"),
           !inBigBoard && model.historyConfigured && model.status === "live" && !draft && h.div.class("toolbar-group").children(
             h.button.class("control").attr("aria-expanded", `${exportOpen}`)
               .disabled(model.exportingHistory)
@@ -2861,6 +3865,43 @@ const Interface = Html.component({
               .on("click", Message.ExitedRuler()).children("Done")
           )
         ),
+        ringsOpen && h.section.class("rings-panel").attr("aria-label", "Range rings").children(
+          h.div.class("ruler-header").children(
+            h.strong("Range rings"),
+            h.span.class("panel-count").children(`${model.ringsRadii.length} ${model.ringsRadii.length === 1 ? "ring" : "rings"}`)
+          ),
+          model.ringsCenter
+            ? h.p.class("rings-center-readout").children(
+              h.strong(model.ringsCenterLabel || "Map point"),
+              " · ",
+              h.span.class("coordinates").children(latLonToMgrs(model.ringsCenter.latitude, model.ringsCenter.longitude, 5))
+            )
+            : h.p.class("ruler-hint").children(
+              "Click or tap the map to place concentric range rings. Press Enter for map center, Esc to exit."
+            ),
+          h.div.class("rings-presets").attr("role", "group").attr("aria-label", "Range ring presets").children(
+            ...RING_PRESETS.map((preset) =>
+              h.button.class("control", "quiet", "rings-preset-btn").attr("type", "button")
+                .on("click", Message.SelectedRingsPreset({ value: preset.value, radii: [...preset.radii] }))
+                .children(preset.label))
+          ),
+          h.div.class("rings-custom-row").children(
+            h.input.class("field", "rings-radii-input").attr("type", "text")
+              .attr("aria-label", "Range ring radii")
+              .attr("placeholder", "500m, 1km, 5km")
+              .value(model.ringsInput)
+              .on("input", ({ value }) => Message.UpdatedRingsInput({ value })),
+            h.button.class("control").attr("type", "button")
+              .on("click", Message.AppliedRingsInput()).children("Apply")
+          ),
+          model.ringsError && h.p.class("action-error").attr("role", "alert").children(model.ringsError),
+          h.div.class("ruler-actions").children(
+            model.ringsCenter && h.button.class("control", "quiet").attr("type", "button")
+              .on("click", Message.ClearedRings()).children("Clear Rings"),
+            model.ringsPlacing && h.button.class("control").attr("type", "button")
+              .on("click", Message.DonePlacingRings()).children("Done")
+          )
+        ),
         !inBigBoard && placement !== null && h.div.class("map-instruction").children(
           h.span.attr("role", "status").children(
             `Click or tap the map to drop a ${spotName(placement).toLowerCase()} pin. Press Enter on the map to place it at the center.`),
@@ -2871,6 +3912,54 @@ const Interface = Html.component({
           : draft.kind === "location"
             ? "Click or tap to set the location. Press Enter on the map to use its center."
             : `Click or tap to add ${objectDraft?.vertices}. Press Enter on the map to add one at the center.`)
+      ),
+      !inAdmin && model.playbackActive && h.section.class("playback-bar").attr("role", "region").attr("aria-label", "AAR timeline playback").children(
+        h.div.class("playback-top").children(
+          h.div.class("playback-status").children(
+            h.span.class("playback-badge").children("AAR PLAYBACK"),
+            h.time.class("playback-timestamp")
+              .attr("datetime", playbackCursorDate.toISOString())
+              .children(`${playbackDtg} · ${playbackTimeZ}`),
+            h.span.class("playback-meta").children(
+              model.playbackLoading
+                ? "Loading history…"
+                : model.playbackRecordCount === 0
+                  ? "No historical tracks in window"
+                  : `${visibleTracks.length} ${visibleTracks.length === 1 ? "track" : "tracks"} · ${model.playbackRecordCount} pts`
+            )
+          ),
+          h.button.class("control", "primary", "playback-live-btn").attr("type", "button")
+            .on("click", Message.ReturnedToLive()).children("Return to Live")
+        ),
+        model.playbackError && h.p.class("action-error").attr("role", "alert").children(model.playbackError),
+        h.div.class("playback-controls").children(
+          h.button.class("control", "playback-play-btn").attr("type", "button")
+            .disabled(model.playbackLoading || model.playbackRecordCount === 0)
+            .on("click", Message.ToggledPlaybackPlaying())
+            .children(model.playbackPlaying ? "Pause" : "Play"),
+          h.select.class("field", "playback-window-select").attr("aria-label", "Playback window")
+            .disabled(model.playbackLoading)
+            .on("change", ({ value }) => Message.ChangedPlaybackWindow({ window: value as PlaybackWindow }))
+            .children(
+              ...PLAYBACK_WINDOWS.map(([win, label]) =>
+                h.option.attr("value", win).selected(model.playbackWindow === win).children(label))
+            ),
+          h.div.class("playback-speed-group").attr("role", "group").attr("aria-label", "Playback speed").children(
+            ...PLAYBACK_SPEEDS.map((spd) =>
+              h.button.class("control", "playback-speed-btn").attr("type", "button")
+                .attr("aria-pressed", `${model.playbackSpeed === spd}`)
+                .on("click", Message.ChangedPlaybackSpeed({ speed: spd }))
+                .children(`${spd}x`))
+          ),
+          h.input.class("playback-scrubber").attr("type", "range")
+            .attr("min", "0").attr("max", "1000").attr("step", "1")
+            .attr("aria-label", "Playback timeline scrubber")
+            .disabled(model.playbackLoading || model.playbackRecordCount === 0 || playbackSpanMs <= 0)
+            .value(String(playbackSliderValue))
+            .on("input", ({ value }) => Message.ScrubbedPlayback({
+              cursorMs: Math.round(model.playbackStartMs + (Number(value) / 1000) * playbackSpanMs)
+            }))
+        )
       ),
       !inAdmin && h.div.class("map-hud").attr("aria-label", "Map coordinates HUD").children(
         h.button.class("mgrs-hud-button").attr("type", "button")
