@@ -1630,12 +1630,23 @@ function svgElementToHtml(h: WorkspaceHtml, el: Element): View.Input<typeof Mess
   for (const attr of Array.from(el.attributes)) {
     attrs[attr.name] = attr.value
   }
-  const children = Array.from(el.children)
-    .map((child) => svgElementToHtml(h, child))
-    .filter((child) => child !== null)
+  const children: Array<View.Input<typeof Message.Type>> = []
+  for (const node of Array.from(el.childNodes)) {
+    if (node.nodeType === 1) {
+      const child = svgElementToHtml(h, node as Element)
+      if (child !== null) children.push(child)
+    } else if (node.nodeType === 3 && node.textContent) {
+      children.push(node.textContent)
+    }
+  }
   switch (el.tagName.toLowerCase()) {
     case "svg": return h.svg.attrs(attrs).children(...children)
     case "g": return h.g.attrs(attrs).children(...children)
+    case "defs": return h.defs.attrs(attrs).children(...children)
+    case "clippath": return h.clipPath.attrs(attrs).children(...children)
+    case "mask": return h.mask.attrs(attrs).children(...children)
+    case "text": return h.svgText.attrs(attrs).children(...children)
+    case "tspan": return h.tspan.attrs(attrs).children(...children)
     case "path": return h.path.attrs(attrs)
     case "rect": return h.rect.attrs(attrs)
     case "polygon": return h.polygon.attrs(attrs)

@@ -21,8 +21,8 @@ Instead, Rusty TAK introduces a clean, pluggable renderer seam in the browser ma
 renderCotSymbol(cotType: string, options?: CotSymbolOptions): string // crisp inline SVG
 ```
 
-- **Wave 1 (`RT-36`) implementation**: Ships a zero-dependency TypeScript/SVG renderer mapping standard CoT affiliation prefixes (`a-f-*` Friendly, `a-h-*` Hostile, `a-n-*` Neutral, `a-u-*` Unknown) and primary domain cues (air, ground, sea, unit) to accessible TAK affiliation shapes and low-light colors, while preserving Spot Map shared points and emergency markers cleanly.
-- **Forward compatibility**: Map marker creation, selection state, clustering/filtering, and Inspector previews interact only with `renderCotSymbol(cotType, options)`. A future dedicated modern TypeScript/SVG MIL-STD-2525D/E sibling library can replace or enhance the renderer behind this seam without refactoring map state or marker lifecycle.
+- **Wave 1 (`RT-36`) implementation**: Shipped a zero-dependency TypeScript/SVG fallback renderer (`defaultCotSymbolRenderer`) mapping standard CoT affiliation prefixes (`a-f-*` Friendly, `a-h-*` Hostile, `a-n-*` Neutral, `a-u-*` Unknown) and primary domain cues (air, ground, sea, unit) to accessible TAK affiliation shapes and low-light colors, while preserving Spot Map shared points and emergency markers cleanly.
+- **MIL-STD-2525D/E integration (`@mil-std-icons/core@0.1.0`)**: Wired `@mil-std-icons/core@0.1.0` as the active default `CotSymbolRenderer` via `setCotSymbolRenderer(milStdCotSymbolRenderer)` in `tools/browser-map/cot_symbol.ts` using its `low-light` theme and modular TAK CoT domain symbol sets (`@mil-std-icons/core/sets/*`). SVG elements are built strictly through safe DOM construction (`document.createElementNS`, zero `innerHTML`), emit accessible MIL-STD-2525 descriptions, and fall back to `defaultCotSymbolRenderer` for unmapped or non-standard CoT types without changing map state, filters, or marker lifecycle.
 
 ## Preserved Field Atlas and security invariants
 
