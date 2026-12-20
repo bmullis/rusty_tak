@@ -59,6 +59,7 @@ class LocalMap:
               map_port=0, https_port=None, missions=False, packages=None, profiles=None,
               plugins=None, videos=None, history=None, history_retention_hours=None,
               emergencies=None, emergency_max_age_secs=None,
+              udp_ingest=None, federation=None,
               server=("server.pem", "server.key"), client_ca="ca.pem"):
         """Start Rusty TAK. Optional stores are passed through when configured."""
         self.start_options = dict(tiles=tiles, basemap=basemap, map_host=map_host, points=points,
@@ -68,6 +69,7 @@ class LocalMap:
                                   history_retention_hours=history_retention_hours,
                                   emergencies=emergencies,
                                   emergency_max_age_secs=emergency_max_age_secs,
+                                  udp_ingest=udp_ingest, federation=federation,
                                   server=server, client_ca=client_ca)
         map_bind = f"[{map_host}]:{map_port}" if ":" in map_host else f"{map_host}:{map_port}"
         args = [
@@ -103,11 +105,33 @@ class LocalMap:
             args.extend(("--emergency-store", str(emergencies)))
             if emergency_max_age_secs is not None:
                 args.extend(("--emergency-max-age-secs", str(emergency_max_age_secs)))
+        if udp_ingest is not None:
+            udp_bind, udp_identity = udp_ingest
+            args.extend(("--udp-ingest", str(udp_bind), "--udp-ingest-identity", str(udp_identity)))
+        if federation is not None:
+            args.extend((
+                "--federation-bind", str(federation["bind"]),
+                "--federation-cert", str(federation["cert"]),
+                "--federation-key", str(federation["key"]),
+                "--federation-ca", str(federation["ca"]),
+                "--federation-peer", str(federation["peer"]),
+                "--federation-channel", str(federation["channel"]),
+                "--federation-hostname", str(federation.get("hostname", "localhost")),
+            ))
+            if federation.get("connect"):
+                args.extend(("--federation-connect", str(federation["connect"])))
+            if federation.get("transport"):
+                args.extend(("--federation-transport", str(federation["transport"])))
         stderr = (self.dir / "server.log").open("a")
         self.server = subprocess.Popen(args, cwd=self.dir, stdout=subprocess.PIPE,
                                        stderr=stderr, text=True)
         stderr.close()
-        expected = [("Listening on ", "cot_port")]
+        expected = []
+        if federation is not None:
+            expected.append(("Federation transport configured on ", "federation_port"))
+        expected.append(("Listening on ", "cot_port"))
+        if udp_ingest is not None:
+            expected.append(("UDP CoT ingest listening on ", "udp_port"))
         if https_port is not None:
             expected.append(("HTTPS listening on ", "https_port"))
         expected.append(("Browser map listening on ", "map_port"))

@@ -12,6 +12,7 @@ import {
   parseRangeRadii
 } from "./mgrs.ts"
 import { computePlaybackFrame } from "./playback.ts"
+import { formatRetentionSummary, isSameOriginBrowserPlayable } from "./video_preview.ts"
 import {
   classifyCotAffiliation,
   classifyCotDomain,
@@ -301,5 +302,40 @@ describe("computePlaybackFrame", () => {
     assert.equal(reconOnly.tracks.length, 1)
     assert.equal(reconOnly.tracks[0].label, "BANDIT-1")
     assert.equal(reconOnly.trails.length, 0)
+  })
+})
+
+describe("isSameOriginBrowserPlayable & formatRetentionSummary", () => {
+  it("allows only same-origin HTTP/HTTPS stream URLs without embedded credentials", () => {
+    const origin = "https://localhost:8444"
+    assert.equal(isSameOriginBrowserPlayable("https://localhost:8444/streams/cam1.mp4", origin), true)
+    assert.equal(isSameOriginBrowserPlayable("https://localhost:8444/hls/index.m3u8", origin), true)
+
+    // Cross-origin HTTP/HTTPS must be rejected to preserve strict CSP media-src 'self'
+    assert.equal(isSameOriginBrowserPlayable("https://media.example.org/hls/index.m3u8", origin), false)
+    assert.equal(isSameOriginBrowserPlayable("https://localhost:9999/hls/index.m3u8", origin), false)
+    assert.equal(isSameOriginBrowserPlayable("http://localhost:8444/hls/index.m3u8", origin), false)
+
+    // Non-browser stream schemes must route to external ATAK/VLC copy cue
+    assert.equal(isSameOriginBrowserPlayable("rtsp://localhost:8554/live/cam1", origin), false)
+    assert.equal(isSameOriginBrowserPlayable("rtsps://localhost:8322/live/cam1", origin), false)
+    assert.equal(isSameOriginBrowserPlayable("srt://10.0.0.5:9000?streamid=cam1", origin), false)
+    assert.equal(isSameOriginBrowserPlayable("rtmp://10.0.0.5/live/cam1", origin), false)
+    assert.equal(isSameOriginBrowserPlayable("udp://239.0.0.1:5000", origin), false)
+
+    // Credentials, root-only, or malformed URLs are rejected
+    assert.equal(isSameOriginBrowserPlayable("https://user:pass@localhost:8444/live.mp4", origin), false)
+    assert.equal(isSameOriginBrowserPlayable("https://localhost:8444/", origin), false)
+    assert.equal(isSameOriginBrowserPlayable("javascript:alert(1)", origin), false)
+    assert.equal(isSameOriginBrowserPlayable("", origin), false)
+  })
+
+  it("formats store retention hours and emergency max-age seconds concisely", () => {
+    assert.equal(formatRetentionSummary(168, null), "168 h (7 d)")
+    assert.equal(formatRetentionSummary(12, null), "12 h")
+    assert.equal(formatRetentionSummary(null, 86400), "24 h (86,400 s)")
+    assert.equal(formatRetentionSummary(null, 3600), "1 h (3,600 s)")
+    assert.equal(formatRetentionSummary(null, 900), "900 s")
+    assert.equal(formatRetentionSummary(null, null), "—")
   })
 })

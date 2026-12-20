@@ -44,6 +44,9 @@ impl Store {
         store.connect(false)?;
         Ok(store)
     }
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
     fn connect(&self, write: bool) -> io::Result<Connection> {
         let db = Connection::open_with_flags(
             &self.path,

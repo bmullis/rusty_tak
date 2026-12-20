@@ -20,8 +20,8 @@ rusty-tak \
 
 - `--video-store <PATH>` opens an existing SQLite WAL video feed store or initializes a new one when the file does not exist yet.
 - Pair with `--https-bind` to serve Marti `/Marti/vcm` discovery and management endpoints to TAK clients.
-- Pair with `--map-bind` to manage feeds from the integrated Operator Admin Console (`Content & Audit → Video Feeds`).
-- When `--video-store` is omitted, `/Marti/vcm` returns `404 Not Found` and `/map/api/admin/videos` cleanly reports `{"configured": false, "feeds": []}`.
+- Pair with `--map-bind` to surface authorized active feeds in the browser map's **Video** drawer (`GET /map/api/videos`) and manage feeds from the integrated Operator Admin Console (`Content & Audit → Video Feeds`).
+- When `--video-store` is omitted, `/Marti/vcm` returns `404 Not Found`, `/map/api/tracks` reports `videoConfigured: false`, and both `/map/api/videos` and `/map/api/admin/videos` cleanly report `{"configured": false, "feeds": []}`.
 
 ## Supported URL Schemes & Credential Policy
 
@@ -67,7 +67,16 @@ All `/Marti/vcm` routes run on the existing mutual-TLS `--https-bind` listener, 
 
 - Uses SQLite WAL mode with `busy_timeout` (`5s` writes, `2s` reads) and `PRAGMA query_only = ON` on read connections.
 - Startup fails closed if an existing `--video-store` fails SQLite integrity (`PRAGMA quick_check(1)`) or schema validation.
-- If the store is corrupted or deleted at runtime, `/Marti/vcm`, `/map/api/admin/videos*`, and `/map/api/admin/status` fail closed with HTTP `503 Service Unavailable` without creating a replacement empty database or leaking data.
+- If the store is corrupted or deleted at runtime, `/Marti/vcm`, `/map/api/videos`, `/map/api/admin/videos*`, `/map/api/admin/status`, and `/map/api/admin/health` fail closed with HTTP `503 Service Unavailable` without creating a replacement empty database or leaking data.
+
+## Browser Map Video Feeds Drawer (`GET /map/api/videos`)
+
+When `--map-bind` is enabled, authenticated map viewers can open the **Video** tab in the Map items rail to browse active video feeds authorized for their current channel grants:
+
+- **`GET /map/api/videos`** — Requires mTLS authentication, an enabled device, and directory admission (when configured), and sets `Cache-Control: no-store`.
+  - When `--video-store` is omitted, returns `200` `{"configured": false, "feeds": []}` and the drawer renders a clean unconfigured notice.
+  - When `--video-store` is configured, returns `200` `{"configured": true, "feeds": [...]}` strictly filtered to **active** feeds whose `channel` is in the caller's **current** `receive` (`OUT`) channel grants (inactive feeds and restricted channels are never returned; send-only devices receive an empty list; live revocation takes effect immediately).
+- **Stream URL copy & CSP-safe preview** — Every feed card exposes a `44 px` **Copy URL** button with toast confirmation. Optional muted in-browser `<video controls muted playsinline>` preview is offered **only** for same-origin `http`/`https` streams matching the workspace CSP (`media-src 'self'`); RTSP, RTSPS, SRT, RTMP, RTMPS, UDP, TCP, and cross-origin HTTP/HTTPS streams display `"Open in ATAK / VLC — Copy URL"` without weakening CSP.
 
 ## Operator Admin Console Integration
 

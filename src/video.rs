@@ -691,6 +691,10 @@ impl Store {
         })
     }
 
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
     /// Configure a custom maximum feed cap (primarily for deterministic testing).
     pub fn with_max_feeds(mut self, max_feeds: usize) -> io::Result<Self> {
         if max_feeds == 0 || max_feeds > MAX_VIDEO_FEEDS {

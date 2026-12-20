@@ -30,6 +30,7 @@ import {
 } from "./mgrs"
 import { computePlaybackFrame } from "./playback"
 import type { HistoryPointRecord, PlaybackTrailFeature } from "./playback"
+import { isSameOriginBrowserPlayable } from "./video_preview"
 
 type FeatureCollection = Extract<Parameters<GeoJSONSource["setData"]>[0], { type: "FeatureCollection" }>
 type Feature = FeatureCollection["features"][number]
@@ -62,7 +63,7 @@ const SPOTS = [
 const SpotColor = Schema.Literals(SPOTS.map((spot) => spot.color))
 const spotName = (color: number) => (SPOTS.find((spot) => spot.color === color) ?? SPOTS[0]).name
 const spotClass = (color: number) => `spot-${spotName(color).toLowerCase()}`
-const Panel = Schema.Literals(["tracks", "points", "objects", "chat"])
+const Panel = Schema.Literals(["tracks", "points", "objects", "chat", "videos"])
 const Selection = Schema.Struct({ panel: Panel, id: Schema.String })
 type Selection = typeof Selection.Type
 const TrailWindow = Schema.Literals(["off", "15m", "1h", "4h"])
@@ -110,6 +111,26 @@ const ChatSnapshot = Schema.Struct({
 })
 type ChatSnapshot = typeof ChatSnapshot.Type
 const readChatSnapshot = Schema.decodeUnknownSync(ChatSnapshot)
+const MapVideoFeed = Schema.Struct({
+  uid: Schema.String,
+  alias: Schema.String,
+  protocol: Schema.String,
+  url: Schema.String,
+  host: Schema.String,
+  port: Schema.NullOr(Schema.Number),
+  path: Schema.String,
+  active: Schema.Boolean,
+  channel: Schema.String,
+  createdAt: Schema.String,
+  updatedAt: Schema.String
+})
+type MapVideoFeed = typeof MapVideoFeed.Type
+const MapVideosSnapshot = Schema.Struct({
+  configured: Schema.Boolean,
+  feeds: Schema.Array(MapVideoFeed)
+})
+type MapVideosSnapshot = typeof MapVideosSnapshot.Type
+const readMapVideosSnapshot = Schema.decodeUnknownSync(MapVideosSnapshot)
 const Location = Schema.Struct({ latitude: Schema.Number, longitude: Schema.Number })
 const DraftMarker = Schema.Struct({ ...Location.fields, name: Schema.String, color: SpotColor })
 const OBJECT_KINDS = ["polygon", "route", "location"] as const
@@ -138,7 +159,8 @@ const Snapshot = Schema.Struct({
   emergencies: Schema.optional(Schema.Array(Emergency)),
   sharing: Schema.optional(Schema.NullOr(Sharing)),
   isAdmin: Schema.optional(Schema.Boolean),
-  historyConfigured: Schema.optional(Schema.Boolean)
+  historyConfigured: Schema.optional(Schema.Boolean),
+  videoConfigured: Schema.optional(Schema.Boolean)
 })
 const AffiliationFilter = Schema.Literals(["all", "friendly", "hostile", "neutral", "unknown", "other"])
 type AffiliationFilter = typeof AffiliationFilter.Type
@@ -174,7 +196,7 @@ const sharedItems = (sharing: typeof Sharing.Type | null | undefined) =>
 const readSnapshot = Schema.decodeUnknownSync(Snapshot)
 const empty = {
   tiles: null, basemap: null, tracks: [], channels: [] as readonly string[], emergencies: [] as readonly Emergency[],
-  sharing: null, isAdmin: false, historyConfigured: false
+  sharing: null, isAdmin: false, historyConfigured: false, videoConfigured: false
 }
 // Expiry choices offered before sharing; the server accepts one minute to seven days.
 const LIFETIMES = [
@@ -1075,6 +1097,11 @@ const Message = UiSchema.TaggedEnum({
   SubmittedChat: {},
   SucceededSendChat: { message: ChatMessage },
   FailedSendChat: { reason: Schema.String },
+  VideosLoaded: { snapshot: MapVideosSnapshot },
+  VideosLoadFailed: {},
+  ClickedCopyVideoUrl: { alias: Schema.String, url: Schema.String },
+  CopiedVideoUrlDone: { alias: Schema.String, url: Schema.String, ok: Schema.Boolean },
+  ToggledVideoPreview: { uid: Schema.String },
   ToggledBigBoard: {}, ExitedBigBoard: {},
   Fitted: {}, ClickedLayers: {}, ClickedExport: {}, ToggledImagery: {}, DismissedMenu: {},
   RequestedHistoryExport: { format: Schema.Literals(["kml", "geojson"]), uid: Schema.optional(Schema.String) },
@@ -1526,6 +1553,30 @@ const LoadChat = Command.make("map/LoadChat", { args: {}, mode: "switch" }, () =
     }
   }))
 
+const LoadVideos = Command.make("map/LoadVideos", { args: {}, mode: "switch" }, () =>
+  Effect.promise(async () => {
+    try {
+      const response = await fetch("/map/api/videos", { signal: AbortSignal.timeout(3000) })
+      if (!response.ok) return Message.VideosLoadFailed()
+      const snapshot = readMapVideosSnapshot(await response.json())
+      return Message.VideosLoaded({ snapshot })
+    } catch {
+      return Message.VideosLoadFailed()
+    }
+  }))
+
+const CopyVideoUrl = Command.make("map/CopyVideoUrl", {
+  args: { alias: Schema.String, url: Schema.String }
+}, ({ alias, url }) =>
+  Effect.promise(async () => {
+    try {
+      await navigator.clipboard.writeText(url)
+      return Message.CopiedVideoUrlDone({ alias, url, ok: true })
+    } catch {
+      return Message.CopiedVideoUrlDone({ alias, url, ok: false })
+    }
+  }))
+
 const SendChat = Command.make("map/SendChat", {
   args: { channel: Schema.String, message: Schema.String, callsign: Schema.optional(Schema.String) }
 }, ({ channel, message, callsign }) =>
@@ -1768,6 +1819,7 @@ const Interface = Html.component({
     chatMessages: Schema.Array(ChatMessage), chatSendChannels: Schema.Array(Schema.String),
     chatMaxLength: Schema.Number, chatChannel: Schema.String, chatCallsign: Schema.String,
     chatDraftText: Schema.String, chatSending: Schema.Boolean, chatError: Schema.String,
+    videoFeeds: Schema.Array(MapVideoFeed), previewVideoUid: Schema.NullOr(Schema.String),
     imagery: Schema.Boolean,
     menu: Schema.NullOr(Schema.Literals(["spot", "objects", "layers", "export"])), placement: Schema.NullOr(SpotColor), renaming: Schema.Boolean,
     now: Schema.Number, draft: Schema.NullOr(Draft), sending: Schema.Boolean, exportingHistory: Schema.Boolean,
@@ -1791,6 +1843,7 @@ const Interface = Html.component({
     ringsRadii: [...DEFAULT_RING_RADII], ringsInput: DEFAULT_RING_INPUT, ringsError: "",
     chatMessages: [], chatSendChannels: [], chatMaxLength: 500,
     chatChannel: "", chatCallsign: "", chatDraftText: "", chatSending: false, chatError: "",
+    videoFeeds: [], previewVideoUid: null,
     imagery: true, now: Date.now(),
     menu: null, placement: null, draft: null, renaming: false, sending: false, exportingHistory: false,
     confirmWithdraw: false, withdrawing: null, awaitingWithdrawalSnapshot: [], actionError: "", toast: "",
@@ -1804,6 +1857,7 @@ const Interface = Html.component({
       const lostAdmin = $.model.workspace === "admin" && !isAdmin
       const becameLive = value.status === "live" && $.model.status !== "live"
       const historyConfigured = value.status === "live" && Boolean(value.historyConfigured)
+      const videoConfigured = value.status === "live" && Boolean(value.videoConfigured)
       // A poll can start before withdrawal commits and finish after the response.
       const awaitingWithdrawalSnapshot = value.status === "denied"
         ? []
@@ -1862,6 +1916,7 @@ const Interface = Html.component({
         tiles: value.tiles, basemap: value.basemap, sharing, selection, awaitingWithdrawalSnapshot,
         isAdmin,
         historyConfigured,
+        videoConfigured,
         trailWindow,
         trailCount,
         playbackActive,
@@ -1877,7 +1932,11 @@ const Interface = Html.component({
           : $.model.menu,
         renaming: keepDraft && $.model.renaming,
         confirmWithdraw: Boolean(point?.canWithdraw && $.model.confirmWithdraw),
-        ...(value.status === "denied" ? { chatMessages: [], chatSendChannels: [] } : {})
+        ...(value.status === "denied"
+          ? { chatMessages: [], chatSendChannels: [], videoFeeds: [], previewVideoUid: null }
+          : !videoConfigured
+            ? { videoFeeds: [], previewVideoUid: null }
+            : {})
       }).run(Draw.make({
         tracks: visibleTracks, emergencies, tiles: value.tiles, basemap: value.basemap,
         selection, points: sharedItems(sharing)
@@ -1890,7 +1949,10 @@ const Interface = Html.component({
         liveTracks: value.tracks,
         playbackCursorMs: $.model.playbackCursorMs
       }))
-      if (becameLive) update = update.run(LoadChat.make({}))
+      if (becameLive) {
+        update = update.run(LoadChat.make({}))
+        if (videoConfigured) update = update.run(LoadVideos.make({}))
+      }
       if (lostAdmin) update = update.run(SetMapVisibility.make({ hidden: false }))
       return (!keepDraft && $.model.draft) || (!canPlace && $.model.placement !== null)
         ? update.run(PreviewPoint.make({ draft: null })) : update
@@ -1907,6 +1969,7 @@ const Interface = Html.component({
       return $.evolve({
         tracks: [], channels: [], emergencies: [], selectedEmergency: null, sharing: null, status: "offline", missedPolls, now: Date.now(),
         playbackActive: false, playbackPlaying: false, trailWindow: "off", trailCount: 0,
+        videoFeeds: [], previewVideoUid: null,
         confirmWithdraw: false
       }).run(Draw.make({ tracks: [], emergencies: [], tiles, basemap, selection, points: [] }))
         .run(DrawTrails.make({
@@ -2199,7 +2262,9 @@ const Interface = Html.component({
     OpenedPanel: ($, { panel }) => {
       const next = $.evolve({ panel, selection: null, selectedEmergency: null, confirmWithdraw: false, actionError: "" })
         .run(Focus.make({ selection: null }))
-      return panel === "chat" && $.model.status === "live" ? next.run(LoadChat.make({})) : next
+      if (panel === "chat" && $.model.status === "live") return next.run(LoadChat.make({}))
+      if (panel === "videos" && $.model.status === "live") return next.run(LoadVideos.make({}))
+      return next
     },
     ClosedInspector: ($) => $.evolve({ selection: null, selectedEmergency: null, confirmWithdraw: false, actionError: "" }).run(Focus.make({ selection: null })),
     Selected: ($, selection) => $.model.draft ? $.model : $.evolve({
@@ -2478,7 +2543,8 @@ const Interface = Html.component({
       .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false })),
     ChatTick: ($) => {
       if ($.model.workspace !== "map" || $.model.status !== "live") return $.model
-      return $.evolve({}).run(LoadChat.make({}))
+      const next = $.evolve({}).run(LoadChat.make({}))
+      return $.model.videoConfigured ? next.run(LoadVideos.make({})) : next
     },
     ChatLoaded: ($, { snapshot }) => {
       const sendChannels = snapshot.sendChannels
@@ -2527,6 +2593,23 @@ const Interface = Html.component({
       }).run(DismissToast.make({})).run(LoadChat.make({}))
     },
     FailedSendChat: ($, { reason }) => $.evolve({ chatSending: false, chatError: reason }),
+    VideosLoaded: ($, { snapshot }) => {
+      const previewStillValid = $.model.previewVideoUid !== null
+        && snapshot.feeds.some((f) => f.uid === $.model.previewVideoUid)
+      return $.evolve({
+        videoConfigured: snapshot.configured,
+        videoFeeds: snapshot.feeds,
+        previewVideoUid: previewStillValid ? $.model.previewVideoUid : null
+      })
+    },
+    VideosLoadFailed: ($) => $.evolve({ videoFeeds: [], previewVideoUid: null }),
+    ClickedCopyVideoUrl: ($, { alias, url }) => $.evolve({}).run(CopyVideoUrl.make({ alias, url })),
+    CopiedVideoUrlDone: ($, { alias, url, ok }) => $.evolve({
+      toast: ok ? `Copied stream URL for ${alias}.` : `Clipboard unavailable. URL: ${url}`
+    }).run(DismissToast.make({})),
+    ToggledVideoPreview: ($, { uid }) => $.evolve({
+      previewVideoUid: $.model.previewVideoUid === uid ? null : uid
+    }),
     ToggledBigBoard: ($) => {
       const next = !$.model.bigBoard
       if (next) {
@@ -2692,6 +2775,7 @@ const Interface = Html.component({
           busy: prev.busy === "refreshing" ? null : prev.busy,
           error: prev.errorSticky ? prev.error : "",
           status: snapshot.status,
+          health: snapshot.health,
           actor: snapshot.actor,
           sessions: snapshot.sessions,
           devices: snapshot.devices,
@@ -3491,7 +3575,9 @@ const Interface = Html.component({
             .on("click", Message.OpenedPanel({ panel: "objects" }))
             .children("Shared objects", h.span.class("panel-count").attr("aria-hidden", "true").children(String(objects.length))),
           h.button.attr("aria-pressed", `${panel === "chat"}`).on("click", Message.OpenedPanel({ panel: "chat" }))
-            .children("Chat", h.span.class("panel-count").attr("aria-hidden", "true").children(String(model.chatMessages.length)))
+            .children("Chat", h.span.class("panel-count").attr("aria-hidden", "true").children(String(model.chatMessages.length))),
+          h.button.attr("aria-pressed", `${panel === "videos"}`).on("click", Message.OpenedPanel({ panel: "videos" }))
+            .children("Video", h.span.class("panel-count").attr("aria-hidden", "true").children(String(model.videoFeeds.length)))
         ),
         !draft && panel === "tracks" && h.div.class("rail-search").children(
           h.input.attr("type", "search").class("field").attr("placeholder", "Search tracks").attr("aria-label", "Search tracks")
@@ -3699,6 +3785,61 @@ const Interface = Html.component({
                     .children(...(model.chatSending ? pendingLabel(h, "Sending…") : ["Send"]))
                 )
               )
+          ),
+          !draft && panel === "videos" && h.section.class("video-drawer").attr("aria-label", "Video feeds").children(
+            !model.videoConfigured
+              ? h.div.class("video-unconfigured").children(
+                h.strong("Video feeds not configured"),
+                h.p("Video feed catalog is not configured on this server. Start Rusty TAK with --video-store PATH and --device-store PATH.")
+              )
+              : model.videoFeeds.length === 0
+                ? h.div.class("video-empty").children(
+                  h.p.class("empty").children("No authorized active video feeds"),
+                  h.p.class("video-empty-hint").children("Active feeds on channels where you hold a receive grant appear here.")
+                )
+                : h.div.class("video-feed-list").children(
+                  ...model.videoFeeds.map((feed) => {
+                    const playable = isSameOriginBrowserPlayable(feed.url, window.location.origin)
+                    const previewOpen = playable && model.previewVideoUid === feed.uid
+                    const updatedMs = Date.parse(feed.updatedAt)
+                    const updatedSeconds = Number.isFinite(updatedMs) ? updatedMs / 1000 : null
+                    return h.article.class("video-feed-card").attr("data-video-uid", feed.uid).children(
+                      h.div.class("video-feed-head").children(
+                        h.strong.class("video-feed-alias").children(feed.alias),
+                        h.div.class("video-feed-badges").children(
+                          h.span.class("video-proto-badge").children(feed.protocol.toUpperCase()),
+                          h.span.class("chat-channel-badge").children(feed.channel)
+                        )
+                      ),
+                      h.code.class("video-feed-url").children(feed.url),
+                      updatedSeconds !== null && h.small.class("video-feed-updated").children(
+                        "Updated ", timestamp(h, updatedSeconds)
+                      ),
+                      !playable && h.p.class("video-external-cue").children("Open in ATAK / VLC — Copy URL"),
+                      h.div.class("video-feed-actions").children(
+                        h.button.class("control", "primary", "video-copy-btn").attr("type", "button")
+                          .attr("aria-label", `Copy URL for ${feed.alias}`)
+                          .on("click", Message.ClickedCopyVideoUrl({ alias: feed.alias, url: feed.url }))
+                          .children("Copy URL"),
+                        playable && h.button.class("control", "video-preview-btn").attr("type", "button")
+                          .attr("aria-expanded", `${previewOpen}`)
+                          .attr("aria-label", `${previewOpen ? "Hide preview" : "Preview"} ${feed.alias}`)
+                          .on("click", Message.ToggledVideoPreview({ uid: feed.uid }))
+                          .children(previewOpen ? "Hide preview" : "Preview")
+                      ),
+                      previewOpen && h.div.class("video-preview-wrap").children(
+                        h.video.class("video-preview-player")
+                          .attr("controls", "")
+                          .attr("muted", "")
+                          .attr("playsinline", "")
+                          .attr("preload", "none")
+                          .attr("src", feed.url)
+                          .attr("aria-label", `Video preview for ${feed.alias}`),
+                        h.small.class("video-preview-caption").children("Same-origin browser preview (muted)")
+                      )
+                    )
+                  })
+                )
           )
         )
       ),

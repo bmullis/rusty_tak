@@ -437,6 +437,8 @@ pub struct BrowserMap {
     history: Option<crate::history::Store>,
     videos: Option<crate::video::Store>,
     emergencies: Option<Arc<crate::emergency::Store>>,
+    udp_ingest_telemetry: Option<crate::udp_ingest::Telemetry>,
+    federation_telemetry: Option<crate::federation::Telemetry>,
     csp: String,
 }
 
@@ -459,7 +461,7 @@ impl BrowserMap {
             .map(|origin| format!(" {origin}"))
             .unwrap_or_default();
         let csp = format!(
-            "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:{origin}; connect-src 'self'{origin}; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+            "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:{origin}; media-src 'self'; connect-src 'self'{origin}; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
         );
         let mut assets = HashMap::from([(
             "/map/".into(),
@@ -516,6 +518,8 @@ impl BrowserMap {
             history: None,
             videos: None,
             emergencies: None,
+            udp_ingest_telemetry: None,
+            federation_telemetry: None,
             csp,
         })
     }
@@ -591,6 +595,24 @@ impl BrowserMap {
     /// and `/map/api/emergencies`.
     pub fn with_emergencies(mut self, emergencies: Option<Arc<crate::emergency::Store>>) -> Self {
         self.emergencies = emergencies;
+        self
+    }
+
+    /// Wire optional loopback UDP ingest telemetry for `/map/api/admin/health`.
+    pub fn with_udp_ingest_telemetry(
+        mut self,
+        telemetry: Option<crate::udp_ingest::Telemetry>,
+    ) -> Self {
+        self.udp_ingest_telemetry = telemetry;
+        self
+    }
+
+    /// Wire optional pinned federation telemetry for `/map/api/admin/health`.
+    pub fn with_federation_telemetry(
+        mut self,
+        telemetry: Option<crate::federation::Telemetry>,
+    ) -> Self {
+        self.federation_telemetry = telemetry;
         self
     }
 
@@ -753,6 +775,9 @@ impl BrowserMap {
         if target == "/map/api/emergencies" {
             return self.handle_emergencies(&recipient);
         }
+        if target == "/map/api/videos" {
+            return self.handle_videos(&recipient);
+        }
         if target == "/map/api/tracks" {
             let Ok(is_admin) = self.devices.is_admin(&recipient) else {
                 return Response::empty(503);
@@ -824,6 +849,7 @@ impl BrowserMap {
                 "sharing": null,
                 "isAdmin": is_admin,
                 "historyConfigured": self.history.is_some(),
+                "videoConfigured": self.videos.is_some(),
             });
             if let Some(points) = &self.points {
                 match points.view(&recipient) {
@@ -1050,6 +1076,41 @@ impl BrowserMap {
                 "source": "browser",
             }),
         )
+    }
+
+    /// Authenticated, channel-scoped active video feed listing (`GET /map/api/videos`).
+    fn handle_videos(&self, recipient: &str) -> Response {
+        let Some(store) = &self.videos else {
+            return admin::json_response(
+                200,
+                json!({
+                    "configured": false,
+                    "feeds": [],
+                }),
+            );
+        };
+        let Ok(receive_channels) = self.viewer_receive_channels(recipient) else {
+            return admin::error_response(
+                503,
+                "Rusty TAK authorization is temporarily unavailable.",
+            );
+        };
+        match store.list_active_for_channels(&receive_channels) {
+            Ok(feeds) => {
+                let items: Vec<Value> = feeds.into_iter().map(admin::video_feed_json).collect();
+                admin::json_response(
+                    200,
+                    json!({
+                        "configured": true,
+                        "feeds": items,
+                    }),
+                )
+            }
+            Err(_) => {
+                crate::audit::record("video_store", "unavailable", None, None);
+                admin::error_response(503, "Video feed store is temporarily unavailable.")
+            }
+        }
     }
 
     /// Authenticated, channel-scoped active emergencies listing (`GET /map/api/emergencies`).

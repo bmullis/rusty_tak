@@ -385,10 +385,28 @@ impl Store {
         Ok(())
     }
 
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
     /// Read the persisted `max_age_secs` configuration from `emergency_meta`.
     pub fn max_age_secs(&self) -> io::Result<u64> {
         let db = self.connect(false)?;
         read_max_age_secs(&db)
+    }
+
+    /// Summary of active non-expired emergencies and retention policy for Admin Health.
+    pub(crate) fn status(&self) -> io::Result<(u64, u64)> {
+        let db = self.connect(false)?;
+        let max_age_secs = read_max_age_secs(&db)?;
+        let active: i64 = db
+            .query_row(
+                "SELECT COUNT(*) FROM active_emergencies WHERE expires_at_ms > ?1",
+                [now_ms()],
+                |r| r.get(0),
+            )
+            .map_err(error)?;
+        Ok((u64::try_from(active).unwrap_or(0), max_age_secs))
     }
 
     /// Inspect an incoming CoT event attributed to `sender` (64-hex SHA-256 identity)

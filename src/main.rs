@@ -425,6 +425,12 @@ fn run() -> Result<(), String> {
     let sessions = rusty_tak::relay::SessionRegistry::default();
     let broadcaster = rusty_tak::relay::Broadcaster::default();
     let ca_pem_bytes = std::fs::read(&options["--client-ca"]).map_err(|e| e.to_string())?;
+    let udp_ingest_telemetry = udp_ingest
+        .as_ref()
+        .map(rusty_tak::udp_ingest::UdpIngest::telemetry);
+    let federation_telemetry = federation
+        .as_ref()
+        .map(rusty_tak::federation::Federation::telemetry);
     let browser_map = match (options.get("--map-bind"), options.get("--map-assets")) {
         (None, None)
             if !options.contains_key("--map-tiles") && !options.contains_key("--map-basemap") =>
@@ -453,7 +459,9 @@ fn run() -> Result<(), String> {
             .with_plugins(plugins.clone())
             .with_history(history.clone())
             .with_videos(videos.clone())
-            .with_emergencies(emergencies.clone());
+            .with_emergencies(emergencies.clone())
+            .with_udp_ingest_telemetry(udp_ingest_telemetry)
+            .with_federation_telemetry(federation_telemetry);
             // Every map route requires an admitted client certificate, so the
             // operator may expose it to the local network.
             let (listener, tls) = rusty_tak::https::bind_network(
