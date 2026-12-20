@@ -1,0 +1,196 @@
+import { describe, it } from "node:test"
+import assert from "node:assert/strict"
+import {
+  distanceAndBearing,
+  formatZuluDtg,
+  latLonToMgrs,
+  measurePolyline
+} from "./mgrs.ts"
+import {
+  classifyCotAffiliation,
+  classifyCotDomain,
+  defaultCotSymbolRenderer,
+  describeCotSymbol,
+  getCotSymbolRenderer,
+  renderCotSymbol,
+  setCotSymbolRenderer
+} from "./cot_symbol.ts"
+
+describe("latLonToMgrs", () => {
+  it("matches known WGS84 reference vectors", () => {
+    // Synthetic exercise site verified on Pixel 9 ATAK-CIV 5.5.1.8 (docs/backlog.md)
+    assert.equal(latLonToMgrs(35.003, -109.992, 5), "12S WD 91979 73839")
+    assert.equal(latLonToMgrs(35.003, -109.992, 4), "12S WD 9197 7383")
+    assert.equal(latLonToMgrs(35.003, -109.992, 3), "12S WD 919 738")
+    assert.equal(latLonToMgrs(35.003, -109.992, 1), "12S WD 9 7")
+
+    // Equator / Prime Meridian (Zone 31N, 166021 E, 00000 N -> AA square)
+    assert.equal(latLonToMgrs(0, 0, 5), "31N AA 66021 00000")
+
+    // Southern hemisphere (Sydney Opera House, WGS84 UTM 56H 334900E 6252288N)
+    assert.equal(latLonToMgrs(-33.8568, 151.2153, 5), "56H LH 34900 52288")
+
+    // Southern hemisphere west (Buenos Aires, Zone 21H)
+    const buenosAires = latLonToMgrs(-34.6037, -58.3816, 5)
+    assert.match(buenosAires, /^21H UB \d{5} \d{5}$/, buenosAires)
+  })
+
+  it("handles Norway 32V and Svalbard 31X/33X/35X/37X zone exceptions", () => {
+    // Bergen, Norway (60.3913 N, 5.3221 E) sits inside 3E..6E but belongs to widened 32V
+    const bergen = latLonToMgrs(60.3913, 5.3221, 5)
+    assert.ok(bergen.startsWith("32V "), `expected 32V for Bergen, got ${bergen}`)
+
+    // Svalbard zone exceptions (72N..84N)
+    assert.ok(latLonToMgrs(78.2232, 7.5, 5).startsWith("31X "), "0E..9E -> 31X")
+    assert.ok(latLonToMgrs(78.2232, 15.6267, 5).startsWith("33X "), "9E..21E -> 33X (Longyearbyen)")
+    assert.ok(latLonToMgrs(78.2232, 25.0, 5).startsWith("35X "), "21E..33E -> 35X")
+    assert.ok(latLonToMgrs(78.2232, 36.0, 5).startsWith("37X "), "33E..42E -> 37X")
+  })
+
+  it("returns safe fallbacks outside UTM bounds or for non-finite inputs", () => {
+    assert.equal(latLonToMgrs(85.0, 10.0), "UPS N (polar)")
+    assert.equal(latLonToMgrs(-81.5, 10.0), "UPS S (polar)")
+    assert.equal(latLonToMgrs(Number.NaN, 0), "INVALID")
+    assert.equal(latLonToMgrs(35, Number.POSITIVE_INFINITY), "INVALID")
+    assert.equal(latLonToMgrs(95, 0), "INVALID")
+    assert.equal(latLonToMgrs(0, -181), "INVALID")
+  })
+})
+
+describe("formatZuluDtg", () => {
+  it("formats UTC dates as DDHHMMZ MON YY", () => {
+    assert.equal(formatZuluDtg(new Date("2026-12-20T13:05:42Z")), "201305Z DEC 26")
+    assert.equal(formatZuluDtg(new Date("2026-01-03T00:00:00Z")), "030000Z JAN 26")
+    assert.equal(formatZuluDtg(new Date("2030-07-09T23:59:59Z")), "092359Z JUL 30")
+    assert.equal(formatZuluDtg(new Date(Number.NaN)), "-- ----Z --- --")
+  })
+})
+
+describe("distanceAndBearing & measurePolyline", () => {
+  it("computes cardinal bearings, NATO 6400 mils, and wrap-around", () => {
+    // Due North (~1 degree latitude = ~111.195 km, 0 deg, 0 mils)
+    const north = distanceAndBearing(0, 0, 1, 0)
+    assert.ok(Math.abs(north.meters - 111195.08) < 5, `meters=${north.meters}`)
+    assert.ok(Math.abs(north.kilometers - 111.195) < 0.01)
+    assert.ok(Math.abs(north.nauticalMiles - 60.04) < 0.1)
+    assert.equal(Math.round(north.degrees), 0)
+    assert.equal(north.natoMils, 0)
+
+    // Due East at equator (90 deg, 1600 mils)
+    const east = distanceAndBearing(0, 0, 0, 1)
+    assert.equal(Math.round(east.degrees), 90)
+    assert.equal(east.natoMils, 1600)
+
+    // Due South (180 deg, 3200 mils)
+    const south = distanceAndBearing(1, 0, 0, 0)
+    assert.equal(Math.round(south.degrees), 180)
+    assert.equal(south.natoMils, 3200)
+
+    // Due West (270 deg, 4800 mils)
+    const west = distanceAndBearing(0, 1, 0, 0)
+    assert.equal(Math.round(west.degrees), 270)
+    assert.equal(west.natoMils, 4800)
+
+    // Very slightly west of North wraps cleanly below 360 deg / 6400 mils (never returns 6400)
+    const nearNorth = distanceAndBearing(35.0, -110.0, 36.0, -110.00001)
+    assert.ok(nearNorth.degrees >= 0 && nearNorth.degrees < 360)
+    assert.ok(nearNorth.natoMils >= 0 && nearNorth.natoMils < 6400)
+    assert.equal(nearNorth.natoMils, 0)
+
+    // Coincident points return zero
+    const zero = distanceAndBearing(35.003, -109.992, 35.003, -109.992)
+    assert.deepEqual(zero, { meters: 0, kilometers: 0, nauticalMiles: 0, degrees: 0, natoMils: 0 })
+  })
+
+  it("accumulates multi-leg polylines accurately", () => {
+    const poly = measurePolyline([
+      { latitude: 0, longitude: 0 },
+      { latitude: 0, longitude: 1 },
+      { latitude: 1, longitude: 1 }
+    ])
+    assert.equal(poly.legCount, 2)
+    assert.ok(Math.abs(poly.totalKilometers - 222.39) < 0.05)
+    assert.ok(poly.lastLeg !== null)
+    assert.equal(Math.round(poly.lastLeg.degrees), 0)
+    assert.equal(poly.lastLeg.natoMils, 0)
+  })
+})
+
+describe("cot_symbol classification & pluggable renderer", () => {
+  it("classifies CoT affiliations and domains", () => {
+    assert.equal(classifyCotAffiliation("a-f-G-U-C"), "friendly")
+    assert.equal(classifyCotAffiliation("a-h-A-M-F"), "hostile")
+    assert.equal(classifyCotAffiliation("a-n-S-X"), "neutral")
+    assert.equal(classifyCotAffiliation("a-u-U-S"), "unknown")
+    assert.equal(classifyCotAffiliation("a-p-G"), "other")
+    assert.equal(classifyCotAffiliation("b-m-p-s-m"), "other")
+    assert.equal(classifyCotAffiliation(""), "other")
+
+    assert.equal(classifyCotDomain("a-f-A-M-F"), "air")
+    assert.equal(classifyCotDomain("a-f-G"), "ground")
+    assert.equal(classifyCotDomain("a-f-G-E-V"), "ground")
+    assert.equal(classifyCotDomain("a-f-G-U-C"), "unit")
+    assert.equal(classifyCotDomain("a-n-S-X"), "sea")
+    assert.equal(classifyCotDomain("a-h-U-S"), "subsurface")
+    assert.equal(classifyCotDomain("a-u-X"), "other")
+    assert.equal(classifyCotDomain("b-m-p-s-m"), "other")
+  })
+
+  it("produces accessible descriptions and builds SVG via createElementNS without innerHTML", () => {
+    assert.equal(describeCotSymbol("a-f-A-M-F"), "Friendly Air track")
+    assert.equal(describeCotSymbol("a-h-G-U-C", { stale: true }), "Hostile Unit track stale")
+    assert.equal(describeCotSymbol("b-m-p-s-m"), "Other track")
+
+    // Minimal DOM stub verifying createElementNS usage (zero innerHTML)
+    const makeEl = (tag: string) => {
+      const attrs = new Map<string, string>()
+      const children: ReturnType<typeof makeEl>[] = []
+      return {
+        tagName: tag,
+        attrs,
+        children,
+        setAttribute(k: string, v: string) { attrs.set(k, v) },
+        getAttribute(k: string) { return attrs.get(k) ?? null },
+        appendChild(child: ReturnType<typeof makeEl>) { children.push(child); return child }
+      }
+    }
+    const fakeDoc = {
+      createElementNS(ns: string, tag: string) {
+        assert.equal(ns, "http://www.w3.org/2000/svg")
+        return makeEl(tag)
+      }
+    } as unknown as Document
+
+    const friendlyAir = renderCotSymbol("a-f-A-M-F", { document: fakeDoc, size: 28 }) as unknown as ReturnType<typeof makeEl>
+    assert.equal(friendlyAir.tagName, "svg")
+    assert.equal(friendlyAir.getAttribute("role"), "img")
+    assert.equal(friendlyAir.getAttribute("aria-label"), "Friendly Air track")
+    assert.equal(friendlyAir.getAttribute("data-affiliation"), "friendly")
+    assert.equal(friendlyAir.getAttribute("data-domain"), "air")
+    assert.equal(friendlyAir.children[0].tagName, "rect")
+    assert.equal(friendlyAir.children[0].getAttribute("stroke"), "#4ea1ff")
+
+    const hostileStale = renderCotSymbol("a-h-G-U-C", { document: fakeDoc, stale: true, decorative: true }) as unknown as ReturnType<typeof makeEl>
+    assert.equal(hostileStale.getAttribute("aria-hidden"), "true")
+    assert.equal(hostileStale.getAttribute("data-stale"), "true")
+    assert.equal(hostileStale.children[0].tagName, "polygon")
+    assert.equal(hostileStale.children[0].getAttribute("stroke"), "#f87171")
+    assert.ok(hostileStale.children[0].getAttribute("stroke-dasharray"))
+
+    // Verify pluggable renderer seam
+    const original = getCotSymbolRenderer()
+    let calledWith = ""
+    setCotSymbolRenderer({
+      render(cotType, opts) {
+        calledWith = cotType
+        return defaultCotSymbolRenderer.render(cotType, opts)
+      }
+    })
+    try {
+      renderCotSymbol("a-n-S", { document: fakeDoc })
+      assert.equal(calledWith, "a-n-S")
+    } finally {
+      setCotSymbolRenderer(original)
+    }
+  })
+})
