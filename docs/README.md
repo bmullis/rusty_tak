@@ -26,6 +26,7 @@ Documentation for operating, developing, and verifying Rusty TAK.
 
 - [ADR-0001: Browser map workspace](adr/0001-browser-map-workspace.md) — Map workspace layout, command bar, and resource inspector architecture.
 - [ADR-0002: Operator Admin Console](adr/0002-operator-admin-console.md) — Integrated `Map | Admin` workspace, SQLite `admin_roles`, and `/map/api/admin/*` API surface.
+- [ADR-0003: TOC COP and exercise admin roadmap](adr/0003-toc-cop-and-exercise-admin-roadmap.md) — Dual-persona TOC/S6 roadmap (`RT-36`–`RT-39`), zero-dependency `renderCotSymbol()` symbology seam, and Field Atlas security invariants.
 - [Browser design system](browser-map-design-system.md) — Field atlas low-light palette, square-corner tokens, typography, and dark basemap rules.
 - [Browser map milestones](browser-map-plan.md) — Milestone plan for team overview, shared points, and shared geometry objects.
 - [Repository CI](ci.md) — Continuous integration jobs, pinned toolchains, and frozen dependency verification.
