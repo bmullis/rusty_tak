@@ -420,6 +420,10 @@ impl Store {
         })
     }
 
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
     /// Configure a custom maximum row cap (primarily for deterministic testing).
     pub fn with_max_rows(mut self, max_rows: usize) -> io::Result<Self> {
         if max_rows == 0 || max_rows > MAX_HISTORY_ROWS {

@@ -1,9 +1,10 @@
 import type { View } from "@effect/ui"
 import type { Html } from "@effect/ui/html"
 import { Schema } from "effect"
+import { formatRetentionSummary } from "./video_preview"
 
 export const AdminSection = Schema.Literals([
-  "overview", "sessions", "devices", "channels", "enrollments",
+  "overview", "health", "sessions", "devices", "channels", "enrollments",
   "missions", "packages", "profiles", "plugins", "videos", "history", "audit"
 ])
 export type AdminSection = typeof AdminSection.Type
@@ -343,8 +344,62 @@ export const AdminStatus = Schema.Struct({
 })
 export type AdminStatus = typeof AdminStatus.Type
 
+export const AdminFederationHealth = Schema.Struct({
+  configured: Schema.Boolean,
+  transport: Schema.NullOr(Schema.String),
+  bindAddr: Schema.NullOr(Schema.String),
+  connectAddr: Schema.NullOr(Schema.String),
+  peerIdentity: Schema.NullOr(Schema.String),
+  channel: Schema.NullOr(Schema.String),
+  hostname: Schema.NullOr(Schema.String),
+  connected: Schema.Boolean,
+  linkState: Schema.String,
+  lastActivityAt: Schema.NullOr(Schema.String)
+})
+export type AdminFederationHealth = typeof AdminFederationHealth.Type
+
+export const AdminUdpIngestHealth = Schema.Struct({
+  configured: Schema.Boolean,
+  bindAddr: Schema.NullOr(Schema.String),
+  identity: Schema.NullOr(Schema.String),
+  acceptedCount: Schema.Number,
+  deniedCount: Schema.Number,
+  malformedCount: Schema.Number,
+  lastAcceptedAt: Schema.NullOr(Schema.String)
+})
+export type AdminUdpIngestHealth = typeof AdminUdpIngestHealth.Type
+
+export const AdminStoreHealth = Schema.Struct({
+  configured: Schema.Boolean,
+  sizeBytes: Schema.NullOr(Schema.Number),
+  itemCount: Schema.NullOr(Schema.Number),
+  activeCount: Schema.NullOr(Schema.Number),
+  retentionHours: Schema.NullOr(Schema.Number),
+  maxAgeSecs: Schema.NullOr(Schema.Number),
+  sharedStore: Schema.NullOr(Schema.String)
+})
+export type AdminStoreHealth = typeof AdminStoreHealth.Type
+
+export const AdminHealth = Schema.Struct({
+  ready: Schema.Boolean,
+  federation: AdminFederationHealth,
+  udpIngest: AdminUdpIngestHealth,
+  stores: Schema.Struct({
+    devices: AdminStoreHealth,
+    history: AdminStoreHealth,
+    videos: AdminStoreHealth,
+    emergencies: AdminStoreHealth,
+    missions: AdminStoreHealth,
+    packages: AdminStoreHealth,
+    profiles: AdminStoreHealth,
+    plugins: AdminStoreHealth
+  })
+})
+export type AdminHealth = typeof AdminHealth.Type
+
 export const AdminSnapshot = Schema.Struct({
   status: AdminStatus,
+  health: AdminHealth,
   sessions: Schema.Array(AdminSession),
   devices: Schema.Array(AdminDevice),
   channels: Schema.Array(AdminChannel),
@@ -467,6 +522,7 @@ export const AdminState = Schema.Struct({
   error: Schema.String,
   errorSticky: Schema.Boolean,
   status: Schema.NullOr(AdminStatus),
+  health: AdminHealth,
   actor: Schema.String,
   sessions: Schema.Array(AdminSession),
   devices: Schema.Array(AdminDevice),
@@ -523,6 +579,51 @@ export const emptyAdminHistory: AdminHistory = {
   newestAt: null
 }
 
+const emptyStoreHealth: AdminStoreHealth = {
+  configured: false,
+  sizeBytes: null,
+  itemCount: null,
+  activeCount: null,
+  retentionHours: null,
+  maxAgeSecs: null,
+  sharedStore: null
+}
+
+export const emptyAdminHealth: AdminHealth = {
+  ready: false,
+  federation: {
+    configured: false,
+    transport: null,
+    bindAddr: null,
+    connectAddr: null,
+    peerIdentity: null,
+    channel: null,
+    hostname: null,
+    connected: false,
+    linkState: "unconfigured",
+    lastActivityAt: null
+  },
+  udpIngest: {
+    configured: false,
+    bindAddr: null,
+    identity: null,
+    acceptedCount: 0,
+    deniedCount: 0,
+    malformedCount: 0,
+    lastAcceptedAt: null
+  },
+  stores: {
+    devices: emptyStoreHealth,
+    history: emptyStoreHealth,
+    videos: emptyStoreHealth,
+    emergencies: emptyStoreHealth,
+    missions: emptyStoreHealth,
+    packages: emptyStoreHealth,
+    profiles: emptyStoreHealth,
+    plugins: emptyStoreHealth
+  }
+}
+
 export const initialAdminState: AdminState = {
   section: "overview",
   loading: false,
@@ -530,6 +631,7 @@ export const initialAdminState: AdminState = {
   error: "",
   errorSticky: false,
   status: null,
+  health: emptyAdminHealth,
   actor: "",
   sessions: [],
   devices: [],
@@ -628,6 +730,7 @@ const CreatedDevicePayload = Schema.Struct({
 })
 
 const decodeStatus = Schema.decodeUnknownSync(AdminStatus)
+const decodeHealth = Schema.decodeUnknownSync(AdminHealth)
 const decodeSessions = Schema.decodeUnknownSync(SessionsPayload)
 const decodeDevices = Schema.decodeUnknownSync(DevicesPayload)
 const decodeChannels = Schema.decodeUnknownSync(ChannelsPayload)
@@ -695,6 +798,7 @@ export async function fetchAdminSnapshot(
 ): Promise<ApiResult<AdminSnapshot>> {
   const [
     statusRes,
+    healthRes,
     sessionsRes,
     devicesRes,
     channelsRes,
@@ -709,6 +813,7 @@ export async function fetchAdminSnapshot(
     auditRes
   ] = await Promise.all([
     fetchJson("/map/api/admin/status"),
+    fetchJson("/map/api/admin/health"),
     fetchJson("/map/api/admin/sessions"),
     fetchJson("/map/api/admin/devices"),
     fetchJson("/map/api/admin/channels"),
@@ -723,6 +828,7 @@ export async function fetchAdminSnapshot(
     fetchJson(auditQueryPath(auditFilter))
   ])
   if (!statusRes.ok) return statusRes
+  if (!healthRes.ok) return healthRes
   if (!sessionsRes.ok) return sessionsRes
   if (!devicesRes.ok) return devicesRes
   if (!channelsRes.ok) return channelsRes
@@ -737,6 +843,7 @@ export async function fetchAdminSnapshot(
   if (!auditRes.ok) return auditRes
   try {
     const status = decodeStatus(statusRes.data)
+    const health = decodeHealth(healthRes.data)
     const sessionsPayload = decodeSessions(sessionsRes.data)
     const devicesPayload = decodeDevices(devicesRes.data)
     const channelsPayload = decodeChannels(channelsRes.data)
@@ -753,6 +860,7 @@ export async function fetchAdminSnapshot(
       ok: true,
       data: {
         status,
+        health,
         sessions: sessionsPayload.sessions,
         devices: devicesPayload.devices,
         channels: channelsPayload.channels,
@@ -1564,6 +1672,213 @@ function renderOverview<M>(
           )
         )
       )
+  )
+}
+
+function renderHealthSection<M>(
+  h: Html.H<M>,
+  state: AdminState,
+  fmt: AdminFormatters<M>,
+  actions: AdminActions<M>
+) {
+  const health = state.health
+  const fed = health.federation
+  const udp = health.udpIngest
+  const stores = health.stores
+  const refreshing = state.busy === "refreshing" || (state.loading && state.loadedAt === null)
+
+  type StoreRow = {
+    readonly key: string
+    readonly label: string
+    readonly data: AdminStoreHealth
+    readonly summary: (s: AdminStoreHealth) => string
+  }
+  const storeRows: ReadonlyArray<StoreRow> = [
+    {
+      key: "devices",
+      label: "Devices",
+      data: stores.devices,
+      summary: (s) => `${s.itemCount ?? 0} total · ${s.activeCount ?? 0} enabled`
+    },
+    {
+      key: "history",
+      label: "Track History",
+      data: stores.history,
+      summary: (s) => `${s.itemCount ?? 0} pts · ${s.activeCount ?? 0} tracks`
+    },
+    {
+      key: "videos",
+      label: "Video Feeds",
+      data: stores.videos,
+      summary: (s) => `${s.itemCount ?? 0} total · ${s.activeCount ?? 0} active`
+    },
+    {
+      key: "emergencies",
+      label: "Emergencies",
+      data: stores.emergencies,
+      summary: (s) => `${s.activeCount ?? 0} active`
+    },
+    {
+      key: "missions",
+      label: "Missions",
+      data: stores.missions,
+      summary: (s) => `${s.itemCount ?? 0} missions`
+    },
+    {
+      key: "packages",
+      label: "Data Packages",
+      data: stores.packages,
+      summary: (s) => `${s.itemCount ?? 0} packages`
+    },
+    {
+      key: "profiles",
+      label: "Device Profiles",
+      data: stores.profiles,
+      summary: (s) => `${s.itemCount ?? 0} profiles`
+    },
+    {
+      key: "plugins",
+      label: "ATAK Plugins",
+      data: stores.plugins,
+      summary: (s) => `${s.itemCount ?? 0} plugins`
+    }
+  ]
+  const configuredStoreCount = storeRows.filter((row) => row.data.configured).length
+
+  const fedTone = !fed.configured ? "neutral" : fed.connected ? "live" : "warn"
+  const fedLabel = !fed.configured
+    ? "Not configured"
+    : fed.connected
+      ? "Connected"
+      : "Disconnected"
+  const fedTransportLabel = fed.transport === "official-v2"
+    ? "Official v2 (gRPC/h2)"
+    : fed.transport === "xml"
+      ? "XML (pinned mTLS)"
+      : "—"
+
+  return h.section.class("admin-main").attr("aria-label", "Federation and ingest health").children(
+    sectionHeader(
+      h,
+      "Health",
+      "Federation link state, loopback UDP ingest telemetry, and store storage & retention",
+      null,
+      h.button.class("control", refreshing && "is-pending").disabled(refreshing)
+        .attr("aria-busy", `${refreshing}`)
+        .on("click", actions.refresh())
+        .children(...(refreshing ? fmt.pendingLabel(h, "Refreshing…") : ["Refresh"]))
+    ),
+    state.error && h.p.class("action-error").attr("role", "alert").children(state.error),
+    h.div.class("admin-overview-grid").children(
+      h.section.class("admin-card").attr("aria-label", "Federation health").children(
+        h.div.class("admin-card-head").children(
+          h.h2("Federation"),
+          statusPill(h, fedTone, fedLabel)
+        ),
+        !fed.configured
+          ? h.p.class("admin-hint").children(
+            "Federation is not configured on this server. Supply --federation-* flags with --device-store to enable a pinned one-hop peer link."
+          )
+          : h.dl.class("inspector-facts").children(
+            h.div(h.dt("Transport"), h.dd(fedTransportLabel)),
+            h.div(h.dt("Channel"), h.dd(fed.channel ? statusPill(h, "brand", fed.channel) : "—")),
+            h.div(h.dt("Bind address"), h.dd.class("coordinates").children(fed.bindAddr ?? "—")),
+            fed.connectAddr && h.div(h.dt("Connect target"), h.dd.class("coordinates").children(fed.connectAddr)),
+            h.div(h.dt("Hostname"), h.dd.class("coordinates").children(fed.hostname ?? "—")),
+            h.div.class("time-fact").children(
+              h.dt("Peer identity"),
+              h.dd.class("coordinates", "fingerprint-full").children(fed.peerIdentity ?? "—")
+            ),
+            h.div.class("time-fact").children(
+              h.dt("Last activity"),
+              h.dd(
+                fed.lastActivityAt
+                  ? isoTimestamp(h, fed.lastActivityAt, fmt)
+                  : "No peer traffic yet",
+                fed.lastActivityAt && h.small(isoTimestamp(h, fed.lastActivityAt, fmt, "utc"))
+              )
+            )
+          )
+      ),
+      h.section.class("admin-card").attr("aria-label", "Loopback UDP ingest health").children(
+        h.div.class("admin-card-head").children(
+          h.h2("Loopback UDP Ingest"),
+          statusPill(h, udp.configured ? "live" : "neutral", udp.configured ? "Configured" : "Not configured")
+        ),
+        !udp.configured
+          ? h.p.class("admin-hint").children(
+            "Loopback UDP CoT ingest is not configured on this server. Supply --udp-ingest LOOPBACK:PORT and --udp-ingest-identity SHA256 to enable local sensor ingest."
+          )
+          : h.div.class("health-udp-body").children(
+            h.dl.class("admin-stat-grid").children(
+              h.div(h.dt("Accepted"), h.dd.class("metric-value").children(String(udp.acceptedCount))),
+              h.div(
+                h.dt("Denied"),
+                h.dd.class("metric-value", udp.deniedCount > 0 && "metric-warn").children(String(udp.deniedCount))
+              ),
+              h.div(
+                h.dt("Malformed"),
+                h.dd.class("metric-value", udp.malformedCount > 0 && "metric-warn").children(String(udp.malformedCount))
+              )
+            ),
+            h.dl.class("inspector-facts").children(
+              h.div(h.dt("Bind address"), h.dd.class("coordinates").children(udp.bindAddr ?? "—")),
+              h.div.class("time-fact").children(
+                h.dt("Ingest identity"),
+                h.dd.class("coordinates", "fingerprint-full").children(udp.identity ?? "—")
+              ),
+              h.div.class("time-fact").children(
+                h.dt("Last accepted"),
+                h.dd(
+                  udp.lastAcceptedAt
+                    ? isoTimestamp(h, udp.lastAcceptedAt, fmt)
+                    : "No accepted datagrams yet",
+                  udp.lastAcceptedAt && h.small(isoTimestamp(h, udp.lastAcceptedAt, fmt, "utc"))
+                )
+              )
+            )
+          )
+      ),
+      h.section.class("admin-card").attr("aria-label", "Stores and retention health").children(
+        h.div.class("admin-card-head").children(
+          h.h2("Stores & Retention"),
+          statusPill(h, "brand", `${configuredStoreCount} / ${storeRows.length} configured`)
+        ),
+        h.div.class("health-store-list").attr("role", "table").attr("aria-label", "Stores and retention table").children(
+          h.div.class("health-store-row", "health-store-head").attr("role", "row").children(
+            h.span.attr("role", "columnheader").children("Store"),
+            h.span.attr("role", "columnheader").children("Status"),
+            h.span.attr("role", "columnheader").children("Items"),
+            h.span.attr("role", "columnheader").children("Disk Size"),
+            h.span.attr("role", "columnheader").children("Retention")
+          ),
+          ...storeRows.map((row) => {
+            const s = row.data
+            const sizeLabel = !s.configured
+              ? "—"
+              : s.sharedStore
+                ? `Shared (${s.sharedStore})`
+                : s.sizeBytes !== null
+                  ? formatBytes(s.sizeBytes)
+                  : "—"
+            const retentionLabel = s.configured
+              ? formatRetentionSummary(s.retentionHours, s.maxAgeSecs)
+              : "—"
+            return h.div.class("health-store-row").attr("role", "row").attr("data-store-key", row.key).children(
+              h.span.class("health-store-name").attr("role", "cell").children(h.strong(row.label)),
+              h.span.class("health-store-status").attr("role", "cell").children(
+                statusPill(h, s.configured ? "live" : "neutral", s.configured ? "Configured" : "Not configured")
+              ),
+              h.span.class("health-store-cell", "tabular-summary").attr("role", "cell").children(
+                s.configured ? row.summary(s) : "—"
+              ),
+              h.span.class("health-store-cell", "coordinates").attr("role", "cell").children(sizeLabel),
+              h.span.class("health-store-cell", "coordinates").attr("role", "cell").children(retentionLabel)
+            )
+          })
+        )
+      )
+    )
   )
 }
 
@@ -2799,6 +3114,7 @@ export function renderAdminWorkspace<M>(
   type NavItem = { readonly id: AdminSection; readonly label: string; readonly count?: number | undefined }
   const coreNavItems: ReadonlyArray<NavItem> = [
     { id: "overview", label: "Overview" },
+    { id: "health", label: "Health" },
     { id: "sessions", label: "Sessions", count: state.sessions.length },
     { id: "devices", label: "Devices", count: state.devices.length },
     { id: "channels", label: "Channels", count: state.channels.length },
@@ -2814,7 +3130,7 @@ export function renderAdminWorkspace<M>(
     { id: "audit", label: "Audit Log", count: state.auditTotalBuffered }
   ]
 
-  const hasInspector = state.section !== "overview" && state.section !== "history"
+  const hasInspector = state.section !== "overview" && state.section !== "health" && state.section !== "history"
   const inspectorOpen = hasInspector && (
     state.selectedId !== null || state.draft !== null || state.createdSecret !== null || state.batchResult !== null
   )
@@ -2824,6 +3140,8 @@ export function renderAdminWorkspace<M>(
 
   if (state.section === "overview") {
     mainContent = renderOverview(h, state, fmt, actions)
+  } else if (state.section === "health") {
+    mainContent = renderHealthSection(h, state, fmt, actions)
   } else if (state.section === "sessions") {
     inspectorContent = renderSessionInspector(h, state, fmt, actions)
     mainContent = h.section.class("admin-main").attr("aria-label", "Live sessions").children(

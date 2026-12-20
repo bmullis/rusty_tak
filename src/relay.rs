@@ -227,6 +227,7 @@ pub struct Channel(
     Option<Arc<crate::shared_point::Points>>,
     Option<Arc<crate::emergency::Store>>,
     SessionRegistry,
+    Option<crate::federation::Telemetry>,
 );
 
 /// Server-originated delivery into the live sessions of one listener.
@@ -345,6 +346,7 @@ impl Channel {
             None,
             None,
             SessionRegistry::default(),
+            None,
         )
     }
 
@@ -438,7 +440,11 @@ impl Channel {
         )
     }
 
-    pub(crate) fn federated(monitor: crate::monitor::Monitor, peer: FederationPeer) -> Self {
+    pub(crate) fn federated(
+        monitor: crate::monitor::Monitor,
+        peer: FederationPeer,
+        telemetry: crate::federation::Telemetry,
+    ) -> Self {
         Self(
             Arc::default(),
             monitor,
@@ -446,6 +452,7 @@ impl Channel {
             None,
             None,
             SessionRegistry::default(),
+            Some(telemetry),
         )
     }
 
@@ -567,6 +574,12 @@ impl Channel {
             self.0.clone(),
             registry_socket,
         );
+        let _federation_link = if pinned_peer {
+            self.6.as_ref().map(|t| t.connect())
+        } else {
+            None
+        };
+        let writer_federation_telemetry = if pinned_peer { self.6.clone() } else { None };
         let writer_members = self.0.clone();
         let writer = std::thread::spawn(move || {
             // Join before reading durable stores so concurrent updates reach
@@ -736,6 +749,9 @@ impl Channel {
                     let _ = stream.socket().shutdown(Shutdown::Both);
                     break;
                 }
+                if let Some(telemetry) = &writer_federation_telemetry {
+                    telemetry.record_activity();
+                }
                 delivery.complete();
             }
         });
@@ -776,6 +792,9 @@ impl Channel {
                 }
                 let callsign = extract_callsign(&event);
                 self.5.record_activity(audit.session_id(), callsign);
+                if pinned_peer && let Some(telemetry) = &self.6 {
+                    telemetry.record_activity();
+                }
                 if let Some(points) = &self.3
                     && points.protects_event_uids(&event, pinned_peer)?
                 {

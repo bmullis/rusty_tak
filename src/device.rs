@@ -115,6 +115,9 @@ impl Store {
         }
         Ok(store)
     }
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
     pub(crate) fn connect(&self, write: bool) -> io::Result<Connection> {
         // WAL readers map the shared-memory index; open read-write without
         // CREATE so missing stores still fail closed, and enforce read-only

@@ -8,7 +8,7 @@ use std::{
     io::{self, BufReader, Read, Write},
     net::{SocketAddr, TcpListener, TcpStream},
     path::Path,
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::Instant,
 };
 
@@ -87,6 +87,75 @@ impl Peer {
     }
 }
 
+/// Snapshot of pinned federation configuration and live peer link state.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TelemetrySnapshot {
+    pub configured: bool,
+    pub transport: Option<&'static str>,
+    pub bind_addr: Option<String>,
+    pub connect_addr: Option<String>,
+    pub peer_identity: Option<String>,
+    pub channel: Option<String>,
+    pub hostname: Option<String>,
+    pub connected: bool,
+    pub last_activity_at_ms: Option<i64>,
+}
+
+/// Thread-safe handle to federation configuration and live peer link state.
+#[derive(Clone, Default)]
+pub struct Telemetry(Arc<Mutex<TelemetrySnapshot>>);
+
+pub(crate) struct LinkGuard(Telemetry);
+
+impl Drop for LinkGuard {
+    fn drop(&mut self) {
+        let mut guard = self.0.0.lock().unwrap_or_else(|e| e.into_inner());
+        guard.connected = false;
+    }
+}
+
+impl Telemetry {
+    fn configured(
+        bind_addr: SocketAddr,
+        connect: Option<SocketAddr>,
+        peer: &Peer,
+        hostname: String,
+    ) -> Self {
+        Self(Arc::new(Mutex::new(TelemetrySnapshot {
+            configured: true,
+            transport: Some("xml"),
+            bind_addr: Some(bind_addr.to_string()),
+            connect_addr: connect.map(|a| a.to_string()),
+            peer_identity: Some(peer.identity.clone()),
+            channel: Some(peer.channel.clone()),
+            hostname: Some(hostname),
+            connected: false,
+            last_activity_at_ms: None,
+        })))
+    }
+
+    fn set_transport(&self, transport: &'static str) {
+        let mut guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        guard.transport = Some(transport);
+    }
+
+    pub(crate) fn connect(&self) -> LinkGuard {
+        let mut guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        guard.connected = true;
+        guard.last_activity_at_ms = Some(crate::shared_point::now_ms());
+        LinkGuard(self.clone())
+    }
+
+    pub(crate) fn record_activity(&self) {
+        let mut guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        guard.last_activity_at_ms = Some(crate::shared_point::now_ms());
+    }
+
+    pub fn snapshot(&self) -> TelemetrySnapshot {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+}
+
 pub struct Federation {
     pub(crate) official_v2: bool,
     pub(crate) listener: TcpListener,
@@ -95,6 +164,7 @@ pub struct Federation {
     pub(crate) peer: Peer,
     pub(crate) connect: Option<SocketAddr>,
     pub(crate) hostname: rustls::pki_types::ServerName<'static>,
+    pub(crate) telemetry: Telemetry,
 }
 impl Federation {
     /// Opt into the narrow outgoing official v2 transport; incoming XML remains disabled.
@@ -104,6 +174,7 @@ impl Federation {
         }
         self.official_v2 = true;
         Arc::make_mut(&mut self.client).alpn_protocols = vec![b"h2".to_vec()];
+        self.telemetry.set_transport("official-v2");
         Ok(self)
     }
     /// Credentials are dedicated to federation; the peer CA is independent of client ingress.
@@ -123,6 +194,7 @@ impl Federation {
                 "federation target must be loopback",
             ));
         }
+        let hostname_text = hostname.clone();
         let hostname =
             rustls::pki_types::ServerName::try_from(hostname).map_err(io::Error::other)?;
         let mut roots = RootCertStore::empty();
@@ -140,6 +212,8 @@ impl Federation {
             )
             .map_err(io::Error::other)?;
         let (listener, server) = listener::bind(address, cert, key, ca)?;
+        let local_addr = listener.local_addr()?;
+        let telemetry = Telemetry::configured(local_addr, connect, &peer, hostname_text);
         Ok(Self {
             official_v2: false,
             listener,
@@ -148,10 +222,15 @@ impl Federation {
             peer,
             connect,
             hostname,
+            telemetry,
         })
     }
     pub fn local_addr(&self) -> io::Result<SocketAddr> {
         self.listener.local_addr()
+    }
+    /// Shareable handle to federation configuration and live peer link telemetry.
+    pub fn telemetry(&self) -> Telemetry {
+        self.telemetry.clone()
     }
 }
 

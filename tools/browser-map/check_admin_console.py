@@ -726,7 +726,7 @@ def run_stage2_populated_checks(scenario, channel, hashes):
         vcm_status, vcm_body = https_call(scenario, "field-unit", "GET", "/Marti/vcm")
         assert vcm_status == 200 and b"cam-north-e2e" not in vcm_body, (vcm_status, vcm_body)
         # Re-activate so handheld check can inspect it, then test delete on a temporary feed
-        video_inspector.get_by_role("button", name="Activate North Gate <Test>").click()
+        video_inspector.get_by_role("button", name="Activate North Gate <Test>", exact=True).click()
         expect(page.locator(".toast")).to_contain_text("Activated North Gate <Test>.")
         page.get_by_role("button", name="Add feed").click()
         add_video_region.get_by_label("Feed UID").fill("cam-temp-del")

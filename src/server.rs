@@ -271,7 +271,7 @@ pub fn serve_with_broadcaster(
         f.listener.set_nonblocking(true)?;
     }
     let channel = match &federation {
-        Some(f) => Channel::federated(monitor.clone(), f.peer.clone()),
+        Some(f) => Channel::federated(monitor.clone(), f.peer.clone(), f.telemetry.clone()),
         None => Channel::monitored(monitor.clone()),
     };
     let channel = match points {

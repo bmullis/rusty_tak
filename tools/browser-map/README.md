@@ -76,7 +76,7 @@ Pass the resulting directory to `--map-basemap`. [Low-light design](../../docs/b
 
 ## Map workspace
 
-Use **Tracks**, **Shared points**, and **Shared objects** to browse map items. Selecting a row or its map representation opens the same inspector. **Layers** shows the server’s configured basemap, and **Fit** frames visible map items. Times are formatted in the browser’s locale, with UTC available in the inspector.
+Use **Tracks**, **Shared points**, **Shared objects**, **Chat**, and **Video** to browse map items. Selecting a row or its map representation opens the same inspector. **Layers** shows the server’s configured basemap and Trails controls, and **Fit** frames visible map items. Times are formatted in the browser’s locale, with UTC available in the inspector.
 
 ### TOC Tactical COP essentials (RT-36)
 
@@ -105,6 +105,18 @@ Run the Wave 3 Chrome E2E verification:
 
 ```sh
 uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/check_toc_wave3.py \
+  target/debug/rusty-tak --browser-channel chrome
+```
+
+### TOC Video Feed Drawer & Admin Health (RT-39)
+
+- **Map Video Feeds drawer (`GET /map/api/videos`)**: Open the **Video** tab in the Map items rail to browse active video feeds strictly filtered to the viewer's current `receive` (`OUT`) channel grants (`Cache-Control: no-store`). Shows `alias`, `protocol`, `channel`, `url`, `updatedAt`, and a `44 px` **Copy URL** button with confirmation toast. Optional muted `<video controls muted playsinline>` preview is enabled **only** for browser-compatible same-origin HTTP/HTTPS streams under the strict workspace CSP (`media-src 'self'`); RTSP/SRT/RTMP and cross-origin streams display `"Open in ATAK / VLC — Copy URL"`. When `--video-store` is omitted, `/map/api/videos` returns `{ configured: false, feeds: [] }` and the drawer renders a clean unconfigured fallback.
+- **Admin Federation & Ingest Health (`GET /map/api/admin/health`)**: Open **Admin → Health** to inspect pinned federation configuration and live peer link state (`Connected` / `Disconnected` / `Not configured`), loopback `--udp-ingest` bind/identity and accepted/denied/malformed counters, and the **Stores & Retention** table for `devices`, `history`, `videos`, `emergencies`, `missions`, `packages`, `profiles`, and `plugins` (tabular item/active counts, SQLite + WAL/SHM byte sizes without leaking host paths, and retention/max-age policies). Poll reads emit `audit_v1` to stderr only so periodic 5-second Admin Console refreshes never evict the 500-entry in-memory audit ring.
+
+Run the Wave 4 Chrome E2E verification:
+
+```sh
+uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/check_toc_wave4.py \
   target/debug/rusty-tak --browser-channel chrome
 ```
 

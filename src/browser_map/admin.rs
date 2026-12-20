@@ -13,7 +13,10 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    ffi::OsString,
+    fs,
     io::{self, Cursor, Write},
+    path::Path,
 };
 use time::OffsetDateTime;
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
@@ -397,7 +400,7 @@ fn build_onboarding_zip(
     Ok(cursor.into_inner())
 }
 
-fn video_feed_json(feed: crate::video::Feed) -> Value {
+pub(super) fn video_feed_json(feed: crate::video::Feed) -> Value {
     json!({
         "uid": feed.uid,
         "alias": feed.alias,
@@ -410,6 +413,33 @@ fn video_feed_json(feed: crate::video::Feed) -> Value {
         "channel": feed.channel,
         "createdAt": crate::shared_point::zulu(feed.created_at_ms),
         "updatedAt": crate::shared_point::zulu(feed.updated_at_ms),
+    })
+}
+
+/// Sum on-disk sizes of a SQLite database file and any adjacent `-wal` / `-shm` files
+/// without ever returning host filesystem paths.
+fn sqlite_disk_bytes(path: &Path) -> Option<u64> {
+    let main_len = fs::metadata(path).ok()?.len();
+    let mut total = main_len;
+    for suffix in ["-wal", "-shm"] {
+        let mut sidecar = OsString::from(path.as_os_str());
+        sidecar.push(suffix);
+        if let Ok(meta) = fs::metadata(Path::new(&sidecar)) {
+            total = total.saturating_add(meta.len());
+        }
+    }
+    Some(total)
+}
+
+fn unconfigured_store_health() -> Value {
+    json!({
+        "configured": false,
+        "sizeBytes": Value::Null,
+        "itemCount": Value::Null,
+        "activeCount": Value::Null,
+        "retentionHours": Value::Null,
+        "maxAgeSecs": Value::Null,
+        "sharedStore": Value::Null,
     })
 }
 
@@ -445,6 +475,13 @@ impl BrowserMap {
         if target == "/map/api/admin/status" {
             return if request.method == "GET" {
                 self.admin_status(actor)
+            } else {
+                Response::empty(405)
+            };
+        }
+        if target == "/map/api/admin/health" {
+            return if request.method == "GET" {
+                self.admin_health(actor)
             } else {
                 Response::empty(405)
             };
@@ -875,6 +912,225 @@ impl BrowserMap {
                 "onboardingPackageConfigured": self.ca_pem.is_some(),
                 "expiryRadar": expiry_radar,
                 "counts": counts,
+            }),
+        )
+    }
+
+    fn admin_health(&self, actor: &str) -> Response {
+        let Ok(db) = self.devices.connect(false) else {
+            return error_response(503, "Device store is temporarily unavailable.");
+        };
+        let device_counts = (|| -> rusqlite::Result<(i64, i64)> {
+            let total: i64 = db.query_row("SELECT COUNT(*) FROM devices", [], |r| r.get(0))?;
+            let enabled: i64 =
+                db.query_row("SELECT COUNT(*) FROM devices WHERE enabled = 1", [], |r| {
+                    r.get(0)
+                })?;
+            Ok((total, enabled))
+        })();
+        let Ok((total_devices, enabled_devices)) = device_counts else {
+            return error_response(503, "Device store is temporarily unavailable.");
+        };
+        let devices_health = json!({
+            "configured": true,
+            "sizeBytes": sqlite_disk_bytes(self.devices.path()),
+            "itemCount": total_devices,
+            "activeCount": enabled_devices,
+            "retentionHours": Value::Null,
+            "maxAgeSecs": Value::Null,
+            "sharedStore": Value::Null,
+        });
+
+        let history_health = match &self.history {
+            None => unconfigured_store_health(),
+            Some(store) => match store.status() {
+                Ok(summary) => json!({
+                    "configured": true,
+                    "sizeBytes": sqlite_disk_bytes(store.path()),
+                    "itemCount": summary.record_count,
+                    "activeCount": summary.track_count,
+                    "retentionHours": summary.retention_hours,
+                    "maxAgeSecs": Value::Null,
+                    "sharedStore": Value::Null,
+                }),
+                Err(_) => {
+                    crate::audit::record("history_store", "unavailable", None, Some(actor));
+                    return error_response(503, "Track history store is temporarily unavailable.");
+                }
+            },
+        };
+
+        let videos_health = match &self.videos {
+            None => unconfigured_store_health(),
+            Some(store) => match store.status() {
+                Ok(summary) => json!({
+                    "configured": true,
+                    "sizeBytes": sqlite_disk_bytes(store.path()),
+                    "itemCount": summary.total,
+                    "activeCount": summary.active,
+                    "retentionHours": Value::Null,
+                    "maxAgeSecs": Value::Null,
+                    "sharedStore": Value::Null,
+                }),
+                Err(_) => {
+                    crate::audit::record("video_store", "unavailable", None, Some(actor));
+                    return error_response(503, "Video feed store is temporarily unavailable.");
+                }
+            },
+        };
+
+        let emergencies_health = match &self.emergencies {
+            None => unconfigured_store_health(),
+            Some(store) => match store.status() {
+                Ok((active_count, max_age_secs)) => json!({
+                    "configured": true,
+                    "sizeBytes": sqlite_disk_bytes(store.path()),
+                    "itemCount": active_count,
+                    "activeCount": active_count,
+                    "retentionHours": Value::Null,
+                    "maxAgeSecs": max_age_secs,
+                    "sharedStore": Value::Null,
+                }),
+                Err(_) => {
+                    crate::audit::record("emergency_store", "unavailable", None, Some(actor));
+                    return error_response(
+                        503,
+                        "Emergency alert store is temporarily unavailable.",
+                    );
+                }
+            },
+        };
+
+        let missions_health = match &self.missions {
+            None => unconfigured_store_health(),
+            Some(store) => match store.count() {
+                Ok(total) => json!({
+                    "configured": true,
+                    "sizeBytes": Value::Null,
+                    "itemCount": total,
+                    "activeCount": Value::Null,
+                    "retentionHours": Value::Null,
+                    "maxAgeSecs": Value::Null,
+                    "sharedStore": "devices",
+                }),
+                Err(_) => {
+                    return error_response(503, "Mission store is temporarily unavailable.");
+                }
+            },
+        };
+
+        let packages_health = match &self.packages {
+            None => unconfigured_store_health(),
+            Some(store) => match store.count() {
+                Ok(total) => json!({
+                    "configured": true,
+                    "sizeBytes": sqlite_disk_bytes(store.path()),
+                    "itemCount": total,
+                    "activeCount": Value::Null,
+                    "retentionHours": Value::Null,
+                    "maxAgeSecs": Value::Null,
+                    "sharedStore": Value::Null,
+                }),
+                Err(_) => {
+                    return error_response(503, "Data package store is temporarily unavailable.");
+                }
+            },
+        };
+
+        let profiles_health = match &self.profiles {
+            None => unconfigured_store_health(),
+            Some(store) => match store.count() {
+                Ok(total) => json!({
+                    "configured": true,
+                    "sizeBytes": sqlite_disk_bytes(store.path()),
+                    "itemCount": total,
+                    "activeCount": Value::Null,
+                    "retentionHours": Value::Null,
+                    "maxAgeSecs": Value::Null,
+                    "sharedStore": Value::Null,
+                }),
+                Err(_) => {
+                    return error_response(503, "Device profile store is temporarily unavailable.");
+                }
+            },
+        };
+
+        let plugins_health = match &self.plugins {
+            None => unconfigured_store_health(),
+            Some(store) => match store.count() {
+                Ok(total) => json!({
+                    "configured": true,
+                    "sizeBytes": sqlite_disk_bytes(store.path()),
+                    "itemCount": total,
+                    "activeCount": Value::Null,
+                    "retentionHours": Value::Null,
+                    "maxAgeSecs": Value::Null,
+                    "sharedStore": Value::Null,
+                }),
+                Err(_) => {
+                    return error_response(503, "Plugin store is temporarily unavailable.");
+                }
+            },
+        };
+
+        let fed_snap = self
+            .federation_telemetry
+            .as_ref()
+            .map(crate::federation::Telemetry::snapshot)
+            .unwrap_or_default();
+        let fed_link_state = if !fed_snap.configured {
+            "unconfigured"
+        } else if fed_snap.connected {
+            "connected"
+        } else {
+            "disconnected"
+        };
+        let federation_health = json!({
+            "configured": fed_snap.configured,
+            "transport": fed_snap.transport,
+            "bindAddr": fed_snap.bind_addr,
+            "connectAddr": fed_snap.connect_addr,
+            "peerIdentity": fed_snap.peer_identity,
+            "channel": fed_snap.channel,
+            "hostname": fed_snap.hostname,
+            "connected": fed_snap.connected,
+            "linkState": fed_link_state,
+            "lastActivityAt": fed_snap.last_activity_at_ms.map(crate::shared_point::zulu),
+        });
+
+        let udp_snap = self
+            .udp_ingest_telemetry
+            .as_ref()
+            .map(crate::udp_ingest::Telemetry::snapshot)
+            .unwrap_or_default();
+        let udp_health = json!({
+            "configured": udp_snap.configured,
+            "bindAddr": udp_snap.bind_addr,
+            "identity": udp_snap.identity,
+            "acceptedCount": udp_snap.accepted_count,
+            "deniedCount": udp_snap.denied_count,
+            "malformedCount": udp_snap.malformed_count,
+            "lastAcceptedAt": udp_snap.last_accepted_at_ms.map(crate::shared_point::zulu),
+        });
+
+        let snap = self.monitor.snapshot();
+        crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
+        json_response(
+            200,
+            json!({
+                "ready": snap.ready,
+                "federation": federation_health,
+                "udpIngest": udp_health,
+                "stores": {
+                    "devices": devices_health,
+                    "history": history_health,
+                    "videos": videos_health,
+                    "emergencies": emergencies_health,
+                    "missions": missions_health,
+                    "packages": packages_health,
+                    "profiles": profiles_health,
+                    "plugins": plugins_health,
+                },
             }),
         )
     }

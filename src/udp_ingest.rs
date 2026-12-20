@@ -11,7 +11,7 @@ use std::{
     io::{self, Cursor, ErrorKind},
     net::{SocketAddr, UdpSocket},
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     thread,
@@ -27,10 +27,61 @@ fn invalid(message: impl Into<String>) -> io::Error {
     io::Error::new(ErrorKind::InvalidInput, message.into())
 }
 
+/// Snapshot of loopback UDP CoT ingest configuration and live counters.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TelemetrySnapshot {
+    pub configured: bool,
+    pub bind_addr: Option<String>,
+    pub identity: Option<String>,
+    pub accepted_count: u64,
+    pub denied_count: u64,
+    pub malformed_count: u64,
+    pub last_accepted_at_ms: Option<i64>,
+}
+
+/// Thread-safe handle to loopback UDP CoT ingest telemetry for the Admin Console.
+#[derive(Clone, Default)]
+pub struct Telemetry(Arc<Mutex<TelemetrySnapshot>>);
+
+impl Telemetry {
+    fn configured(bind_addr: SocketAddr, identity: String) -> Self {
+        Self(Arc::new(Mutex::new(TelemetrySnapshot {
+            configured: true,
+            bind_addr: Some(bind_addr.to_string()),
+            identity: Some(identity),
+            accepted_count: 0,
+            denied_count: 0,
+            malformed_count: 0,
+            last_accepted_at_ms: None,
+        })))
+    }
+
+    pub fn snapshot(&self) -> TelemetrySnapshot {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    fn record_accepted(&self) {
+        let mut guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        guard.accepted_count = guard.accepted_count.saturating_add(1);
+        guard.last_accepted_at_ms = Some(crate::shared_point::now_ms());
+    }
+
+    fn record_denied(&self) {
+        let mut guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        guard.denied_count = guard.denied_count.saturating_add(1);
+    }
+
+    fn record_malformed(&self) {
+        let mut guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        guard.malformed_count = guard.malformed_count.saturating_add(1);
+    }
+}
+
 /// Bound loopback-only UDP CoT ingest listener paired with a device identity.
 pub struct UdpIngest {
     socket: UdpSocket,
     identity: String,
+    telemetry: Telemetry,
 }
 
 impl UdpIngest {
@@ -52,7 +103,13 @@ impl UdpIngest {
         let socket = UdpSocket::bind(address)
             .map_err(|e| invalid(format!("bind UDP ingest {address}: {e}")))?;
         socket.set_read_timeout(Some(READ_TIMEOUT))?;
-        Ok(Self { socket, identity })
+        let local_addr = socket.local_addr()?;
+        let telemetry = Telemetry::configured(local_addr, identity.clone());
+        Ok(Self {
+            socket,
+            identity,
+            telemetry,
+        })
     }
 
     pub fn local_addr(&self) -> io::Result<SocketAddr> {
@@ -61,6 +118,11 @@ impl UdpIngest {
 
     pub fn identity(&self) -> &str {
         &self.identity
+    }
+
+    /// Shareable handle to live UDP ingest counters and configuration.
+    pub fn telemetry(&self) -> Telemetry {
+        self.telemetry.clone()
     }
 
     /// Receive bounded datagrams until `stop` is signaled, enforcing per-datagram
@@ -94,6 +156,7 @@ impl UdpIngest {
             match policy.can_send_any_channel(&self.identity) {
                 Ok(true) => (),
                 Ok(false) | Err(_) => {
+                    self.telemetry.record_denied();
                     monitor.update(|s| s.authorization_rejected += 1);
                     crate::audit::record("udp_ingest", "denied", Some(&self.identity), None);
                     continue;
@@ -102,6 +165,7 @@ impl UdpIngest {
             let frame = match parse_datagram(&buf[..size]) {
                 Ok(frame) => frame,
                 Err(_) => {
+                    self.telemetry.record_malformed();
                     crate::audit::record("udp_ingest", "malformed", Some(&self.identity), None);
                     continue;
                 }
@@ -109,6 +173,7 @@ impl UdpIngest {
             let event = Arc::new(frame);
             match channel.relay_from_identity(&self.identity, &policy, event.clone()) {
                 Ok(true) => {
+                    self.telemetry.record_accepted();
                     on_event(&self.identity, &event);
                     // Emit accepted ingests to stderr only so high-rate sensor
                     // traffic does not evict admin, security, or lifecycle
@@ -122,6 +187,7 @@ impl UdpIngest {
                 }
                 Ok(false) => (),
                 Err(_) => {
+                    self.telemetry.record_denied();
                     monitor.update(|s| s.authorization_rejected += 1);
                     crate::audit::record("udp_ingest", "denied", Some(&self.identity), None);
                 }

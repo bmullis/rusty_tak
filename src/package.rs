@@ -123,6 +123,9 @@ impl Store {
         Self::validate(&db, "main")?;
         Ok(Self { path })
     }
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
     fn connect_readonly(&self) -> io::Result<Connection> {
         let db =
             Connection::open_with_flags(&self.path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)

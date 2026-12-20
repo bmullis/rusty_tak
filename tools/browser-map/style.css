@@ -1718,3 +1718,192 @@ time, .coordinates, .panel-count { font-variant-numeric: tabular-nums; }
   .playback-active .map-hud { display: none; }
   .chat-compose-row { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Wave 4 — TOC Video Feed Drawer & Admin Federation/Ingest Health (RT-39) */
+.video-drawer {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+}
+.video-unconfigured {
+  display: grid;
+  gap: var(--space-1);
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--muted);
+  border-radius: var(--radius);
+  background: var(--surface-base);
+}
+.video-unconfigured strong {
+  font-size: var(--text-body);
+  color: var(--text);
+}
+.video-unconfigured p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  line-height: 1.45;
+}
+.video-empty {
+  display: grid;
+  gap: 4px;
+}
+.video-empty-hint {
+  margin: 0 4px;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  line-height: 1.4;
+}
+.video-feed-list {
+  display: grid;
+  gap: var(--space-2);
+}
+.video-feed-card {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface-base);
+  min-width: 0;
+}
+.video-feed-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.video-feed-alias {
+  font-size: var(--text-body);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.video-feed-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.video-proto-badge {
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+}
+.video-feed-url {
+  display: block;
+  padding: 5px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+.video-feed-updated {
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+.video-external-cue {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  line-height: 1.4;
+}
+.video-feed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.video-copy-btn, .video-preview-btn {
+  min-height: var(--control-height);
+  flex: 1 1 auto;
+}
+.video-preview-wrap {
+  display: grid;
+  gap: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+.video-preview-player {
+  width: 100%;
+  max-height: 200px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: #000;
+}
+.video-preview-caption {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.health-udp-body {
+  display: grid;
+  gap: var(--space-3);
+}
+.health-store-list {
+  display: grid;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-base);
+}
+.health-store-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1.15fr) minmax(115px, 0.9fr) minmax(120px, 1.15fr) minmax(90px, 0.8fr) minmax(100px, 0.9fr);
+  align-items: center;
+  gap: var(--space-2);
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  font-size: var(--text-caption);
+  min-width: 0;
+}
+.health-store-row.health-store-head {
+  border-top: 0;
+  background: var(--surface-raised);
+  color: var(--muted);
+  font-weight: 650;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.health-store-name {
+  color: var(--text);
+  font-size: var(--text-body);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.health-store-cell {
+  color: var(--muted);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 740px) {
+  .health-store-row.health-store-head {
+    display: none;
+  }
+  .health-store-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 8px;
+    padding: 10px;
+  }
+  .health-store-name {
+    grid-column: 1;
+  }
+  .health-store-status {
+    grid-column: 2;
+    justify-self: end;
+  }
+  .health-store-cell {
+    grid-column: 1 / -1;
+  }
+}
