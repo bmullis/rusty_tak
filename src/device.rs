@@ -38,13 +38,20 @@ pub(crate) fn valid_local_name(name: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
 }
 
-fn certificate(path: &Path) -> io::Result<String> {
+pub(crate) fn certificate_not_after(der: &[u8]) -> Option<i64> {
+    x509_parser::parse_x509_certificate(der)
+        .ok()
+        .map(|(_, cert)| cert.validity().not_after.timestamp())
+}
+
+fn certificate(path: &Path) -> io::Result<(String, Option<i64>)> {
     let certs = rustls_pemfile::certs(&mut BufReader::new(File::open(path)?))
         .collect::<Result<Vec<_>, _>>()?;
     if certs.len() != 1 {
         return Err(error("provide exactly one leaf PEM certificate"));
     }
-    Ok(identity(certs[0].as_ref()))
+    let der = certs[0].as_ref();
+    Ok((identity(der), certificate_not_after(der)))
 }
 
 #[derive(Clone)]
@@ -153,15 +160,30 @@ impl Store {
         Ok(db)
     }
     pub fn create(&self, cert: &Path) -> io::Result<String> {
-        let id = certificate(cert)?;
+        let (id, not_after) = certificate(cert)?;
         // A repeated create must never silently re-enable a disabled identity.
-        let changed = self
-            .connect(true)?
+        let mut db = self.connect(true)?;
+        let tx = db
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(error)?;
+        let changed = tx
             .execute(
                 "INSERT INTO devices(id, enabled) VALUES (?1, 1) ON CONFLICT(id) DO NOTHING",
                 [&id],
             )
             .map_err(error)?;
+        if let Some(ts) = not_after {
+            tx.execute_batch(
+                "CREATE TABLE IF NOT EXISTS device_certificates (device TEXT PRIMARY KEY REFERENCES devices(id), not_after INTEGER NOT NULL);",
+            )
+            .map_err(error)?;
+            tx.execute(
+                "INSERT INTO device_certificates(device, not_after) VALUES (?1, ?2) ON CONFLICT(device) DO UPDATE SET not_after = excluded.not_after",
+                params![&id, ts],
+            )
+            .map_err(error)?;
+        }
+        tx.commit().map_err(error)?;
         crate::audit::record(
             "device_create",
             if changed == 0 { "unchanged" } else { "enabled" },
@@ -275,6 +297,118 @@ impl Store {
         Ok(())
     }
 
+    /// Atomically enable or disable a batch of devices (`1..=200`) in one SQLite
+    /// `Immediate` transaction. If `enabled` is `false` and `actor_guard` is set,
+    /// refuses (`PermissionDenied`) and rolls back the entire batch whenever any
+    /// targeted device matches the actor or triggers an enrollment-sibling cascade
+    /// affecting the actor.
+    pub fn bulk_set_enabled_guarded(
+        &self,
+        ids: &[String],
+        enabled: bool,
+        actor_guard: Option<&str>,
+    ) -> io::Result<Vec<String>> {
+        if ids.is_empty() || ids.len() > 200 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "provide between 1 and 200 device identities",
+            ));
+        }
+        let mut unique = Vec::with_capacity(ids.len());
+        let mut seen = std::collections::HashSet::with_capacity(ids.len());
+        for id in ids {
+            if !valid_id(id) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "invalid device identity",
+                ));
+            }
+            if seen.insert(id.as_str()) {
+                unique.push(id.clone());
+            }
+        }
+        if !enabled
+            && let Some(actor) = actor_guard
+            && unique.iter().any(|id| id == actor)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "You cannot disable your own admin certificate.",
+            ));
+        }
+        let mut db = self.connect(true)?;
+        let tx = db
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(error)?;
+        let enrollment: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='enrollment_scopes')",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(error)?;
+        if !enabled
+            && enrollment
+            && let Some(actor) = actor_guard
+        {
+            for id in &unique {
+                let cascades_to_actor: bool = tx
+                    .query_row(
+                        "SELECT EXISTS(
+                            SELECT 1 FROM enrolled_certificates target
+                            JOIN enrolled_certificates caller ON caller.scope = target.scope
+                            WHERE target.id = ?1 AND caller.id = ?2
+                        )",
+                        params![id, actor],
+                        |r| r.get(0),
+                    )
+                    .map_err(error)?;
+                if cascades_to_actor {
+                    return Err(io::Error::new(
+                        io::ErrorKind::PermissionDenied,
+                        "You cannot disable a sibling certificate sharing the enrollment scope of your own admin certificate.",
+                    ));
+                }
+            }
+        }
+        for id in &unique {
+            let exists: bool = tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM devices WHERE id = ?1)",
+                    [id],
+                    |r| r.get(0),
+                )
+                .map_err(error)?;
+            if !exists {
+                return Err(io::Error::new(
+                    io::ErrorKind::NotFound,
+                    "unknown device identity",
+                ));
+            }
+        }
+        for id in &unique {
+            if !enabled && enrollment {
+                tx.execute(
+                    "UPDATE enrollment_scopes SET enabled=0 WHERE name IN (SELECT scope FROM enrolled_certificates WHERE id=?1)",
+                    [id],
+                )
+                .map_err(error)?;
+                tx.execute(
+                    "UPDATE devices SET enabled=0 WHERE id IN (SELECT id FROM enrolled_certificates WHERE scope IN (SELECT scope FROM enrolled_certificates WHERE id=?1))",
+                    [id],
+                )
+                .map_err(error)?;
+            }
+            tx.execute(
+                "UPDATE devices SET enabled = ?2 WHERE id = ?1",
+                params![id, enabled],
+            )
+            .map_err(error)?;
+        }
+        tx.commit().map_err(error)?;
+        Ok(unique)
+    }
+
     /// Fail-closed check: requires registered, enabled, directory-admitted, AND admin role.
     /// Missing or corrupt stores return Err so callers fail closed with 503.
     pub fn is_admin(&self, id: &str) -> io::Result<bool> {
@@ -380,19 +514,21 @@ impl Store {
                 "provide exactly one leaf PEM certificate",
             ));
         }
-        x509_parser::parse_x509_certificate(certs[0].as_ref()).map_err(|_| {
+        let (_, parsed) = x509_parser::parse_x509_certificate(certs[0].as_ref()).map_err(|_| {
             io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "provide one valid X.509 PEM certificate",
             )
         })?;
+        let not_after = parsed.validity().not_after.timestamp();
         let id = identity(certs[0].as_ref());
         let mut db = self.connect(true)?;
         let tx = db
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(error)?;
         tx.execute_batch(
-            "CREATE TABLE IF NOT EXISTS local_users (name TEXT PRIMARY KEY, device TEXT NOT NULL UNIQUE REFERENCES devices(id));",
+            "CREATE TABLE IF NOT EXISTS local_users (name TEXT PRIMARY KEY, device TEXT NOT NULL UNIQUE REFERENCES devices(id));
+             CREATE TABLE IF NOT EXISTS device_certificates (device TEXT PRIMARY KEY REFERENCES devices(id), not_after INTEGER NOT NULL);",
         )
         .map_err(error)?;
         let device_exists: bool = tx
@@ -426,6 +562,11 @@ impl Store {
         tx.execute(
             "INSERT INTO local_users(name, device) VALUES (?1, ?2)",
             params![name, id],
+        )
+        .map_err(error)?;
+        tx.execute(
+            "INSERT INTO device_certificates(device, not_after) VALUES (?1, ?2) ON CONFLICT(device) DO UPDATE SET not_after = excluded.not_after",
+            params![&id, not_after],
         )
         .map_err(error)?;
         tx.commit().map_err(error)?;

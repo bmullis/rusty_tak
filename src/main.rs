@@ -422,6 +422,8 @@ fn run() -> Result<(), String> {
         })
         .transpose()?;
     let monitor = rusty_tak::monitor::Monitor::default();
+    let sessions = rusty_tak::relay::SessionRegistry::default();
+    let ca_pem_bytes = std::fs::read(&options["--client-ca"]).map_err(|e| e.to_string())?;
     let browser_map = match (options.get("--map-bind"), options.get("--map-assets")) {
         (None, None)
             if !options.contains_key("--map-tiles") && !options.contains_key("--map-basemap") =>
@@ -441,6 +443,8 @@ fn run() -> Result<(), String> {
             .map_err(|e| e.to_string())?
             .with_points(points.clone())
             .with_monitor(monitor.clone())
+            .with_sessions(sessions.clone())
+            .with_ca_pem(ca_pem_bytes)
             .with_missions(missions.clone())
             .with_packages(packages.as_ref().map(|(store, _, _)| store.clone()))
             .with_profiles(profiles.clone())
@@ -725,7 +729,7 @@ fn run() -> Result<(), String> {
     let udp_map_events = map_events.clone();
     let history_events = history.clone().zip(policy.clone());
     let udp_history_events = history.zip(policy.clone());
-    let serve_result = rusty_tak::server::serve_with_emergencies(
+    let serve_result = rusty_tak::server::serve_with_sessions(
         listener,
         config,
         policy,
@@ -739,6 +743,7 @@ fn run() -> Result<(), String> {
         points,
         udp_ingest,
         emergencies,
+        Some(sessions),
         move |leaf, event| {
             if let Some(missions) = &mission_events
                 && missions.observe(leaf, event).is_err()

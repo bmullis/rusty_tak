@@ -94,6 +94,30 @@ def publish_emergency(scenario, alias, uid, *, callsign="ALPHA &lt;911&gt;", eme
                 echo.extend(part)
 
 
+def open_live_session(scenario, alias, callsign):
+    now = datetime.now(timezone.utc)
+    stale = now + timedelta(seconds=120)
+    now_z = cot_timestamp(now)
+    stale_z = cot_timestamp(stale)
+    xml = (
+        f'<event version="2.0" uid="live-sess-{callsign}" type="a-f-G" time="{now_z}" '
+        f'start="{now_z}" stale="{stale_z}" how="m-g">'
+        f'<point lat="35.004" lon="-109.991" hae="0" ce="0" le="0"/>'
+        f'<detail><contact callsign="{callsign}"/></detail></event>'
+    ).encode()
+    ping = xml.replace(b'type="a-f-G"', b'type="t-x-c-t"')
+    raw = socket.create_connection(("127.0.0.1", scenario.cot_port), timeout=5)
+    tls = scenario.client(alias).wrap_socket(raw, server_hostname="localhost")
+    tls.settimeout(3.0)
+    tls.sendall(xml + ping)
+    echo = bytearray()
+    while ping not in echo:
+        part = tls.recv(8192)
+        assert part, "disconnected before heartbeat echo"
+        echo.extend(part)
+    return tls
+
+
 def check_no_overflow(page, label):
     overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
     assert overflow <= 1, f"Horizontal overflow on {label}: {overflow}px"
@@ -135,7 +159,11 @@ def run_stage1_and_unconfigured_checks(scenario, channel):
         expect(viewer.get_by_role("heading", name="Live map")).to_be_visible()
         expect(viewer.get_by_role("button", name="Admin", exact=True)).to_have_count(0)
         expect(viewer.get_by_role("button", name="Select FIELD-ONE on map")).to_be_visible()
-        for endpoint in ("status", "missions", "packages", "profiles", "plugins", "videos", "history", "audit"):
+        for endpoint in (
+            "status", "sessions", "enrollment-templates",
+            "missions", "packages", "profiles", "plugins", "videos", "history", "audit",
+            "audit/export?format=jsonl",
+        ):
             resp = viewer_ctx.request.get(
                 origin + f"/map/api/admin/{endpoint}",
                 headers={"Connection": "close"},
@@ -161,6 +189,7 @@ def run_stage1_and_unconfigured_checks(scenario, channel):
         # 2. Admin browser context at desktop viewport (1280x800)
         admin_ctx = browser.new_context(
             viewport={"width": 1280, "height": 800},
+            accept_downloads=True,
             client_certificates=[{
                 "origin": origin,
                 "certPath": str(scenario.dir / "admin-op.pem"),
@@ -183,6 +212,9 @@ def run_stage1_and_unconfigured_checks(scenario, channel):
         expect(page.get_by_role("heading", name="Overview", exact=True)).to_be_visible()
         expect(page.get_by_text("Ready", exact=True)).to_be_visible()
         expect(page.get_by_text("Traffic counters")).to_be_visible()
+        expect(page.get_by_role("heading", name="Expiry radar")).to_be_visible()
+        expect(page.get_by_text("Device certificates")).to_be_visible()
+        expect(page.get_by_text("Enrollment scopes")).to_be_visible()
         expect(page.get_by_text("Policy inventory")).to_be_visible()
         expect(page.get_by_role("heading", name="Content & audit")).to_be_visible()
         check_no_overflow(page, "desktop overview")
@@ -220,7 +252,45 @@ def run_stage1_and_unconfigured_checks(scenario, channel):
         expect(page.locator(".audit-row").first).to_be_visible()
         page.locator(".audit-row").first.click()
         expect(page.get_by_text("Sanitized audit_v1 record.")).to_be_visible()
+        with page.expect_download() as dl_jsonl:
+            page.get_by_role("button", name="Export JSONL").click()
+        jsonl_text = Path(dl_jsonl.value.path()).read_text()
+        assert jsonl_text.strip(), "expected non-empty JSONL audit export"
+        for line in jsonl_text.strip().splitlines():
+            rec = json.loads(line)
+            assert rec["outcome"] == "forbidden", rec
+        with page.expect_download() as dl_csv:
+            page.get_by_role("button", name="Export CSV").click()
+        csv_text = Path(dl_csv.value.path()).read_text()
+        assert csv_text.startswith("seq,timestamp_ms,timestamp,event,outcome,actor,identity,session")
+        assert "forbidden" in csv_text
         check_no_overflow(page, "desktop unconfigured audit")
+
+        # Live Sessions: connect field-unit, verify listed with callsign/encoding, force-disconnect cleanly without disabling cert
+        live_tls = open_live_session(scenario, "field-unit", "SESSION-LIVE-1")
+        try:
+            nav.get_by_role("button", name="Sessions").click()
+            expect(page.get_by_role("heading", name="Sessions", exact=True)).to_be_visible()
+            session_row = page.locator(".session-row", has_text="SESSION-LIVE-1")
+            expect(session_row).to_be_visible(timeout=5000)
+            expect(session_row).to_contain_text("XML")
+            expect(session_row).to_contain_text("ops")
+            session_row.click()
+            session_inspector = page.get_by_role("region", name="Session SESSION-LIVE-1")
+            expect(session_inspector).to_be_visible()
+            session_inspector.get_by_role("button", name="Disconnect SESSION-LIVE-1").click()
+            expect(page.get_by_text("Force-disconnect live session for SESSION-LIVE-1?")).to_be_visible()
+            session_inspector.get_by_role("button", name="Confirm disconnect SESSION-LIVE-1").click()
+            expect(page.locator(".toast")).to_contain_text("Disconnected live session for SESSION-LIVE-1.")
+            expect(page.locator(".session-row", has_text="SESSION-LIVE-1")).to_have_count(0, timeout=5000)
+            check_no_overflow(page, "desktop sessions")
+        finally:
+            try:
+                live_tls.close()
+            except OSError:
+                pass
+        # Re-publishing proves field-unit certificate was NOT disabled by force-disconnect
+        publish(scenario, "field-unit", "FIELD-AFTER-KICK", uid="after-kick-track")
 
         # Channels: create a new channel "recon"
         nav.get_by_role("button", name="Channels").click()
@@ -273,18 +343,43 @@ def run_stage1_and_unconfigured_checks(scenario, channel):
         # Check self-disable protection on current admin row
         page.locator(".admin-row", has_text="You").click()
         expect(page.get_by_text("Your current admin certificate cannot be disabled from this session.")).to_be_visible()
+
+        # Bulk device operations: multi-select dispatch-01 + admin-op -> UI self-disable guard + API 409 rollback, then bulk grant on dispatch-01
+        page.get_by_label("Select dispatch-01 for bulk action").check()
+        admin_check = page.locator(".device-select-row", has_text="You").locator('input[type="checkbox"]')
+        admin_check.check()
+        bulk_bar = page.get_by_role("region", name="Bulk device actions")
+        expect(bulk_bar).to_be_visible()
+        expect(bulk_bar).to_contain_text("2 devices selected")
+        expect(bulk_bar).to_contain_text("Deselect your current admin certificate to bulk disable.")
+        # Also verify backend API refuses 409 on self-disable bulk-status without affecting browser console
+        self_bulk_resp = admin_ctx.request.post(
+            origin + "/map/api/admin/devices/bulk-status",
+            headers={
+                "Origin": origin,
+                "Content-Type": "application/json",
+                "Connection": "close",
+            },
+            data=json.dumps({
+                "deviceIds": [scenario.identities["admin-op"]],
+                "enabled": False,
+            }),
+        )
+        assert self_bulk_resp.status == 409, self_bulk_resp.status
+        admin_check.uncheck()
+        bulk_bar.get_by_label("Bulk channel").select_option("recon")
+        bulk_bar.get_by_label("Bulk access mode").select_option("receive")
+        bulk_bar.get_by_role("button", name="Apply grant").click()
+        expect(page.locator(".toast")).to_contain_text("Granted recon (receive) to 1 device.")
         check_no_overflow(page, "desktop devices")
 
-        # Add dispatch-01 to recon from Channels Inspector
+        # Add dispatch-01 to recon from Channels Inspector (after removing bulk grant on recon first via Channels)
         nav.get_by_role("button", name="Channels").click()
         page.locator(".admin-row", has_text="recon").click()
         channel_inspector = page.get_by_role("region", name="Channel recon")
-        dispatch_option_val = channel_inspector.locator("option", has_text="dispatch-01").get_attribute("value")
-        assert dispatch_option_val
-        channel_inspector.get_by_label("Device").select_option(value=dispatch_option_val)
-        channel_inspector.get_by_role("button", name="Grant access").click()
-        expect(page.locator(".toast")).to_contain_text("Updated dispatch-01 on recon (both).")
         expect(channel_inspector).to_contain_text("dispatch-01")
+        channel_inspector.get_by_label("Mode for dispatch-01 on recon").select_option("both")
+        expect(page.locator(".toast")).to_contain_text("Updated dispatch-01 on recon (both).")
         check_no_overflow(page, "desktop channels")
 
         # Enrollment: create grant -> verify one-time secret reveal -> dismiss -> disable with confirmation
@@ -311,11 +406,62 @@ def run_stage1_and_unconfigured_checks(scenario, channel):
         page.get_by_role("button", name="Confirm disable kit-alpha").click()
         expect(page.locator(".toast")).to_contain_text("Disabled enrollment grant kit-alpha.")
         expect(grant_inspector).to_contain_text("Disabled")
+
+        # Channel templates + batch enrollment + one-time manifest download + ATAK onboarding ZIP
+        page.get_by_role("button", name="New template").click()
+        tpl_region = page.get_by_role("region", name="Create channel template")
+        expect(tpl_region).to_be_visible()
+        tpl_region.get_by_label("Template name").fill("platoon-e2e")
+        tpl_region.get_by_label("Template access for ops").select_option("both")
+        tpl_region.get_by_label("Template access for recon").select_option("receive")
+        tpl_region.get_by_role("button", name="Save template").click()
+        expect(page.locator(".toast")).to_contain_text("Saved channel template platoon-e2e.")
+        expect(page.locator(".template-row", has_text="platoon-e2e")).to_be_visible()
+
+        page.get_by_role("button", name="Batch enroll").click()
+        batch_region = page.get_by_role("region", name="Batch enrollment")
+        expect(batch_region).to_be_visible()
+        batch_region.get_by_label("Grants (one per line: name or name,uid)").fill("batch-01\nbatch-02,UID-BATCH-02")
+        batch_region.get_by_label("Channel template (optional)").select_option("platoon-e2e")
+        batch_region.get_by_role("button", name="Create batch").click()
+        expect(page.locator(".toast")).to_contain_text("Created 2 enrollment grants.")
+        batch_secrets = page.get_by_role("region", name="Batch enrollment secrets")
+        expect(batch_secrets).to_be_visible()
+        expect(batch_secrets.locator(".secret-value")).to_have_count(2)
+        with page.expect_download() as dl_manifest_json:
+            batch_secrets.get_by_role("button", name="Download JSON").click()
+        manifest_data = json.loads(Path(dl_manifest_json.value.path()).read_text())
+        assert len(manifest_data["grants"]) == 2
+        assert all(re.fullmatch(r"[0-9a-f]{64}", g["secret"]) for g in manifest_data["grants"])
+        with page.expect_download() as dl_manifest_csv:
+            batch_secrets.get_by_role("button", name="Download CSV").click()
+        manifest_csv = Path(dl_manifest_csv.value.path()).read_text()
+        assert "batch-01" in manifest_csv and "UID-BATCH-02" in manifest_csv
+        batch_secrets.get_by_role("button", name="Done").first.click()
+        expect(page.locator(".batch-secret-list")).to_have_count(0)
+
+        # Onboarding ZIP download
+        page.get_by_role("button", name="Onboarding ZIP").click()
+        pkg_region = page.get_by_role("region", name="ATAK onboarding package")
+        expect(pkg_region).to_be_visible()
+        pkg_region.get_by_label("Package name").fill("exercise-e2e")
+        pkg_region.get_by_label("Server host / IP").fill("tak.exercise.test")
+        with page.expect_download() as dl_zip:
+            pkg_region.get_by_role("button", name="Download ZIP").click()
+        with zipfile.ZipFile(dl_zip.value.path(), "r") as zf:
+            names = set(zf.namelist())
+            assert {"MANIFEST/manifest.xml", "certs/truststore-ca.pem", "prefs/rusty-tak.pref"} <= names, names
+            assert b"tak.exercise.test:8089:ssl" in zf.read("prefs/rusty-tak.pref")
+
+        # Delete template with inline confirmation
+        page.get_by_role("button", name="Delete template platoon-e2e").click()
+        page.get_by_role("button", name="Confirm delete template platoon-e2e").click()
+        expect(page.locator(".toast")).to_contain_text("Deleted channel template platoon-e2e.")
         check_no_overflow(page, "desktop enrollments")
 
         # 3. Handheld viewport (390x844): verify clean responsive stacking & 0 horizontal overflow
         page.set_viewport_size({"width": 390, "height": 844})
-        for section in ("Overview", "Devices", "Channels", "Enrollment", "Missions", "Packages", "Profiles", "Plugins", "Video Feeds", "History", "Audit Log"):
+        for section in ("Overview", "Sessions", "Devices", "Channels", "Enrollment", "Missions", "Packages", "Profiles", "Plugins", "Video Feeds", "History", "Audit Log"):
             nav_btn = nav.get_by_role("button", name=section)
             nav_btn.click()
             box = nav_btn.bounding_box()

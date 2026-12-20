@@ -3,10 +3,13 @@ import type { Html } from "@effect/ui/html"
 import { Schema } from "effect"
 
 export const AdminSection = Schema.Literals([
-  "overview", "devices", "channels", "enrollments",
+  "overview", "sessions", "devices", "channels", "enrollments",
   "missions", "packages", "profiles", "plugins", "videos", "history", "audit"
 ])
 export type AdminSection = typeof AdminSection.Type
+
+export const ExpiryStatus = Schema.Literals(["expired", "within_24h", "within_7d", "ok", "unknown"])
+export type ExpiryStatus = typeof ExpiryStatus.Type
 
 export const ChannelMode = Schema.Literals(["send", "receive", "both"])
 export type ChannelMode = typeof ChannelMode.Type
@@ -26,9 +29,38 @@ export const AdminDevice = Schema.Struct({
   enabled: Schema.Boolean,
   admin: Schema.Boolean,
   source: Schema.Literals(["local", "directory"]),
+  expiresAt: Schema.NullOr(Schema.Number),
+  expiryStatus: ExpiryStatus,
   grants: Schema.Array(DeviceGrant)
 })
 export type AdminDevice = typeof AdminDevice.Type
+
+export const AdminSession = Schema.Struct({
+  sessionId: Schema.String,
+  deviceId: Schema.String,
+  deviceName: Schema.NullOr(Schema.String),
+  callsign: Schema.NullOr(Schema.String),
+  encoding: Schema.Literals(["xml", "tak-v1"]),
+  connectedAt: Schema.String,
+  lastActivityAt: Schema.NullOr(Schema.String),
+  channels: Schema.Array(Schema.String),
+  grants: Schema.Array(DeviceGrant),
+  isSelf: Schema.Boolean
+})
+export type AdminSession = typeof AdminSession.Type
+
+export const TemplateChannelSpec = Schema.Struct({
+  channel: Schema.String,
+  access: ChannelMode
+})
+export type TemplateChannelSpec = typeof TemplateChannelSpec.Type
+
+export const AdminEnrollmentTemplate = Schema.Struct({
+  name: Schema.String,
+  createdAt: Schema.Number,
+  channels: Schema.Array(TemplateChannelSpec)
+})
+export type AdminEnrollmentTemplate = typeof AdminEnrollmentTemplate.Type
 
 export const ChannelMember = Schema.Struct({
   id: Schema.String,
@@ -51,6 +83,7 @@ export const AdminEnrollment = Schema.Struct({
   name: Schema.String,
   uid: Schema.String,
   expiresAt: Schema.Number,
+  expiryStatus: ExpiryStatus,
   enabled: Schema.Boolean,
   expired: Schema.Boolean,
   directory: Schema.Boolean,
@@ -58,6 +91,46 @@ export const AdminEnrollment = Schema.Struct({
   channels: Schema.Array(Schema.String)
 })
 export type AdminEnrollment = typeof AdminEnrollment.Type
+
+export const BatchEnrollmentGrant = Schema.Struct({
+  name: Schema.String,
+  uid: Schema.String,
+  expiresAt: Schema.Number,
+  expiryStatus: ExpiryStatus,
+  enabled: Schema.Boolean,
+  expired: Schema.Boolean,
+  directory: Schema.Boolean,
+  issuedCount: Schema.Number,
+  channels: Schema.Array(Schema.String),
+  secret: Schema.String
+})
+export type BatchEnrollmentGrant = typeof BatchEnrollmentGrant.Type
+
+export const BatchEnrollmentResult = Schema.Struct({
+  templateName: Schema.NullOr(Schema.String),
+  channels: Schema.Array(TemplateChannelSpec),
+  grants: Schema.Array(BatchEnrollmentGrant)
+})
+export type BatchEnrollmentResult = typeof BatchEnrollmentResult.Type
+
+export const DeviceExpiryCounts = Schema.Struct({
+  expired: Schema.Number,
+  within24h: Schema.Number,
+  within7d: Schema.Number,
+  ok: Schema.Number,
+  unknown: Schema.Number
+})
+export const EnrollmentExpiryCounts = Schema.Struct({
+  expired: Schema.Number,
+  within24h: Schema.Number,
+  within7d: Schema.Number,
+  ok: Schema.Number
+})
+export const ExpiryRadar = Schema.Struct({
+  devices: DeviceExpiryCounts,
+  enrollments: EnrollmentExpiryCounts
+})
+export type ExpiryRadar = typeof ExpiryRadar.Type
 
 export const OptionalCount = Schema.Struct({
   configured: Schema.Boolean,
@@ -241,6 +314,8 @@ export const AdminStatus = Schema.Struct({
   dropped: Schema.Number,
   pending: Schema.Number,
   actor: Schema.String,
+  onboardingPackageConfigured: Schema.Boolean,
+  expiryRadar: ExpiryRadar,
   counts: Schema.Struct({
     devices: Schema.Struct({
       total: Schema.Number,
@@ -270,9 +345,11 @@ export type AdminStatus = typeof AdminStatus.Type
 
 export const AdminSnapshot = Schema.Struct({
   status: AdminStatus,
+  sessions: Schema.Array(AdminSession),
   devices: Schema.Array(AdminDevice),
   channels: Schema.Array(AdminChannel),
   enrollments: Schema.Array(AdminEnrollment),
+  templates: Schema.Array(AdminEnrollmentTemplate),
   missionsConfigured: Schema.Boolean,
   missions: Schema.Array(AdminMission),
   packagesConfigured: Schema.Boolean,
@@ -306,6 +383,24 @@ export const AdminDraft = Schema.Union([
     ttlSeconds: Schema.Number
   }),
   Schema.Struct({
+    kind: Schema.Literal("create-template"),
+    name: Schema.String,
+    channels: Schema.Array(TemplateChannelSpec)
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("batch-enrollment"),
+    lines: Schema.String,
+    ttlSeconds: Schema.Number,
+    templateName: Schema.String
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("onboarding-package"),
+    name: Schema.String,
+    host: Schema.String,
+    port: Schema.String,
+    enrollmentPort: Schema.String
+  }),
+  Schema.Struct({
     kind: Schema.Literal("add-video"),
     uid: Schema.String,
     alias: Schema.String,
@@ -318,9 +413,19 @@ export type AdminDraft = typeof AdminDraft.Type
 
 export const AdminConfirm = Schema.Union([
   Schema.Struct({
+    kind: Schema.Literal("disconnect-session"),
+    sessionId: Schema.String,
+    label: Schema.String,
+    isSelf: Schema.Boolean
+  }),
+  Schema.Struct({
     kind: Schema.Literal("disable-device"),
     id: Schema.String,
     label: Schema.String
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("bulk-disable-devices"),
+    deviceIds: Schema.Array(Schema.String)
   }),
   Schema.Struct({
     kind: Schema.Literal("remove-grant"),
@@ -330,6 +435,10 @@ export const AdminConfirm = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("disable-enrollment"),
+    name: Schema.String
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("delete-template"),
     name: Schema.String
   }),
   Schema.Struct({
@@ -359,9 +468,11 @@ export const AdminState = Schema.Struct({
   errorSticky: Schema.Boolean,
   status: Schema.NullOr(AdminStatus),
   actor: Schema.String,
+  sessions: Schema.Array(AdminSession),
   devices: Schema.Array(AdminDevice),
   channels: Schema.Array(AdminChannel),
   enrollments: Schema.Array(AdminEnrollment),
+  templates: Schema.Array(AdminEnrollmentTemplate),
   missionsConfigured: Schema.Boolean,
   missions: Schema.Array(AdminMission),
   packagesConfigured: Schema.Boolean,
@@ -379,6 +490,9 @@ export const AdminState = Schema.Struct({
   auditFilter: AuditFilter,
   query: Schema.String,
   selectedId: Schema.NullOr(Schema.String),
+  bulkDeviceIds: Schema.Array(Schema.String),
+  bulkChannel: Schema.String,
+  bulkAccess: GrantMode,
   draft: Schema.NullOr(AdminDraft),
   confirm: Schema.NullOr(AdminConfirm),
   busy: Schema.NullOr(Schema.String),
@@ -386,6 +500,7 @@ export const AdminState = Schema.Struct({
   addMemberMode: ChannelMode,
   missionChannelDraft: Schema.String,
   createdSecret: Schema.NullOr(CreatedEnrollmentSecret),
+  batchResult: Schema.NullOr(BatchEnrollmentResult),
   copiedSecret: Schema.Boolean,
   copiedHash: Schema.NullOr(Schema.String)
 })
@@ -416,9 +531,11 @@ export const initialAdminState: AdminState = {
   errorSticky: false,
   status: null,
   actor: "",
+  sessions: [],
   devices: [],
   channels: [],
   enrollments: [],
+  templates: [],
   missionsConfigured: false,
   missions: [],
   packagesConfigured: false,
@@ -436,6 +553,9 @@ export const initialAdminState: AdminState = {
   auditFilter: defaultAuditFilter,
   query: "",
   selectedId: null,
+  bulkDeviceIds: [],
+  bulkChannel: "",
+  bulkAccess: "both",
   draft: null,
   confirm: null,
   busy: null,
@@ -443,6 +563,7 @@ export const initialAdminState: AdminState = {
   addMemberMode: "both",
   missionChannelDraft: "",
   createdSecret: null,
+  batchResult: null,
   copiedSecret: false,
   copiedHash: null
 }
@@ -455,6 +576,10 @@ export const ENROLLMENT_TTLS = [
   [90 * 86400, "90 days"]
 ] as const
 
+const SessionsPayload = Schema.Struct({
+  actor: Schema.String,
+  sessions: Schema.Array(AdminSession)
+})
 const DevicesPayload = Schema.Struct({
   actor: Schema.String,
   devices: Schema.Array(AdminDevice)
@@ -464,6 +589,12 @@ const ChannelsPayload = Schema.Struct({
 })
 const EnrollmentsPayload = Schema.Struct({
   enrollments: Schema.Array(AdminEnrollment)
+})
+const TemplatesPayload = Schema.Struct({
+  templates: Schema.Array(AdminEnrollmentTemplate)
+})
+const BulkResultPayload = Schema.Struct({
+  updatedCount: Schema.Number
 })
 const MissionsPayload = Schema.Struct({
   configured: Schema.Boolean,
@@ -497,9 +628,13 @@ const CreatedDevicePayload = Schema.Struct({
 })
 
 const decodeStatus = Schema.decodeUnknownSync(AdminStatus)
+const decodeSessions = Schema.decodeUnknownSync(SessionsPayload)
 const decodeDevices = Schema.decodeUnknownSync(DevicesPayload)
 const decodeChannels = Schema.decodeUnknownSync(ChannelsPayload)
 const decodeEnrollments = Schema.decodeUnknownSync(EnrollmentsPayload)
+const decodeTemplates = Schema.decodeUnknownSync(TemplatesPayload)
+const decodeBulkResult = Schema.decodeUnknownSync(BulkResultPayload)
+const decodeBatchResult = Schema.decodeUnknownSync(BatchEnrollmentResult)
 const decodeMissions = Schema.decodeUnknownSync(MissionsPayload)
 const decodePackages = Schema.decodeUnknownSync(PackagesPayload)
 const decodeProfiles = Schema.decodeUnknownSync(ProfilesPayload)
@@ -560,9 +695,11 @@ export async function fetchAdminSnapshot(
 ): Promise<ApiResult<AdminSnapshot>> {
   const [
     statusRes,
+    sessionsRes,
     devicesRes,
     channelsRes,
     enrollmentsRes,
+    templatesRes,
     missionsRes,
     packagesRes,
     profilesRes,
@@ -572,9 +709,11 @@ export async function fetchAdminSnapshot(
     auditRes
   ] = await Promise.all([
     fetchJson("/map/api/admin/status"),
+    fetchJson("/map/api/admin/sessions"),
     fetchJson("/map/api/admin/devices"),
     fetchJson("/map/api/admin/channels"),
     fetchJson("/map/api/admin/enrollments"),
+    fetchJson("/map/api/admin/enrollment-templates"),
     fetchJson("/map/api/admin/missions"),
     fetchJson("/map/api/admin/packages"),
     fetchJson("/map/api/admin/profiles"),
@@ -584,9 +723,11 @@ export async function fetchAdminSnapshot(
     fetchJson(auditQueryPath(auditFilter))
   ])
   if (!statusRes.ok) return statusRes
+  if (!sessionsRes.ok) return sessionsRes
   if (!devicesRes.ok) return devicesRes
   if (!channelsRes.ok) return channelsRes
   if (!enrollmentsRes.ok) return enrollmentsRes
+  if (!templatesRes.ok) return templatesRes
   if (!missionsRes.ok) return missionsRes
   if (!packagesRes.ok) return packagesRes
   if (!profilesRes.ok) return profilesRes
@@ -596,9 +737,11 @@ export async function fetchAdminSnapshot(
   if (!auditRes.ok) return auditRes
   try {
     const status = decodeStatus(statusRes.data)
+    const sessionsPayload = decodeSessions(sessionsRes.data)
     const devicesPayload = decodeDevices(devicesRes.data)
     const channelsPayload = decodeChannels(channelsRes.data)
     const enrollmentsPayload = decodeEnrollments(enrollmentsRes.data)
+    const templatesPayload = decodeTemplates(templatesRes.data)
     const missionsPayload = decodeMissions(missionsRes.data)
     const packagesPayload = decodePackages(packagesRes.data)
     const profilesPayload = decodeProfiles(profilesRes.data)
@@ -610,9 +753,11 @@ export async function fetchAdminSnapshot(
       ok: true,
       data: {
         status,
+        sessions: sessionsPayload.sessions,
         devices: devicesPayload.devices,
         channels: channelsPayload.channels,
         enrollments: enrollmentsPayload.enrollments,
+        templates: templatesPayload.templates,
         missionsConfigured: missionsPayload.configured,
         missions: missionsPayload.missions,
         packagesConfigured: packagesPayload.configured,
@@ -631,6 +776,230 @@ export async function fetchAdminSnapshot(
   } catch {
     return { ok: false, error: "Received unexpected admin payload from Rusty TAK." }
   }
+}
+
+function triggerBlobDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement("a")
+  anchor.href = url
+  anchor.download = filename
+  anchor.style.display = "none"
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+export async function postDisconnectSession(sessionId: string): Promise<ApiResult<null>> {
+  const res = await fetchJson(`/map/api/admin/sessions/${encodeURIComponent(sessionId)}/disconnect`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({})
+  })
+  return res.ok ? { ok: true, data: null } : res
+}
+
+export async function postBulkDeviceGrants(
+  deviceIds: readonly string[],
+  channel: string,
+  access: GrantMode
+): Promise<ApiResult<number>> {
+  const res = await fetchJson("/map/api/admin/devices/bulk-grants", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ deviceIds, channel, access })
+  })
+  if (!res.ok) return res
+  try {
+    return { ok: true, data: decodeBulkResult(res.data).updatedCount }
+  } catch {
+    return { ok: false, error: "Received unexpected response updating bulk grants." }
+  }
+}
+
+export async function postBulkDeviceStatus(
+  deviceIds: readonly string[],
+  enabled: boolean
+): Promise<ApiResult<number>> {
+  const res = await fetchJson("/map/api/admin/devices/bulk-status", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ deviceIds, enabled })
+  })
+  if (!res.ok) return res
+  try {
+    return { ok: true, data: decodeBulkResult(res.data).updatedCount }
+  } catch {
+    return { ok: false, error: "Received unexpected response updating bulk device status." }
+  }
+}
+
+export async function postCreateTemplate(
+  name: string,
+  channels: readonly TemplateChannelSpec[]
+): Promise<ApiResult<null>> {
+  const res = await fetchJson("/map/api/admin/enrollment-templates", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, channels })
+  })
+  return res.ok ? { ok: true, data: null } : res
+}
+
+export async function deleteTemplate(name: string): Promise<ApiResult<null>> {
+  const res = await fetchJson(`/map/api/admin/enrollment-templates/${encodeURIComponent(name)}`, {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" }
+  })
+  return res.ok ? { ok: true, data: null } : res
+}
+
+export function parseBatchEnrollmentLines(
+  raw: string,
+  ttlSeconds: number
+): { ok: true; grants: Array<{ name: string; uid?: string; ttlSeconds: number }> } | { ok: false; error: string } {
+  const lines = raw
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0 && !l.startsWith("#"))
+  if (lines.length === 0) {
+    return { ok: false, error: "Enter at least one grant name (one per line)." }
+  }
+  if (lines.length > 50) {
+    return { ok: false, error: "At most 50 grants can be created in one batch." }
+  }
+  const grants: Array<{ name: string; uid?: string; ttlSeconds: number }> = []
+  for (const line of lines) {
+    const parts = line.split(",").map((p) => p.trim())
+    if (parts.length > 2 || !parts[0]) {
+      return { ok: false, error: `Invalid line "${line}". Use "name" or "name,uid".` }
+    }
+    const entry: { name: string; uid?: string; ttlSeconds: number } = {
+      name: parts[0],
+      ttlSeconds
+    }
+    if (parts[1]) entry.uid = parts[1]
+    grants.push(entry)
+  }
+  return { ok: true, grants }
+}
+
+export async function postBatchEnrollments(
+  grants: ReadonlyArray<{ readonly name: string; readonly uid?: string | undefined; readonly ttlSeconds: number }>,
+  templateName: string
+): Promise<ApiResult<BatchEnrollmentResult>> {
+  const payload: {
+    grants: ReadonlyArray<{ readonly name: string; readonly uid?: string; readonly ttlSeconds: number }>
+    templateName?: string
+  } = {
+    grants: grants.map((g) => (g.uid !== undefined ? { name: g.name, uid: g.uid, ttlSeconds: g.ttlSeconds } : { name: g.name, ttlSeconds: g.ttlSeconds }))
+  }
+  if (templateName.trim()) payload.templateName = templateName.trim()
+  const res = await fetchJson("/map/api/admin/enrollments/batch", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  })
+  if (!res.ok) return res
+  try {
+    return { ok: true, data: decodeBatchResult(res.data) }
+  } catch {
+    return { ok: false, error: "Received unexpected response creating batch enrollments." }
+  }
+}
+
+export async function downloadOnboardingPackage(
+  name: string,
+  host: string,
+  port?: number,
+  enrollmentPort?: number
+): Promise<ApiResult<null>> {
+  try {
+    const payload: { name: string; host: string; port?: number; enrollmentPort?: number } = {
+      name: name.trim(),
+      host: host.trim()
+    }
+    if (port !== undefined) payload.port = port
+    if (enrollmentPort !== undefined) payload.enrollmentPort = enrollmentPort
+    const response = await fetch("/map/api/admin/enrollments/package", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(10000)
+    })
+    if (!response.ok) {
+      return { ok: false, error: await readError(response), status: response.status }
+    }
+    const blob = await response.blob()
+    triggerBlobDownload(blob, `rusty-tak-${payload.name}-onboarding.zip`)
+    return { ok: true, data: null }
+  } catch {
+    return { ok: false, error: "Rusty TAK did not answer. Try again." }
+  }
+}
+
+export async function downloadAuditExport(
+  format: "jsonl" | "csv",
+  filter: AuditFilter
+): Promise<ApiResult<null>> {
+  try {
+    const params = new URLSearchParams({ format })
+    if (filter.event) params.set("event", filter.event)
+    if (filter.outcome) params.set("outcome", filter.outcome)
+    if (filter.actor) params.set("actor", filter.actor)
+    const response = await fetch(`/map/api/admin/audit/export?${params.toString()}`, {
+      signal: AbortSignal.timeout(10000)
+    })
+    if (!response.ok) {
+      return { ok: false, error: await readError(response), status: response.status }
+    }
+    const blob = await response.blob()
+    triggerBlobDownload(blob, format === "jsonl" ? "rusty-tak-audit.jsonl" : "rusty-tak-audit.csv")
+    return { ok: true, data: null }
+  } catch {
+    return { ok: false, error: "Rusty TAK did not answer. Try again." }
+  }
+}
+
+function csvSafeCell(raw: string): string {
+  const needsGuard = /^[=+\-@\t\r]/.test(raw) || /^\s+[=+\-@\t\r]/.test(raw)
+  const safe = needsGuard ? `'${raw}` : raw
+  if (needsGuard || /[",\r\n]/.test(safe)) {
+    return `"${safe.replaceAll("\"", "\"\"")}"`
+  }
+  return safe
+}
+
+export function downloadBatchManifest(result: BatchEnrollmentResult, format: "json" | "csv") {
+  if (format === "json") {
+    const payload = {
+      generatedAt: new Date().toISOString(),
+      templateName: result.templateName,
+      channels: result.channels,
+      grants: result.grants.map((g) => ({
+        name: g.name,
+        uid: g.uid,
+        expiresAt: new Date(g.expiresAt * 1000).toISOString(),
+        channels: g.channels,
+        secret: g.secret
+      }))
+    }
+    const blob = new Blob([`${JSON.stringify(payload, null, 2)}\n`], { type: "application/json;charset=utf-8" })
+    triggerBlobDownload(blob, "rusty-tak-enrollment-manifest.json")
+    return
+  }
+  const rows = [
+    "name,uid,expires_at,channels,secret",
+    ...result.grants.map((g) => [
+      csvSafeCell(g.name),
+      csvSafeCell(g.uid),
+      csvSafeCell(new Date(g.expiresAt * 1000).toISOString()),
+      csvSafeCell(g.channels.join(";")),
+      csvSafeCell(g.secret)
+    ].join(","))
+  ]
+  const blob = new Blob([`${rows.join("\r\n")}\r\n`], { type: "text/csv;charset=utf-8" })
+  triggerBlobDownload(blob, "rusty-tak-enrollment-manifest.csv")
 }
 
 export async function postVideoFeed(
@@ -885,6 +1254,7 @@ function isoTimestamp<M>(
 export interface AdminFormatters<M> {
   readonly timestamp: (h: Html.H<M>, seconds: number, zone?: "local" | "utc") => View.Input<M>
   readonly pendingLabel: (h: Html.H<M>, label: string) => ReadonlyArray<View.Input<M>>
+  readonly now: number
 }
 
 export interface AdminActions<M> {
@@ -894,6 +1264,14 @@ export interface AdminActions<M> {
   readonly selectItem: (id: string | null) => M
   readonly openDraft: (draft: AdminDraft) => M
   readonly cancelDraft: () => M
+  readonly requestDisconnectSession: (sessionId: string, label: string, isSelf: boolean) => M
+  readonly toggleBulkDevice: (id: string) => M
+  readonly toggleBulkSelectAll: (ids: ReadonlyArray<string>) => M
+  readonly clearBulkSelection: () => M
+  readonly changeBulkChannel: (channel: string) => M
+  readonly changeBulkAccess: (access: GrantMode) => M
+  readonly submitBulkGrants: () => M
+  readonly requestBulkDisableDevices: () => M
   readonly updateRegisterName: (value: string) => M
   readonly updateRegisterCert: (value: string) => M
   readonly submitRegisterDevice: () => M
@@ -911,6 +1289,18 @@ export interface AdminActions<M> {
   readonly updateEnrollmentUid: (value: string) => M
   readonly updateEnrollmentTtl: (seconds: number) => M
   readonly submitCreateEnrollment: () => M
+  readonly updateTemplateName: (value: string) => M
+  readonly changeTemplateChannel: (channel: string, mode: GrantMode) => M
+  readonly submitCreateTemplate: () => M
+  readonly requestDeleteTemplate: (name: string) => M
+  readonly updateBatchLines: (value: string) => M
+  readonly updateBatchTtl: (seconds: number) => M
+  readonly updateBatchTemplate: (name: string) => M
+  readonly submitBatchEnrollment: () => M
+  readonly downloadBatchManifest: (format: "json" | "csv") => M
+  readonly dismissBatchResult: () => M
+  readonly updatePackageDraft: (field: "name" | "host" | "port" | "enrollmentPort", value: string) => M
+  readonly submitOnboardingPackage: () => M
   readonly copySecret: (secret: string) => M
   readonly dismissSecret: () => M
   readonly requestDisableEnrollment: (name: string) => M
@@ -924,8 +1314,63 @@ export interface AdminActions<M> {
   readonly requestDeleteVideo: (uid: string, alias: string) => M
   readonly exportHistory: (format: "kml" | "geojson") => M
   readonly requestPruneHistory: () => M
+  readonly exportAudit: (format: "jsonl" | "csv") => M
   readonly changeAuditFilter: (field: "event" | "outcome" | "actor", value: string) => M
   readonly clearAuditFilters: () => M
+}
+
+function formatDurationMs(connectedIso: string, nowMs: number): string {
+  const start = Date.parse(connectedIso)
+  if (!Number.isFinite(start)) return "—"
+  const totalSecs = Math.max(0, Math.floor((nowMs - start) / 1000))
+  const days = Math.floor(totalSecs / 86400)
+  const hours = Math.floor((totalSecs % 86400) / 3600)
+  const mins = Math.floor((totalSecs % 3600) / 60)
+  const secs = totalSecs % 60
+  if (days > 0) return `${days}d ${String(hours).padStart(2, "0")}h`
+  if (hours > 0) return `${hours}h ${String(mins).padStart(2, "0")}m`
+  if (mins > 0) return `${mins}m ${String(secs).padStart(2, "0")}s`
+  return `${secs}s`
+}
+
+function formatExpiryCountdown(expiresAtSec: number | null, nowMs: number): string {
+  if (expiresAtSec === null) return "Unknown"
+  const diffSec = Math.floor(expiresAtSec - nowMs / 1000)
+  const abs = Math.abs(diffSec)
+  const days = Math.floor(abs / 86400)
+  const hours = Math.floor((abs % 86400) / 3600)
+  const mins = Math.floor((abs % 3600) / 60)
+  const span = days > 0
+    ? `${days}d ${String(hours).padStart(2, "0")}h`
+    : hours > 0
+      ? `${hours}h ${String(mins).padStart(2, "0")}m`
+      : `${Math.max(1, mins)}m`
+  return diffSec <= 0 ? `Expired ${span} ago` : `${span} remaining`
+}
+
+function expiryBadge<M>(h: Html.H<M>, status: ExpiryStatus): View.Input<M> {
+  switch (status) {
+    case "expired": return statusPill(h, "danger", "Expired")
+    case "within_24h": return statusPill(h, "danger", "< 24h")
+    case "within_7d": return statusPill(h, "warn", "< 7d")
+    case "ok": return null
+    case "unknown": return null
+  }
+}
+
+function expiryStatusLabel(status: ExpiryStatus): string {
+  switch (status) {
+    case "expired": return "Expired"
+    case "within_24h": return "Expiring < 24h"
+    case "within_7d": return "Expiring < 7d"
+    case "ok": return "Valid (> 7d)"
+    case "unknown": return "Unknown"
+  }
+}
+
+function sessionDisplayLabel(session: AdminSession): string {
+  if (session.callsign && session.deviceName) return `${session.callsign} (${session.deviceName})`
+  return session.callsign ?? session.deviceName ?? shortFingerprint(session.deviceId)
 }
 
 function statusPill<M>(h: Html.H<M>, tone: "live" | "warn" | "danger" | "brand" | "neutral", label: string) {
@@ -1002,9 +1447,61 @@ function renderOverview<M>(
             ))
           )
         ),
+        h.section.class("admin-card").attr("aria-label", "Expiry radar").children(
+          h.div.class("admin-card-head").children(
+            h.h2("Expiry radar"),
+            statusPill(
+              h,
+              (status.expiryRadar.devices.expired + status.expiryRadar.enrollments.expired
+                + status.expiryRadar.devices.within24h + status.expiryRadar.enrollments.within24h) > 0
+                ? "danger"
+                : (status.expiryRadar.devices.within7d + status.expiryRadar.enrollments.within7d) > 0
+                  ? "warn"
+                  : "live",
+              (status.expiryRadar.devices.expired + status.expiryRadar.enrollments.expired
+                + status.expiryRadar.devices.within24h + status.expiryRadar.enrollments.within24h) > 0
+                ? "Action needed"
+                : (status.expiryRadar.devices.within7d + status.expiryRadar.enrollments.within7d) > 0
+                  ? "Expiring soon"
+                  : "All healthy"
+            )
+          ),
+          h.div.class("expiry-radar-grid").children(
+            h.div.class("expiry-radar-tile").children(
+              h.div.class("expiry-radar-head").children(
+                h.strong("Device certificates"),
+                h.button.class("control", "quiet").on("click", actions.selectSection("devices")).children("Review")
+              ),
+              h.div.class("expiry-radar-counts").children(
+                statusPill(h, status.expiryRadar.devices.expired > 0 ? "danger" : "neutral", `Expired: ${status.expiryRadar.devices.expired}`),
+                statusPill(h, status.expiryRadar.devices.within24h > 0 ? "danger" : "neutral", `< 24h: ${status.expiryRadar.devices.within24h}`),
+                statusPill(h, status.expiryRadar.devices.within7d > 0 ? "warn" : "neutral", `< 7d: ${status.expiryRadar.devices.within7d}`),
+                statusPill(h, "live", `OK: ${status.expiryRadar.devices.ok}`),
+                status.expiryRadar.devices.unknown > 0 && statusPill(h, "neutral", `Unknown: ${status.expiryRadar.devices.unknown}`)
+              )
+            ),
+            h.div.class("expiry-radar-tile").children(
+              h.div.class("expiry-radar-head").children(
+                h.strong("Enrollment scopes"),
+                h.button.class("control", "quiet").on("click", actions.selectSection("enrollments")).children("Review")
+              ),
+              h.div.class("expiry-radar-counts").children(
+                statusPill(h, status.expiryRadar.enrollments.expired > 0 ? "danger" : "neutral", `Expired: ${status.expiryRadar.enrollments.expired}`),
+                statusPill(h, status.expiryRadar.enrollments.within24h > 0 ? "danger" : "neutral", `< 24h: ${status.expiryRadar.enrollments.within24h}`),
+                statusPill(h, status.expiryRadar.enrollments.within7d > 0 ? "warn" : "neutral", `< 7d: ${status.expiryRadar.enrollments.within7d}`),
+                statusPill(h, "live", `OK: ${status.expiryRadar.enrollments.ok}`)
+              )
+            )
+          )
+        ),
         h.section.class("admin-card").attr("aria-label", "Policy inventory").children(
           h.h2("Policy inventory"),
           h.div.class("admin-inventory-grid").children(
+            h.button.class("inventory-tile").on("click", actions.selectSection("sessions")).children(
+              h.span.class("inventory-label").children("Live sessions"),
+              h.strong.class("metric-value").children(String(state.sessions.length)),
+              h.small("Active authenticated mTLS CoT streams")
+            ),
             h.button.class("inventory-tile").on("click", actions.selectSection("devices")).children(
               h.span.class("inventory-label").children("Devices"),
               h.strong.class("metric-value").children(String(status.counts.devices.total)),
@@ -1070,6 +1567,92 @@ function renderOverview<M>(
   )
 }
 
+function renderSessionInspector<M>(
+  h: Html.H<M>,
+  state: AdminState,
+  fmt: AdminFormatters<M>,
+  actions: AdminActions<M>
+) {
+  const session = state.selectedId ? state.sessions.find((s) => s.sessionId === state.selectedId) : null
+  if (!session) {
+    return h.section.class("admin-inspector-empty").attr("aria-label", "Session inspector").children(
+      h.p.class("empty").children("Select an active CoT session to inspect its transport encoding, channel grants, or force-disconnect it.")
+    )
+  }
+  const label = sessionDisplayLabel(session)
+  const busy = state.busy === `disconnect-session:${session.sessionId}`
+  const confirming = state.confirm?.kind === "disconnect-session" && state.confirm.sessionId === session.sessionId
+
+  return h.section.class("inspector", "admin-inspector").attr("aria-label", `Session ${label}`).children(
+    h.div.class("inspector-heading").children(
+      h.h2(label),
+      h.button.class("control", "quiet").on("click", actions.selectItem(null)).children("Close")
+    ),
+    h.div.class("pill-row").children(
+      statusPill(h, "live", "Connected"),
+      statusPill(h, session.encoding === "tak-v1" ? "brand" : "neutral", session.encoding === "tak-v1" ? "TAK v1" : "XML"),
+      session.isSelf && statusPill(h, "warn", "Your cert")
+    ),
+    h.dl.class("inspector-facts").children(
+      h.div.class("time-fact").children(
+        h.dt("Session ID"),
+        h.dd.class("coordinates", "fingerprint-full").children(session.sessionId)
+      ),
+      h.div.class("time-fact").children(
+        h.dt("Device fingerprint"),
+        h.dd.class("coordinates", "fingerprint-full").children(session.deviceId)
+      ),
+      h.div(h.dt("Device name"), h.dd(session.deviceName ?? "Unnamed certificate")),
+      h.div(h.dt("Observed callsign"), h.dd(session.callsign ?? "Not yet observed")),
+      h.div(h.dt("Encoding"), h.dd.class("coordinates").children(session.encoding)),
+      h.div(h.dt("Duration"), h.dd.class("coordinates").children(formatDurationMs(session.connectedAt, fmt.now))),
+      h.div.class("time-fact").children(
+        h.dt("Connected"),
+        h.dd(isoTimestamp(h, session.connectedAt, fmt), h.small(isoTimestamp(h, session.connectedAt, fmt, "utc")))
+      ),
+      h.div.class("time-fact").children(
+        h.dt("Last activity"),
+        h.dd(
+          session.lastActivityAt ? isoTimestamp(h, session.lastActivityAt, fmt) : "Idle",
+          session.lastActivityAt && h.small(isoTimestamp(h, session.lastActivityAt, fmt, "utc"))
+        )
+      ),
+      h.div(
+        h.dt("Channels"),
+        h.dd(
+          session.grants.length
+            ? session.grants.map((g) => `${g.channel} (${modeBadge(g.mode)})`).join(", ")
+            : "None"
+        )
+      )
+    ),
+    h.div.class("admin-subsection").children(
+      h.h3("Session control"),
+      h.p.class("admin-hint").children(
+        "Force-disconnect closes only this live TCP/TLS CoT connection. The device certificate remains enabled and may reconnect immediately."
+      ),
+      confirming || busy
+        ? h.div.class("inspector-confirm").children(
+          h.p(session.isSelf
+            ? `Disconnect your own CoT session ${session.sessionId}? Your browser Admin session will stay open.`
+            : `Force-disconnect live session for ${label}? The certificate will remain enabled.`),
+          h.div.class("inspector-actions").children(
+            h.button.class("control", "danger", busy && "is-pending")
+              .disabled(state.busy !== null).attr("aria-busy", `${busy}`)
+              .attr("aria-label", busy ? `Disconnecting ${label}` : `Confirm disconnect ${label}`)
+              .on("click", actions.confirmAction())
+              .children(...(busy ? fmt.pendingLabel(h, "Disconnecting…") : ["Disconnect session"])),
+            h.button.class("control").disabled(busy).on("click", actions.cancelConfirm()).children("Cancel")
+          )
+        )
+        : h.button.class("control", "danger").disabled(state.busy !== null)
+          .attr("aria-label", `Disconnect ${label}`)
+          .on("click", actions.requestDisconnectSession(session.sessionId, label, session.isSelf))
+          .children("Disconnect session")
+    )
+  )
+}
+
 function renderDeviceInspector<M>(
   h: Html.H<M>,
   state: AdminState,
@@ -1131,6 +1714,7 @@ function renderDeviceInspector<M>(
     ),
     h.div.class("pill-row").children(
       statusPill(h, device.enabled ? "live" : "danger", device.enabled ? "Enabled" : "Disabled"),
+      expiryBadge(h, device.expiryStatus),
       device.admin && statusPill(h, "brand", "Admin"),
       isSelf && statusPill(h, "neutral", "Current session"),
       device.source === "directory" && statusPill(h, "neutral", "Directory")
@@ -1142,7 +1726,19 @@ function renderDeviceInspector<M>(
       ),
       h.div(h.dt("Name"), h.dd(device.name ?? "Unnamed certificate")),
       h.div(h.dt("Role"), h.dd(device.admin ? "Administrator (CLI-managed)" : "Standard device")),
-      h.div(h.dt("Source"), h.dd(device.source === "directory" ? "Directory enrolled" : "Local store"))
+      h.div(h.dt("Source"), h.dd(device.source === "directory" ? "Directory enrolled" : "Local store")),
+      h.div.class("time-fact").children(
+        h.dt("Certificate expiry"),
+        h.dd(
+          device.expiresAt !== null
+            ? fmt.timestamp(h, device.expiresAt)
+            : "Unknown",
+          device.expiresAt !== null && h.small(fmt.timestamp(h, device.expiresAt, "utc")),
+          h.small.class("tabular-summary").children(
+            `${expiryStatusLabel(device.expiryStatus)} · ${formatExpiryCountdown(device.expiresAt, fmt.now)}`
+          )
+        )
+      )
     ),
     h.div.class("admin-subsection").children(
       h.h3("Channel grants"),
@@ -1358,6 +1954,39 @@ function renderEnrollmentInspector<M>(
   fmt: AdminFormatters<M>,
   actions: AdminActions<M>
 ) {
+  if (state.batchResult) {
+    const batch = state.batchResult
+    return h.section.class("inspector", "admin-inspector", "secret-reveal").attr("aria-label", "Batch enrollment secrets").children(
+      h.div.class("inspector-heading").children(
+        h.h2(`Batch secrets (${batch.grants.length})`),
+        h.button.class("control", "quiet").on("click", actions.dismissBatchResult()).children("Done")
+      ),
+      h.p.class("secret-warning").children(
+        "Download or copy these one-time secrets now. Rusty TAK stores only salted PBKDF2 hashes and will never display them again."
+      ),
+      batch.templateName && h.p.class("admin-hint").children(`Applied template: ${batch.templateName}`),
+      h.div.class("inspector-actions").children(
+        h.button.class("control", "primary").on("click", actions.downloadBatchManifest("json")).children("Download JSON"),
+        h.button.class("control").on("click", actions.downloadBatchManifest("csv")).children("Download CSV")
+      ),
+      h.div.class("batch-secret-list").children(
+        ...batch.grants.map((g) =>
+          h.div.class("batch-secret-item").children(
+            h.div.class("batch-secret-item-head").children(
+              h.strong(g.name),
+              h.span.class("coordinates").children(g.uid)
+            ),
+            h.code.class("coordinates", "secret-value").children(g.secret),
+            h.button.class("control", "quiet").on("click", actions.copySecret(g.secret)).children("Copy secret")
+          )
+        )
+      ),
+      h.div.class("inspector-actions").children(
+        h.button.class("control").on("click", actions.dismissBatchResult()).children("Done")
+      )
+    )
+  }
+
   if (state.createdSecret) {
     const secret = state.createdSecret
     return h.section.class("inspector", "admin-inspector", "secret-reveal").attr("aria-label", "One-time enrollment secret").children(
@@ -1380,6 +2009,158 @@ function renderEnrollmentInspector<M>(
         h.button.class("control", "primary").on("click", actions.copySecret(secret.secret))
           .children(state.copiedSecret ? "Copied secret" : "Copy secret"),
         h.button.class("control").on("click", actions.dismissSecret()).children("Done")
+      )
+    )
+  }
+
+  if (state.draft?.kind === "create-template") {
+    const draft = state.draft
+    const pending = state.busy === "create-template"
+    const channelMap = new Map(draft.channels.map((c) => [c.channel, c.access]))
+    const canSubmit = !pending && draft.name.trim().length > 0 && draft.channels.length > 0
+    return h.section.class("inspector", "admin-inspector").attr("aria-label", "Create channel template")
+      .attr("aria-busy", `${pending}`).children(
+      h.div.class("inspector-heading").children(
+        h.h2("Create channel template"),
+        h.button.class("control", "quiet").disabled(pending).on("click", actions.cancelDraft()).children("Close")
+      ),
+      h.label.children(
+        "Template name",
+        h.input.class("field").attr("type", "text").attr("maxlength", "64")
+          .attr("placeholder", "e.g. platoon-alpha")
+          .value(draft.name).disabled(pending)
+          .on("input", ({ value }) => actions.updateTemplateName(value))
+      ),
+      h.div.class("admin-subsection").children(
+        h.h3("Assigned channels"),
+        state.channels.length === 0
+          ? h.p.class("empty").children("Create at least one channel before defining a template.")
+          : h.div.class("grant-editor-list").children(
+            ...state.channels.map((ch) => {
+              const current: GrantMode = channelMap.get(ch.name) ?? "none"
+              return h.div.class("grant-editor-row").children(
+                h.div.class("grant-editor-main").children(
+                  h.span.class("grant-channel-name").children(ch.name),
+                  h.select.class("field", "grant-select")
+                    .attr("aria-label", `Template access for ${ch.name}`)
+                    .disabled(pending)
+                    .on("change", ({ value }) => actions.changeTemplateChannel(ch.name, value as GrantMode))
+                    .children(
+                      h.option.attr("value", "none").selected(current === "none").children("Not included"),
+                      h.option.attr("value", "receive").selected(current === "receive").children("IN (Receive)"),
+                      h.option.attr("value", "send").selected(current === "send").children("OUT (Send)"),
+                      h.option.attr("value", "both").selected(current === "both").children("IN+OUT (Both)")
+                    )
+                )
+              )
+            })
+          )
+      ),
+      h.div.class("inspector-actions").children(
+        h.button.class("control", "primary", pending && "is-pending")
+          .disabled(!canSubmit).attr("aria-busy", `${pending}`)
+          .on("click", actions.submitCreateTemplate())
+          .children(...(pending ? fmt.pendingLabel(h, "Saving…") : ["Save template"])),
+        h.button.class("control").disabled(pending).on("click", actions.cancelDraft()).children("Cancel")
+      )
+    )
+  }
+
+  if (state.draft?.kind === "batch-enrollment") {
+    const draft = state.draft
+    const pending = state.busy === "batch-enrollment"
+    const canSubmit = !pending && draft.lines.trim().length > 0
+    return h.section.class("inspector", "admin-inspector").attr("aria-label", "Batch enrollment")
+      .attr("aria-busy", `${pending}`).children(
+      h.div.class("inspector-heading").children(
+        h.h2("Batch enrollment"),
+        h.button.class("control", "quiet").disabled(pending).on("click", actions.cancelDraft()).children("Close")
+      ),
+      h.label.children(
+        "Grants (one per line: name or name,uid)",
+        h.textarea.class("field", "batch-lines-field").attr("rows", "6")
+          .attr("placeholder", "alpha-01\nalpha-02,ATAK-ALPHA-02")
+          .value(draft.lines).disabled(pending)
+          .on("input", ({ value }) => actions.updateBatchLines(value))
+      ),
+      h.label.children(
+        "Channel template (optional)",
+        h.select.class("field").disabled(pending)
+          .on("change", ({ value }) => actions.updateBatchTemplate(value))
+          .children(
+            h.option.attr("value", "").selected(!draft.templateName).children("No template"),
+            ...state.templates.map((tpl) =>
+              h.option.attr("value", tpl.name).selected(draft.templateName === tpl.name)
+                .children(`${tpl.name} (${tpl.channels.map((c) => c.channel).join(", ")})`))
+          )
+      ),
+      h.label.children(
+        "Expires after",
+        h.select.class("field").disabled(pending)
+          .on("change", ({ value }) => actions.updateBatchTtl(Number(value)))
+          .children(
+            ...ENROLLMENT_TTLS.map(([seconds, label]) =>
+              h.option.attr("value", String(seconds)).selected(draft.ttlSeconds === seconds).children(label))
+          )
+      ),
+      h.p.class("admin-hint").children(
+        "Creates up to 50 grants atomically with one-time 256-bit secrets and downloadable JSON/CSV manifests. Never grants admin roles."
+      ),
+      h.div.class("inspector-actions").children(
+        h.button.class("control", "primary", pending && "is-pending")
+          .disabled(!canSubmit).attr("aria-busy", `${pending}`)
+          .on("click", actions.submitBatchEnrollment())
+          .children(...(pending ? fmt.pendingLabel(h, "Creating batch…") : ["Create batch"])),
+        h.button.class("control").disabled(pending).on("click", actions.cancelDraft()).children("Cancel")
+      )
+    )
+  }
+
+  if (state.draft?.kind === "onboarding-package") {
+    const draft = state.draft
+    const pending = state.busy === "onboarding-package"
+    const canSubmit = !pending && draft.name.trim().length > 0 && draft.host.trim().length > 0
+    return h.section.class("inspector", "admin-inspector").attr("aria-label", "ATAK onboarding package")
+      .attr("aria-busy", `${pending}`).children(
+      h.div.class("inspector-heading").children(
+        h.h2("ATAK onboarding ZIP"),
+        h.button.class("control", "quiet").disabled(pending).on("click", actions.cancelDraft()).children("Close")
+      ),
+      h.label.children(
+        "Package name",
+        h.input.class("field").attr("type", "text").attr("maxlength", "64")
+          .attr("placeholder", "e.g. exercise-ops")
+          .value(draft.name).disabled(pending)
+          .on("input", ({ value }) => actions.updatePackageDraft("name", value))
+      ),
+      h.label.children(
+        "Server host / IP",
+        h.input.class("field").attr("type", "text").attr("maxlength", "253")
+          .attr("placeholder", "e.g. tak.exercise.local")
+          .value(draft.host).disabled(pending)
+          .on("input", ({ value }) => actions.updatePackageDraft("host", value))
+      ),
+      h.label.children(
+        "CoT mTLS port",
+        h.input.class("field").attr("type", "number").attr("min", "1").attr("max", "65535")
+          .value(draft.port).disabled(pending)
+          .on("input", ({ value }) => actions.updatePackageDraft("port", value))
+      ),
+      h.label.children(
+        "Enrollment HTTPS port",
+        h.input.class("field").attr("type", "number").attr("min", "1").attr("max", "65535")
+          .value(draft.enrollmentPort).disabled(pending)
+          .on("input", ({ value }) => actions.updatePackageDraft("enrollmentPort", value))
+      ),
+      h.p.class("admin-hint").children(
+        "Generates an in-memory ATAK onboarding ZIP (MANIFEST/manifest.xml, server CA PEM, and .pref) with zero client secrets."
+      ),
+      h.div.class("inspector-actions").children(
+        h.button.class("control", "primary", pending && "is-pending")
+          .disabled(!canSubmit).attr("aria-busy", `${pending}`)
+          .on("click", actions.submitOnboardingPackage())
+          .children(...(pending ? fmt.pendingLabel(h, "Building ZIP…") : ["Download ZIP"])),
+        h.button.class("control").disabled(pending).on("click", actions.cancelDraft()).children("Cancel")
       )
     )
   }
@@ -1447,6 +2228,7 @@ function renderEnrollmentInspector<M>(
     ),
     h.div.class("pill-row").children(
       statusPill(h, tone, stateLabel),
+      grant.enabled && expiryBadge(h, grant.expiryStatus),
       grant.directory && statusPill(h, "neutral", "Directory")
     ),
     h.dl.class("inspector-facts").children(
@@ -1454,7 +2236,16 @@ function renderEnrollmentInspector<M>(
       h.div(h.dt("Type"), h.dd(grant.directory ? "Directory scope" : "Local secret")),
       h.div(h.dt("Issued certs"), h.dd.class("coordinates").children(String(grant.issuedCount))),
       h.div(h.dt("Channels"), h.dd(grant.channels.length ? grant.channels.join(", ") : "None yet")),
-      h.div.class("time-fact").children(h.dt("Expires"), h.dd(fmt.timestamp(h, grant.expiresAt), h.small(fmt.timestamp(h, grant.expiresAt, "utc"))))
+      h.div.class("time-fact").children(
+        h.dt("Expires"),
+        h.dd(
+          fmt.timestamp(h, grant.expiresAt),
+          h.small(fmt.timestamp(h, grant.expiresAt, "utc")),
+          h.small.class("tabular-summary").children(
+            `${expiryStatusLabel(grant.expiryStatus)} · ${formatExpiryCountdown(grant.expiresAt, fmt.now)}`
+          )
+        )
+      )
     ),
     grant.enabled && (confirming
       ? h.div.class("inspector-confirm").children(
@@ -1955,6 +2746,13 @@ export function renderAdminWorkspace<M>(
   actions: AdminActions<M>
 ) {
   const q = state.query.trim().toLowerCase()
+  const filteredSessions = state.sessions.filter((s) =>
+    !q || s.sessionId.toLowerCase().includes(q) || s.deviceId.toLowerCase().includes(q)
+      || (s.deviceName?.toLowerCase().includes(q) ?? false)
+      || (s.callsign?.toLowerCase().includes(q) ?? false)
+      || s.encoding.toLowerCase().includes(q)
+      || s.channels.some((ch) => ch.toLowerCase().includes(q))
+  )
   const filteredDevices = state.devices.filter((d) =>
     !q || d.id.toLowerCase().includes(q) || (d.name?.toLowerCase().includes(q) ?? false)
       || d.grants.some((g) => g.channel.toLowerCase().includes(q))
@@ -2001,6 +2799,7 @@ export function renderAdminWorkspace<M>(
   type NavItem = { readonly id: AdminSection; readonly label: string; readonly count?: number | undefined }
   const coreNavItems: ReadonlyArray<NavItem> = [
     { id: "overview", label: "Overview" },
+    { id: "sessions", label: "Sessions", count: state.sessions.length },
     { id: "devices", label: "Devices", count: state.devices.length },
     { id: "channels", label: "Channels", count: state.channels.length },
     { id: "enrollments", label: "Enrollment", count: state.enrollments.length }
@@ -2016,20 +2815,78 @@ export function renderAdminWorkspace<M>(
   ]
 
   const hasInspector = state.section !== "overview" && state.section !== "history"
-  const inspectorOpen = hasInspector && (state.selectedId !== null || state.draft !== null || state.createdSecret !== null)
+  const inspectorOpen = hasInspector && (
+    state.selectedId !== null || state.draft !== null || state.createdSecret !== null || state.batchResult !== null
+  )
 
   let mainContent: View.Input<M>
   let inspectorContent: View.Input<M> = null
 
   if (state.section === "overview") {
     mainContent = renderOverview(h, state, fmt, actions)
+  } else if (state.section === "sessions") {
+    inspectorContent = renderSessionInspector(h, state, fmt, actions)
+    mainContent = h.section.class("admin-main").attr("aria-label", "Live sessions").children(
+      sectionHeader(
+        h,
+        "Sessions",
+        "Live authenticated mTLS CoT sessions and targeted force-disconnect",
+        null,
+        h.button.class("control", "quiet").disabled(state.busy !== null)
+          .on("click", actions.refresh()).children("Refresh")
+      ),
+      state.error && h.p.class("action-error").attr("role", "alert").children(state.error),
+      h.div.class("admin-search").children(
+        h.input.class("field").attr("type", "search")
+          .attr("placeholder", "Search sessions by callsign, device, ID, encoding, or channel")
+          .attr("aria-label", "Search sessions")
+          .value(state.query)
+          .on("input", ({ value }) => actions.search(value))
+      ),
+      h.div.class("item-list", "admin-list").children(
+        filteredSessions.length === 0
+          ? h.p.class("empty").children(state.sessions.length ? "No matching sessions" : "No active CoT sessions connected")
+          : null,
+        ...filteredSessions.map((session) => {
+          const title = sessionDisplayLabel(session)
+          const channelSummary = session.channels.length ? session.channels.join(", ") : "No channels"
+          const duration = formatDurationMs(session.connectedAt, fmt.now)
+          return h.button.class("item-row", "admin-row", "session-row")
+            .attr("aria-pressed", `${state.selectedId === session.sessionId}`)
+            .on("click", actions.selectItem(session.sessionId))
+            .children(
+              h.span.class("admin-row-main").children(
+                h.span.class("admin-row-title").children(
+                  h.strong(title),
+                  h.span.class("coordinates", "row-fingerprint").children(session.sessionId)
+                ),
+                h.small.class("tabular-summary").children(
+                  `Connected ${duration} · ${channelSummary}`
+                )
+              ),
+              h.span.class("admin-row-pills").children(
+                statusPill(h, session.encoding === "tak-v1" ? "brand" : "neutral", session.encoding === "tak-v1" ? "TAK v1" : "XML"),
+                session.isSelf && statusPill(h, "warn", "You")
+              )
+            )
+        })
+      )
+    )
   } else if (state.section === "devices") {
     inspectorContent = renderDeviceInspector(h, state, fmt, actions)
+    const selectedSet = new Set(state.bulkDeviceIds)
+    const visibleIds = filteredDevices.map((d) => d.id)
+    const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedSet.has(id))
+    const bulkCount = state.bulkDeviceIds.length
+    const bulkIncludesSelf = state.bulkDeviceIds.includes(state.actor)
+    const bulkBusy = state.busy === "bulk-grants" || state.busy === "bulk-status"
+    const confirmingBulkDisable = state.confirm?.kind === "bulk-disable-devices"
+    const bulkChannelValue = state.bulkChannel || (state.channels[0]?.name ?? "")
     mainContent = h.section.class("admin-main").attr("aria-label", "Devices").children(
       sectionHeader(
         h,
         "Devices",
-        "Authorized client certificates, admin roles, and channel access",
+        "Authorized client certificates, expiry status, and bulk channel/access management",
         h.button.class("control", "primary").disabled(state.busy !== null)
           .on("click", actions.openDraft({ kind: "register-device", name: "", certificate: "" }))
           .children(h.span.class("control-symbol").attr("aria-hidden", "true").children("+"), "Register local user"),
@@ -2037,12 +2894,71 @@ export function renderAdminWorkspace<M>(
           .on("click", actions.refresh()).children("Refresh")
       ),
       state.error && h.p.class("action-error").attr("role", "alert").children(state.error),
-      h.div.class("admin-search").children(
-        h.input.class("field").attr("type", "search")
-          .attr("placeholder", "Search devices by name, fingerprint, or channel")
-          .attr("aria-label", "Search devices")
-          .value(state.query)
-          .on("input", ({ value }) => actions.search(value))
+      h.div.class("bulk-select-all-row").children(
+        h.div.class("admin-search").children(
+          h.input.class("field").attr("type", "search")
+            .attr("placeholder", "Search devices by name, fingerprint, or channel")
+            .attr("aria-label", "Search devices")
+            .value(state.query)
+            .on("input", ({ value }) => actions.search(value))
+        ),
+        visibleIds.length > 0 && h.label.class("bulk-select-all-label").children(
+          h.input.attr("type", "checkbox")
+            .attr("aria-label", "Select all visible devices")
+            .checked(allVisibleSelected)
+            .on("change", () => actions.toggleBulkSelectAll(visibleIds)),
+          h.span(allVisibleSelected ? "Deselect visible" : "Select visible")
+        )
+      ),
+      bulkCount > 0 && h.section.class("bulk-toolbar").attr("aria-label", "Bulk device actions").children(
+        h.div.class("bulk-toolbar-summary").children(
+          h.span(`${bulkCount} ${bulkCount === 1 ? "device" : "devices"} selected`),
+          h.button.class("control", "quiet").disabled(bulkBusy)
+            .on("click", actions.clearBulkSelection()).children("Clear")
+        ),
+        h.div.class("bulk-toolbar-controls").children(
+          state.channels.length > 0 && h.select.class("field", "bulk-select")
+            .attr("aria-label", "Bulk channel")
+            .disabled(state.busy !== null)
+            .on("change", ({ value }) => actions.changeBulkChannel(value))
+            .children(
+              ...state.channels.map((ch) =>
+                h.option.attr("value", ch.name).selected(bulkChannelValue === ch.name).children(ch.name))
+            ),
+          state.channels.length > 0 && h.select.class("field", "bulk-select")
+            .attr("aria-label", "Bulk access mode")
+            .disabled(state.busy !== null)
+            .on("change", ({ value }) => actions.changeBulkAccess(value as GrantMode))
+            .children(
+              h.option.attr("value", "both").selected(state.bulkAccess === "both").children("IN+OUT (Both)"),
+              h.option.attr("value", "receive").selected(state.bulkAccess === "receive").children("IN (Receive)"),
+              h.option.attr("value", "send").selected(state.bulkAccess === "send").children("OUT (Send)"),
+              h.option.attr("value", "none").selected(state.bulkAccess === "none").children("None (Revoke)")
+            ),
+          state.channels.length > 0 && h.button.class("control", "primary", state.busy === "bulk-grants" && "is-pending")
+            .disabled(state.busy !== null || !bulkChannelValue)
+            .attr("aria-busy", `${state.busy === "bulk-grants"}`)
+            .on("click", actions.submitBulkGrants())
+            .children(...(state.busy === "bulk-grants" ? fmt.pendingLabel(h, "Applying…") : ["Apply grant"])),
+          bulkIncludesSelf
+            ? h.span.class("admin-hint").children("Deselect your current admin certificate to bulk disable.")
+            : confirmingBulkDisable || state.busy === "bulk-status"
+              ? h.div.class("inspector-confirm").children(
+                h.p(`Disable ${bulkCount} selected ${bulkCount === 1 ? "device" : "devices"}?`),
+                h.div.class("inspector-actions").children(
+                  h.button.class("control", "danger", state.busy === "bulk-status" && "is-pending")
+                    .disabled(state.busy !== null).attr("aria-busy", `${state.busy === "bulk-status"}`)
+                    .attr("aria-label", "Confirm bulk disable selected devices")
+                    .on("click", actions.confirmAction())
+                    .children(...(state.busy === "bulk-status" ? fmt.pendingLabel(h, "Disabling…") : ["Confirm disable"])),
+                  h.button.class("control").disabled(state.busy === "bulk-status")
+                    .on("click", actions.cancelConfirm()).children("Cancel")
+                )
+              )
+              : h.button.class("control", "danger").disabled(state.busy !== null)
+                .on("click", actions.requestBulkDisableDevices())
+                .children("Disable selected")
+        )
       ),
       h.div.class("item-list", "admin-list").children(
         filteredDevices.length === 0
@@ -2050,26 +2966,37 @@ export function renderAdminWorkspace<M>(
           : null,
         ...filteredDevices.map((device) => {
           const isSelf = device.id === state.actor
+          const checked = selectedSet.has(device.id)
           const channelSummary = device.grants.length
             ? device.grants.map((g) => `${g.channel} (${modeBadge(g.mode)})`).join(" · ")
             : "No channels"
-          return h.button.class("item-row", "admin-row")
-            .attr("aria-pressed", `${state.selectedId === device.id && state.draft === null}`)
-            .on("click", actions.selectItem(device.id))
-            .children(
-              h.span.class("admin-row-main").children(
-                h.span.class("admin-row-title").children(
-                  h.strong(deviceDisplayName(device)),
-                  device.name && h.span.class("coordinates", "row-fingerprint").children(shortFingerprint(device.id))
+          return h.div.class("device-select-row").children(
+            h.label.class("bulk-check-cell").children(
+              h.input.attr("type", "checkbox")
+                .attr("aria-label", `Select ${deviceDisplayName(device)} for bulk action`)
+                .checked(checked)
+                .disabled(state.busy !== null)
+                .on("change", () => actions.toggleBulkDevice(device.id))
+            ),
+            h.button.class("item-row", "admin-row")
+              .attr("aria-pressed", `${state.selectedId === device.id && state.draft === null}`)
+              .on("click", actions.selectItem(device.id))
+              .children(
+                h.span.class("admin-row-main").children(
+                  h.span.class("admin-row-title").children(
+                    h.strong(deviceDisplayName(device)),
+                    device.name && h.span.class("coordinates", "row-fingerprint").children(shortFingerprint(device.id))
+                  ),
+                  h.small(channelSummary)
                 ),
-                h.small(channelSummary)
-              ),
-              h.span.class("admin-row-pills").children(
-                statusPill(h, device.enabled ? "live" : "danger", device.enabled ? "Enabled" : "Disabled"),
-                device.admin && statusPill(h, "brand", "Admin"),
-                isSelf && statusPill(h, "neutral", "You")
+                h.span.class("admin-row-pills").children(
+                  statusPill(h, device.enabled ? "live" : "danger", device.enabled ? "Enabled" : "Disabled"),
+                  device.enabled && expiryBadge(h, device.expiryStatus),
+                  device.admin && statusPill(h, "brand", "Admin"),
+                  isSelf && statusPill(h, "neutral", "You")
+                )
               )
-            )
+          )
         })
       )
     )
@@ -2116,18 +3043,76 @@ export function renderAdminWorkspace<M>(
     )
   } else if (state.section === "enrollments") {
     inspectorContent = renderEnrollmentInspector(h, state, fmt, actions)
+    const defaultHost = typeof window !== "undefined" ? (window.location.hostname || "localhost") : "localhost"
     mainContent = h.section.class("admin-main").attr("aria-label", "Enrollment grants").children(
       sectionHeader(
         h,
         "Enrollment",
-        "Scoped client certificate issuance grants",
-        h.button.class("control", "primary").disabled(state.busy !== null)
-          .on("click", actions.openDraft({ kind: "create-enrollment", name: "", uid: "", ttlSeconds: 90 * 86400 }))
-          .children(h.span.class("control-symbol").attr("aria-hidden", "true").children("+"), "Create enrollment grant"),
+        "Scoped client certificate grants, channel templates, batch onboarding, and ATAK ZIP packages",
+        h.div.class("admin-header-actions").children(
+          h.button.class("control").disabled(state.busy !== null)
+            .on("click", actions.openDraft({
+              kind: "batch-enrollment",
+              lines: "",
+              ttlSeconds: 30 * 86400,
+              templateName: state.templates[0]?.name ?? ""
+            }))
+            .children("Batch enroll"),
+          h.button.class("control").disabled(state.busy !== null || !state.status?.onboardingPackageConfigured)
+            .on("click", actions.openDraft({
+              kind: "onboarding-package",
+              name: "exercise-ops",
+              host: defaultHost,
+              port: "8089",
+              enrollmentPort: "8443"
+            }))
+            .children("Onboarding ZIP"),
+          h.button.class("control", "primary").disabled(state.busy !== null)
+            .on("click", actions.openDraft({ kind: "create-enrollment", name: "", uid: "", ttlSeconds: 90 * 86400 }))
+            .children(h.span.class("control-symbol").attr("aria-hidden", "true").children("+"), "Create enrollment grant")
+        ),
         h.button.class("control", "quiet").disabled(state.busy !== null)
           .on("click", actions.refresh()).children("Refresh")
       ),
       state.error && h.p.class("action-error").attr("role", "alert").children(state.error),
+      h.section.class("template-card").attr("aria-label", "Channel templates").children(
+        h.div.class("template-card-head").children(
+          h.h2(`Channel templates (${state.templates.length})`),
+          h.button.class("control").disabled(state.busy !== null || state.channels.length === 0)
+            .on("click", actions.openDraft({ kind: "create-template", name: "", channels: [] }))
+            .children(h.span.class("control-symbol").attr("aria-hidden", "true").children("+"), "New template")
+        ),
+        state.templates.length === 0
+          ? h.p.class("admin-hint").children("No reusable channel templates yet. Create a template to assign channel grants automatically during batch enrollment.")
+          : h.div.class("template-list").children(
+            ...state.templates.map((tpl) => {
+              const confirmingDelete = state.confirm?.kind === "delete-template" && state.confirm.name === tpl.name
+              const deleteBusy = state.busy === `delete-template:${tpl.name}`
+              return h.div.class("template-row").children(
+                h.div.class("template-row-info").children(
+                  h.strong(tpl.name),
+                  h.div.class("pill-row").children(
+                    ...tpl.channels.map((c) => statusPill(h, "brand", `${c.channel} (${modeBadge(c.access)})`))
+                  )
+                ),
+                confirmingDelete || deleteBusy
+                  ? h.div.class("inspector-actions").children(
+                    h.button.class("control", "danger", deleteBusy && "is-pending")
+                      .disabled(state.busy !== null).attr("aria-busy", `${deleteBusy}`)
+                      .attr("aria-label", `Confirm delete template ${tpl.name}`)
+                      .on("click", actions.confirmAction())
+                      .children(...(deleteBusy ? fmt.pendingLabel(h, "Deleting…") : ["Confirm delete"])),
+                    h.button.class("control").disabled(deleteBusy)
+                      .on("click", actions.cancelConfirm()).children("Cancel")
+                  )
+                  : h.button.class("control", "quiet").disabled(state.busy !== null)
+                    .attr("aria-label", `Delete template ${tpl.name}`)
+                    .on("click", actions.requestDeleteTemplate(tpl.name))
+                    .children("Delete")
+              )
+            })
+          )
+      ),
       h.div.class("admin-search").children(
         h.input.class("field").attr("type", "search")
           .attr("placeholder", "Search enrollment grants by name or UID")
@@ -2143,7 +3128,7 @@ export function renderAdminWorkspace<M>(
           const tone = !grant.enabled ? "danger" : grant.expired ? "warn" : "live"
           const statusLabel = !grant.enabled ? "Disabled" : grant.expired ? "Expired" : "Active"
           return h.button.class("item-row", "admin-row")
-            .attr("aria-pressed", `${state.selectedId === grant.name && state.draft === null && state.createdSecret === null}`)
+            .attr("aria-pressed", `${state.selectedId === grant.name && state.draft === null && state.createdSecret === null && state.batchResult === null}`)
             .on("click", actions.selectItem(grant.name))
             .children(
               h.span.class("admin-row-main").children(
@@ -2151,10 +3136,16 @@ export function renderAdminWorkspace<M>(
                   h.strong(grant.name),
                   h.span.class("coordinates", "row-fingerprint").children(grant.uid)
                 ),
-                h.small("Expires ", fmt.timestamp(h, grant.expiresAt), ` · ${grant.issuedCount} issued`)
+                h.small(
+                  "Expires ",
+                  fmt.timestamp(h, grant.expiresAt),
+                  ` · ${grant.issuedCount} issued`,
+                  grant.channels.length ? ` · ${grant.channels.join(", ")}` : ""
+                )
               ),
               h.span.class("admin-row-pills").children(
                 statusPill(h, tone, statusLabel),
+                grant.enabled && !grant.expired && expiryBadge(h, grant.expiryStatus),
                 grant.directory && statusPill(h, "neutral", "Directory")
               )
             )
@@ -2540,15 +3531,21 @@ export function renderAdminWorkspace<M>(
       "operator_request",
       "operator_device_create",
       "operator_device_status",
+      "operator_bulk_grants",
+      "operator_bulk_status",
       "operator_channel_create",
       "operator_channel_grant",
       "operator_enrollment_grant",
+      "operator_enrollment_batch",
+      "operator_enrollment_template",
+      "operator_enrollment_package",
       "operator_enrollment_disable",
       "operator_mission_channel",
       "operator_video_upsert",
       "operator_video_active",
       "operator_video_delete",
       "operator_history_prune",
+      "session_disconnect",
       "video_vcm",
       "video_feed_upsert",
       "video_feed_delete",
@@ -2586,13 +3583,26 @@ export function renderAdminWorkspace<M>(
       ...(state.auditFilter.outcome ? [state.auditFilter.outcome] : [])
     ])).sort()
     const hasFilter = Boolean(state.auditFilter.event || state.auditFilter.outcome || state.auditFilter.actor || state.query.trim())
+    const exportingJsonl = state.busy === "export-audit-jsonl"
+    const exportingCsv = state.busy === "export-audit-csv"
 
     mainContent = h.section.class("admin-main").attr("aria-label", "Audit log").children(
       sectionHeader(
         h,
         "Audit Log",
         `Recent sanitized audit_v1 events (${state.auditTotalBuffered} buffered, max ${state.auditCapacity})`,
-        null,
+        h.div.class("admin-header-actions").children(
+          h.button.class("control", exportingJsonl && "is-pending")
+            .disabled(state.busy !== null)
+            .attr("aria-busy", `${exportingJsonl}`)
+            .on("click", actions.exportAudit("jsonl"))
+            .children(...(exportingJsonl ? fmt.pendingLabel(h, "Exporting…") : ["Export JSONL"])),
+          h.button.class("control", exportingCsv && "is-pending")
+            .disabled(state.busy !== null)
+            .attr("aria-busy", `${exportingCsv}`)
+            .on("click", actions.exportAudit("csv"))
+            .children(...(exportingCsv ? fmt.pendingLabel(h, "Exporting…") : ["Export CSV"]))
+        ),
         h.button.class("control", "quiet").disabled(state.busy !== null)
           .on("click", actions.refresh()).children("Refresh")
       ),

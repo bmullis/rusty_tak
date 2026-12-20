@@ -244,6 +244,8 @@ pub struct BrowserMap {
     basemap: Option<Basemap>,
     points: Option<Arc<crate::shared_point::Points>>,
     monitor: Monitor,
+    sessions: crate::relay::SessionRegistry,
+    ca_pem: Option<Vec<u8>>,
     missions: Option<crate::mission::Missions>,
     packages: Option<crate::package::Store>,
     profiles: Option<crate::profile::Store>,
@@ -319,6 +321,8 @@ impl BrowserMap {
             basemap,
             points: None,
             monitor: Monitor::default(),
+            sessions: crate::relay::SessionRegistry::default(),
+            ca_pem: None,
             missions: None,
             packages: None,
             profiles: None,
@@ -339,6 +343,18 @@ impl BrowserMap {
     /// Wire the server's live process monitor so the admin overview reflects real traffic.
     pub fn with_monitor(mut self, monitor: Monitor) -> Self {
         self.monitor = monitor;
+        self
+    }
+
+    /// Wire the server's live mTLS CoT session registry for Admin Console Sessions view.
+    pub fn with_sessions(mut self, sessions: crate::relay::SessionRegistry) -> Self {
+        self.sessions = sessions;
+        self
+    }
+
+    /// Provide the server CA PEM certificate for in-memory ATAK onboarding ZIP packages.
+    pub fn with_ca_pem(mut self, ca_pem: Vec<u8>) -> Self {
+        self.ca_pem = Some(ca_pem);
         self
     }
 

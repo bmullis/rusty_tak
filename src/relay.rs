@@ -99,6 +99,120 @@ struct Members {
     peers: HashMap<u64, Peer>,
 }
 
+/// Public snapshot of one active authenticated mTLS CoT session.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LiveSession {
+    pub session_id: String,
+    pub device_id: String,
+    pub callsign: Option<String>,
+    pub encoding: &'static str,
+    pub connected_at_ms: i64,
+    pub last_activity_at_ms: Option<i64>,
+}
+
+struct LiveSessionEntry {
+    info: LiveSession,
+    peer_id: u64,
+    members: Arc<Mutex<Members>>,
+    socket: TcpStream,
+}
+
+/// Thread-safe registry of currently active authenticated mTLS CoT sessions.
+#[derive(Clone, Default)]
+pub struct SessionRegistry(Arc<Mutex<HashMap<String, LiveSessionEntry>>>);
+
+impl SessionRegistry {
+    /// Snapshot all active sessions ordered newest-connected first (then by session ID).
+    pub fn list(&self) -> Vec<LiveSession> {
+        let guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut sessions: Vec<LiveSession> = guard.values().map(|e| e.info.clone()).collect();
+        sessions.sort_by(|a, b| {
+            b.connected_at_ms
+                .cmp(&a.connected_at_ms)
+                .then_with(|| a.session_id.cmp(&b.session_id))
+        });
+        sessions
+    }
+
+    /// Cleanly force-disconnect a single active session without disabling its device certificate.
+    /// Returns the disconnected session info if found, or `None` if no such active session exists.
+    pub fn disconnect(&self, session_id: &str) -> Option<LiveSession> {
+        let entry = {
+            let mut guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
+            guard.remove(session_id)?
+        };
+        entry
+            .members
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .peers
+            .remove(&entry.peer_id);
+        let _ = entry.socket.shutdown(Shutdown::Both);
+        Some(entry.info)
+    }
+
+    fn register(
+        &self,
+        session_id: String,
+        device_id: String,
+        peer_id: u64,
+        members: Arc<Mutex<Members>>,
+        socket: TcpStream,
+    ) -> SessionGuard {
+        let info = LiveSession {
+            session_id: session_id.clone(),
+            device_id,
+            callsign: None,
+            encoding: "xml",
+            connected_at_ms: now_ms(),
+            last_activity_at_ms: None,
+        };
+        let mut guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        guard.insert(
+            session_id.clone(),
+            LiveSessionEntry {
+                info,
+                peer_id,
+                members,
+                socket,
+            },
+        );
+        SessionGuard {
+            registry: self.clone(),
+            session_id,
+        }
+    }
+
+    fn set_encoding(&self, session_id: &str, encoding: &'static str) {
+        let mut guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(entry) = guard.get_mut(session_id) {
+            entry.info.encoding = encoding;
+        }
+    }
+
+    fn record_activity(&self, session_id: &str, callsign: Option<String>) {
+        let mut guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(entry) = guard.get_mut(session_id) {
+            entry.info.last_activity_at_ms = Some(now_ms());
+            if let Some(cs) = callsign {
+                entry.info.callsign = Some(cs);
+            }
+        }
+    }
+}
+
+struct SessionGuard {
+    registry: SessionRegistry,
+    session_id: String,
+}
+
+impl Drop for SessionGuard {
+    fn drop(&mut self) {
+        let mut guard = self.registry.0.lock().unwrap_or_else(|e| e.into_inner());
+        guard.remove(&self.session_id);
+    }
+}
+
 /// Shared by all connections to a listener. Reconnect replay comes from the
 /// local point and emergency stores, while ordinary and federated events are
 /// relayed live.
@@ -109,6 +223,7 @@ pub struct Channel(
     Option<FederationPeer>,
     Option<Arc<crate::shared_point::Points>>,
     Option<Arc<crate::emergency::Store>>,
+    SessionRegistry,
 );
 
 /// Server-originated delivery into the live sessions of one listener.
@@ -168,7 +283,25 @@ fn channel_allowed(
 
 impl Channel {
     pub(crate) fn monitored(monitor: crate::monitor::Monitor) -> Self {
-        Self(Arc::default(), monitor, None, None, None)
+        Self(
+            Arc::default(),
+            monitor,
+            None,
+            None,
+            None,
+            SessionRegistry::default(),
+        )
+    }
+
+    /// Attach a shared live-session registry for Admin Console visibility and force-disconnect.
+    pub(crate) fn with_sessions(mut self, sessions: SessionRegistry) -> Self {
+        self.5 = sessions;
+        self
+    }
+
+    /// Access the live-session registry for this relay channel.
+    pub fn sessions(&self) -> SessionRegistry {
+        self.5.clone()
     }
 
     /// Deliver shared points created in the browser and replay active ones to
@@ -241,7 +374,14 @@ impl Channel {
     }
 
     pub(crate) fn federated(monitor: crate::monitor::Monitor, peer: FederationPeer) -> Self {
-        Self(Arc::default(), monitor, Some(peer), None, None)
+        Self(
+            Arc::default(),
+            monitor,
+            Some(peer),
+            None,
+            None,
+            SessionRegistry::default(),
+        )
     }
 
     pub(crate) fn receive_peer(
@@ -320,6 +460,7 @@ impl Channel {
             .set_read_timeout(Some(Duration::from_millis(25)))?;
         let socket = stream.socket().try_clone()?;
         let cleanup_socket = socket.try_clone()?;
+        let registry_socket = socket.try_clone()?;
         let (outgoing, incoming) =
             mpsc::sync_channel::<(Route, crate::monitor::Delivery)>(limits.recipient_queue);
         let tls = Arc::new(Mutex::new(stream));
@@ -332,6 +473,7 @@ impl Channel {
         let points = self.3.clone();
         let emergencies = self.4.clone();
         let monitor = self.1.clone();
+        let session_device_id = device::identity(&identity);
         let id = {
             let mut members = self.0.lock().unwrap();
             if pinned_peer && members.peers.values().any(|p| p.identity == identity) {
@@ -353,6 +495,13 @@ impl Channel {
             );
             id
         };
+        let _live_session = self.5.register(
+            audit.session_id().to_owned(),
+            session_device_id,
+            id,
+            self.0.clone(),
+            registry_socket,
+        );
         let writer_members = self.0.clone();
         let writer = std::thread::spawn(move || {
             // Join before reading durable stores so concurrent updates reach
@@ -551,11 +700,14 @@ impl Channel {
                     if supported {
                         protobuf.store(true, Ordering::Release);
                         reader.use_protobuf();
+                        self.5.set_encoding(audit.session_id(), "tak-v1");
                     } else {
                         negotiation_deadline = Instant::now() + Duration::from_secs(60);
                     }
                     continue;
                 }
+                let callsign = extract_callsign(&event);
+                self.5.record_activity(audit.session_id(), callsign);
                 if let Some(points) = &self.3
                     && points.protects_event_uids(&event, pinned_peer)?
                 {
@@ -696,6 +848,26 @@ impl Channel {
             }
         });
     }
+}
+
+fn extract_callsign(frame: &[u8]) -> Option<String> {
+    let doc = roxmltree::Document::parse(std::str::from_utf8(frame).ok()?).ok()?;
+    let root = doc.root_element();
+    if !root.has_tag_name("event") {
+        return None;
+    }
+    let raw = root
+        .children()
+        .find(|n| n.has_tag_name("detail"))?
+        .children()
+        .find(|n| n.has_tag_name("contact"))?
+        .attribute("callsign")?
+        .trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let sanitized: String = raw.chars().filter(|c| !c.is_control()).take(96).collect();
+    (!sanitized.is_empty()).then_some(sanitized)
 }
 
 fn is_heartbeat(frame: &[u8]) -> io::Result<bool> {

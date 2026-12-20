@@ -8,11 +8,15 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url"
 import "./tokens.css"
 import "./style.css"
 import {
-  AdminAuditPayload, AdminDraft, AdminSection, AdminSnapshot, AdminState, AuditFilter, ChannelMode,
-  CreatedEnrollmentSecret, GrantMode, defaultAuditFilter, deleteVideoFeed, downloadHistoryExport,
-  fetchAdminSnapshot, fetchAuditLog, initialAdminState, postCreateChannel, postCreateEnrollment,
-  postDeviceStatus, postDisableEnrollment, postPruneHistory, postRegisterDevice, postVideoActive,
-  postVideoFeed, putChannelGrant, putMissionChannel, renderAdminWorkspace
+  AdminAuditPayload, AdminDraft, AdminSection, AdminSnapshot, AdminState, AuditFilter,
+  BatchEnrollmentResult, ChannelMode, CreatedEnrollmentSecret, GrantMode, TemplateChannelSpec,
+  defaultAuditFilter, deleteTemplate, deleteVideoFeed, downloadAuditExport, downloadBatchManifest,
+  downloadHistoryExport, downloadOnboardingPackage, fetchAdminSnapshot, fetchAuditLog,
+  initialAdminState, parseBatchEnrollmentLines, postBatchEnrollments, postBulkDeviceGrants,
+  postBulkDeviceStatus, postCreateChannel, postCreateEnrollment, postCreateTemplate,
+  postDeviceStatus, postDisableEnrollment, postDisconnectSession, postPruneHistory,
+  postRegisterDevice, postVideoActive, postVideoFeed, putChannelGrant, putMissionChannel,
+  renderAdminWorkspace
 } from "./admin"
 import type { ExpressionSpecification, GeoJSONSource } from "maplibre-gl"
 import {
@@ -828,6 +832,14 @@ const Message = UiSchema.TaggedEnum({
   AdminSucceededRegisterDevice: { id: Schema.String, name: Schema.String },
   AdminRequestedDisableDevice: { id: Schema.String, label: Schema.String },
   AdminEnabledDevice: { id: Schema.String, label: Schema.String },
+  AdminRequestedDisconnectSession: { sessionId: Schema.String, label: Schema.String, isSelf: Schema.Boolean },
+  AdminToggledBulkDevice: { id: Schema.String },
+  AdminToggledBulkSelectAll: { ids: Schema.Array(Schema.String) },
+  AdminClearedBulkSelection: {},
+  AdminChangedBulkChannel: { channel: Schema.String },
+  AdminChangedBulkAccess: { access: GrantMode },
+  AdminSubmittedBulkGrants: {},
+  AdminRequestedBulkDisableDevices: {},
   AdminUpdatedChannelName: { value: Schema.String },
   AdminSubmittedCreateChannel: {},
   AdminSucceededCreateChannel: { name: Schema.String },
@@ -840,6 +852,20 @@ const Message = UiSchema.TaggedEnum({
   AdminUpdatedEnrollmentTtl: { seconds: Schema.Number },
   AdminSubmittedCreateEnrollment: {},
   AdminSucceededCreateEnrollment: { created: CreatedEnrollmentSecret },
+  AdminUpdatedTemplateName: { value: Schema.String },
+  AdminChangedTemplateChannel: { channel: Schema.String, mode: GrantMode },
+  AdminSubmittedCreateTemplate: {},
+  AdminRequestedDeleteTemplate: { name: Schema.String },
+  AdminUpdatedBatchLines: { value: Schema.String },
+  AdminUpdatedBatchTtl: { seconds: Schema.Number },
+  AdminUpdatedBatchTemplate: { name: Schema.String },
+  AdminSubmittedBatchEnrollment: {},
+  AdminSucceededBatchEnrollment: { result: BatchEnrollmentResult },
+  AdminDownloadedBatchManifest: { format: Schema.Literals(["json", "csv"]) },
+  AdminDismissedBatchResult: {},
+  AdminUpdatedPackageDraft: { field: Schema.Literals(["name", "host", "port", "enrollmentPort"]), value: Schema.String },
+  AdminSubmittedOnboardingPackage: {},
+  AdminOnboardingPackageDone: { ok: Schema.Boolean, name: Schema.String, error: Schema.optional(Schema.String) },
   AdminCopiedSecret: { secret: Schema.String },
   AdminCopySecretDone: { ok: Schema.Boolean },
   AdminDismissedSecret: {},
@@ -857,6 +883,8 @@ const Message = UiSchema.TaggedEnum({
   AdminExportedHistory: { format: Schema.Literals(["kml", "geojson"]) },
   AdminExportHistoryDone: { format: Schema.Literals(["kml", "geojson"]), ok: Schema.Boolean, error: Schema.optional(Schema.String) },
   AdminRequestedPruneHistory: {},
+  AdminExportedAudit: { format: Schema.Literals(["jsonl", "csv"]) },
+  AdminExportAuditDone: { format: Schema.Literals(["jsonl", "csv"]), ok: Schema.Boolean, error: Schema.optional(Schema.String) },
   AdminChangedAuditFilter: { field: Schema.Literals(["event", "outcome", "actor"]), value: Schema.String },
   AdminClearedAuditFilters: {},
   AdminConfirmedAction: {},
@@ -950,6 +978,88 @@ const DisableAdminEnrollment = Command.make("admin/DisableEnrollment", {
     result.ok
       ? Message.AdminMutationSucceeded({ toast: `Disabled enrollment grant ${name}.` })
       : Message.AdminMutationFailed({ reason: result.error }))))
+
+const DisconnectAdminSession = Command.make("admin/DisconnectSession", {
+  args: { sessionId: Schema.String, label: Schema.String }
+}, ({ sessionId, label }) =>
+  Effect.promise(() => postDisconnectSession(sessionId)).pipe(Effect.map((result) =>
+    result.ok
+      ? Message.AdminMutationSucceeded({ toast: `Disconnected live session for ${label}.` })
+      : Message.AdminMutationFailed({ reason: result.error }))))
+
+const BulkGrantAdminDevices = Command.make("admin/BulkGrants", {
+  args: { deviceIds: Schema.Array(Schema.String), channel: Schema.String, access: GrantMode }
+}, ({ deviceIds, channel, access }) =>
+  Effect.promise(() => postBulkDeviceGrants(deviceIds, channel, access)).pipe(Effect.map((result) =>
+    result.ok
+      ? Message.AdminMutationSucceeded({
+        toast: access === "none"
+          ? `Removed ${channel} grant from ${result.data} ${result.data === 1 ? "device" : "devices"}.`
+          : `Granted ${channel} (${access}) to ${result.data} ${result.data === 1 ? "device" : "devices"}.`
+      })
+      : Message.AdminMutationFailed({ reason: result.error }))))
+
+const BulkStatusAdminDevices = Command.make("admin/BulkStatus", {
+  args: { deviceIds: Schema.Array(Schema.String), enabled: Schema.Boolean }
+}, ({ deviceIds, enabled }) =>
+  Effect.promise(() => postBulkDeviceStatus(deviceIds, enabled)).pipe(Effect.map((result) =>
+    result.ok
+      ? Message.AdminMutationSucceeded({
+        toast: `${enabled ? "Enabled" : "Disabled"} ${result.data} ${result.data === 1 ? "device" : "devices"}.`
+      })
+      : Message.AdminMutationFailed({ reason: result.error }))))
+
+const CreateAdminTemplate = Command.make("admin/CreateTemplate", {
+  args: { name: Schema.String, channels: Schema.Array(TemplateChannelSpec) }
+}, ({ name, channels }) =>
+  Effect.promise(() => postCreateTemplate(name, channels)).pipe(Effect.map((result) =>
+    result.ok
+      ? Message.AdminMutationSucceeded({ toast: `Saved channel template ${name}.` })
+      : Message.AdminMutationFailed({ reason: result.error }))))
+
+const DeleteAdminTemplate = Command.make("admin/DeleteTemplate", {
+  args: { name: Schema.String }
+}, ({ name }) =>
+  Effect.promise(() => deleteTemplate(name)).pipe(Effect.map((result) =>
+    result.ok
+      ? Message.AdminMutationSucceeded({ toast: `Deleted channel template ${name}.` })
+      : Message.AdminMutationFailed({ reason: result.error }))))
+
+const CreateBatchEnrollments = Command.make("admin/BatchEnrollment", {
+  args: {
+    grants: Schema.Array(Schema.Struct({
+      name: Schema.String,
+      uid: Schema.optional(Schema.String),
+      ttlSeconds: Schema.Number
+    })),
+    templateName: Schema.String
+  }
+}, ({ grants, templateName }) =>
+  Effect.promise(() => postBatchEnrollments(grants, templateName)).pipe(Effect.map((result) =>
+    result.ok
+      ? Message.AdminSucceededBatchEnrollment({ result: result.data })
+      : Message.AdminMutationFailed({ reason: result.error }))))
+
+const DownloadOnboardingZip = Command.make("admin/OnboardingZip", {
+  args: {
+    name: Schema.String,
+    host: Schema.String,
+    port: Schema.optional(Schema.Number),
+    enrollmentPort: Schema.optional(Schema.Number)
+  }
+}, ({ name, host, port, enrollmentPort }) =>
+  Effect.promise(() => downloadOnboardingPackage(name, host, port, enrollmentPort)).pipe(Effect.map((result) =>
+    result.ok
+      ? Message.AdminOnboardingPackageDone({ ok: true, name })
+      : Message.AdminOnboardingPackageDone({ ok: false, name, error: result.error }))))
+
+const ExportAdminAudit = Command.make("admin/ExportAudit", {
+  args: { format: Schema.Literals(["jsonl", "csv"]), auditFilter: AuditFilter }
+}, ({ format, auditFilter }) =>
+  Effect.promise(() => downloadAuditExport(format, auditFilter)).pipe(Effect.map((result) =>
+    result.ok
+      ? Message.AdminExportAuditDone({ format, ok: true })
+      : Message.AdminExportAuditDone({ format, ok: false, error: result.error }))))
 
 const PruneAdminHistory = Command.make("admin/PruneHistory", { args: {} }, () =>
   Effect.promise(() => postPruneHistory()).pipe(Effect.map((result) =>
@@ -1620,7 +1730,14 @@ const Interface = Html.component({
       }
       return $.evolve({
         workspace: "map",
-        admin: { ...$.model.admin, createdSecret: null, copiedSecret: false, copiedHash: null, confirm: null }
+        admin: {
+          ...$.model.admin,
+          createdSecret: null,
+          batchResult: null,
+          copiedSecret: false,
+          copiedHash: null,
+          confirm: null
+        }
       }).run(SetMapVisibility.make({ hidden: false }))
     },
     AdminTick: ($) => {
@@ -1638,6 +1755,7 @@ const Interface = Html.component({
         section,
         query: "",
         selectedId: null,
+        bulkDeviceIds: [],
         draft: null,
         confirm: null,
         error: "",
@@ -1646,6 +1764,7 @@ const Interface = Html.component({
         addMemberMode: "both" as const,
         missionChannelDraft: "",
         createdSecret: null,
+        batchResult: null,
         copiedSecret: false,
         copiedHash: null,
         loading: true
@@ -1667,6 +1786,7 @@ const Interface = Html.component({
     AdminLoaded: ($, { snapshot }) => {
       const prev = $.model.admin
       const selectedStillExists = prev.selectedId !== null && (
+        (prev.section === "sessions" && snapshot.sessions.some((s) => s.sessionId === prev.selectedId)) ||
         (prev.section === "devices" && snapshot.devices.some((d) => d.id === prev.selectedId)) ||
         (prev.section === "channels" && snapshot.channels.some((c) => c.name === prev.selectedId)) ||
         (prev.section === "enrollments" && snapshot.enrollments.some((e) => e.name === prev.selectedId)) ||
@@ -1677,6 +1797,8 @@ const Interface = Html.component({
         (prev.section === "videos" && snapshot.videos.some((v) => v.uid === prev.selectedId)) ||
         (prev.section === "audit" && snapshot.audit.entries.some((e) => String(e.seq) === prev.selectedId))
       )
+      const validDeviceIds = new Set(snapshot.devices.map((d) => d.id))
+      const bulkDeviceIds = prev.bulkDeviceIds.filter((id) => validDeviceIds.has(id))
       return $.evolve({
         admin: {
           ...prev,
@@ -1686,9 +1808,12 @@ const Interface = Html.component({
           error: prev.errorSticky ? prev.error : "",
           status: snapshot.status,
           actor: snapshot.actor,
+          sessions: snapshot.sessions,
           devices: snapshot.devices,
           channels: snapshot.channels,
           enrollments: snapshot.enrollments,
+          templates: snapshot.templates,
+          bulkDeviceIds,
           missionsConfigured: snapshot.missionsConfigured,
           missions: snapshot.missions,
           packagesConfigured: snapshot.packagesConfigured,
@@ -1758,6 +1883,7 @@ const Interface = Html.component({
         addMemberMode: "both",
         missionChannelDraft: "",
         createdSecret: null,
+        batchResult: null,
         copiedSecret: false,
         copiedHash: null
       }
@@ -1770,6 +1896,7 @@ const Interface = Html.component({
         error: "",
         errorSticky: false,
         createdSecret: null,
+        batchResult: null,
         copiedSecret: false
       }
     }),
@@ -1807,6 +1934,67 @@ const Interface = Html.component({
         toast: "",
         admin: { ...$.model.admin, busy: `device-status:${id}`, confirm: null, error: "", errorSticky: false }
       }).run(UpdateDeviceStatus.make({ id, enabled: true, label }))
+    },
+    AdminRequestedDisconnectSession: ($, { sessionId, label, isSelf }) => $.evolve({
+      admin: {
+        ...$.model.admin,
+        confirm: { kind: "disconnect-session", sessionId, label, isSelf },
+        error: "",
+        errorSticky: false
+      }
+    }),
+    AdminToggledBulkDevice: ($, { id }) => {
+      const current = $.model.admin.bulkDeviceIds
+      const next = current.includes(id)
+        ? current.filter((x) => x !== id)
+        : [...current, id]
+      return $.evolve({
+        admin: { ...$.model.admin, bulkDeviceIds: next, confirm: null, error: "", errorSticky: false }
+      })
+    },
+    AdminToggledBulkSelectAll: ($, { ids }) => {
+      const currentSet = new Set($.model.admin.bulkDeviceIds)
+      const allSelected = ids.length > 0 && ids.every((id) => currentSet.has(id))
+      const next = allSelected
+        ? $.model.admin.bulkDeviceIds.filter((id) => !ids.includes(id))
+        : Array.from(new Set([...$.model.admin.bulkDeviceIds, ...ids]))
+      return $.evolve({
+        admin: { ...$.model.admin, bulkDeviceIds: next, confirm: null, error: "", errorSticky: false }
+      })
+    },
+    AdminClearedBulkSelection: ($) => $.evolve({
+      admin: { ...$.model.admin, bulkDeviceIds: [], confirm: null, error: "", errorSticky: false }
+    }),
+    AdminChangedBulkChannel: ($, { channel }) => $.evolve({
+      admin: { ...$.model.admin, bulkChannel: channel }
+    }),
+    AdminChangedBulkAccess: ($, { access }) => $.evolve({
+      admin: { ...$.model.admin, bulkAccess: access }
+    }),
+    AdminSubmittedBulkGrants: ($) => {
+      const { bulkDeviceIds, bulkChannel, bulkAccess, channels, busy } = $.model.admin
+      const targetChannel = bulkChannel || (channels[0]?.name ?? "")
+      if (busy !== null || bulkDeviceIds.length === 0 || !targetChannel) return $.model
+      return $.evolve({
+        toast: "",
+        admin: { ...$.model.admin, busy: "bulk-grants", confirm: null, error: "", errorSticky: false }
+      }).run(BulkGrantAdminDevices.make({
+        deviceIds: bulkDeviceIds,
+        channel: targetChannel,
+        access: bulkAccess
+      }))
+    },
+    AdminRequestedBulkDisableDevices: ($) => {
+      const { bulkDeviceIds, busy } = $.model.admin
+      if (busy !== null || bulkDeviceIds.length === 0) return $.model
+      return $.evolve({
+        admin: {
+          ...$.model.admin,
+          confirm: { kind: "bulk-disable-devices", deviceIds: bulkDeviceIds },
+          error: "",
+          errorSticky: false
+        }
+      })
     },
     AdminUpdatedChannelName: ($, { value }) => {
       if ($.model.admin.draft?.kind !== "create-channel") return $.model
@@ -1894,6 +2082,119 @@ const Interface = Html.component({
         errorSticky: false
       }
     }).run(DismissToast.make({})).run(LoadAdminData.make({ auditFilter: $.model.admin.auditFilter })),
+    AdminUpdatedTemplateName: ($, { value }) => {
+      if ($.model.admin.draft?.kind !== "create-template") return $.model
+      return $.evolve({ admin: { ...$.model.admin, draft: { ...$.model.admin.draft, name: value } } })
+    },
+    AdminChangedTemplateChannel: ($, { channel, mode }) => {
+      if ($.model.admin.draft?.kind !== "create-template") return $.model
+      const filtered = $.model.admin.draft.channels.filter((c) => c.channel !== channel)
+      const nextChannels = mode === "none" ? filtered : [...filtered, { channel, access: mode }]
+      return $.evolve({
+        admin: { ...$.model.admin, draft: { ...$.model.admin.draft, channels: nextChannels } }
+      })
+    },
+    AdminSubmittedCreateTemplate: ($) => {
+      const draft = $.model.admin.draft
+      if (draft?.kind !== "create-template" || $.model.admin.busy !== null) return $.model
+      const name = draft.name.trim()
+      if (!name || draft.channels.length === 0) return $.model
+      return $.evolve({
+        toast: "",
+        admin: { ...$.model.admin, busy: "create-template", error: "", errorSticky: false }
+      }).run(CreateAdminTemplate.make({ name, channels: draft.channels }))
+    },
+    AdminRequestedDeleteTemplate: ($, { name }) => $.evolve({
+      admin: { ...$.model.admin, confirm: { kind: "delete-template", name }, error: "", errorSticky: false }
+    }),
+    AdminUpdatedBatchLines: ($, { value }) => {
+      if ($.model.admin.draft?.kind !== "batch-enrollment") return $.model
+      return $.evolve({ admin: { ...$.model.admin, draft: { ...$.model.admin.draft, lines: value } } })
+    },
+    AdminUpdatedBatchTtl: ($, { seconds }) => {
+      if ($.model.admin.draft?.kind !== "batch-enrollment") return $.model
+      return $.evolve({ admin: { ...$.model.admin, draft: { ...$.model.admin.draft, ttlSeconds: seconds } } })
+    },
+    AdminUpdatedBatchTemplate: ($, { name }) => {
+      if ($.model.admin.draft?.kind !== "batch-enrollment") return $.model
+      return $.evolve({ admin: { ...$.model.admin, draft: { ...$.model.admin.draft, templateName: name } } })
+    },
+    AdminSubmittedBatchEnrollment: ($) => {
+      const draft = $.model.admin.draft
+      if (draft?.kind !== "batch-enrollment" || $.model.admin.busy !== null) return $.model
+      const parsed = parseBatchEnrollmentLines(draft.lines, draft.ttlSeconds)
+      if (!parsed.ok) {
+        return $.evolve({
+          admin: { ...$.model.admin, error: parsed.error, errorSticky: true }
+        })
+      }
+      return $.evolve({
+        toast: "",
+        admin: { ...$.model.admin, busy: "batch-enrollment", error: "", errorSticky: false }
+      }).run(CreateBatchEnrollments.make({
+        grants: parsed.grants,
+        templateName: draft.templateName
+      }))
+    },
+    AdminSucceededBatchEnrollment: ($, { result }) => $.evolve({
+      toast: `Created ${result.grants.length} enrollment ${result.grants.length === 1 ? "grant" : "grants"}.`,
+      admin: {
+        ...$.model.admin,
+        busy: null,
+        draft: null,
+        selectedId: null,
+        createdSecret: null,
+        batchResult: result,
+        copiedSecret: false,
+        error: "",
+        errorSticky: false
+      }
+    }).run(DismissToast.make({})).run(LoadAdminData.make({ auditFilter: $.model.admin.auditFilter })),
+    AdminDownloadedBatchManifest: ($, { format }) => {
+      const result = $.model.admin.batchResult
+      if (!result) return $.model
+      downloadBatchManifest(result, format)
+      return $.evolve({
+        toast: `Downloaded ${format.toUpperCase()} enrollment manifest.`
+      }).run(DismissToast.make({}))
+    },
+    AdminDismissedBatchResult: ($) => $.evolve({
+      admin: { ...$.model.admin, batchResult: null, copiedSecret: false }
+    }),
+    AdminUpdatedPackageDraft: ($, { field, value }) => {
+      if ($.model.admin.draft?.kind !== "onboarding-package") return $.model
+      return $.evolve({ admin: { ...$.model.admin, draft: { ...$.model.admin.draft, [field]: value } } })
+    },
+    AdminSubmittedOnboardingPackage: ($) => {
+      const draft = $.model.admin.draft
+      if (draft?.kind !== "onboarding-package" || $.model.admin.busy !== null) return $.model
+      const name = draft.name.trim()
+      const host = draft.host.trim()
+      const port = draft.port.trim() ? Number(draft.port.trim()) : undefined
+      const enrollmentPort = draft.enrollmentPort.trim() ? Number(draft.enrollmentPort.trim()) : undefined
+      if (!name || !host) return $.model
+      if (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535)) {
+        return $.evolve({ admin: { ...$.model.admin, error: "CoT port must be 1–65535.", errorSticky: true } })
+      }
+      if (enrollmentPort !== undefined && (!Number.isInteger(enrollmentPort) || enrollmentPort < 1 || enrollmentPort > 65535)) {
+        return $.evolve({ admin: { ...$.model.admin, error: "Enrollment port must be 1–65535.", errorSticky: true } })
+      }
+      return $.evolve({
+        toast: "",
+        admin: { ...$.model.admin, busy: "onboarding-package", error: "", errorSticky: false }
+      }).run(DownloadOnboardingZip.make({ name, host, port, enrollmentPort }))
+    },
+    AdminOnboardingPackageDone: ($, { ok, name, error }) => {
+      if (ok) {
+        return $.evolve({
+          toast: `Downloaded ATAK onboarding package (${name}).`,
+          admin: { ...$.model.admin, busy: null, draft: null, error: "", errorSticky: false }
+        }).run(DismissToast.make({}))
+      }
+      return $.evolve({
+        admin: { ...$.model.admin, busy: null, error: error ?? "Onboarding package generation failed.", errorSticky: true }
+      })
+    },
     AdminCopiedSecret: ($, { secret }) => $.evolve({
       admin: { ...$.model.admin }
     }).run(CopyAdminSecret.make({ secret })),
@@ -1980,6 +2281,24 @@ const Interface = Html.component({
     AdminRequestedPruneHistory: ($) => $.evolve({
       admin: { ...$.model.admin, confirm: { kind: "prune-history" }, error: "", errorSticky: false }
     }),
+    AdminExportedAudit: ($, { format }) => {
+      if ($.model.admin.busy !== null) return $.model
+      return $.evolve({
+        toast: "",
+        admin: { ...$.model.admin, busy: `export-audit-${format}`, error: "", errorSticky: false }
+      }).run(ExportAdminAudit.make({ format, auditFilter: $.model.admin.auditFilter }))
+    },
+    AdminExportAuditDone: ($, { format, ok, error }) => {
+      if (ok) {
+        return $.evolve({
+          toast: `Exported audit log (${format.toUpperCase()}).`,
+          admin: { ...$.model.admin, busy: null, error: "", errorSticky: false }
+        }).run(DismissToast.make({}))
+      }
+      return $.evolve({
+        admin: { ...$.model.admin, busy: null, error: error ?? "Audit log export failed.", errorSticky: true }
+      })
+    },
     AdminChangedAuditFilter: ($, { field, value }) => {
       const auditFilter = { ...$.model.admin.auditFilter, [field]: value }
       return $.evolve({
@@ -1995,11 +2314,23 @@ const Interface = Html.component({
     AdminConfirmedAction: ($) => {
       const confirm = $.model.admin.confirm
       if (!confirm || $.model.admin.busy !== null) return $.model
+      if (confirm.kind === "disconnect-session") {
+        return $.evolve({
+          toast: "",
+          admin: { ...$.model.admin, busy: `disconnect-session:${confirm.sessionId}`, error: "", errorSticky: false }
+        }).run(DisconnectAdminSession.make({ sessionId: confirm.sessionId, label: confirm.label }))
+      }
       if (confirm.kind === "disable-device") {
         return $.evolve({
           toast: "",
           admin: { ...$.model.admin, busy: `device-status:${confirm.id}`, error: "", errorSticky: false }
         }).run(UpdateDeviceStatus.make({ id: confirm.id, enabled: false, label: confirm.label }))
+      }
+      if (confirm.kind === "bulk-disable-devices") {
+        return $.evolve({
+          toast: "",
+          admin: { ...$.model.admin, busy: "bulk-status", error: "", errorSticky: false }
+        }).run(BulkStatusAdminDevices.make({ deviceIds: confirm.deviceIds, enabled: false }))
       }
       if (confirm.kind === "remove-grant") {
         return $.evolve({
@@ -2011,6 +2342,12 @@ const Interface = Html.component({
           deviceLabel: confirm.deviceLabel,
           mode: "none"
         }))
+      }
+      if (confirm.kind === "delete-template") {
+        return $.evolve({
+          toast: "",
+          admin: { ...$.model.admin, busy: `delete-template:${confirm.name}`, error: "", errorSticky: false }
+        }).run(DeleteAdminTemplate.make({ name: confirm.name }))
       }
       if (confirm.kind === "prune-history") {
         return $.evolve({
@@ -2037,7 +2374,9 @@ const Interface = Html.component({
       admin: {
         ...$.model.admin,
         busy: null,
+        draft: $.model.admin.draft?.kind === "create-template" ? null : $.model.admin.draft,
         confirm: null,
+        bulkDeviceIds: [],
         addMemberDeviceId: "",
         missionChannelDraft: "",
         error: "",
@@ -2158,7 +2497,7 @@ const Interface = Html.component({
       inAdmin && renderAdminWorkspace(
         h,
         model.admin,
-        { timestamp, pendingLabel },
+        { timestamp, pendingLabel, now: model.now },
         {
           selectSection: (section) => Message.AdminSelectedSection({ section }),
           refresh: () => Message.AdminRefreshRequested(),
@@ -2166,6 +2505,15 @@ const Interface = Html.component({
           selectItem: (id) => Message.AdminSelectedItem({ id }),
           openDraft: (draft) => Message.AdminOpenedDraft({ draft }),
           cancelDraft: () => Message.AdminCancelledDraft(),
+          requestDisconnectSession: (sessionId, label, isSelf) =>
+            Message.AdminRequestedDisconnectSession({ sessionId, label, isSelf }),
+          toggleBulkDevice: (id) => Message.AdminToggledBulkDevice({ id }),
+          toggleBulkSelectAll: (ids) => Message.AdminToggledBulkSelectAll({ ids }),
+          clearBulkSelection: () => Message.AdminClearedBulkSelection(),
+          changeBulkChannel: (channel) => Message.AdminChangedBulkChannel({ channel }),
+          changeBulkAccess: (access) => Message.AdminChangedBulkAccess({ access }),
+          submitBulkGrants: () => Message.AdminSubmittedBulkGrants(),
+          requestBulkDisableDevices: () => Message.AdminRequestedBulkDisableDevices(),
           updateRegisterName: (value) => Message.AdminUpdatedRegisterName({ value }),
           updateRegisterCert: (value) => Message.AdminUpdatedRegisterCert({ value }),
           submitRegisterDevice: () => Message.AdminSubmittedRegisterDevice(),
@@ -2184,6 +2532,18 @@ const Interface = Html.component({
           updateEnrollmentUid: (value) => Message.AdminUpdatedEnrollmentUid({ value }),
           updateEnrollmentTtl: (seconds) => Message.AdminUpdatedEnrollmentTtl({ seconds }),
           submitCreateEnrollment: () => Message.AdminSubmittedCreateEnrollment(),
+          updateTemplateName: (value) => Message.AdminUpdatedTemplateName({ value }),
+          changeTemplateChannel: (channel, mode) => Message.AdminChangedTemplateChannel({ channel, mode }),
+          submitCreateTemplate: () => Message.AdminSubmittedCreateTemplate(),
+          requestDeleteTemplate: (name) => Message.AdminRequestedDeleteTemplate({ name }),
+          updateBatchLines: (value) => Message.AdminUpdatedBatchLines({ value }),
+          updateBatchTtl: (seconds) => Message.AdminUpdatedBatchTtl({ seconds }),
+          updateBatchTemplate: (name) => Message.AdminUpdatedBatchTemplate({ name }),
+          submitBatchEnrollment: () => Message.AdminSubmittedBatchEnrollment(),
+          downloadBatchManifest: (format) => Message.AdminDownloadedBatchManifest({ format }),
+          dismissBatchResult: () => Message.AdminDismissedBatchResult(),
+          updatePackageDraft: (field, value) => Message.AdminUpdatedPackageDraft({ field, value }),
+          submitOnboardingPackage: () => Message.AdminSubmittedOnboardingPackage(),
           copySecret: (secret) => Message.AdminCopiedSecret({ secret }),
           dismissSecret: () => Message.AdminDismissedSecret(),
           requestDisableEnrollment: (name) => Message.AdminRequestedDisableEnrollment({ name }),
@@ -2197,6 +2557,7 @@ const Interface = Html.component({
           requestDeleteVideo: (uid, alias) => Message.AdminRequestedDeleteVideo({ uid, alias }),
           exportHistory: (format) => Message.AdminExportedHistory({ format }),
           requestPruneHistory: () => Message.AdminRequestedPruneHistory(),
+          exportAudit: (format) => Message.AdminExportedAudit({ format }),
           changeAuditFilter: (field, value) => Message.AdminChangedAuditFilter({ field, value }),
           clearAuditFilters: () => Message.AdminClearedAuditFilters()
         }

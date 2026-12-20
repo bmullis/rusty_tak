@@ -171,6 +171,42 @@ pub fn serve_with_emergencies(
     on_event: impl Fn(&[u8], &[u8]) + Send + Sync + 'static,
     on_udp_event: impl Fn(&str, &[u8]) + Send + Sync + 'static,
 ) -> io::Result<()> {
+    serve_with_sessions(
+        listener,
+        config,
+        policy,
+        limits,
+        stop,
+        monitor,
+        federation,
+        points,
+        udp_ingest,
+        emergencies,
+        None,
+        on_event,
+        on_udp_event,
+    )
+}
+
+/// Bounded local relay with optional pinned federation, shared points,
+/// loopback-only UDP CoT ingest bridge, persistent active emergency store,
+/// and a shared live-session registry for operator visibility and disconnect.
+#[allow(clippy::too_many_arguments)]
+pub fn serve_with_sessions(
+    listener: TcpListener,
+    config: Arc<ServerConfig>,
+    policy: Option<crate::device::Store>,
+    limits: Limits,
+    stop: Arc<AtomicBool>,
+    monitor: crate::monitor::Monitor,
+    federation: Option<crate::federation::Federation>,
+    points: Option<Arc<crate::shared_point::Points>>,
+    udp_ingest: Option<crate::udp_ingest::UdpIngest>,
+    emergencies: Option<Arc<crate::emergency::Store>>,
+    session_registry: Option<crate::relay::SessionRegistry>,
+    on_event: impl Fn(&[u8], &[u8]) + Send + Sync + 'static,
+    on_udp_event: impl Fn(&str, &[u8]) + Send + Sync + 'static,
+) -> io::Result<()> {
     limits.validate()?;
     if points.is_some() && policy.is_none() {
         return Err(io::Error::other("shared points require device policy"));
@@ -206,6 +242,10 @@ pub fn serve_with_emergencies(
     };
     let channel = match emergencies {
         Some(emergencies) => channel.with_emergencies(emergencies),
+        None => channel,
+    };
+    let channel = match session_registry {
+        Some(sessions) => channel.with_sessions(sessions),
         None => channel,
     };
     let udp_worker = udp_ingest.map(|ingest| {
