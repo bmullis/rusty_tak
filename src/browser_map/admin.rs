@@ -12,16 +12,21 @@ use crate::{
 use rusqlite::Connection;
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
-    io,
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    io::{self, Cursor, Write},
 };
 use time::OffsetDateTime;
+use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 const MIN_ENROLLMENT_TTL_SECS: i64 = 60;
 const MAX_ENROLLMENT_TTL_SECS: i64 = 365 * 86_400;
 const DEFAULT_ENROLLMENT_TTL_SECS: i64 = 90 * 86_400;
 const DEFAULT_AUDIT_LIMIT: usize = 100;
 const MAX_AUDIT_LIMIT: usize = 200;
+const MAX_BULK_DEVICES: usize = 200;
+const MAX_BATCH_ENROLLMENTS: usize = 50;
+const EXPIRY_SOON_24H_SECS: i64 = 86_400;
+const EXPIRY_SOON_7D_SECS: i64 = 7 * 86_400;
 
 pub(super) fn json_response(status: u16, body: Value) -> Response {
     Response {
@@ -135,6 +140,263 @@ fn mode_name(send: bool, receive: bool) -> Option<&'static str> {
     }
 }
 
+pub(crate) fn expiry_status(expires_at: Option<i64>, now: i64) -> &'static str {
+    match expires_at {
+        None => "unknown",
+        Some(exp) if exp <= now => "expired",
+        Some(exp) if exp <= now.saturating_add(EXPIRY_SOON_24H_SECS) => "within_24h",
+        Some(exp) if exp <= now.saturating_add(EXPIRY_SOON_7D_SECS) => "within_7d",
+        Some(_) => "ok",
+    }
+}
+
+fn valid_session_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 128
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+}
+
+fn valid_onboarding_host(host: &str) -> bool {
+    if host.is_empty() || host.len() > 253 {
+        return false;
+    }
+    if host.starts_with('[') && host.ends_with(']') {
+        let inner = &host[1..host.len() - 1];
+        return !inner.is_empty() && inner.bytes().all(|b| b.is_ascii_hexdigit() || b == b':');
+    }
+    host.bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b))
+        && !host.starts_with('.')
+        && !host.ends_with('.')
+        && !host.contains("..")
+}
+
+fn xml_escape(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
+/// RFC 4180 CSV cell encoding with spreadsheet formula-injection neutralization
+/// (`=`, `+`, `-`, `@`, `\t`, `\r` prefixed with `'`).
+pub(crate) fn csv_cell(raw: &str) -> String {
+    let trimmed_start = raw.trim_start_matches(' ');
+    let needs_formula_guard = raw
+        .bytes()
+        .next()
+        .is_some_and(|b| matches!(b, b'=' | b'+' | b'-' | b'@' | b'\t' | b'\r'))
+        || trimmed_start
+            .bytes()
+            .next()
+            .is_some_and(|b| matches!(b, b'=' | b'+' | b'-' | b'@' | b'\t' | b'\r'));
+    let safe = if needs_formula_guard {
+        format!("'{raw}")
+    } else {
+        raw.to_owned()
+    };
+    if safe.contains([',', '"', '\n', '\r']) || needs_formula_guard {
+        format!("\"{}\"", safe.replace('"', "\"\""))
+    } else {
+        safe
+    }
+}
+
+fn parse_device_id_list(fields: &serde_json::Map<String, Value>) -> Result<Vec<String>, Response> {
+    let Some(arr) = fields.get("deviceIds").and_then(Value::as_array) else {
+        return Err(error_response(
+            400,
+            "Provide deviceIds as an array of 1-200 device fingerprints.",
+        ));
+    };
+    if arr.is_empty() || arr.len() > MAX_BULK_DEVICES {
+        return Err(error_response(
+            400,
+            "Provide between 1 and 200 device fingerprints.",
+        ));
+    }
+    let mut ids = Vec::with_capacity(arr.len());
+    for item in arr {
+        let Some(id) = item.as_str() else {
+            return Err(error_response(
+                400,
+                "Every entry in deviceIds must be a SHA-256 fingerprint string.",
+            ));
+        };
+        if !device::valid_id(id) {
+            return Err(error_response(
+                400,
+                "Invalid device fingerprint in deviceIds.",
+            ));
+        }
+        ids.push(id.to_owned());
+    }
+    Ok(ids)
+}
+
+fn parse_channel_specs(value: &Value) -> Result<Vec<enrollment::ChannelGrantSpec>, Response> {
+    let Some(arr) = value.as_array() else {
+        return Err(error_response(
+            400,
+            "channels must be an array of { channel, access } objects.",
+        ));
+    };
+    let mut specs = Vec::with_capacity(arr.len());
+    for entry in arr {
+        let Some(obj) = entry.as_object() else {
+            return Err(error_response(
+                400,
+                "Each channel entry must be a JSON object.",
+            ));
+        };
+        if obj
+            .keys()
+            .any(|k| !matches!(k.as_str(), "channel" | "access"))
+        {
+            return Err(error_response(400, "Unexpected field in channel entry."));
+        }
+        let Some(ch) = obj.get("channel").and_then(Value::as_str).map(str::trim) else {
+            return Err(error_response(
+                400,
+                "Provide a channel name for each channel entry.",
+            ));
+        };
+        let Some(access) = obj.get("access").and_then(Value::as_str).map(str::trim) else {
+            return Err(error_response(
+                400,
+                "Provide access (send, receive, or both) for each channel entry.",
+            ));
+        };
+        specs.push(enrollment::ChannelGrantSpec {
+            channel: ch.to_owned(),
+            access: access.to_owned(),
+        });
+    }
+    Ok(specs)
+}
+
+fn parse_enrollment_expiry(
+    fields: &serde_json::Map<String, Value>,
+    now: i64,
+) -> Result<i64, Response> {
+    let has_ttl = fields.get("ttlSeconds").is_some_and(|v| !v.is_null());
+    let has_expires = fields.get("expiresAt").is_some_and(|v| !v.is_null());
+    if has_ttl && has_expires {
+        return Err(error_response(
+            400,
+            "Provide either ttlSeconds or expiresAt, not both.",
+        ));
+    }
+    if has_ttl {
+        let Some(ttl) = fields.get("ttlSeconds").and_then(Value::as_i64) else {
+            return Err(error_response(400, "ttlSeconds must be an integer."));
+        };
+        if !(MIN_ENROLLMENT_TTL_SECS..=MAX_ENROLLMENT_TTL_SECS).contains(&ttl) {
+            return Err(error_response(
+                400,
+                "Enrollment lifetime must be between 60 seconds and 365 days.",
+            ));
+        }
+        Ok(now.saturating_add(ttl))
+    } else if has_expires {
+        let Some(exp) = fields.get("expiresAt").and_then(Value::as_i64) else {
+            return Err(error_response(
+                400,
+                "expiresAt must be a unix timestamp in seconds.",
+            ));
+        };
+        let ttl = exp.saturating_sub(now);
+        if !(MIN_ENROLLMENT_TTL_SECS..=MAX_ENROLLMENT_TTL_SECS).contains(&ttl) {
+            return Err(error_response(
+                400,
+                "Enrollment expiry must be between 60 seconds and 365 days from now.",
+            ));
+        }
+        Ok(exp)
+    } else {
+        Ok(now.saturating_add(DEFAULT_ENROLLMENT_TTL_SECS))
+    }
+}
+
+fn build_onboarding_zip(
+    name: &str,
+    host: &str,
+    port: u16,
+    enrollment_port: u16,
+    ca_pem: &[u8],
+) -> io::Result<Vec<u8>> {
+    let escaped_name = xml_escape(name);
+    let escaped_host = xml_escape(host);
+    let uid = format!("rusty-tak-onboarding-{}", device::identity(name.as_bytes()));
+    let manifest = format!(
+        concat!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n",
+            "<MissionPackageManifest version=\"2\">\n",
+            "  <Configuration>\n",
+            "    <Parameter name=\"uid\" value=\"{uid}\"/>\n",
+            "    <Parameter name=\"name\" value=\"Rusty TAK Onboarding ({name})\"/>\n",
+            "    <Parameter name=\"onReceiveDelete\" value=\"true\"/>\n",
+            "  </Configuration>\n",
+            "  <Contents>\n",
+            "    <Content ignore=\"false\" zipEntry=\"certs/truststore-ca.pem\"/>\n",
+            "    <Content ignore=\"false\" zipEntry=\"prefs/rusty-tak.pref\"/>\n",
+            "  </Contents>\n",
+            "</MissionPackageManifest>\n"
+        ),
+        uid = uid,
+        name = escaped_name
+    );
+    let pref = format!(
+        concat!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n",
+            "<preferences>\n",
+            "  <preference version=\"1\" name=\"cot_streams\">\n",
+            "    <entry key=\"count\" class=\"class java.lang.Integer\">1</entry>\n",
+            "    <entry key=\"description0\" class=\"class java.lang.String\">Rusty TAK ({name})</entry>\n",
+            "    <entry key=\"enabled0\" class=\"class java.lang.Boolean\">true</entry>\n",
+            "    <entry key=\"connectString0\" class=\"class java.lang.String\">{host}:{port}:ssl</entry>\n",
+            "    <entry key=\"caLocation0\" class=\"class java.lang.String\">cert/truststore-ca.pem</entry>\n",
+            "    <entry key=\"enrollForCertificateWithTrust0\" class=\"class java.lang.Boolean\">true</entry>\n",
+            "    <entry key=\"useAuth0\" class=\"class java.lang.Boolean\">true</entry>\n",
+            "  </preference>\n",
+            "  <preference version=\"1\" name=\"com.atakmap.app_preferences\">\n",
+            "    <entry key=\"displayServerConnectionWidget\" class=\"class java.lang.Boolean\">true</entry>\n",
+            "    <entry key=\"caLocation\" class=\"class java.lang.String\">cert/truststore-ca.pem</entry>\n",
+            "    <entry key=\"enrollmentPort\" class=\"class java.lang.Integer\">{enrollment_port}</entry>\n",
+            "  </preference>\n",
+            "</preferences>\n"
+        ),
+        name = escaped_name,
+        host = escaped_host,
+        port = port,
+        enrollment_port = enrollment_port
+    );
+
+    let mut cursor = Cursor::new(Vec::new());
+    {
+        let mut writer = ZipWriter::new(&mut cursor);
+        let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        writer
+            .start_file("MANIFEST/manifest.xml", options)
+            .map_err(io::Error::other)?;
+        writer.write_all(manifest.as_bytes())?;
+        writer
+            .start_file("certs/truststore-ca.pem", options)
+            .map_err(io::Error::other)?;
+        writer.write_all(ca_pem)?;
+        writer
+            .start_file("prefs/rusty-tak.pref", options)
+            .map_err(io::Error::other)?;
+        writer.write_all(pref.as_bytes())?;
+        writer.finish().map_err(io::Error::other)?;
+    }
+    Ok(cursor.into_inner())
+}
+
 fn video_feed_json(feed: crate::video::Feed) -> Value {
     json!({
         "uid": feed.uid,
@@ -187,11 +449,44 @@ impl BrowserMap {
                 Response::empty(405)
             };
         }
+        if target == "/map/api/admin/sessions" {
+            return if request.method == "GET" {
+                self.admin_list_sessions(actor)
+            } else {
+                Response::empty(405)
+            };
+        }
+        if let Some(raw_id) = target
+            .strip_prefix("/map/api/admin/sessions/")
+            .and_then(|rest| rest.strip_suffix("/disconnect"))
+            && !raw_id.is_empty()
+            && !raw_id.contains('/')
+        {
+            return if request.method == "POST" {
+                self.admin_disconnect_session(request, raw_id, actor)
+            } else {
+                Response::empty(405)
+            };
+        }
         if target == "/map/api/admin/devices" {
             return match request.method.as_str() {
                 "GET" => self.admin_list_devices(actor),
                 "POST" => self.admin_create_device(request, actor),
                 _ => Response::empty(405),
+            };
+        }
+        if target == "/map/api/admin/devices/bulk-grants" {
+            return if request.method == "POST" {
+                self.admin_bulk_device_grants(request, actor)
+            } else {
+                Response::empty(405)
+            };
+        }
+        if target == "/map/api/admin/devices/bulk-status" {
+            return if request.method == "POST" {
+                self.admin_bulk_device_status(request, actor)
+            } else {
+                Response::empty(405)
             };
         }
         if let Some(id) = target
@@ -223,11 +518,42 @@ impl BrowserMap {
                 Response::empty(405)
             };
         }
+        if target == "/map/api/admin/enrollment-templates" {
+            return match request.method.as_str() {
+                "GET" => self.admin_list_enrollment_templates(actor),
+                "POST" => self.admin_create_enrollment_template(request, actor),
+                _ => Response::empty(405),
+            };
+        }
+        if let Some(raw_name) = target.strip_prefix("/map/api/admin/enrollment-templates/")
+            && !raw_name.is_empty()
+            && !raw_name.contains('/')
+        {
+            return if request.method == "DELETE" {
+                self.admin_delete_enrollment_template(request, raw_name, actor)
+            } else {
+                Response::empty(405)
+            };
+        }
         if target == "/map/api/admin/enrollments" {
             return match request.method.as_str() {
                 "GET" => self.admin_list_enrollments(actor),
                 "POST" => self.admin_create_enrollment(request, actor),
                 _ => Response::empty(405),
+            };
+        }
+        if target == "/map/api/admin/enrollments/batch" {
+            return if request.method == "POST" {
+                self.admin_create_enrollment_batch(request, actor)
+            } else {
+                Response::empty(405)
+            };
+        }
+        if target == "/map/api/admin/enrollments/package" {
+            return if request.method == "POST" {
+                self.admin_generate_onboarding_package(request, actor)
+            } else {
+                Response::empty(405)
             };
         }
         if let Some(name) = target
@@ -329,6 +655,13 @@ impl BrowserMap {
                 Response::empty(405)
             };
         }
+        if target == "/map/api/admin/audit/export" {
+            return if request.method == "GET" {
+                self.admin_export_audit(request, actor)
+            } else {
+                Response::empty(405)
+            };
+        }
         error_response(404, "Not found.")
     }
 
@@ -336,8 +669,9 @@ impl BrowserMap {
         let Ok(mut db) = self.devices.connect(false) else {
             return error_response(503, "Device store is temporarily unavailable.");
         };
-        let counts = (|| -> rusqlite::Result<Value> {
+        let status_summary = (|| -> rusqlite::Result<(Value, Value)> {
             let tx = db.transaction()?;
+            let now = OffsetDateTime::now_utc().unix_timestamp();
             let total_devices: i64 =
                 tx.query_row("SELECT COUNT(*) FROM devices", [], |r| r.get(0))?;
             let enabled_devices: i64 =
@@ -353,13 +687,31 @@ impl BrowserMap {
             } else {
                 0
             };
+            let (mut dev_expired, mut dev_24h, mut dev_7d, mut dev_ok, mut dev_unknown) =
+                (0i64, 0i64, 0i64, 0i64, 0i64);
+            if table_exists(&tx, "device_certificates")? {
+                let mut stmt = tx.prepare(
+                    "SELECT c.not_after FROM devices d LEFT JOIN device_certificates c ON c.device = d.id WHERE d.enabled = 1",
+                )?;
+                for row in stmt.query_map([], |r| r.get::<_, Option<i64>>(0))? {
+                    match expiry_status(row?, now) {
+                        "expired" => dev_expired += 1,
+                        "within_24h" => dev_24h += 1,
+                        "within_7d" => dev_7d += 1,
+                        "ok" => dev_ok += 1,
+                        _ => dev_unknown += 1,
+                    }
+                }
+            } else {
+                dev_unknown = enabled_devices;
+            }
             let total_channels: i64 =
                 tx.query_row("SELECT COUNT(*) FROM channels", [], |r| r.get(0))?;
             let total_memberships: i64 =
                 tx.query_row("SELECT COUNT(*) FROM memberships", [], |r| r.get(0))?;
+            let (mut enr_expired, mut enr_24h, mut enr_7d, mut enr_ok) = (0i64, 0i64, 0i64, 0i64);
             let (total_enrollments, active_enrollments, disabled_enrollments, expired_enrollments) =
                 if table_exists(&tx, "enrollment_scopes")? {
-                    let now = OffsetDateTime::now_utc().unix_timestamp();
                     let total: i64 =
                         tx.query_row("SELECT COUNT(*) FROM enrollment_scopes", [], |r| r.get(0))?;
                     let active: i64 = tx.query_row(
@@ -377,11 +729,21 @@ impl BrowserMap {
                         [now],
                         |r| r.get(0),
                     )?;
+                    let mut stmt =
+                        tx.prepare("SELECT expires FROM enrollment_scopes WHERE enabled = 1")?;
+                    for row in stmt.query_map([], |r| r.get::<_, i64>(0))? {
+                        match expiry_status(Some(row?), now) {
+                            "expired" => enr_expired += 1,
+                            "within_24h" => enr_24h += 1,
+                            "within_7d" => enr_7d += 1,
+                            _ => enr_ok += 1,
+                        }
+                    }
                     (total, active, disabled, expired)
                 } else {
                     (0, 0, 0, 0)
                 };
-            Ok(json!({
+            let counts = json!({
                 "devices": {
                     "total": total_devices,
                     "enabled": enabled_devices,
@@ -398,9 +760,25 @@ impl BrowserMap {
                     "disabled": disabled_enrollments,
                     "expired": expired_enrollments,
                 }
-            }))
+            });
+            let expiry_radar = json!({
+                "devices": {
+                    "expired": dev_expired,
+                    "within24h": dev_24h,
+                    "within7d": dev_7d,
+                    "ok": dev_ok,
+                    "unknown": dev_unknown,
+                },
+                "enrollments": {
+                    "expired": enr_expired,
+                    "within24h": enr_24h,
+                    "within7d": enr_7d,
+                    "ok": enr_ok,
+                }
+            });
+            Ok((counts, expiry_radar))
         })();
-        let Ok(mut counts) = counts else {
+        let Ok((mut counts, expiry_radar)) = status_summary else {
             return error_response(503, "Device store is temporarily unavailable.");
         };
         let optional_count = |result: Option<io::Result<i64>>| -> Result<Value, Response> {
@@ -494,9 +872,119 @@ impl BrowserMap {
                 "dropped": snap.dropped,
                 "pending": snap.pending,
                 "actor": actor,
+                "onboardingPackageConfigured": self.ca_pem.is_some(),
+                "expiryRadar": expiry_radar,
                 "counts": counts,
             }),
         )
+    }
+
+    fn admin_list_sessions(&self, actor: &str) -> Response {
+        let Ok(db) = self.devices.connect(false) else {
+            return error_response(503, "Device store is temporarily unavailable.");
+        };
+        struct SessionDeviceMeta {
+            names: HashMap<String, String>,
+            channels: HashMap<String, Vec<String>>,
+            grants: HashMap<String, Vec<Value>>,
+        }
+        let meta = (|| -> rusqlite::Result<SessionDeviceMeta> {
+            let names = local_user_names(&db)?;
+            let mut channels = HashMap::<String, Vec<String>>::new();
+            let mut grants = HashMap::<String, Vec<Value>>::new();
+            let mut stmt = db.prepare(
+                "SELECT device, channel, send, receive FROM memberships ORDER BY channel",
+            )?;
+            for row in stmt.query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, bool>(2)?,
+                    r.get::<_, bool>(3)?,
+                ))
+            })? {
+                let (device_id, ch, send, receive) = row?;
+                if let Some(mode) = mode_name(send, receive) {
+                    channels
+                        .entry(device_id.clone())
+                        .or_default()
+                        .push(ch.clone());
+                    grants.entry(device_id).or_default().push(json!({
+                        "channel": ch,
+                        "mode": mode,
+                    }));
+                }
+            }
+            Ok(SessionDeviceMeta {
+                names,
+                channels,
+                grants,
+            })
+        })();
+        let Ok(meta) = meta else {
+            return error_response(503, "Device store is temporarily unavailable.");
+        };
+        let active = self.sessions.list();
+        let sessions: Vec<Value> = active
+            .into_iter()
+            .map(|s| {
+                let device_name = meta.names.get(&s.device_id).cloned();
+                let channels = meta.channels.get(&s.device_id).cloned().unwrap_or_default();
+                let grants = meta.grants.get(&s.device_id).cloned().unwrap_or_default();
+                let is_self = s.device_id == actor;
+                json!({
+                    "sessionId": s.session_id,
+                    "deviceId": s.device_id,
+                    "deviceName": device_name,
+                    "callsign": s.callsign,
+                    "encoding": s.encoding,
+                    "connectedAt": crate::shared_point::zulu(s.connected_at_ms),
+                    "lastActivityAt": s.last_activity_at_ms.map(crate::shared_point::zulu),
+                    "channels": channels,
+                    "grants": grants,
+                    "isSelf": is_self,
+                })
+            })
+            .collect();
+        crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
+        json_response(200, json!({ "actor": actor, "sessions": sessions }))
+    }
+
+    fn admin_disconnect_session(&self, request: &Request, raw_id: &str, actor: &str) -> Response {
+        let session_id = match percent_decode(raw_id, false) {
+            Ok(id) => id,
+            Err(resp) => return resp,
+        };
+        if !valid_session_id(&session_id) {
+            return error_response(400, "Invalid session identifier.");
+        }
+        if !request.body.is_empty()
+            && let Err(resp) = parse_json_object(&request.body, &[])
+        {
+            return resp;
+        }
+        match self.sessions.disconnect(&session_id) {
+            Some(info) => {
+                crate::audit::record(
+                    "session_disconnect",
+                    "disconnected",
+                    Some(&info.device_id),
+                    Some(actor),
+                );
+                json_response(
+                    200,
+                    json!({
+                        "sessionId": info.session_id,
+                        "deviceId": info.device_id,
+                        "disconnected": true,
+                    }),
+                )
+            }
+            None => {
+                crate::audit::record("session_disconnect", "not_found", None, Some(actor));
+                error_response(404, "Unknown or inactive session.")
+            }
+        }
     }
 
     fn admin_list_devices(&self, actor: &str) -> Response {
@@ -504,8 +992,10 @@ impl BrowserMap {
             return error_response(503, "Device store is temporarily unavailable.");
         };
         let result = (|| -> rusqlite::Result<Vec<Value>> {
+            let now = OffsetDateTime::now_utc().unix_timestamp();
             let has_roles = table_exists(&db, "admin_roles")?;
             let has_local_users = table_exists(&db, "local_users")?;
+            let has_cert_expiry = table_exists(&db, "device_certificates")?;
             let has_dir_scopes = table_exists(&db, "enrollment_directory_scopes")?
                 && table_exists(&db, "enrolled_certificates")?;
             let has_dir_leases = table_exists(&db, "directory_leases")?;
@@ -518,6 +1008,17 @@ impl BrowserMap {
                 {
                     let (device_id, name) = row?;
                     names.insert(device_id, name);
+                }
+            }
+
+            let mut cert_expiries = HashMap::<String, i64>::new();
+            if has_cert_expiry {
+                let mut stmt = db.prepare("SELECT device, not_after FROM device_certificates")?;
+                for row in
+                    stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?
+                {
+                    let (device_id, not_after) = row?;
+                    cert_expiries.insert(device_id, not_after);
                 }
             }
 
@@ -583,12 +1084,15 @@ impl BrowserMap {
                     "local"
                 };
                 let grants = grants_by_device.remove(&id).unwrap_or_default();
+                let expires_at = cert_expiries.get(&id).copied();
                 devices.push(json!({
                     "id": id,
                     "name": name,
                     "enabled": enabled,
                     "admin": admin,
                     "source": source,
+                    "expiresAt": expires_at,
+                    "expiryStatus": expiry_status(expires_at, now),
                     "grants": grants,
                 }));
             }
@@ -617,6 +1121,11 @@ impl BrowserMap {
         };
         match self.devices.register_local_user(name, certificate) {
             Ok(id) => {
+                let now = OffsetDateTime::now_utc().unix_timestamp();
+                let expires_at = rustls_pemfile::certs(&mut Cursor::new(certificate))
+                    .next()
+                    .and_then(Result::ok)
+                    .and_then(|c| device::certificate_not_after(c.as_ref()));
                 crate::audit::record("operator_device_create", "enabled", Some(&id), Some(actor));
                 json_response(
                     201,
@@ -626,6 +1135,8 @@ impl BrowserMap {
                         "enabled": true,
                         "admin": false,
                         "source": "local",
+                        "expiresAt": expires_at,
+                        "expiryStatus": expiry_status(expires_at, now),
                         "grants": [],
                     }),
                 )
@@ -672,6 +1183,113 @@ impl BrowserMap {
                 match err.kind() {
                     io::ErrorKind::InvalidInput => error_response(400, "Invalid device identity."),
                     io::ErrorKind::NotFound => error_response(404, "Unknown device identity."),
+                    io::ErrorKind::PermissionDenied => error_response(409, &err.to_string()),
+                    _ => error_response(503, "Device store is temporarily unavailable."),
+                }
+            }
+        }
+    }
+
+    fn admin_bulk_device_grants(&self, request: &Request, actor: &str) -> Response {
+        let fields = match parse_json_object(&request.body, &["deviceIds", "channel", "access"]) {
+            Ok(fields) => fields,
+            Err(resp) => return resp,
+        };
+        let device_ids = match parse_device_id_list(&fields) {
+            Ok(ids) => ids,
+            Err(resp) => return resp,
+        };
+        let Some(channel_name) = fields.get("channel").and_then(Value::as_str).map(str::trim)
+        else {
+            return error_response(400, "Provide a channel name.");
+        };
+        if let Err(err) = channel::validate_name(channel_name) {
+            return error_response(400, &err.to_string());
+        }
+        let Some(access) = fields.get("access").and_then(Value::as_str).map(str::trim) else {
+            return error_response(400, "Provide access (send, receive, both, or none).");
+        };
+        if !matches!(access, "send" | "receive" | "both" | "none") {
+            return error_response(400, "access must be send, receive, both, or none.");
+        }
+        let channel_hash = device::identity(channel_name.as_bytes());
+        match channel::bulk_set(&self.devices, channel_name, &device_ids, access) {
+            Ok((outcome, updated)) => {
+                crate::audit::record(
+                    "operator_bulk_grants",
+                    outcome,
+                    Some(&channel_hash),
+                    Some(actor),
+                );
+                json_response(
+                    200,
+                    json!({
+                        "channel": channel_name,
+                        "access": access,
+                        "updatedCount": updated.len(),
+                        "deviceIds": updated,
+                    }),
+                )
+            }
+            Err(err) => {
+                crate::audit::record(
+                    "operator_bulk_grants",
+                    "rejected",
+                    Some(&channel_hash),
+                    Some(actor),
+                );
+                match err.kind() {
+                    io::ErrorKind::InvalidInput => error_response(400, &err.to_string()),
+                    io::ErrorKind::NotFound => error_response(404, &err.to_string()),
+                    io::ErrorKind::PermissionDenied => error_response(409, &err.to_string()),
+                    _ => error_response(503, "Device store is temporarily unavailable."),
+                }
+            }
+        }
+    }
+
+    fn admin_bulk_device_status(&self, request: &Request, actor: &str) -> Response {
+        let fields = match parse_json_object(&request.body, &["deviceIds", "enabled"]) {
+            Ok(fields) => fields,
+            Err(resp) => return resp,
+        };
+        let device_ids = match parse_device_id_list(&fields) {
+            Ok(ids) => ids,
+            Err(resp) => return resp,
+        };
+        let Some(enabled) = fields.get("enabled").and_then(Value::as_bool) else {
+            return error_response(400, "Provide boolean enabled.");
+        };
+        match self
+            .devices
+            .bulk_set_enabled_guarded(&device_ids, enabled, Some(actor))
+        {
+            Ok(updated) => {
+                crate::audit::record(
+                    "operator_bulk_status",
+                    if enabled { "enabled" } else { "disabled" },
+                    None,
+                    Some(actor),
+                );
+                json_response(
+                    200,
+                    json!({
+                        "enabled": enabled,
+                        "updatedCount": updated.len(),
+                        "deviceIds": updated,
+                    }),
+                )
+            }
+            Err(err) => {
+                let outcome = if err.kind() == io::ErrorKind::PermissionDenied {
+                    "self_disable_refused"
+                } else {
+                    "rejected"
+                };
+                crate::audit::record("operator_bulk_status", outcome, None, Some(actor));
+                match err.kind() {
+                    io::ErrorKind::InvalidInput => error_response(400, &err.to_string()),
+                    io::ErrorKind::NotFound => error_response(404, &err.to_string()),
                     io::ErrorKind::PermissionDenied => error_response(409, &err.to_string()),
                     _ => error_response(503, "Device store is temporarily unavailable."),
                 }
@@ -850,6 +1468,7 @@ impl BrowserMap {
             }
             let has_dir = table_exists(&db, "enrollment_directory_scopes")?;
             let has_certs = table_exists(&db, "enrolled_certificates")?;
+            let has_scope_channels = table_exists(&db, "enrollment_scope_channels")?;
             let mut dir_scopes = HashSet::<String>::new();
             if has_dir {
                 let mut stmt = db.prepare("SELECT scope FROM enrollment_directory_scopes")?;
@@ -858,7 +1477,18 @@ impl BrowserMap {
                 }
             }
             let mut issued_counts = HashMap::<String, i64>::new();
-            let mut scope_channels = HashMap::<String, Vec<String>>::new();
+            let mut scope_channels = HashMap::<String, BTreeSet<String>>::new();
+            if has_scope_channels {
+                let mut stmt = db.prepare(
+                    "SELECT scope, channel FROM enrollment_scope_channels ORDER BY scope, channel",
+                )?;
+                for row in
+                    stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+                {
+                    let (scope, ch) = row?;
+                    scope_channels.entry(scope).or_default().insert(ch);
+                }
+            }
             if has_certs {
                 let mut stmt =
                     db.prepare("SELECT scope, COUNT(*) FROM enrolled_certificates GROUP BY scope")?;
@@ -878,7 +1508,7 @@ impl BrowserMap {
                     stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
                 {
                     let (scope, ch) = row?;
-                    scope_channels.entry(scope).or_default().push(ch);
+                    scope_channels.entry(scope).or_default().insert(ch);
                 }
             }
             let now = OffsetDateTime::now_utc().unix_timestamp();
@@ -897,11 +1527,15 @@ impl BrowserMap {
                 let (name, uid, expires, enabled) = row?;
                 let directory = dir_scopes.contains(&name);
                 let issued_count = issued_counts.get(&name).copied().unwrap_or(0);
-                let channels = scope_channels.remove(&name).unwrap_or_default();
+                let channels: Vec<String> = scope_channels
+                    .remove(&name)
+                    .map(|set| set.into_iter().collect())
+                    .unwrap_or_default();
                 enrollments.push(json!({
                     "name": name,
                     "uid": uid,
                     "expiresAt": expires,
+                    "expiryStatus": expiry_status(Some(expires), now),
                     "enabled": enabled,
                     "expired": expires <= now,
                     "directory": directory,
@@ -949,36 +1583,9 @@ impl BrowserMap {
             );
         }
         let now = OffsetDateTime::now_utc().unix_timestamp();
-        let has_ttl = fields.get("ttlSeconds").is_some_and(|v| !v.is_null());
-        let has_expires = fields.get("expiresAt").is_some_and(|v| !v.is_null());
-        if has_ttl && has_expires {
-            return error_response(400, "Provide either ttlSeconds or expiresAt, not both.");
-        }
-        let expires = if has_ttl {
-            let Some(ttl) = fields.get("ttlSeconds").and_then(Value::as_i64) else {
-                return error_response(400, "ttlSeconds must be an integer.");
-            };
-            if !(MIN_ENROLLMENT_TTL_SECS..=MAX_ENROLLMENT_TTL_SECS).contains(&ttl) {
-                return error_response(
-                    400,
-                    "Enrollment lifetime must be between 60 seconds and 365 days.",
-                );
-            }
-            now.saturating_add(ttl)
-        } else if has_expires {
-            let Some(exp) = fields.get("expiresAt").and_then(Value::as_i64) else {
-                return error_response(400, "expiresAt must be a unix timestamp in seconds.");
-            };
-            let ttl = exp.saturating_sub(now);
-            if !(MIN_ENROLLMENT_TTL_SECS..=MAX_ENROLLMENT_TTL_SECS).contains(&ttl) {
-                return error_response(
-                    400,
-                    "Enrollment expiry must be between 60 seconds and 365 days from now.",
-                );
-            }
-            exp
-        } else {
-            now.saturating_add(DEFAULT_ENROLLMENT_TTL_SECS)
+        let expires = match parse_enrollment_expiry(&fields, now) {
+            Ok(exp) => exp,
+            Err(resp) => return resp,
         };
         let Ok(secret) = enrollment::generate_secret() else {
             return error_response(500, "Could not generate enrollment secret.");
@@ -1000,6 +1607,7 @@ impl BrowserMap {
                         "name": name,
                         "uid": uid,
                         "expiresAt": expires,
+                        "expiryStatus": expiry_status(Some(expires), now),
                         "enabled": true,
                         "expired": false,
                         "directory": false,
@@ -1016,6 +1624,334 @@ impl BrowserMap {
                     io::ErrorKind::AlreadyExists => error_response(409, &err.to_string()),
                     _ => error_response(503, "Device store is temporarily unavailable."),
                 }
+            }
+        }
+    }
+
+    fn admin_list_enrollment_templates(&self, actor: &str) -> Response {
+        match enrollment::list_templates(&self.devices) {
+            Ok(templates) => {
+                let items: Vec<Value> = templates
+                    .into_iter()
+                    .map(|tpl| {
+                        let channels: Vec<Value> = tpl
+                            .channels
+                            .into_iter()
+                            .map(|c| json!({ "channel": c.channel, "access": c.access }))
+                            .collect();
+                        json!({
+                            "name": tpl.name,
+                            "createdAt": tpl.created_at,
+                            "channels": channels,
+                        })
+                    })
+                    .collect();
+                crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
+                json_response(200, json!({ "templates": items }))
+            }
+            Err(_) => error_response(503, "Device store is temporarily unavailable."),
+        }
+    }
+
+    fn admin_create_enrollment_template(&self, request: &Request, actor: &str) -> Response {
+        let fields = match parse_json_object(&request.body, &["name", "channels"]) {
+            Ok(fields) => fields,
+            Err(resp) => return resp,
+        };
+        let Some(name) = fields.get("name").and_then(Value::as_str).map(str::trim) else {
+            return error_response(400, "Provide a template name.");
+        };
+        if let Err(err) = channel::validate_name(name) {
+            return error_response(400, &err.to_string());
+        }
+        let Some(channels_val) = fields.get("channels") else {
+            return error_response(400, "Provide a non-empty channels array.");
+        };
+        let channels = match parse_channel_specs(channels_val) {
+            Ok(specs) => specs,
+            Err(resp) => return resp,
+        };
+        match enrollment::create_template(&self.devices, name, &channels) {
+            Ok(tpl) => {
+                crate::audit::record(
+                    "operator_enrollment_template",
+                    "created",
+                    Some(&device::identity(tpl.name.as_bytes())),
+                    Some(actor),
+                );
+                let out_channels: Vec<Value> = tpl
+                    .channels
+                    .into_iter()
+                    .map(|c| json!({ "channel": c.channel, "access": c.access }))
+                    .collect();
+                json_response(
+                    201,
+                    json!({
+                        "name": tpl.name,
+                        "createdAt": tpl.created_at,
+                        "channels": out_channels,
+                    }),
+                )
+            }
+            Err(err) => {
+                crate::audit::record(
+                    "operator_enrollment_template",
+                    "rejected",
+                    None,
+                    Some(actor),
+                );
+                match err.kind() {
+                    io::ErrorKind::InvalidInput => error_response(400, &err.to_string()),
+                    io::ErrorKind::NotFound => error_response(404, &err.to_string()),
+                    io::ErrorKind::AlreadyExists => error_response(409, &err.to_string()),
+                    _ => error_response(503, "Device store is temporarily unavailable."),
+                }
+            }
+        }
+    }
+
+    fn admin_delete_enrollment_template(
+        &self,
+        request: &Request,
+        raw_name: &str,
+        actor: &str,
+    ) -> Response {
+        let name = match percent_decode(raw_name, false) {
+            Ok(name) => name,
+            Err(resp) => return resp,
+        };
+        if let Err(err) = channel::validate_name(&name) {
+            return error_response(400, &err.to_string());
+        }
+        if !request.body.is_empty()
+            && let Err(resp) = parse_json_object(&request.body, &[])
+        {
+            return resp;
+        }
+        let hash = device::identity(name.as_bytes());
+        match enrollment::delete_template(&self.devices, &name) {
+            Ok(()) => {
+                crate::audit::record(
+                    "operator_enrollment_template",
+                    "deleted",
+                    Some(&hash),
+                    Some(actor),
+                );
+                json_response(200, json!({ "name": name, "deleted": true }))
+            }
+            Err(err) => {
+                crate::audit::record(
+                    "operator_enrollment_template",
+                    "rejected",
+                    Some(&hash),
+                    Some(actor),
+                );
+                match err.kind() {
+                    io::ErrorKind::InvalidInput => error_response(400, &err.to_string()),
+                    io::ErrorKind::NotFound => error_response(404, &err.to_string()),
+                    _ => error_response(503, "Device store is temporarily unavailable."),
+                }
+            }
+        }
+    }
+
+    fn admin_create_enrollment_batch(&self, request: &Request, actor: &str) -> Response {
+        let fields = match parse_json_object(&request.body, &["grants", "channels", "templateName"])
+        {
+            Ok(fields) => fields,
+            Err(resp) => return resp,
+        };
+        let Some(grants_arr) = fields.get("grants").and_then(Value::as_array) else {
+            return error_response(
+                400,
+                "Provide grants as an array of 1-50 enrollment entries.",
+            );
+        };
+        if grants_arr.is_empty() || grants_arr.len() > MAX_BATCH_ENROLLMENTS {
+            return error_response(400, "Provide between 1 and 50 enrollment grants per batch.");
+        }
+        let template_name = match fields.get("templateName") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(raw)) if raw.trim().is_empty() => None,
+            Some(Value::String(raw)) => Some(raw.trim()),
+            _ => return error_response(400, "templateName must be a string."),
+        };
+        let explicit_channels = match fields.get("channels") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(val) => match parse_channel_specs(val) {
+                Ok(specs) => specs,
+                Err(resp) => return resp,
+            },
+        };
+        let now = OffsetDateTime::now_utc().unix_timestamp();
+        let mut inputs = Vec::with_capacity(grants_arr.len());
+        for entry in grants_arr {
+            let Some(obj) = entry.as_object() else {
+                return error_response(400, "Each grant entry must be a JSON object.");
+            };
+            if obj
+                .keys()
+                .any(|k| !matches!(k.as_str(), "name" | "uid" | "ttlSeconds" | "expiresAt"))
+            {
+                return error_response(400, "Unexpected field in grant entry.");
+            }
+            let Some(name) = obj.get("name").and_then(Value::as_str).map(str::trim) else {
+                return error_response(400, "Provide a name for every grant entry.");
+            };
+            if !enrollment::valid(name) {
+                return error_response(
+                    400,
+                    "Grant name must be 1-128 ASCII letters, digits, dots, underscores or hyphens.",
+                );
+            }
+            let uid = match obj.get("uid") {
+                None | Some(Value::Null) => name,
+                Some(Value::String(raw)) if raw.trim().is_empty() => name,
+                Some(Value::String(raw)) => raw.trim(),
+                _ => return error_response(400, "Client UID must be a string."),
+            };
+            if !enrollment::valid(uid) {
+                return error_response(
+                    400,
+                    "Client UID must be 1-128 ASCII letters, digits, dots, underscores or hyphens.",
+                );
+            }
+            let expires = match parse_enrollment_expiry(obj, now) {
+                Ok(exp) => exp,
+                Err(resp) => return resp,
+            };
+            inputs.push(enrollment::BatchGrantInput {
+                name: name.to_owned(),
+                uid: uid.to_owned(),
+                expires,
+            });
+        }
+        match enrollment::create_batch_grants(
+            &self.devices,
+            &inputs,
+            template_name,
+            &explicit_channels,
+        ) {
+            Ok((created, effective_channels)) => {
+                crate::audit::record("operator_enrollment_batch", "granted", None, Some(actor));
+                let channel_names: Vec<String> = effective_channels
+                    .iter()
+                    .map(|c| c.channel.clone())
+                    .collect();
+                let channels_json: Vec<Value> = effective_channels
+                    .into_iter()
+                    .map(|c| json!({ "channel": c.channel, "access": c.access }))
+                    .collect();
+                let grants_json: Vec<Value> = created
+                    .into_iter()
+                    .map(|g| {
+                        json!({
+                            "name": g.name,
+                            "uid": g.uid,
+                            "expiresAt": g.expires,
+                            "expiryStatus": expiry_status(Some(g.expires), now),
+                            "enabled": true,
+                            "expired": false,
+                            "directory": false,
+                            "issuedCount": 0,
+                            "channels": channel_names,
+                            "secret": g.secret,
+                        })
+                    })
+                    .collect();
+                json_response(
+                    201,
+                    json!({
+                        "templateName": template_name,
+                        "channels": channels_json,
+                        "grants": grants_json,
+                    }),
+                )
+            }
+            Err(err) => {
+                crate::audit::record("operator_enrollment_batch", "rejected", None, Some(actor));
+                match err.kind() {
+                    io::ErrorKind::InvalidInput => error_response(400, &err.to_string()),
+                    io::ErrorKind::NotFound => error_response(404, &err.to_string()),
+                    io::ErrorKind::AlreadyExists => error_response(409, &err.to_string()),
+                    _ => error_response(503, "Device store is temporarily unavailable."),
+                }
+            }
+        }
+    }
+
+    fn admin_generate_onboarding_package(&self, request: &Request, actor: &str) -> Response {
+        let fields =
+            match parse_json_object(&request.body, &["name", "host", "port", "enrollmentPort"]) {
+                Ok(fields) => fields,
+                Err(resp) => return resp,
+            };
+        let Some(name) = fields.get("name").and_then(Value::as_str).map(str::trim) else {
+            return error_response(400, "Provide a package name.");
+        };
+        if !device::valid_local_name(name) {
+            return error_response(
+                400,
+                "Package name must be 1-64 ASCII letters, digits, dots, underscores or hyphens.",
+            );
+        }
+        let Some(host) = fields.get("host").and_then(Value::as_str).map(str::trim) else {
+            return error_response(400, "Provide a server host.");
+        };
+        if !valid_onboarding_host(host) {
+            return error_response(400, "Provide a valid server hostname or IP address.");
+        }
+        let parse_port = |key: &str, default: u16| -> Result<u16, Response> {
+            match fields.get(key) {
+                None | Some(Value::Null) => Ok(default),
+                Some(v) => v
+                    .as_u64()
+                    .and_then(|n| u16::try_from(n).ok())
+                    .filter(|&p| p >= 1)
+                    .ok_or_else(|| {
+                        error_response(
+                            400,
+                            &format!("{key} must be an integer between 1 and 65535."),
+                        )
+                    }),
+            }
+        };
+        let port = match parse_port("port", 8089) {
+            Ok(p) => p,
+            Err(resp) => return resp,
+        };
+        let enrollment_port = match parse_port("enrollmentPort", 8443) {
+            Ok(p) => p,
+            Err(resp) => return resp,
+        };
+        let Some(ca_pem) = self.ca_pem.as_deref() else {
+            crate::audit::record("operator_enrollment_package", "rejected", None, Some(actor));
+            return error_response(
+                409,
+                "Server CA certificate is not configured for onboarding packages.",
+            );
+        };
+        match build_onboarding_zip(name, host, port, enrollment_port, ca_pem) {
+            Ok(bytes) => {
+                crate::audit::record(
+                    "operator_enrollment_package",
+                    "generated",
+                    Some(&device::identity(name.as_bytes())),
+                    Some(actor),
+                );
+                Response {
+                    status: 200,
+                    content_type: "application/zip",
+                    body: bytes,
+                    headers: vec![(
+                        "Content-Disposition",
+                        format!("attachment; filename=\"rusty-tak-{name}-onboarding.zip\""),
+                    )],
+                }
+            }
+            Err(_) => {
+                crate::audit::record("operator_enrollment_package", "failed", None, Some(actor));
+                error_response(500, "Could not generate onboarding package.")
             }
         }
     }
@@ -1796,5 +2732,141 @@ impl BrowserMap {
                 "capacity": snapshot.capacity,
             }),
         )
+    }
+
+    fn admin_export_audit(&self, request: &Request, actor: &str) -> Response {
+        let query = request.target.split_once('?').map(|(_, q)| q).unwrap_or("");
+        let params = match parse_query(query, &["format", "event", "outcome", "actor", "limit"]) {
+            Ok(params) => params,
+            Err(resp) => return resp,
+        };
+        let format = match params.get("format").map(String::as_str) {
+            Some("jsonl") => "jsonl",
+            Some("csv") => "csv",
+            _ => return error_response(400, "format must be jsonl or csv."),
+        };
+        let filter_token = |key: &str| -> Result<Option<&str>, Response> {
+            match params.get(key).map(String::as_str) {
+                None | Some("") => Ok(None),
+                Some(value) if valid_audit_token(value) => Ok(Some(value)),
+                Some(_) => Err(error_response(400, "Invalid audit filter value.")),
+            }
+        };
+        let event = match filter_token("event") {
+            Ok(v) => v,
+            Err(resp) => return resp,
+        };
+        let outcome = match filter_token("outcome") {
+            Ok(v) => v,
+            Err(resp) => return resp,
+        };
+        let actor_filter = match filter_token("actor") {
+            Ok(v) => v,
+            Err(resp) => return resp,
+        };
+        let limit = match params.get("limit").map(String::as_str) {
+            None | Some("") => crate::audit::MAX_RING_ENTRIES,
+            Some(raw) => match raw.parse::<usize>() {
+                Ok(n) if (1..=crate::audit::MAX_RING_ENTRIES).contains(&n) => n,
+                _ => {
+                    return error_response(400, "limit must be an integer between 1 and 500.");
+                }
+            },
+        };
+        let snapshot = crate::audit::recent(crate::audit::Filter {
+            event,
+            outcome,
+            actor: actor_filter,
+            limit,
+        });
+        crate::audit::record_stderr_only("operator_audit_export", "allowed", None, Some(actor));
+        if format == "jsonl" {
+            let mut body = String::new();
+            for entry in &snapshot.entries {
+                let ts_ms = i64::try_from(entry.timestamp_ms).unwrap_or(0);
+                let line = json!({
+                    "seq": entry.seq,
+                    "timestampMs": entry.timestamp_ms,
+                    "timestamp": crate::shared_point::zulu(ts_ms),
+                    "event": entry.event,
+                    "outcome": entry.outcome,
+                    "actor": entry.actor,
+                    "identity": entry.identity,
+                    "session": entry.session,
+                });
+                body.push_str(&line.to_string());
+                body.push('\n');
+            }
+            Response {
+                status: 200,
+                content_type: "application/x-ndjson; charset=utf-8",
+                body: body.into_bytes(),
+                headers: vec![(
+                    "Content-Disposition",
+                    "attachment; filename=\"rusty-tak-audit.jsonl\"".into(),
+                )],
+            }
+        } else {
+            let mut body =
+                String::from("seq,timestamp_ms,timestamp,event,outcome,actor,identity,session\r\n");
+            for entry in &snapshot.entries {
+                let ts_ms = i64::try_from(entry.timestamp_ms).unwrap_or(0);
+                let ts = crate::shared_point::zulu(ts_ms);
+                body.push_str(&format!(
+                    "{},{},{},{},{},{},{},{}\r\n",
+                    entry.seq,
+                    entry.timestamp_ms,
+                    csv_cell(&ts),
+                    csv_cell(entry.event),
+                    csv_cell(entry.outcome),
+                    csv_cell(entry.actor),
+                    csv_cell(&entry.identity),
+                    csv_cell(&entry.session),
+                ));
+            }
+            Response {
+                status: 200,
+                content_type: "text/csv; charset=utf-8",
+                body: body.into_bytes(),
+                headers: vec![(
+                    "Content-Disposition",
+                    "attachment; filename=\"rusty-tak-audit.csv\"".into(),
+                )],
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn csv_cell_neutralizes_formula_injection_and_escapes_quotes() {
+        assert_eq!(csv_cell("plain"), "plain");
+        assert_eq!(csv_cell("=cmd|' /C calc'!A0"), "\"'=cmd|' /C calc'!A0\"");
+        assert_eq!(csv_cell("+1+1"), "\"'+1+1\"");
+        assert_eq!(csv_cell("-1+1"), "\"'-1+1\"");
+        assert_eq!(csv_cell("@SUM(1+1)"), "\"'@SUM(1+1)\"");
+        assert_eq!(csv_cell("\t=1"), "\"'\t=1\"");
+        assert_eq!(csv_cell("\r=1"), "\"'\r=1\"");
+        assert_eq!(
+            csv_cell("  =HYPERLINK(\"x\")"),
+            "\"'  =HYPERLINK(\"\"x\"\")\""
+        );
+        assert_eq!(csv_cell("a,b\"c"), "\"a,b\"\"c\"");
+    }
+
+    #[test]
+    fn expiry_status_classifies_all_tiers() {
+        let now = 1_700_000_000;
+        assert_eq!(expiry_status(None, now), "unknown");
+        assert_eq!(expiry_status(Some(now - 1), now), "expired");
+        assert_eq!(expiry_status(Some(now), now), "expired");
+        assert_eq!(expiry_status(Some(now + 3600), now), "within_24h");
+        assert_eq!(expiry_status(Some(now + 86_400), now), "within_24h");
+        assert_eq!(expiry_status(Some(now + 86_401), now), "within_7d");
+        assert_eq!(expiry_status(Some(now + 7 * 86_400), now), "within_7d");
+        assert_eq!(expiry_status(Some(now + 7 * 86_400 + 1), now), "ok");
     }
 }
