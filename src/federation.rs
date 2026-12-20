@@ -101,16 +101,23 @@ pub struct TelemetrySnapshot {
     pub last_activity_at_ms: Option<i64>,
 }
 
+#[derive(Default)]
+struct TelemetryInner {
+    active_links: usize,
+    snapshot: TelemetrySnapshot,
+}
+
 /// Thread-safe handle to federation configuration and live peer link state.
 #[derive(Clone, Default)]
-pub struct Telemetry(Arc<Mutex<TelemetrySnapshot>>);
+pub struct Telemetry(Arc<Mutex<TelemetryInner>>);
 
 pub(crate) struct LinkGuard(Telemetry);
 
 impl Drop for LinkGuard {
     fn drop(&mut self) {
         let mut guard = self.0.0.lock().unwrap_or_else(|e| e.into_inner());
-        guard.connected = false;
+        guard.active_links = guard.active_links.saturating_sub(1);
+        guard.snapshot.connected = guard.active_links > 0;
     }
 }
 
@@ -121,38 +128,45 @@ impl Telemetry {
         peer: &Peer,
         hostname: String,
     ) -> Self {
-        Self(Arc::new(Mutex::new(TelemetrySnapshot {
-            configured: true,
-            transport: Some("xml"),
-            bind_addr: Some(bind_addr.to_string()),
-            connect_addr: connect.map(|a| a.to_string()),
-            peer_identity: Some(peer.identity.clone()),
-            channel: Some(peer.channel.clone()),
-            hostname: Some(hostname),
-            connected: false,
-            last_activity_at_ms: None,
+        Self(Arc::new(Mutex::new(TelemetryInner {
+            active_links: 0,
+            snapshot: TelemetrySnapshot {
+                configured: true,
+                transport: Some("xml"),
+                bind_addr: Some(bind_addr.to_string()),
+                connect_addr: connect.map(|a| a.to_string()),
+                peer_identity: Some(peer.identity.clone()),
+                channel: Some(peer.channel.clone()),
+                hostname: Some(hostname),
+                connected: false,
+                last_activity_at_ms: None,
+            },
         })))
     }
 
     fn set_transport(&self, transport: &'static str) {
         let mut guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        guard.transport = Some(transport);
+        guard.snapshot.transport = Some(transport);
     }
 
     pub(crate) fn connect(&self) -> LinkGuard {
         let mut guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        guard.connected = true;
-        guard.last_activity_at_ms = Some(crate::shared_point::now_ms());
+        guard.active_links = guard.active_links.saturating_add(1);
+        guard.snapshot.connected = guard.active_links > 0;
+        guard.snapshot.last_activity_at_ms = Some(crate::shared_point::now_ms());
         LinkGuard(self.clone())
     }
 
     pub(crate) fn record_activity(&self) {
         let mut guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        guard.last_activity_at_ms = Some(crate::shared_point::now_ms());
+        guard.snapshot.last_activity_at_ms = Some(crate::shared_point::now_ms());
     }
 
     pub fn snapshot(&self) -> TelemetrySnapshot {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        let guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut snap = guard.snapshot.clone();
+        snap.connected = guard.active_links > 0;
+        snap
     }
 }
 
@@ -258,4 +272,46 @@ pub(crate) fn connect(
         .ok_or_else(|| io::Error::other("missing federation server certificate"))?
         .to_vec();
     Ok((Stream::Client(stream), identity))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn overlapping_link_guards_keep_connected_until_last_drops() {
+        let peer = Peer::new(
+            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".into(),
+            "ops".into(),
+        )
+        .unwrap();
+        let telemetry = Telemetry::configured(
+            "127.0.0.1:9000".parse().unwrap(),
+            None,
+            &peer,
+            "localhost".into(),
+        );
+        assert!(!telemetry.snapshot().connected);
+
+        let first = telemetry.connect();
+        assert!(telemetry.snapshot().connected);
+        assert!(telemetry.snapshot().last_activity_at_ms.is_some());
+
+        // Simulate a fast peer reconnect acquiring a new LinkGuard before the
+        // exiting session drops its old LinkGuard.
+        let second = telemetry.connect();
+        assert!(telemetry.snapshot().connected);
+
+        drop(first);
+        assert!(
+            telemetry.snapshot().connected,
+            "dropping the exiting session guard must not clear connected while the new link is active"
+        );
+
+        drop(second);
+        assert!(
+            !telemetry.snapshot().connected,
+            "connected must return to false once the last active link guard drops"
+        );
+    }
 }

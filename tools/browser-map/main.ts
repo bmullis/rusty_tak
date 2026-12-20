@@ -1949,7 +1949,10 @@ const Interface = Html.component({
         liveTracks: value.tracks,
         playbackCursorMs: $.model.playbackCursorMs
       }))
-      if (becameLive) update = update.run(LoadChat.make({})).run(LoadVideos.make({}))
+      if (becameLive) {
+        update = update.run(LoadChat.make({}))
+        if (videoConfigured) update = update.run(LoadVideos.make({}))
+      }
       if (lostAdmin) update = update.run(SetMapVisibility.make({ hidden: false }))
       return (!keepDraft && $.model.draft) || (!canPlace && $.model.placement !== null)
         ? update.run(PreviewPoint.make({ draft: null })) : update
@@ -2540,7 +2543,8 @@ const Interface = Html.component({
       .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false })),
     ChatTick: ($) => {
       if ($.model.workspace !== "map" || $.model.status !== "live") return $.model
-      return $.evolve({}).run(LoadChat.make({})).run(LoadVideos.make({}))
+      const next = $.evolve({}).run(LoadChat.make({}))
+      return $.model.videoConfigured ? next.run(LoadVideos.make({})) : next
     },
     ChatLoaded: ($, { snapshot }) => {
       const sendChannels = snapshot.sendChannels
@@ -2598,7 +2602,7 @@ const Interface = Html.component({
         previewVideoUid: previewStillValid ? $.model.previewVideoUid : null
       })
     },
-    VideosLoadFailed: ($) => $.model,
+    VideosLoadFailed: ($) => $.evolve({ videoFeeds: [], previewVideoUid: null }),
     ClickedCopyVideoUrl: ($, { alias, url }) => $.evolve({}).run(CopyVideoUrl.make({ alias, url })),
     CopiedVideoUrlDone: ($, { alias, url, ok }) => $.evolve({
       toast: ok ? `Copied stream URL for ${alias}.` : `Clipboard unavailable. URL: ${url}`
