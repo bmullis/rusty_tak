@@ -11,6 +11,9 @@ importers:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82
         version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82(effect@4.2.1)
+      '@mil-std-icons/core':
+        specifier: 0.1.0
+        version: 0.1.0
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -61,6 +64,10 @@ packages:
 
   '@maplibre/vt-pbf@4.3.3':
     resolution: {integrity: sha512-dEe5XUd64RQbxNxy2OzIkJnwNDWjVmSXjCd0A7zLirm7QJ/WWbmtDFIkfsiM4yt1cplqzG6oSivRYeWx1SM1yg==}
+
+  '@mil-std-icons/core@0.1.0':
+    resolution: {integrity: sha512-znEiOt+fxFLNMiFaJqo+4YmDD8muBuJpr8HEVShI8C042By9Au/TXGHXiB9jLZ5dl+2Q5b4hAZ+uxaosRNWQ+w==}
+    engines: {node: '>=20'}
 
   '@oxc-project/types@0.162.0':
     resolution: {integrity: sha512-SVukuGasuFVkkizEZzNKauDslMfxkN7zxH/62XF81EBwOutSbuiR+ZfhUNB5ub3qPou2Wdr0Pho2Q5fGal2hLQ==}
@@ -575,6 +582,8 @@ snapshots:
       '@mapbox/point-geometry': 1.1.0
       '@types/geojson': 7946.0.16
       pbf: 5.2.1
+
+  '@mil-std-icons/core@0.1.0': {}
 
   '@oxc-project/types@0.162.0': {}
 

@@ -1,11 +1,40 @@
 /**
- * Zero-dependency pluggable tactical symbology seam (ADR-0003 / RT-36).
+ * Pluggable tactical symbology seam (ADR-0003 / RT-36).
  *
  * All map markers, list rows, and inspector previews render CoT tracks through
- * `renderCotSymbol(cotType, options)` so a future MIL-STD-2525D/E TypeScript/SVG
- * library can be plugged in behind `CotSymbolRenderer` without refactoring map
- * state or marker lifecycle.
+ * `renderCotSymbol(cotType, options)`. By default, `@mil-std-icons/core@0.1.0`
+ * renders MIL-STD-2525D/E & APP-6D/E SVG symbols in the `low-light` theme via
+ * safe DOM construction (zero `innerHTML`), falling back cleanly to the
+ * built-in zero-dependency renderer for unmapped or non-standard CoT types.
  */
+
+import {
+  ALLOWED_SVG_TAGS,
+  createSymbolRegistry,
+  describeSidc,
+  renderSymbol
+} from "@mil-std-icons/core"
+import type {
+  IconRegistry,
+  SvgChildNode,
+  SvgDocument,
+  SvgTagName,
+  ThemeName,
+  ViewBox
+} from "@mil-std-icons/core"
+import {
+  cotToSidc,
+  getCotTacticalMarker,
+  parseCotType,
+  renderCotSymbol as renderMilStdCotSymbol
+} from "@mil-std-icons/core/cot"
+import { airSymbolSet } from "@mil-std-icons/core/sets/air"
+import { airMissileSymbolSet } from "@mil-std-icons/core/sets/air-missile"
+import { landEquipmentSymbolSet } from "@mil-std-icons/core/sets/land-equipment"
+import { landInstallationsSymbolSet } from "@mil-std-icons/core/sets/land-installations"
+import { landUnitSymbolSet } from "@mil-std-icons/core/sets/land-unit"
+import { seaSubsurfaceSymbolSet } from "@mil-std-icons/core/sets/sea-subsurface"
+import { seaSurfaceSymbolSet } from "@mil-std-icons/core/sets/sea-surface"
 
 export type CotAffiliation = "friendly" | "hostile" | "neutral" | "unknown" | "other"
 export type CotDomain = "air" | "ground" | "sea" | "subsurface" | "unit" | "other"
@@ -24,7 +53,27 @@ export interface CotSymbolRenderer {
   describe?(cotType: string, options?: CotSymbolOptions): string
 }
 
+export interface MilStdCotRendererOptions {
+  readonly theme?: ThemeName | undefined
+  readonly registry?: IconRegistry | undefined
+}
+
 const SVG_NS = "http://www.w3.org/2000/svg"
+const ALLOWED_SVG_TAG_SET: ReadonlySet<string> = new Set<SvgTagName>(ALLOWED_SVG_TAGS)
+
+const TAK_SYMBOL_SETS = [
+  airSymbolSet,
+  airMissileSymbolSet,
+  landUnitSymbolSet,
+  landEquipmentSymbolSet,
+  landInstallationsSymbolSet,
+  seaSurfaceSymbolSet,
+  seaSubsurfaceSymbolSet
+] as const
+
+const TAK_SYMBOL_REGISTRY: IconRegistry = createSymbolRegistry(TAK_SYMBOL_SETS)
+
+export const MIL_STD_THEME: ThemeName = "low-light"
 
 export const AFFILIATION_COLORS: Record<CotAffiliation, string> = {
   friendly: "#4ea1ff",
@@ -198,6 +247,15 @@ function createDomainElements(doc: Document, domain: CotDomain, color: string, s
   }
 }
 
+function buildSymbolClassName(
+  affiliation: CotAffiliation,
+  domain: CotDomain,
+  stale: boolean,
+  selected: boolean
+): string {
+  return `cot-symbol cot-symbol-svg cot-aff-${affiliation} cot-dom-${domain}${stale ? " cot-stale is-stale" : ""}${selected ? " cot-selected is-selected" : ""}`
+}
+
 export const defaultCotSymbolRenderer: CotSymbolRenderer = {
   describe: describeCotSymbol,
   render(cotType: string, options?: CotSymbolOptions): SVGSVGElement {
@@ -219,10 +277,14 @@ export const defaultCotSymbolRenderer: CotSymbolRenderer = {
       viewBox: "0 0 32 32",
       width: String(size),
       height: String(size),
-      class: `cot-symbol cot-aff-${affiliation} cot-dom-${domain}${stale ? " cot-stale" : ""}${selected ? " cot-selected" : ""}`,
+      preserveAspectRatio: "xMidYMid meet",
+      class: buildSymbolClassName(affiliation, domain, stale, selected),
       "data-affiliation": affiliation,
       "data-domain": domain,
-      "data-stale": stale ? "true" : "false"
+      "data-cot-affiliation": affiliation,
+      "data-cot-domain": domain,
+      "data-stale": stale ? "true" : "false",
+      "data-renderer": "fallback"
     })
     if (decorative) {
       svg.setAttribute("aria-hidden", "true")
@@ -269,6 +331,266 @@ export const defaultCotSymbolRenderer: CotSymbolRenderer = {
   }
 }
 
+function formatMilStdLabel(base: string, options?: CotSymbolOptions): string {
+  const parts = [base.trim()]
+  if (options?.label?.trim()) parts.push(`(${options.label.trim()})`)
+  if (options?.stale) parts.push("stale")
+  return parts.join(" ")
+}
+
+function appendAstChild(
+  doc: Document,
+  parent: Element,
+  node: SvgChildNode,
+  stale: boolean,
+  decorative: boolean
+): void {
+  if (node.kind === "text") {
+    if (typeof doc.createTextNode === "function") {
+      parent.appendChild(doc.createTextNode(node.text))
+    } else {
+      parent.textContent = (parent.textContent ?? "") + node.text
+    }
+    return
+  }
+
+  if (decorative && node.tag === "title") {
+    return
+  }
+
+  if (!ALLOWED_SVG_TAG_SET.has(node.tag)) {
+    return
+  }
+
+  const el = doc.createElementNS(SVG_NS, node.tag)
+  let layer: string | undefined
+  if (node.attrs) {
+    for (const [key, value] of Object.entries(node.attrs)) {
+      if (value === undefined || value === false) continue
+      if (key.toLowerCase().startsWith("on")) continue
+      const strValue = value === true ? "" : String(value)
+      if (key === "data-layer") layer = strValue
+      el.setAttribute(key, strValue)
+    }
+  }
+
+  if (stale) {
+    if (layer === "frame" || layer === "frame-stroke") {
+      el.setAttribute("stroke-dasharray", "12 8")
+    }
+    if (layer === "frame" || layer === "frame-fill") {
+      el.setAttribute("fill-opacity", "0.72")
+    }
+  }
+
+  if (node.children) {
+    for (const child of node.children) {
+      appendAstChild(doc, el, child, stale, decorative)
+    }
+  }
+
+  parent.appendChild(el)
+}
+
+function buildSvgFromMilStdAst(
+  doc: Document,
+  ast: SvgDocument,
+  viewBox: ViewBox,
+  meta: {
+    readonly size: number
+    readonly affiliation: CotAffiliation
+    readonly domain: CotDomain
+    readonly stale: boolean
+    readonly selected: boolean
+    readonly decorative: boolean
+    readonly description: string
+    readonly theme: ThemeName
+    readonly sidc?: string | undefined
+    readonly markerCode?: string | undefined
+  }
+): SVGSVGElement {
+  const svg = doc.createElementNS(SVG_NS, "svg")
+  const viewBoxStr = typeof ast.attrs?.viewBox === "string"
+    ? ast.attrs.viewBox
+    : `${viewBox.minX} ${viewBox.minY} ${viewBox.width} ${viewBox.height}`
+
+  const rootAttrs: Record<string, string> = {
+    viewBox: viewBoxStr,
+    width: String(meta.size),
+    height: String(meta.size),
+    preserveAspectRatio: "xMidYMid meet",
+    class: buildSymbolClassName(meta.affiliation, meta.domain, meta.stale, meta.selected),
+    "data-affiliation": meta.affiliation,
+    "data-domain": meta.domain,
+    "data-cot-affiliation": meta.affiliation,
+    "data-cot-domain": meta.domain,
+    "data-stale": meta.stale ? "true" : "false",
+    "data-renderer": "mil-std-icons",
+    "data-theme": meta.theme
+  }
+  if (meta.sidc) {
+    rootAttrs["data-sidc"] = meta.sidc
+  }
+  if (meta.markerCode) {
+    rootAttrs["data-marker-code"] = meta.markerCode
+  }
+  setAttrs(svg, rootAttrs)
+
+  if (meta.decorative) {
+    svg.setAttribute("aria-hidden", "true")
+  } else {
+    svg.setAttribute("role", "img")
+    svg.setAttribute("aria-label", meta.description)
+  }
+
+  if (meta.selected) {
+    const inset = 3
+    const ring = doc.createElementNS(SVG_NS, "rect")
+    setAttrs(ring, {
+      x: String(viewBox.minX + inset),
+      y: String(viewBox.minY + inset),
+      width: String(Math.max(1, viewBox.width - inset * 2)),
+      height: String(Math.max(1, viewBox.height - inset * 2)),
+      fill: "none",
+      stroke: "#dedee4",
+      "stroke-width": "5",
+      "stroke-opacity": "0.9",
+      "data-layer": "selection-ring"
+    })
+    svg.appendChild(ring)
+  }
+
+  if (ast.children) {
+    for (const child of ast.children) {
+      if (!meta.decorative && child.kind === "element" && child.tag === "title") {
+        const title = doc.createElementNS(SVG_NS, "title")
+        appendAstChild(doc, title, { kind: "text", text: meta.description }, false, false)
+        svg.appendChild(title)
+        continue
+      }
+      appendAstChild(doc, svg, child, meta.stale, meta.decorative)
+    }
+  }
+
+  if (meta.stale) {
+    const badgeSize = Math.max(20, Math.round(Math.min(viewBox.width, viewBox.height) * 0.17))
+    const badge = doc.createElementNS(SVG_NS, "rect")
+    setAttrs(badge, {
+      x: String(viewBox.minX + viewBox.width - badgeSize - 3),
+      y: String(viewBox.minY + 3),
+      width: String(badgeSize),
+      height: String(badgeSize),
+      fill: "#e4c18b",
+      stroke: "#101012",
+      "stroke-width": "4",
+      "data-layer": "stale-badge"
+    })
+    svg.appendChild(badge)
+  }
+
+  return svg
+}
+
+export function createMilStdCotRenderer(
+  fallback: CotSymbolRenderer = defaultCotSymbolRenderer,
+  config?: MilStdCotRendererOptions
+): CotSymbolRenderer {
+  const theme = config?.theme ?? MIL_STD_THEME
+  const registry = config?.registry ?? TAK_SYMBOL_REGISTRY
+
+  function describe(cotType: string, options?: CotSymbolOptions): string {
+    try {
+      const bridge = cotToSidc(cotType)
+      if (bridge.ok) {
+        const base = describeSidc(bridge.parsed, {
+          entityNameResolver: (symbolSet, entityCode) => registry.getEntityName(symbolSet, entityCode)
+        })
+        return formatMilStdLabel(base, options)
+      }
+      const parsed = parseCotType(cotType)
+      if (parsed.ok && parsed.value.kind === "non-atom") {
+        const marker = getCotTacticalMarker(parsed.value.normalized)
+        if (marker) {
+          return formatMilStdLabel(marker.name, options)
+        }
+      }
+    } catch {
+      // Fall through to built-in fallback description.
+    }
+    return fallback.describe ? fallback.describe(cotType, options) : describeCotSymbol(cotType, options)
+  }
+
+  function render(cotType: string, options?: CotSymbolOptions): SVGSVGElement {
+    const doc = options?.document ?? globalThis.document
+    if (!doc) {
+      throw new Error("renderCotSymbol requires a DOM Document")
+    }
+    const size = options?.size ?? 24
+    const stale = Boolean(options?.stale)
+    const selected = Boolean(options?.selected)
+    const decorative = Boolean(options?.decorative)
+    const affiliation = classifyCotAffiliation(cotType)
+    const domain = classifyCotDomain(cotType)
+
+    try {
+      const bridge = cotToSidc(cotType)
+      if (bridge.ok) {
+        const rendered = renderSymbol(bridge.parsed, {
+          size,
+          theme,
+          detail: "auto",
+          registry
+        })
+        const description = formatMilStdLabel(rendered.ariaLabel, options)
+        return buildSvgFromMilStdAst(doc, rendered.ast, rendered.viewBox, {
+          size,
+          affiliation,
+          domain,
+          stale,
+          selected,
+          decorative,
+          description,
+          theme,
+          sidc: bridge.sidc
+        })
+      }
+
+      const parsed = parseCotType(cotType)
+      if (parsed.ok && parsed.value.kind === "non-atom") {
+        const marker = getCotTacticalMarker(parsed.value.normalized)
+        if (marker) {
+          const rendered = renderMilStdCotSymbol(parsed.value.normalized, {
+            size,
+            theme,
+            detail: "auto",
+            registry
+          })
+          const description = formatMilStdLabel(rendered.ariaLabel, options)
+          return buildSvgFromMilStdAst(doc, rendered.ast, rendered.viewBox, {
+            size,
+            affiliation,
+            domain,
+            stale,
+            selected,
+            decorative,
+            description,
+            theme,
+            markerCode: marker.code
+          })
+        }
+      }
+    } catch {
+      // Fall back safely to the built-in renderer on any unexpected error.
+    }
+
+    return fallback.render(cotType, options)
+  }
+
+  return { describe, render }
+}
+
+export const milStdCotSymbolRenderer: CotSymbolRenderer = createMilStdCotRenderer(defaultCotSymbolRenderer)
+
 let activeRenderer: CotSymbolRenderer = defaultCotSymbolRenderer
 
 export function setCotSymbolRenderer(renderer: CotSymbolRenderer): void {
@@ -282,3 +604,5 @@ export function getCotSymbolRenderer(): CotSymbolRenderer {
 export function renderCotSymbol(cotType: string, options?: CotSymbolOptions): SVGSVGElement {
   return activeRenderer.render(cotType, options)
 }
+
+setCotSymbolRenderer(milStdCotSymbolRenderer)

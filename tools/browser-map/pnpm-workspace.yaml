@@ -1,2 +1,3 @@
 minimumReleaseAgeExclude:
   - maplibre-gl@6.22.0
+  - '@mil-std-icons/core@0.1.0'

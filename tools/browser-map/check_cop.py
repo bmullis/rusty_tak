@@ -118,12 +118,12 @@ def run_cop_checks(scenario, channel):
     snapshot = json.loads(raw)
     assert snapshot["channels"] == ["ops", "recon"], snapshot["channels"]
     by_label = {t["label"]: t for t in snapshot["tracks"]}
-    assert by_label["ALPHA-AIR"]["cotType"] == "a-f-A-M-F", by_label["ALPHA-AIR"]
-    assert by_label["ALPHA-AIR"]["channels"] == ["ops"], by_label["ALPHA-AIR"]
-    assert by_label["BANDIT-1"]["cotType"] == "a-h-G-U-C", by_label["BANDIT-1"]
-    assert by_label["CIV-SHIP"]["cotType"] == "a-n-S-X", by_label["CIV-SHIP"]
+    assert by_label["ALPHA-INF"]["cotType"] == "a-f-G-U-C-I", by_label["ALPHA-INF"]
+    assert by_label["ALPHA-INF"]["channels"] == ["ops"], by_label["ALPHA-INF"]
+    assert by_label["BANDIT-UAV"]["cotType"] == "a-h-A-M-F-Q", by_label["BANDIT-UAV"]
+    assert by_label["CIV-SHIP"]["cotType"] == "a-n-S", by_label["CIV-SHIP"]
     assert by_label["CIV-SHIP"]["channels"] == ["recon"], by_label["CIV-SHIP"]
-    assert by_label["BOGEY-1"]["cotType"] == "a-u-U-S", by_label["BOGEY-1"]
+    assert by_label["BOGEY-1"]["cotType"] == "a-u-G", by_label["BOGEY-1"]
     assert by_label["STALE-UNIT"]["current"] is False, by_label["STALE-UNIT"]
     assert all("secret" not in t["channels"] for t in snapshot["tracks"])
 
@@ -156,17 +156,26 @@ def run_cop_checks(scenario, channel):
         zulu_text = zulu.inner_text().strip()
         assert re.fullmatch(r"\d{6}Z [A-Z]{3} \d{2}", zulu_text), f"Unexpected Zulu DTG: {zulu_text}"
 
-        # 2. Pluggable affiliation SVG symbology across a-f, a-h, a-n, a-u & stale
-        for aff, domain in (
-            ("friendly", "air"),
-            ("hostile", "unit"),
-            ("neutral", "sea"),
-            ("unknown", "subsurface"),
+        # 2. Pluggable @mil-std-icons/core MIL-STD-2525 SVG symbology across a-f-G-U-C-I, a-h-A-M-F-Q, a-n-S, a-u-G & stale
+        for aff, domain, sidc, label_fragment in (
+            ("friendly", "unit", "10031000001211000000", "Friendly Infantry Unit"),
+            ("hostile", "air", "10060100001103000000", "Hostile Unmanned Aircraft"),
+            ("neutral", "sea", "10043000000000000000", "Neutral Sea Surface Track"),
+            ("unknown", "ground", "10011000000000000000", "Unknown Land Unit"),
         ):
-            marker_svg = page.locator(f'.track-marker svg[data-affiliation="{aff}"][data-domain="{domain}"]')
+            marker_svg = page.locator(
+                f'.track-marker svg.cot-symbol-svg[data-renderer="mil-std-icons"]'
+                f'[data-theme="low-light"][data-sidc="{sidc}"]'
+                f'[data-affiliation="{aff}"][data-domain="{domain}"]'
+                f'[data-cot-affiliation="{aff}"][data-cot-domain="{domain}"]'
+            )
             expect(marker_svg).to_have_count(1)
-        expect(page.locator('.track-marker svg[data-stale="true"]')).to_have_count(1)
-        expect(page.locator(".track-row svg.cot-symbol")).to_have_count(5)
+            box = marker_svg.bounding_box()
+            assert box and box["width"] > 0 and box["height"] > 0, f"Empty SVG box for {aff}/{domain}: {box}"
+            marker_btn = page.locator(f'.track-marker[aria-label*="{label_fragment}"]')
+            expect(marker_btn).to_have_count(1)
+        expect(page.locator('.track-marker svg.cot-symbol-svg.is-stale[data-stale="true"][data-renderer="mil-std-icons"]')).to_have_count(1)
+        expect(page.locator('.track-row svg.cot-symbol.cot-symbol-svg[data-renderer="mil-std-icons"]')).to_have_count(5)
 
         # 3. COP Summary counts (F 2, H 1, N 1, U 1, Stale 1)
         expect(page.locator('.workspace-rail [data-cop-count="friendly"]')).to_contain_text("F 2")
@@ -191,7 +200,7 @@ def run_cop_checks(scenario, channel):
         aff_select.select_option("hostile")
         expect(page.locator(".track-row")).to_have_count(1)
         expect(page.locator(".track-marker")).to_have_count(1)
-        expect(page.locator(".track-row")).to_contain_text("BANDIT-1")
+        expect(page.locator(".track-row")).to_contain_text("BANDIT-UAV")
 
         aff_select.select_option("all")
         fresh_select.select_option("stale")
@@ -215,13 +224,13 @@ def run_cop_checks(scenario, channel):
         hud_btn.click()
         expect(page.locator(".toast")).to_contain_text(f"Copied MGRS {hud_mgrs}.")
 
-        # Track inspector MGRS (ALPHA-AIR at 35.003, -109.992 -> 12S WD 91979 73839)
-        page.locator(".track-row", has_text="ALPHA-AIR").click()
+        # Track inspector MGRS (ALPHA-INF at 35.003, -109.992 -> 12S WD 91979 73839)
+        page.locator(".track-row", has_text="ALPHA-INF").click()
         track_inspector = page.get_by_role("region", name="Selected track")
         expect(track_inspector).to_be_visible()
         expect(track_inspector).to_contain_text("12S WD 91979 73839")
-        expect(track_inspector).to_contain_text("Friendly · Air")
-        expect(track_inspector).to_contain_text("a-f-A-M-F")
+        expect(track_inspector).to_contain_text("Friendly · Unit")
+        expect(track_inspector).to_contain_text("a-f-G-U-C-I")
         assert_min_target_height(track_inspector.locator(".inspector-copy-btn"), "desktop inspector Copy MGRS button")
         expect(track_inspector.get_by_role("button", name="Measure from here")).to_be_visible()
 
@@ -364,10 +373,10 @@ def main():
             emergency_max_age_secs=3600,
         )
         try:
-            publish_track(scenario, "ops-sender", "ALPHA-AIR", uid="cop-f-air", cot_type="a-f-A-M-F", lat=35.003, lon=-109.992)
-            publish_track(scenario, "ops-sender", "BANDIT-1", uid="cop-h-unit", cot_type="a-h-G-U-C", lat=35.015, lon=-109.980)
-            publish_track(scenario, "recon-sender", "CIV-SHIP", uid="cop-n-sea", cot_type="a-n-S-X", lat=34.990, lon=-110.010)
-            publish_track(scenario, "recon-sender", "BOGEY-1", uid="cop-u-sub", cot_type="a-u-U-S", lat=35.020, lon=-110.005)
+            publish_track(scenario, "ops-sender", "ALPHA-INF", uid="cop-f-inf", cot_type="a-f-G-U-C-I", lat=35.003, lon=-109.992)
+            publish_track(scenario, "ops-sender", "BANDIT-UAV", uid="cop-h-uav", cot_type="a-h-A-M-F-Q", lat=35.015, lon=-109.980)
+            publish_track(scenario, "recon-sender", "CIV-SHIP", uid="cop-n-sea", cot_type="a-n-S", lat=34.990, lon=-110.010)
+            publish_track(scenario, "recon-sender", "BOGEY-1", uid="cop-u-gnd", cot_type="a-u-G", lat=35.020, lon=-110.005)
             publish_track(scenario, "ops-sender", "STALE-UNIT", uid="cop-stale", cot_type="a-f-G", lat=35.008, lon=-109.970, stale_seconds=2)
             publish_emergency(scenario, "ops-sender", "cop-sos-1", callsign="SOS-ALPHA", emergency_type="911 Alert", lat=35.010, lon=-109.990)
 

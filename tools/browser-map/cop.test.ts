@@ -14,11 +14,15 @@ import {
 import { computePlaybackFrame } from "./playback.ts"
 import { formatRetentionSummary, isSameOriginBrowserPlayable } from "./video_preview.ts"
 import {
+  AFFILIATION_COLORS,
+  MIL_STD_THEME,
   classifyCotAffiliation,
   classifyCotDomain,
+  createMilStdCotRenderer,
   defaultCotSymbolRenderer,
   describeCotSymbol,
   getCotSymbolRenderer,
+  milStdCotSymbolRenderer,
   renderCotSymbol,
   setCotSymbolRenderer
 } from "./cot_symbol.ts"
@@ -128,6 +132,56 @@ describe("distanceAndBearing & measurePolyline", () => {
 })
 
 describe("cot_symbol classification & pluggable renderer", () => {
+  type FakeNode = FakeElement | { readonly nodeType: 3; readonly textContent: string }
+  interface FakeElement {
+    readonly nodeType: 1
+    readonly tagName: string
+    readonly attrs: Map<string, string>
+    readonly children: FakeNode[]
+    textContent: string
+    setAttribute(k: string, v: string): void
+    getAttribute(k: string): string | null
+    appendChild(child: FakeNode): FakeNode
+  }
+
+  function makeFakeDocument() {
+    const makeEl = (tag: string): FakeElement => {
+      const attrs = new Map<string, string>()
+      const children: FakeNode[] = []
+      return {
+        nodeType: 1,
+        tagName: tag,
+        attrs,
+        children,
+        textContent: "",
+        setAttribute(k: string, v: string) { attrs.set(k, v) },
+        getAttribute(k: string) { return attrs.get(k) ?? null },
+        appendChild(child: FakeNode) { children.push(child); return child }
+      }
+    }
+    const doc = {
+      createElementNS(ns: string, tag: string) {
+        assert.equal(ns, "http://www.w3.org/2000/svg")
+        return makeEl(tag)
+      },
+      createTextNode(text: string) {
+        return { nodeType: 3 as const, textContent: text }
+      }
+    } as unknown as Document
+    return { doc }
+  }
+
+  function findElements(root: FakeElement, predicate: (el: FakeElement) => boolean): FakeElement[] {
+    const out: FakeElement[] = []
+    if (predicate(root)) out.push(root)
+    for (const child of root.children) {
+      if (child.nodeType === 1) {
+        out.push(...findElements(child, predicate))
+      }
+    }
+    return out
+  }
+
   it("classifies CoT affiliations and domains", () => {
     assert.equal(classifyCotAffiliation("a-f-G-U-C"), "friendly")
     assert.equal(classifyCotAffiliation("a-h-A-M-F"), "hostile")
@@ -145,48 +199,158 @@ describe("cot_symbol classification & pluggable renderer", () => {
     assert.equal(classifyCotDomain("a-h-U-S"), "subsurface")
     assert.equal(classifyCotDomain("a-u-X"), "other")
     assert.equal(classifyCotDomain("b-m-p-s-m"), "other")
+    assert.equal(AFFILIATION_COLORS.friendly, "#4ea1ff")
   })
 
-  it("produces accessible descriptions and builds SVG via createElementNS without innerHTML", () => {
+  it("wires @mil-std-icons/core as the active default renderer with low-light theme and SIDC resolution", () => {
+    assert.equal(getCotSymbolRenderer(), milStdCotSymbolRenderer)
+    assert.equal(MIL_STD_THEME, "low-light")
+
+    const { doc } = makeFakeDocument()
+
+    const cases = [
+      {
+        cot: "a-f-G-U-C-I",
+        sidc: "10031000001211000000",
+        affiliation: "friendly",
+        domain: "unit",
+        label: "Friendly Infantry Unit",
+        frameFill: "#2B5B70",
+        frameStroke: "#8ECAE6"
+      },
+      {
+        cot: "a-h-A-M-F-Q",
+        sidc: "10060100001103000000",
+        affiliation: "hostile",
+        domain: "air",
+        label: "Hostile Unmanned Aircraft",
+        frameFill: "#6E2F34",
+        frameStroke: "#E5989B"
+      },
+      {
+        cot: "a-n-S",
+        sidc: "10043000000000000000",
+        affiliation: "neutral",
+        domain: "sea",
+        label: "Neutral Sea Surface Track",
+        frameFill: "#2E5C45",
+        frameStroke: "#8FD6B0"
+      },
+      {
+        cot: "a-u-G",
+        sidc: "10011000000000000000",
+        affiliation: "unknown",
+        domain: "ground",
+        label: "Unknown Land Unit",
+        frameFill: "#635929",
+        frameStroke: "#E2D38B"
+      }
+    ] as const
+
+    for (const tc of cases) {
+      assert.equal(milStdCotSymbolRenderer.describe?.(tc.cot), tc.label)
+
+      const svg = renderCotSymbol(tc.cot, { document: doc, size: 28 }) as unknown as FakeElement
+      assert.equal(svg.tagName, "svg")
+      assert.equal(svg.getAttribute("width"), "28")
+      assert.equal(svg.getAttribute("height"), "28")
+      assert.equal(svg.getAttribute("role"), "img")
+      assert.equal(svg.getAttribute("aria-label"), tc.label)
+      assert.equal(svg.getAttribute("data-renderer"), "mil-std-icons")
+      assert.equal(svg.getAttribute("data-theme"), "low-light")
+      assert.equal(svg.getAttribute("data-sidc"), tc.sidc)
+      assert.equal(svg.getAttribute("data-affiliation"), tc.affiliation)
+      assert.equal(svg.getAttribute("data-domain"), tc.domain)
+      assert.equal(svg.getAttribute("data-cot-affiliation"), tc.affiliation)
+      assert.equal(svg.getAttribute("data-cot-domain"), tc.domain)
+      assert.equal(svg.getAttribute("data-stale"), "false")
+      const cls = svg.getAttribute("class") ?? ""
+      assert.ok(cls.includes("cot-symbol"), cls)
+      assert.ok(cls.includes("cot-symbol-svg"), cls)
+      assert.ok(!cls.includes("is-stale"), cls)
+      assert.ok(!cls.includes("is-selected"), cls)
+
+      // Verify low-light palette fills and strokes were applied via createElementNS (zero innerHTML)
+      const frameEls = findElements(svg, (el) => {
+        const layer = el.getAttribute("data-layer")
+        return layer === "frame" || layer === "frame-fill" || layer === "frame-stroke"
+      })
+      assert.ok(frameEls.length >= 1, `expected frame layer for ${tc.cot}`)
+      assert.ok(frameEls.some((el) => el.getAttribute("fill") === tc.frameFill), `expected fill ${tc.frameFill}`)
+      assert.ok(frameEls.some((el) => el.getAttribute("stroke") === tc.frameStroke), `expected stroke ${tc.frameStroke}`)
+    }
+  })
+
+  it("applies stale, selected, decorative, and accessible describe() states cleanly", () => {
+    const { doc } = makeFakeDocument()
+
+    assert.equal(
+      milStdCotSymbolRenderer.describe?.("a-f-G-U-C-I", { label: "ALPHA-1", stale: true }),
+      "Friendly Infantry Unit (ALPHA-1) stale"
+    )
+    assert.equal(
+      milStdCotSymbolRenderer.describe?.("x-unknown", { stale: true }),
+      "Other track stale"
+    )
+
+    const staleSelected = renderCotSymbol("a-h-A-M-F-Q", {
+      document: doc,
+      size: 24,
+      stale: true,
+      selected: true,
+      decorative: true
+    }) as unknown as FakeElement
+
+    assert.equal(staleSelected.getAttribute("aria-hidden"), "true")
+    assert.equal(staleSelected.getAttribute("aria-label"), null)
+    assert.equal(staleSelected.getAttribute("role"), null)
+    assert.equal(staleSelected.getAttribute("data-stale"), "true")
+    const cls = staleSelected.getAttribute("class") ?? ""
+    assert.ok(cls.includes("is-stale") && cls.includes("cot-stale"), cls)
+    assert.ok(cls.includes("is-selected") && cls.includes("cot-selected"), cls)
+
+    // Decorative mode must omit <title>, while stale/selected add dashed frame, stale badge, and selection ring
+    assert.equal(findElements(staleSelected, (el) => el.tagName === "title").length, 0)
+    const dashedFrames = findElements(
+      staleSelected,
+      (el) => (el.getAttribute("data-layer") === "frame" || el.getAttribute("data-layer") === "frame-stroke") &&
+        Boolean(el.getAttribute("stroke-dasharray"))
+    )
+    assert.ok(dashedFrames.length >= 1)
+    assert.equal(findElements(staleSelected, (el) => el.getAttribute("data-layer") === "selection-ring").length, 1)
+    assert.equal(findElements(staleSelected, (el) => el.getAttribute("data-layer") === "stale-badge").length, 1)
+  })
+
+  it("falls back gracefully to the built-in renderer for unknown, malformed, or unmapped CoT types", () => {
+    const { doc } = makeFakeDocument()
+
     assert.equal(describeCotSymbol("a-f-A-M-F"), "Friendly Air track")
     assert.equal(describeCotSymbol("a-h-G-U-C", { stale: true }), "Hostile Unit track stale")
     assert.equal(describeCotSymbol("b-m-p-s-m"), "Other track")
 
-    // Minimal DOM stub verifying createElementNS usage (zero innerHTML)
-    const makeEl = (tag: string) => {
-      const attrs = new Map<string, string>()
-      const children: ReturnType<typeof makeEl>[] = []
-      return {
-        tagName: tag,
-        attrs,
-        children,
-        setAttribute(k: string, v: string) { attrs.set(k, v) },
-        getAttribute(k: string) { return attrs.get(k) ?? null },
-        appendChild(child: ReturnType<typeof makeEl>) { children.push(child); return child }
-      }
+    for (const unknownCot of ["", "x-unknown", "b-x-custom", "<script>alert(1)</script>"]) {
+      const svg = renderCotSymbol(unknownCot, { document: doc, size: 22 }) as unknown as FakeElement
+      assert.equal(svg.tagName, "svg")
+      assert.equal(svg.getAttribute("data-renderer"), "fallback")
+      assert.equal(svg.getAttribute("width"), "22")
+      assert.equal(svg.getAttribute("height"), "22")
+      assert.equal(svg.getAttribute("data-cot-affiliation"), "other")
+      assert.equal(svg.getAttribute("data-cot-domain"), "other")
+      assert.equal(svg.getAttribute("aria-label"), "Other track")
+      assert.ok(svg.children.length >= 2)
     }
-    const fakeDoc = {
-      createElementNS(ns: string, tag: string) {
-        assert.equal(ns, "http://www.w3.org/2000/svg")
-        return makeEl(tag)
-      }
-    } as unknown as Document
 
-    const friendlyAir = renderCotSymbol("a-f-A-M-F", { document: fakeDoc, size: 28 }) as unknown as ReturnType<typeof makeEl>
-    assert.equal(friendlyAir.tagName, "svg")
-    assert.equal(friendlyAir.getAttribute("role"), "img")
-    assert.equal(friendlyAir.getAttribute("aria-label"), "Friendly Air track")
-    assert.equal(friendlyAir.getAttribute("data-affiliation"), "friendly")
-    assert.equal(friendlyAir.getAttribute("data-domain"), "air")
-    assert.equal(friendlyAir.children[0].tagName, "rect")
-    assert.equal(friendlyAir.children[0].getAttribute("stroke"), "#4ea1ff")
+    // Built-in fallback renderer directly still renders zero-dependency SVG
+    const fallbackFriendly = defaultCotSymbolRenderer.render("a-f-A-M-F", { document: doc, size: 28 }) as unknown as FakeElement
+    assert.equal(fallbackFriendly.getAttribute("data-renderer"), "fallback")
+    assert.equal(fallbackFriendly.getAttribute("aria-label"), "Friendly Air track")
+    assert.equal((fallbackFriendly.children[0] as FakeElement).tagName, "rect")
+    assert.equal((fallbackFriendly.children[0] as FakeElement).getAttribute("stroke"), "#4ea1ff")
 
-    const hostileStale = renderCotSymbol("a-h-G-U-C", { document: fakeDoc, stale: true, decorative: true }) as unknown as ReturnType<typeof makeEl>
-    assert.equal(hostileStale.getAttribute("aria-hidden"), "true")
-    assert.equal(hostileStale.getAttribute("data-stale"), "true")
-    assert.equal(hostileStale.children[0].tagName, "polygon")
-    assert.equal(hostileStale.children[0].getAttribute("stroke"), "#f87171")
-    assert.ok(hostileStale.children[0].getAttribute("stroke-dasharray"))
+    // Custom MIL-STD renderer factory supports theme override and still falls back safely
+    const highContrast = createMilStdCotRenderer(defaultCotSymbolRenderer, { theme: "high-contrast" })
+    const hcSvg = highContrast.render("a-f-G-U-C-I", { document: doc, size: 28 }) as unknown as FakeElement
+    assert.equal(hcSvg.getAttribute("data-theme"), "high-contrast")
 
     // Verify pluggable renderer seam
     const original = getCotSymbolRenderer()
@@ -198,7 +362,7 @@ describe("cot_symbol classification & pluggable renderer", () => {
       }
     })
     try {
-      renderCotSymbol("a-n-S", { document: fakeDoc })
+      renderCotSymbol("a-n-S", { document: doc })
       assert.equal(calledWith, "a-n-S")
     } finally {
       setCotSymbolRenderer(original)
