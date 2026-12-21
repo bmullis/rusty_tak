@@ -20,6 +20,19 @@ import {
   sseBackoffDelayMs
 } from "./sse_state.ts"
 import {
+  HEADING_MIN_SPEED_MPS,
+  LOW_BATTERY_THRESHOLD_PCT,
+  formatBattery,
+  formatCourse,
+  formatSpeed,
+  hasMovingHeading,
+  isLowBattery,
+  normalizeCourseDeg,
+  parseAnchorCoords,
+  projectWatchlist,
+  renderHeadingIndicator
+} from "./telemetry.ts"
+import {
   AFFILIATION_COLORS,
   MIL_STD_THEME,
   classifyCotAffiliation,
@@ -530,5 +543,189 @@ describe("sse_state backoff & connection status labels", () => {
     assert.equal(formatConnectionStatus("reconnecting", "polling"), "Reconnecting")
     assert.equal(formatConnectionStatus("offline", "polling"), "Offline")
     assert.equal(formatConnectionStatus("denied", "polling"), "Access denied")
+  })
+})
+
+describe("telemetry formatting, anchor parsing, heading SVG & watchlist projection", () => {
+  it("formats speed, course (deg + 6400 NATO mils), battery, and low-battery states safely", () => {
+    assert.equal(formatSpeed(0), "0.0 m/s · 0.0 km/h")
+    assert.equal(formatSpeed(12.5), "12.5 m/s · 45.0 km/h")
+    assert.equal(formatSpeed(5000), "5000.0 m/s · 18000.0 km/h")
+    assert.equal(formatSpeed(-0.1), null)
+    assert.equal(formatSpeed(5000.1), null)
+    assert.equal(formatSpeed(Number.NaN), null)
+    assert.equal(formatSpeed(undefined), null)
+
+    assert.equal(normalizeCourseDeg(360), 0)
+    assert.equal(normalizeCourseDeg(0), 0)
+    assert.equal(normalizeCourseDeg(270.5), 270.5)
+    assert.equal(normalizeCourseDeg(-1), null)
+    assert.equal(normalizeCourseDeg(360.1), null)
+
+    assert.equal(formatCourse(0), "000° (0000 mils)")
+    assert.equal(formatCourse(90), "090° (1600 mils)")
+    assert.equal(formatCourse(180), "180° (3200 mils)")
+    assert.equal(formatCourse(270), "270° (4800 mils)")
+    assert.equal(formatCourse(360), "000° (0000 mils)")
+    assert.equal(formatCourse(359.9), "000° (6398 mils)")
+    assert.equal(formatCourse(359.99), "000° (0000 mils)")
+    assert.equal(formatCourse(-5), null)
+    assert.equal(formatCourse(Number.POSITIVE_INFINITY), null)
+    assert.equal(formatCourse(undefined), null)
+
+    assert.equal(formatBattery(100), "100%")
+    assert.equal(formatBattery(18.4), "18%")
+    assert.equal(formatBattery(0), "0%")
+    assert.equal(formatBattery(-1), null)
+    assert.equal(formatBattery(101), null)
+    assert.equal(formatBattery(Number.NaN), null)
+    assert.equal(formatBattery(undefined), null)
+
+    assert.equal(LOW_BATTERY_THRESHOLD_PCT, 20)
+    assert.equal(isLowBattery(20), true)
+    assert.equal(isLowBattery(18), true)
+    assert.equal(isLowBattery(0), true)
+    assert.equal(isLowBattery(21), false)
+    assert.equal(isLowBattery(100), false)
+    assert.equal(isLowBattery(-5), false)
+    assert.equal(isLowBattery(150), false)
+    assert.equal(isLowBattery(undefined), false)
+
+    assert.equal(HEADING_MIN_SPEED_MPS, 0.25)
+    assert.equal(hasMovingHeading(0.26, 90), true)
+    assert.equal(hasMovingHeading(0.25, 90), false)
+    assert.equal(hasMovingHeading(0, 90), false)
+    assert.equal(hasMovingHeading(10, undefined), false)
+    assert.equal(hasMovingHeading(10, 360), true)
+    assert.equal(hasMovingHeading(10, -1), false)
+  })
+
+  it("parses valid decimal lat/lon and MGRS TOC anchor coordinates and rejects out-of-range inputs", () => {
+    assert.deepEqual(parseAnchorCoords("35.003, -109.992"), { latitude: 35.003, longitude: -109.992 })
+    assert.deepEqual(parseAnchorCoords("  -33.8568   151.2153 "), { latitude: -33.8568, longitude: 151.2153 })
+    assert.deepEqual(parseAnchorCoords("90, -180"), { latitude: 90, longitude: -180 })
+    assert.deepEqual(parseAnchorCoords("-90, 180"), { latitude: -90, longitude: 180 })
+
+    // Round-trip MGRS anchor parsing (Northern & Southern hemispheres)
+    const northern = parseAnchorCoords("12S WD 91979 73839")
+    assert.ok(northern !== null)
+    assert.ok(Math.abs(northern.latitude - 35.003) < 0.0001, `lat=${northern.latitude}`)
+    assert.ok(Math.abs(northern.longitude - (-109.992)) < 0.0001, `lon=${northern.longitude}`)
+
+    const southern = parseAnchorCoords("56H LH 34900 52288")
+    assert.ok(southern !== null)
+    assert.ok(Math.abs(southern.latitude - (-33.8568)) < 0.0001, `lat=${southern.latitude}`)
+    assert.ok(Math.abs(southern.longitude - 151.2153) < 0.0001, `lon=${southern.longitude}`)
+
+    for (const invalid of [
+      "",
+      "   ",
+      "90.1, 0",
+      "-90.1, 0",
+      "0, 180.1",
+      "0, -180.1",
+      "NaN, 0",
+      "35.0, abc",
+      "35.0",
+      "99Z ZZ 12345 67890"
+    ]) {
+      assert.equal(parseAnchorCoords(invalid), null, `expected null for ${invalid}`)
+    }
+  })
+
+  it("projects watchlist strictly against authorized live tracks and computes geodesic range & bearing", () => {
+    const anchor = { latitude: 35.0, longitude: -110.0, label: "TOC-MAIN" }
+    const tracks = [
+      {
+        id: "id-1",
+        uid: "u-north",
+        label: "ALPHA-1",
+        cotType: "a-f-G-U-C",
+        channels: ["ops"],
+        latitude: 35.01,
+        longitude: -110.0,
+        updatedAt: 1700000000,
+        staleAt: 1700000300,
+        receivedAt: 1700000000,
+        current: true,
+        speedMps: 10.0,
+        courseDeg: 90.0,
+        batteryPct: 15
+      },
+      {
+        id: "id-2",
+        uid: "u-east",
+        label: "BRAVO-2",
+        cotType: "a-f-G-U-C",
+        channels: ["recon"],
+        latitude: 35.0,
+        longitude: -109.99,
+        updatedAt: 1700000000,
+        staleAt: 1700000010,
+        receivedAt: 1700000000,
+        current: false,
+        batteryPct: 85
+      }
+    ]
+
+    const list = projectWatchlist(["u-north", "u-east", "u-revoked"], tracks, anchor)
+    assert.equal(list.length, 2)
+    assert.equal(list[0].track.uid, "u-north")
+    assert.ok(list[0].rangeBearing !== null)
+    assert.ok(Math.abs(list[0].rangeBearing.kilometers - 1.112) < 0.01)
+    assert.equal(list[0].rangeText, "1.11 km")
+    assert.equal(list[0].bearingText, "000° (0000 mils)")
+    assert.equal(list[0].speedText, "10.0 m/s · 36.0 km/h")
+    assert.equal(list[0].courseText, "090° (1600 mils)")
+    assert.equal(list[0].batteryText, "15%")
+    assert.equal(list[0].lowBattery, true)
+    assert.equal(list[0].stale, false)
+
+    assert.equal(list[1].track.uid, "u-east")
+    assert.equal(list[1].bearingText, "090° (1600 mils)")
+    assert.equal(list[1].lowBattery, false)
+    assert.equal(list[1].stale, true)
+
+    // Channel revocation removes BRAVO-2 from authorizedTracks -> immediately dropped
+    const afterRevoke = projectWatchlist(["u-north", "u-east"], [tracks[0]], null)
+    assert.equal(afterRevoke.length, 1)
+    assert.equal(afterRevoke[0].track.uid, "u-north")
+    assert.equal(afterRevoke[0].rangeBearing, null)
+    assert.equal(afterRevoke[0].rangeText, null)
+    assert.equal(afterRevoke[0].bearingText, null)
+  })
+
+  it("constructs heading indicator SVG via createElementNS with normalized rotation", () => {
+    const attrs = new Map<string, string>()
+    const makeEl = (tag: string) => {
+      const elAttrs = new Map<string, string>()
+      const children: unknown[] = []
+      return {
+        tagName: tag,
+        attrs: elAttrs,
+        children,
+        setAttribute(k: string, v: string) { elAttrs.set(k, v) },
+        getAttribute(k: string) { return elAttrs.get(k) ?? null },
+        appendChild(c: unknown) { children.push(c); return c }
+      }
+    }
+    const doc = {
+      createElementNS(ns: string, tag: string) {
+        assert.equal(ns, "http://www.w3.org/2000/svg")
+        attrs.set(tag, ns)
+        return makeEl(tag)
+      }
+    } as unknown as Document
+
+    const svg = renderHeadingIndicator(135, { color: "#4ea1ff", document: doc }) as unknown as ReturnType<typeof makeEl>
+    assert.equal(svg.tagName, "svg")
+    assert.equal(svg.getAttribute("data-course-deg"), "135")
+    assert.equal(svg.getAttribute("aria-hidden"), "true")
+    const group = svg.children[0] as ReturnType<typeof makeEl>
+    assert.equal(group.tagName, "g")
+    assert.equal(group.getAttribute("transform"), "rotate(135 22 22)")
+    const poly = group.children[0] as ReturnType<typeof makeEl>
+    assert.equal(poly.tagName, "polygon")
+    assert.equal(poly.getAttribute("fill"), "#4ea1ff")
   })
 })

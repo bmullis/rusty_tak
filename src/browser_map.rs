@@ -48,6 +48,40 @@ const MAX_ASSET_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_TILE_BYTES: u64 = 1024 * 1024;
 const MAX_BASEMAP_ZOOM: u8 = 20;
 
+const MAX_SPEED_MPS: f64 = 5000.0;
+
+fn parse_speed_mps(raw: &str) -> Option<f64> {
+    let value: f64 = raw.trim().parse().ok()?;
+    if !value.is_finite() || !(0.0..=MAX_SPEED_MPS).contains(&value) {
+        return None;
+    }
+    Some(if value == 0.0 { 0.0 } else { value })
+}
+
+fn parse_course_deg(raw: &str) -> Option<f64> {
+    let value: f64 = raw.trim().parse().ok()?;
+    if !value.is_finite() || !(0.0..=360.0).contains(&value) {
+        return None;
+    }
+    Some(if value == 360.0 || value == 0.0 {
+        0.0
+    } else {
+        value
+    })
+}
+
+fn parse_battery_pct(raw: &str) -> Option<u8> {
+    let trimmed = raw.trim();
+    if let Ok(int_val) = trimmed.parse::<u8>() {
+        return (int_val <= 100).then_some(int_val);
+    }
+    let value: f64 = trimmed.parse().ok()?;
+    if !value.is_finite() || !(0.0..=100.0).contains(&value) {
+        return None;
+    }
+    Some(value.round() as u8)
+}
+
 struct Track {
     uid: String,
     cot_type: String,
@@ -56,6 +90,9 @@ struct Track {
     longitude: f64,
     updated: OffsetDateTime,
     stale: OffsetDateTime,
+    speed_mps: Option<f64>,
+    course_deg: Option<f64>,
+    battery_pct: Option<u8>,
 }
 
 impl Track {
@@ -89,9 +126,8 @@ impl Track {
         {
             return None;
         }
-        let label = event
-            .children()
-            .find(|n| n.has_tag_name("detail"))
+        let detail = event.children().find(|n| n.has_tag_name("detail"));
+        let label = detail
             .and_then(|detail| detail.children().find(|n| n.has_tag_name("contact")))
             .and_then(|contact| contact.attribute("callsign"))
             .filter(|label| !label.trim().is_empty())
@@ -100,6 +136,17 @@ impl Track {
             .filter(|c| !c.is_control())
             .take(96)
             .collect();
+        let track_el = detail.and_then(|d| d.children().find(|n| n.has_tag_name("track")));
+        let status_el = detail.and_then(|d| d.children().find(|n| n.has_tag_name("status")));
+        let speed_mps = track_el
+            .and_then(|t| t.attribute("speed"))
+            .and_then(parse_speed_mps);
+        let course_deg = track_el
+            .and_then(|t| t.attribute("course"))
+            .and_then(parse_course_deg);
+        let battery_pct = status_el
+            .and_then(|s| s.attribute("battery"))
+            .and_then(parse_battery_pct);
         Some(Self {
             uid: uid.into(),
             cot_type,
@@ -108,6 +155,9 @@ impl Track {
             longitude,
             updated,
             stale,
+            speed_mps,
+            course_deg,
+            battery_pct,
         })
     }
 }
@@ -130,7 +180,7 @@ impl Publication {
 
     fn json(&self, key: &str, visible_channels: &[&str], now: OffsetDateTime) -> Value {
         let timestamp = |time: OffsetDateTime| time.unix_timestamp_nanos() as f64 / 1e9;
-        json!({
+        let mut obj = json!({
             "id": key,
             "uid": self.track.uid,
             "cotType": self.track.cot_type,
@@ -142,7 +192,19 @@ impl Publication {
             "staleAt": timestamp(self.track.stale),
             "receivedAt": timestamp(self.received_at),
             "current": self.current(now),
-        })
+        });
+        if let Some(map) = obj.as_object_mut() {
+            if let Some(speed) = self.track.speed_mps {
+                map.insert("speedMps".into(), json!(speed));
+            }
+            if let Some(course) = self.track.course_deg {
+                map.insert("courseDeg".into(), json!(course));
+            }
+            if let Some(battery) = self.track.battery_pct {
+                map.insert("batteryPct".into(), json!(battery));
+            }
+        }
+        obj
     }
 }
 
@@ -2027,9 +2089,92 @@ mod tests {
         assert_eq!(payload["channels"], json!(["alpha"]));
         assert_eq!(payload["label"], "BANDIT-1");
         assert_eq!(payload["current"], true);
+        assert!(payload.get("speedMps").is_none());
+        assert!(payload.get("courseDeg").is_none());
+        assert!(payload.get("batteryPct").is_none());
 
         let non_atom = xml.replace(r#"type="a-h-A-M-F""#, r#"type="b-m-p-s-m""#);
         assert!(Track::parse(non_atom.as_bytes()).is_none());
+    }
+
+    #[test]
+    fn track_parse_telemetry_validates_bounds_and_ignores_malformed_values() {
+        let now = OffsetDateTime::now_utc();
+        let time_str = now.format(&Rfc3339).unwrap();
+        let stale_str = (now + Duration::from_secs(120)).format(&Rfc3339).unwrap();
+
+        let xml_valid = format!(
+            r#"<event version="2.0" uid="TEL-1" type="a-f-G-U-C" time="{time_str}" start="{time_str}" stale="{stale_str}" how="m-g"><point lat="35.003" lon="-109.992" hae="0" ce="10" le="10"/><detail><contact callsign="ALPHA-1"/><track speed="12.5" course="360.0"/><status battery="18.4"/></detail></event>"#
+        );
+        let track = Track::parse(xml_valid.as_bytes()).expect("valid telemetry track");
+        assert_eq!(track.speed_mps, Some(12.5));
+        assert_eq!(track.course_deg, Some(0.0));
+        assert_eq!(track.battery_pct, Some(18));
+
+        let pub_record = Publication {
+            channels: BTreeSet::from(["ops".to_owned()]),
+            received: Instant::now(),
+            received_at: now,
+            track,
+        };
+        let payload = pub_record.json("k", &["ops"], now);
+        assert_eq!(payload["speedMps"], json!(12.5));
+        assert_eq!(payload["courseDeg"], json!(0.0));
+        assert_eq!(payload["batteryPct"], json!(18));
+
+        // Malformed values are safely ignored without rejecting the CoT event.
+        for (track_attrs, status_attr, exp_speed, exp_course, exp_bat) in [
+            (
+                r#"speed="NaN" course="inf""#,
+                r#"battery="NaN""#,
+                None,
+                None,
+                None,
+            ),
+            (
+                r#"speed="-1" course="-0.5""#,
+                r#"battery="-5""#,
+                None,
+                None,
+                None,
+            ),
+            (
+                r#"speed="5000.1" course="360.1""#,
+                r#"battery="101""#,
+                None,
+                None,
+                None,
+            ),
+            (
+                r#"speed="abc" course="xyz""#,
+                r#"battery="low""#,
+                None,
+                None,
+                None,
+            ),
+            (
+                r#"speed="-0.0" course="-0.0""#,
+                r#"battery="0""#,
+                Some(0.0),
+                Some(0.0),
+                Some(0),
+            ),
+            (
+                r#"speed="5000" course="275.5""#,
+                r#"battery="100""#,
+                Some(5000.0),
+                Some(275.5),
+                Some(100),
+            ),
+        ] {
+            let xml = format!(
+                r#"<event version="2.0" uid="TEL-EDGE" type="a-f-G" time="{time_str}" start="{time_str}" stale="{stale_str}" how="m-g"><point lat="35.0" lon="-110.0" hae="0" ce="10" le="10"/><detail><track {track_attrs}/><status {status_attr}/></detail></event>"#
+            );
+            let parsed = Track::parse(xml.as_bytes()).expect("event must still parse");
+            assert_eq!(parsed.speed_mps, exp_speed, "{track_attrs}");
+            assert_eq!(parsed.course_deg, exp_course, "{track_attrs}");
+            assert_eq!(parsed.battery_pct, exp_bat, "{status_attr}");
+        }
     }
 
     #[test]

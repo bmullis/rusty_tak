@@ -1919,3 +1919,272 @@ time, .coordinates, .panel-count { font-variant-numeric: tabular-nums; }
     grid-column: 1 / -1;
   }
 }
+
+/* Wave 3 — Tactical Watchlist & CoT Telemetry (RT-42) */
+.track-marker { position: relative; }
+.marker-heading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.heading-indicator-svg {
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 1px 2px #000c);
+}
+.track-marker.has-heading .marker-label { top: 44px; }
+
+.toc-anchor-marker {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  pointer-events: none;
+  z-index: 2;
+}
+.toc-anchor-svg {
+  display: block;
+  filter: drop-shadow(0 1px 4px #000c);
+}
+.toc-anchor-label {
+  top: 34px;
+  border-color: var(--brand);
+  color: var(--brand);
+  background: var(--map-label);
+}
+
+.track-row-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.telemetry-value {
+  font-variant-numeric: tabular-nums;
+}
+.battery-fact {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.telemetry-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+.telemetry-badge.low-battery {
+  color: var(--danger);
+  border-color: var(--danger-line-hover);
+  background: var(--danger-surface);
+}
+.telemetry-badge.overdue {
+  color: var(--warning);
+  border-color: var(--warning);
+  background: var(--warning-surface);
+}
+.telemetry-badge.battery-ok {
+  color: var(--text);
+  border-color: var(--line-strong);
+  background: var(--surface-raised);
+}
+
+.watchlist-panel {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.toc-anchor-card {
+  display: grid;
+  gap: var(--space-2);
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--brand);
+  border-radius: var(--radius);
+  background: var(--surface-base);
+  min-width: 0;
+}
+.toc-anchor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-body);
+}
+.toc-anchor-state {
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+}
+.toc-anchor-state.is-set {
+  color: var(--brand);
+  border-color: var(--brand);
+}
+.toc-anchor-readout {
+  display: grid;
+  gap: 2px;
+  font-size: var(--text-caption);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.toc-anchor-name {
+  font-size: var(--text-body);
+  color: var(--text);
+}
+.toc-anchor-readout small {
+  color: var(--muted);
+}
+.toc-anchor-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  line-height: 1.4;
+}
+.toc-anchor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.toc-anchor-actions .control {
+  flex: 1 1 auto;
+  padding: 0 8px;
+  font-size: var(--text-caption);
+  white-space: normal;
+  text-align: center;
+}
+.toc-anchor-input-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1);
+}
+.toc-anchor-input {
+  font-family: var(--mono);
+  font-size: var(--text-caption);
+}
+.toc-anchor-error {
+  margin: 0;
+}
+
+.watchlist-list {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.watchlist-empty {
+  display: grid;
+  gap: 4px;
+}
+.watchlist-empty-hint {
+  margin: 0 4px;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  line-height: 1.4;
+}
+.watchlist-item {
+  display: grid;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface-base);
+  min-width: 0;
+}
+.watchlist-item.is-low-battery {
+  border-left-color: var(--danger-line-hover);
+}
+.watchlist-item.is-stale {
+  border-left-color: var(--warning);
+}
+.watchlist-select-btn {
+  width: 100%;
+  min-height: var(--control-height);
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  min-width: 0;
+}
+.watchlist-select-btn:hover {
+  background: var(--surface-raised);
+}
+.watchlist-item-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.watchlist-item-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-body);
+}
+.watchlist-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.watchlist-metrics {
+  display: grid;
+  gap: 3px;
+  font-size: var(--text-caption);
+  min-width: 0;
+}
+.watchlist-metric-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.watchlist-metric-label {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.watchlist-no-anchor {
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+.watchlist-item-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding: 6px 10px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.watchlist-unpin-btn {
+  min-height: var(--control-height);
+  padding: 0 12px;
+  font-size: var(--text-caption);
+}

@@ -37,6 +37,9 @@ export interface PlaybackTrack {
   readonly staleAt: number
   readonly receivedAt: number
   readonly current: boolean
+  readonly speedMps?: number | undefined
+  readonly courseDeg?: number | undefined
+  readonly batteryPct?: number | undefined
 }
 
 export interface PlaybackTrailFeature {

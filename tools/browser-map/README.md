@@ -117,9 +117,24 @@ uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/check_s
   target/debug/rusty-tak --browser-channel chrome
 ```
 
+### Tactical Watchlist & CoT telemetry (RT-42)
+
+- **Bounded CoT telemetry extraction (`src/browser_map.rs`)**: Parses `<detail><track speed="..." course="..."/>` and `<detail><status battery="..."/>` from both inbound XML and TAK Protocol v1 decoded messages (including typed protobuf `Detail.track`/`Detail.status` and `xmlDetail`). Strictly validates finite bounds (`speedMps` in `0.0..=5000.0`, `courseDeg` in `0.0..=360.0` with `360.0 → 0.0`, `batteryPct` integer or rounded finite float in `0.0..=100.0`), safely ignoring malformed values without rejecting the CoT event, and exposes optional `speedMps`, `courseDeg`, and `batteryPct` fields on authorized tracks in both `GET /map/api/tracks` and `GET /map/api/events` SSE payloads under strict `receive` (`OUT`) channel filtering.
+- **Heading indicators & Track Inspector telemetry (`tools/browser-map/telemetry.ts`, `main.ts`)**: Moving tracks (`speedMps > 0.25` m/s with valid `courseDeg`) render a low-light directional chevron rotated to `courseDeg` via `document.createElementNS` (zero `innerHTML`), preserving `@mil-std-icons/core` and fallback symbology and removing cleanly when a track stops or disappears. The Track Inspector displays tabular Speed (`m/s` and `km/h`), Course (`000°–359°` and `6400` NATO mils), and Battery % with an accessible `LOW` warning badge when `<= 20%`, omitting absent telemetry cleanly, alongside `44 px` **Pin to Watchlist / Unpin** and **Set as TOC Anchor** shortcuts.
+- **Pinned TOC Watchlist & TOC Anchor Point**: The **Watchlist** tab in the Map items rail provides a configurable **TOC Anchor** (set via map click mutually exclusive with Ruler/Rings/drafts with `Esc` cancel, decimal `lat, lon` or MGRS input, selected unit shortcut, or **Clear Anchor**) rendered as a crisp TOC marker on the map. Each pinned unit displays its MIL-STD-2525 symbol, callsign, channel, live geodesic range & bearing from the TOC anchor (via `mgrs.ts` `distanceAndBearing()`), speed/course summary, low-battery warning badge (`<= 20%`), stale/overdue cue, click-to-select/pan, and a `44 px` **Unpin** action. Pinned entries join strictly against the viewer's currently authorized live track snapshot and drop immediately on channel revocation.
+
+Run the telemetry Rust integration tests, Node unit tests, and Playwright Chrome E2E suite:
+
+```sh
+cargo test --locked --test telemetry
+node --test tools/browser-map/cop.test.ts
+uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/check_watchlist.py \
+  target/debug/rusty-tak --browser-channel chrome
+```
+
 ## Map workspace
 
-Use **Tracks**, **Shared points**, **Shared objects**, **Chat**, and **Video** to browse map items. Selecting a row or its map representation opens the same inspector. **Layers** shows the server’s configured basemap and Trails controls, and **Fit** frames visible map items. Times are formatted in the browser’s locale, with UTC available in the inspector.
+Use **Tracks**, **Watchlist**, **Shared points**, **Shared objects**, **Chat**, and **Video** to browse map items. Selecting a row or its map representation opens the same inspector. **Layers** shows the server’s configured basemap and Trails controls, and **Fit** frames visible map items. Times are formatted in the browser’s locale, with UTC available in the inspector.
 
 ### TOC Tactical COP essentials (RT-36)
 
