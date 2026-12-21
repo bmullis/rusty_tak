@@ -24,7 +24,7 @@ Each archive contains the `rusty-tak` binary, prebuilt browser map & Admin Conso
 ### Download and verify `SHA256SUMS`
 
 ```sh
-VERSION="v0.1.0"
+VERSION="v0.2.0"
 TARGET="x86_64-unknown-linux-gnu"   # or aarch64-unknown-linux-gnu / aarch64-apple-darwin
 BASE_URL="https://github.com/bmullis/rusty_tak/releases/download/${VERSION}"
 

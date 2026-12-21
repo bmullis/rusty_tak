@@ -24,7 +24,7 @@ use std::{
     io::{Cursor, Read, Write},
     net::{SocketAddr, TcpStream},
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     thread,
@@ -32,6 +32,11 @@ use std::{
 };
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use zip::ZipArchive;
+
+/// Serializes tests in this integration binary that mutate or inspect the
+/// process-global in-memory `audit` ring buffer so parallel execution cannot
+/// interleave or evict records across test cases.
+static AUDIT_RING_LOCK: Mutex<()> = Mutex::new(());
 
 struct Fixture {
     dir: tempfile::TempDir,
@@ -226,6 +231,7 @@ fn parse_json(body: &[u8]) -> Value {
 
 #[test]
 fn live_sessions_list_and_force_disconnect_preserves_cert_and_allows_reconnect() {
+    let _audit_guard = AUDIT_RING_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let fixture = Fixture::new();
     let admin = fixture.identity("admin", true);
     let viewer = fixture.identity("viewer", true);
@@ -484,6 +490,7 @@ fn live_sessions_list_and_force_disconnect_preserves_cert_and_allows_reconnect()
 
 #[test]
 fn bulk_device_grants_and_status_atomic_transactions_and_self_disable_rollback() {
+    let _audit_guard = AUDIT_RING_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let fixture = Fixture::new();
     let admin = fixture.identity("admin", true);
     let d1 = fixture.identity("d1", true);
@@ -730,6 +737,7 @@ fn bulk_device_grants_and_status_atomic_transactions_and_self_disable_rollback()
 
 #[test]
 fn channel_templates_batch_enrollment_and_atak_onboarding_zip() {
+    let _audit_guard = AUDIT_RING_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let fixture = Fixture::new();
     let admin = fixture.identity("admin", true);
     fixture.store.set_admin(&admin.2, true).unwrap();
@@ -1021,6 +1029,7 @@ fn channel_templates_batch_enrollment_and_atak_onboarding_zip() {
 
 #[test]
 fn expiry_radar_tiers_and_backward_compatibility() {
+    let _audit_guard = AUDIT_RING_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let fixture = Fixture::new();
     let admin = fixture.identity("admin", true);
     fixture.store.set_admin(&admin.2, true).unwrap();
@@ -1161,6 +1170,7 @@ fn expiry_radar_tiers_and_backward_compatibility() {
 
 #[test]
 fn audit_export_jsonl_and_csv_filters_headers_and_ring_non_eviction() {
+    let _audit_guard = AUDIT_RING_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let fixture = Fixture::new();
     let admin = fixture.identity("admin", true);
     let viewer = fixture.identity("viewer", true);
@@ -1193,13 +1203,25 @@ fn audit_export_jsonl_and_csv_filters_headers_and_ring_non_eviction() {
             map_addr,
             admin_cfg.clone(),
             "GET",
-            "/map/api/admin/audit?limit=1",
+            "/map/api/admin/audit?event=operator_channel_create&limit=1",
             &[],
             b"",
         )
         .2,
     );
     let seq_before = before["entries"][0]["seq"].as_u64().unwrap();
+    let latest_before = parse_json(
+        &https_request(
+            map_addr,
+            admin_cfg.clone(),
+            "GET",
+            "/map/api/admin/audit?limit=1",
+            &[],
+            b"",
+        )
+        .2,
+    );
+    let latest_seq_before = latest_before["entries"][0]["seq"].as_u64().unwrap();
 
     // Repeated read polls (sessions, templates, audit export) must NEVER append to or evict the ring buffer
     for _ in 0..10 {
@@ -1271,6 +1293,24 @@ fn audit_export_jsonl_and_csv_filters_headers_and_ring_non_eviction() {
     let first_data = csv_lines.next().unwrap();
     assert!(first_data.contains("operator_channel_create"));
     assert!(!csv.contains("BEGIN CERTIFICATE"));
+
+    // Confirm allowed read polls and exports did not advance the ring buffer
+    let latest_after_reads = parse_json(
+        &https_request(
+            map_addr,
+            admin_cfg.clone(),
+            "GET",
+            "/map/api/admin/audit?limit=1",
+            &[],
+            b"",
+        )
+        .2,
+    );
+    assert_eq!(
+        latest_after_reads["entries"][0]["seq"].as_u64(),
+        Some(latest_seq_before),
+        "allowed read polls and audit exports must not append to the ring buffer"
+    );
 
     // Invalid format -> 400; non-admin -> 403
     assert_eq!(
