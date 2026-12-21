@@ -20,8 +20,8 @@ import {
 } from "./admin"
 import type { ExpressionSpecification, GeoJSONSource } from "maplibre-gl"
 import {
-  AFFILIATION_LABELS, DOMAIN_LABELS, classifyCotAffiliation, classifyCotDomain, describeCotSymbol,
-  getCotSymbolRenderer, renderCotSymbol
+  AFFILIATION_COLORS, AFFILIATION_LABELS, DOMAIN_LABELS, classifyCotAffiliation, classifyCotDomain,
+  describeCotSymbol, getCotSymbolRenderer, renderCotSymbol
 } from "./cot_symbol"
 import type { CotAffiliation, CotSymbolOptions } from "./cot_symbol"
 import {
@@ -31,6 +31,10 @@ import {
 import { computePlaybackFrame } from "./playback"
 import type { HistoryPointRecord, PlaybackTrailFeature } from "./playback"
 import { formatConnectionStatus, sseBackoffDelayMs } from "./sse_state"
+import {
+  formatBattery, formatCourse, formatSpeed, hasMovingHeading, isLowBattery,
+  normalizeCourseDeg, parseAnchorCoords, projectWatchlist, renderHeadingIndicator
+} from "./telemetry"
 import { isSameOriginBrowserPlayable } from "./video_preview"
 
 type FeatureCollection = Extract<Parameters<GeoJSONSource["setData"]>[0], { type: "FeatureCollection" }>
@@ -42,8 +46,17 @@ const Track = Schema.Struct({
   channels: Schema.optional(Schema.Array(Schema.String)),
   latitude: Schema.Number, longitude: Schema.Number,
   updatedAt: Schema.Number, staleAt: Schema.Number, receivedAt: Schema.Number,
-  current: Schema.Boolean
+  current: Schema.Boolean,
+  speedMps: Schema.optional(Schema.Number),
+  courseDeg: Schema.optional(Schema.Number),
+  batteryPct: Schema.optional(Schema.Number)
 })
+const TocAnchorSchema = Schema.Struct({
+  latitude: Schema.Number,
+  longitude: Schema.Number,
+  label: Schema.String
+})
+type TocAnchorState = typeof TocAnchorSchema.Type
 const Emergency = Schema.Struct({
   uid: Schema.String, channel: Schema.String, callsign: Schema.String,
   emergencyType: Schema.String, cotType: Schema.String,
@@ -69,7 +82,7 @@ const SPOTS = [
 const SpotColor = Schema.Literals(SPOTS.map((spot) => spot.color))
 const spotName = (color: number) => (SPOTS.find((spot) => spot.color === color) ?? SPOTS[0]).name
 const spotClass = (color: number) => `spot-${spotName(color).toLowerCase()}`
-const Panel = Schema.Literals(["tracks", "points", "objects", "chat", "videos"])
+const Panel = Schema.Literals(["tracks", "watchlist", "points", "objects", "chat", "videos"])
 const Selection = Schema.Struct({ panel: Panel, id: Schema.String })
 type Selection = typeof Selection.Type
 const TrailWindow = Schema.Literals(["off", "15m", "1h", "4h"])
@@ -347,6 +360,8 @@ let ringsCenterLoc: Location | null = null
 let ringsRadiiList: readonly number[] = DEFAULT_RING_RADII
 let ringsData = ""
 const ringLabelMarkers: Marker[] = []
+let tocAnchorPlacingMode = false
+let tocAnchorMarker: Marker | null = null
 let trailsData = ""
 let rawLiveTrails: readonly PlaybackTrailFeature[] = []
 let rawPlaybackRecords: readonly HistoryPointRecord[] = []
@@ -374,7 +389,7 @@ map.on("moveend", () => {
   scheduleCursorEvent(center.lat, center.lng, "center")
 })
 map.on("click", ({ lngLat, point }) => {
-  if (!placingPoint && !geometryDraft && !rulerMode && !ringsPlacingMode && map.getLayer("objects-edge")) {
+  if (!placingPoint && !geometryDraft && !rulerMode && !ringsPlacingMode && !tocAnchorPlacingMode && map.getLayer("objects-edge")) {
     const uid = map.queryRenderedFeatures(
       [[point.x - 5, point.y - 5], [point.x + 5, point.y + 5]],
       { layers: ["objects-edge", "objects-fill", "objects-vertex"] }
@@ -780,6 +795,110 @@ function syncTrackSymbol(button: HTMLElement, track: Track, selected: boolean) {
   }
 }
 
+function syncTrackHeading(button: HTMLElement, track: Track) {
+  const moving = hasMovingHeading(track.speedMps, track.courseDeg)
+  const course = moving ? normalizeCourseDeg(track.courseDeg) : null
+  const affiliation = classifyCotAffiliation(track.cotType ?? "")
+  const stale = !track.current
+  const headingKey = course !== null ? `${Math.round(course * 10) / 10}|${affiliation}|${stale}` : ""
+  if (button.dataset.headingKey === headingKey) return
+  button.dataset.headingKey = headingKey
+  button.querySelector(".marker-heading")?.remove()
+  if (course !== null) {
+    const holder = document.createElement("span")
+    holder.className = "marker-heading"
+    holder.setAttribute("aria-hidden", "true")
+    holder.appendChild(renderHeadingIndicator(course, {
+      color: AFFILIATION_COLORS[affiliation],
+      stale
+    }))
+    button.prepend(holder)
+    button.classList.add("has-heading")
+    button.dataset.courseDeg = String(Math.round(course) % 360)
+  } else {
+    button.classList.remove("has-heading")
+    delete button.dataset.courseDeg
+  }
+}
+
+function makeTocAnchorElement(anchor: TocAnchorState): HTMLElement {
+  const SVG_NS = "http://www.w3.org/2000/svg"
+  const root = document.createElement("div")
+  root.className = "toc-anchor-marker"
+  root.setAttribute("role", "img")
+  root.setAttribute("aria-label", `TOC Anchor ${anchor.label}`)
+
+  const svg = document.createElementNS(SVG_NS, "svg")
+  svg.setAttribute("viewBox", "0 0 32 32")
+  svg.setAttribute("width", "28")
+  svg.setAttribute("height", "28")
+  svg.setAttribute("aria-hidden", "true")
+  svg.setAttribute("class", "toc-anchor-svg")
+
+  const diamond = document.createElementNS(SVG_NS, "polygon")
+  diamond.setAttribute("points", "16,3 29,16 16,29 3,16")
+  diamond.setAttribute("fill", "#101012")
+  diamond.setAttribute("fill-opacity", "0.9")
+  diamond.setAttribute("stroke", "#c69880")
+  diamond.setAttribute("stroke-width", "2.2")
+  svg.appendChild(diamond)
+
+  const hLine = document.createElementNS(SVG_NS, "line")
+  hLine.setAttribute("x1", "9")
+  hLine.setAttribute("y1", "16")
+  hLine.setAttribute("x2", "23")
+  hLine.setAttribute("y2", "16")
+  hLine.setAttribute("stroke", "#c69880")
+  hLine.setAttribute("stroke-width", "1.6")
+  svg.appendChild(hLine)
+
+  const vLine = document.createElementNS(SVG_NS, "line")
+  vLine.setAttribute("x1", "16")
+  vLine.setAttribute("y1", "9")
+  vLine.setAttribute("x2", "16")
+  vLine.setAttribute("y2", "23")
+  vLine.setAttribute("stroke", "#c69880")
+  vLine.setAttribute("stroke-width", "1.6")
+  svg.appendChild(vLine)
+
+  const core = document.createElementNS(SVG_NS, "rect")
+  core.setAttribute("x", "14")
+  core.setAttribute("y", "14")
+  core.setAttribute("width", "4")
+  core.setAttribute("height", "4")
+  core.setAttribute("fill", "#dedee4")
+  svg.appendChild(core)
+
+  const label = document.createElement("span")
+  label.className = "marker-label toc-anchor-label"
+  label.textContent = anchor.label === "TOC Anchor" ? "TOC" : `TOC · ${anchor.label}`
+
+  root.append(svg, label)
+  return root
+}
+
+function renderTocAnchor(anchor: TocAnchorState | null) {
+  const mapEl = document.getElementById("map")
+  if (!anchor) {
+    tocAnchorMarker?.remove()
+    tocAnchorMarker = null
+    mapEl?.removeAttribute("data-toc-anchor")
+    return
+  }
+  mapEl?.setAttribute("data-toc-anchor", "true")
+  if (!tocAnchorMarker) {
+    tocAnchorMarker = new Marker({ element: makeTocAnchorElement(anchor), anchor: "center" })
+      .setLngLat([anchor.longitude, anchor.latitude])
+      .addTo(map)
+  } else {
+    tocAnchorMarker.setLngLat([anchor.longitude, anchor.latitude])
+    const el = tocAnchorMarker.getElement()
+    el.setAttribute("aria-label", `TOC Anchor ${anchor.label}`)
+    const label = el.querySelector(".toc-anchor-label")
+    if (label) label.textContent = anchor.label === "TOC Anchor" ? "TOC" : `TOC · ${anchor.label}`
+  }
+}
+
 function setSelected(selection: Selection | null) {
   selectedTrackId = selection?.panel === "tracks" ? selection.id : null
   for (const [id, marker] of markers) {
@@ -820,6 +939,7 @@ function renderTracks(next: readonly Track[]) {
       label.textContent = track.label
       button.append(symbolHost, label)
       syncTrackSymbol(button, track, isSelected)
+      syncTrackHeading(button, track)
       marker = new Marker({ element: button, anchor: "center" }).setLngLat([track.longitude, track.latitude]).addTo(map)
       markers.set(track.id, marker)
     } else {
@@ -829,6 +949,7 @@ function renderTracks(next: readonly Track[]) {
       const label = el.querySelector(".marker-label")
       if (label) label.textContent = track.label
       syncTrackSymbol(el, track, isSelected)
+      syncTrackHeading(el, track)
     }
     marker.getElement().classList.toggle("aged", !track.current)
   }
@@ -1051,6 +1172,14 @@ const DrawRings = Command.make("map/DrawRings", {
   return Component.noop
 }))
 
+const DrawTocAnchor = Command.make("map/DrawTocAnchor", {
+  args: { anchor: Schema.NullOr(TocAnchorSchema), placing: Schema.Boolean }
+}, ({ anchor, placing }) => Effect.sync(() => {
+  tocAnchorPlacingMode = placing
+  renderTocAnchor(anchor)
+  return Component.noop
+}))
+
 const DrawTrails = Command.make("map/DrawTrails", {
   args: {
     mode: Schema.Literals(["off", "live", "playback"]),
@@ -1115,6 +1244,14 @@ const Message = UiSchema.TaggedEnum({
   SelectedRingsPreset: { value: Schema.String, radii: Schema.Array(Schema.Number) },
   ClearedRings: {},
   DonePlacingRings: {},
+  ToggledWatchlistPin: { uid: Schema.String, label: Schema.String },
+  SelectedWatchlistTrack: { id: Schema.String },
+  ClickedSetTocAnchorOnMap: {},
+  CancelledTocAnchorPlacing: {},
+  SetTocAnchor: TocAnchorSchema.fields,
+  UpdatedTocAnchorInput: { value: Schema.String },
+  AppliedTocAnchorInput: {},
+  ClearedTocAnchor: {},
   ChatTick: {},
   ChatLoaded: { snapshot: ChatSnapshot },
   ChatLoadFailed: {},
@@ -1731,11 +1868,15 @@ function inspectorHeading(h: WorkspaceHtml, title: string, leading?: View.Input<
   )
 }
 
-function trackDetails(h: WorkspaceHtml, track: Track, now: number) {
+function trackDetails(h: WorkspaceHtml, track: Track, now: number, isPinned: boolean) {
   const cotType = track.cotType ?? ""
   const aff = AFFILIATION_LABELS[classifyCotAffiliation(cotType)]
   const dom = DOMAIN_LABELS[classifyCotDomain(cotType)]
   const channels = track.channels ?? []
+  const speedText = formatSpeed(track.speedMps)
+  const courseText = formatCourse(track.courseDeg)
+  const batteryText = formatBattery(track.batteryPct)
+  const lowBattery = isLowBattery(track.batteryPct)
   return h.section.class("inspector").attr("aria-label", "Selected track").children(
     inspectorHeading(h, track.label, renderCotSymbolView(h, cotType, { size: 22, stale: !track.current, decorative: true })),
     h.dl.class("inspector-facts").children(
@@ -1743,6 +1884,24 @@ function trackDetails(h: WorkspaceHtml, track: Track, now: number) {
       h.div(h.dt("Classification"), h.dd(dom === "Other" ? aff : `${aff} · ${dom}`)),
       cotType && h.div(h.dt("CoT type"), h.dd.class("coordinates").children(cotType)),
       channels.length > 0 && h.div(h.dt("Channels"), h.dd(channels.join(", "))),
+      speedText && h.div.attr("data-telemetry", "speed").children(
+        h.dt("Speed"),
+        h.dd.class("coordinates", "telemetry-value").children(speedText)
+      ),
+      courseText && h.div.attr("data-telemetry", "course").children(
+        h.dt("Course"),
+        h.dd.class("coordinates", "telemetry-value").children(courseText)
+      ),
+      batteryText && h.div.attr("data-telemetry", "battery").children(
+        h.dt("Battery"),
+        h.dd.class("coordinates", "telemetry-value", "battery-fact").children(
+          h.span(batteryText),
+          lowBattery && h.span.class("telemetry-badge", "low-battery")
+            .attr("role", "status")
+            .attr("aria-label", `Low battery warning: ${batteryText}`)
+            .children("LOW")
+        )
+      ),
       mgrsFact(h, track.latitude, track.longitude, track.label),
       h.div(h.dt("Position"), h.dd.class("coordinates").children(`${track.latitude.toFixed(6)}, ${track.longitude.toFixed(6)}`)),
       h.div.class("time-fact").children(h.dt("Last report"),
@@ -1752,6 +1911,13 @@ function trackDetails(h: WorkspaceHtml, track: Track, now: number) {
         h.dd(timestamp(h, track.staleAt), h.small(timestamp(h, track.staleAt, "utc"))))
     ),
     h.div.class("inspector-actions").children(
+      h.button.class("control", isPinned ? "quiet" : "primary", "inspector-pin-btn").attr("type", "button")
+        .attr("aria-pressed", `${isPinned}`)
+        .on("click", Message.ToggledWatchlistPin({ uid: track.uid, label: track.label }))
+        .children(isPinned ? "Unpin" : "Pin to Watchlist"),
+      h.button.class("control", "inspector-anchor-btn").attr("type", "button")
+        .on("click", Message.SetTocAnchor({ latitude: track.latitude, longitude: track.longitude, label: track.label }))
+        .children("Set as TOC Anchor"),
       h.button.class("control").attr("type", "button")
         .on("click", Message.StartedRulerFrom({ latitude: track.latitude, longitude: track.longitude }))
         .children("Measure from here"),
@@ -1854,6 +2020,9 @@ const Interface = Html.component({
     playbackRecordCount: Schema.Number, playbackError: Schema.String,
     ringsPlacing: Schema.Boolean, ringsCenter: Schema.NullOr(Location), ringsCenterLabel: Schema.String,
     ringsRadii: Schema.Array(Schema.Number), ringsInput: Schema.String, ringsError: Schema.String,
+    pinnedUids: Schema.Array(Schema.String), lastSelectedTrackId: Schema.NullOr(Schema.String),
+    tocAnchor: Schema.NullOr(TocAnchorSchema), tocAnchorPlacing: Schema.Boolean,
+    tocAnchorInput: Schema.String, tocAnchorError: Schema.String,
     chatMessages: Schema.Array(ChatMessage), chatSendChannels: Schema.Array(Schema.String),
     chatMaxLength: Schema.Number, chatChannel: Schema.String, chatCallsign: Schema.String,
     chatDraftText: Schema.String, chatSending: Schema.Boolean, chatError: Schema.String,
@@ -1879,6 +2048,8 @@ const Interface = Html.component({
     playbackRecordCount: 0, playbackError: "",
     ringsPlacing: false, ringsCenter: null, ringsCenterLabel: "",
     ringsRadii: [...DEFAULT_RING_RADII], ringsInput: DEFAULT_RING_INPUT, ringsError: "",
+    pinnedUids: [], lastSelectedTrackId: null,
+    tocAnchor: null, tocAnchorPlacing: false, tocAnchorInput: "", tocAnchorError: "",
     chatMessages: [], chatSendChannels: [], chatMaxLength: 500,
     chatChannel: "", chatCallsign: "", chatDraftText: "", chatSending: false, chatError: "",
     videoFeeds: [], previewVideoUid: null,
@@ -1944,6 +2115,19 @@ const Interface = Html.component({
       const nextPanel = value.status === "live" && !sharing && ($.model.panel === "points" || $.model.panel === "objects")
         ? "tracks"
         : $.model.panel
+      const authorizedUidSet = new Set(value.tracks.map((t) => t.uid))
+      const pinnedUids = value.status === "denied"
+        ? []
+        : value.status === "live"
+          ? $.model.pinnedUids.filter((uid) => authorizedUidSet.has(uid))
+          : $.model.pinnedUids
+      const lastSelectedTrackId = value.status === "denied"
+        ? null
+        : value.status === "live"
+          ? ($.model.lastSelectedTrackId && value.tracks.some((t) => t.id === $.model.lastSelectedTrackId)
+            ? $.model.lastSelectedTrackId
+            : null)
+          : $.model.lastSelectedTrackId
       const trailMode = playbackActive ? "playback" : trailWindow !== "off" ? "live" : "off"
       const trailCount = trailMode === "live"
         ? filterLiveTrails(rawLiveTrails, $.model.query, channelFilter, $.model.affiliationFilter, $.model.freshnessFilter, value.tracks).length
@@ -1952,6 +2136,7 @@ const Interface = Html.component({
         tracks: value.tracks, channels: value.channels ?? [], channelFilter,
         emergencies, selectedEmergency,
         tiles: value.tiles, basemap: value.basemap, sharing, selection, awaitingWithdrawalSnapshot,
+        pinnedUids, lastSelectedTrackId,
         isAdmin,
         historyConfigured,
         videoConfigured,
@@ -2016,6 +2201,7 @@ const Interface = Html.component({
       rawLiveTrails = []
       return $.evolve({
         tracks: [], channels: [], emergencies: [], selectedEmergency: null, sharing: null,
+        lastSelectedTrackId: null,
         status: "offline", transport: "polling", missedPolls, now: Date.now(),
         playbackActive: false, playbackPlaying: false, trailWindow: "off", trailCount: 0,
         videoFeeds: [], previewVideoUid: null,
@@ -2028,16 +2214,18 @@ const Interface = Html.component({
     },
     ClickedSharePoint: ($) => $.evolve({
       menu: $.model.menu === "spot" ? null : "spot", placement: null, actionError: "",
-      rulerActive: false, rulerPoints: [], ringsPlacing: false, playbackActive: false, playbackPlaying: false
+      rulerActive: false, rulerPoints: [], ringsPlacing: false, tocAnchorPlacing: false, playbackActive: false, playbackPlaying: false
     }).run(PreviewPoint.make({ draft: null }))
       .run(DrawRuler.make({ points: [], active: false }))
-      .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false })),
+      .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false }))
+      .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: false })),
     ClickedShareObject: ($) => $.evolve({
       menu: $.model.menu === "objects" ? null : "objects", placement: null, actionError: "",
-      rulerActive: false, rulerPoints: [], ringsPlacing: false, playbackActive: false, playbackPlaying: false
+      rulerActive: false, rulerPoints: [], ringsPlacing: false, tocAnchorPlacing: false, playbackActive: false, playbackPlaying: false
     }).run(PreviewPoint.make({ draft: null }))
       .run(DrawRuler.make({ points: [], active: false }))
-      .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false })),
+      .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false }))
+      .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: false })),
     ChoseObject: ($, { kind }) => {
       const channels = $.model.sharing?.shareChannels
       if (!channels?.length || $.model.draft) return $.model
@@ -2046,11 +2234,12 @@ const Interface = Html.component({
         channel: channels.length === 1 ? channels[0] : "", lifetime: 3600 }
       return $.evolve({
         menu: null, placement: null, draft, now,
-        rulerActive: false, rulerPoints: [], ringsPlacing: false, playbackActive: false, playbackPlaying: false
+        rulerActive: false, rulerPoints: [], ringsPlacing: false, tocAnchorPlacing: false, playbackActive: false, playbackPlaying: false
       })
         .run(PreviewPoint.make({ draft }))
         .run(DrawRuler.make({ points: [], active: false }))
         .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false }))
+        .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: false }))
         .run(FocusCanvas.make({}))
     },
     UndoVertex: ($) => {
@@ -2061,16 +2250,31 @@ const Interface = Html.component({
     },
     ChoseSpot: ($, { color }) => $.evolve({
       menu: null, placement: color,
-      rulerActive: false, rulerPoints: [], ringsPlacing: false, playbackActive: false, playbackPlaying: false
+      rulerActive: false, rulerPoints: [], ringsPlacing: false, tocAnchorPlacing: false, playbackActive: false, playbackPlaying: false
     })
       .run(PreviewPoint.make({ draft: null, placing: true }))
       .run(DrawRuler.make({ points: [], active: false }))
       .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false }))
+      .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: false }))
       .run(FocusCanvas.make({})),
     ClickedCancelShare: ($) => $.evolve({ draft: null, menu: null, placement: null, renaming: false, actionError: "" })
       .run(PreviewPoint.make({ draft: null })),
     PickedMapLocation: ($, { latitude, longitude }) => {
       const location = { latitude, longitude }
+      if ($.model.tocAnchorPlacing) {
+        if (Math.abs(location.latitude) > 85.051129 || Math.abs(location.longitude) > 180) {
+          return $.model
+        }
+        const anchor = { latitude: location.latitude, longitude: location.longitude, label: "TOC Anchor" }
+        return $.evolve({
+          tocAnchor: anchor,
+          tocAnchorPlacing: false,
+          tocAnchorInput: `${location.latitude.toFixed(5)}, ${location.longitude.toFixed(5)}`,
+          tocAnchorError: "",
+          menu: null,
+          toast: "TOC Anchor placed on map."
+        }).run(DrawTocAnchor.make({ anchor, placing: false })).run(DismissToast.make({}))
+      }
       if ($.model.ringsPlacing) {
         if (Math.abs(location.latitude) > 85.051129 || Math.abs(location.longitude) > 180) {
           return $.model
@@ -2317,7 +2521,10 @@ const Interface = Html.component({
     },
     ClosedInspector: ($) => $.evolve({ selection: null, selectedEmergency: null, confirmWithdraw: false, actionError: "" }).run(Focus.make({ selection: null })),
     Selected: ($, selection) => $.model.draft ? $.model : $.evolve({
-      panel: selection.panel, selection, selectedEmergency: null, menu: null, confirmWithdraw: false, actionError: ""
+      panel: selection.panel,
+      selection,
+      lastSelectedTrackId: selection.panel === "tracks" ? selection.id : $.model.lastSelectedTrackId,
+      selectedEmergency: null, menu: null, confirmWithdraw: false, actionError: ""
     }).run(Focus.make({ selection })),
     FocusedEmergency: ($, { key, latitude, longitude }) => $.evolve({
       menu: null,
@@ -2337,18 +2544,20 @@ const Interface = Html.component({
           .run(DrawRuler.make({ points: [], active: false }))
       }
       return $.evolve({
-        rulerActive: true, ringsPlacing: false, menu: null, placement: null, draft: null, renaming: false, actionError: ""
+        rulerActive: true, ringsPlacing: false, tocAnchorPlacing: false, menu: null, placement: null, draft: null, renaming: false, actionError: ""
       }).run(PreviewPoint.make({ draft: null, placing: false }))
         .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false }))
+        .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: false }))
         .run(DrawRuler.make({ points: $.model.rulerPoints, active: true }))
         .run(FocusCanvas.make({}))
     },
     StartedRulerFrom: ($, location) => {
       const rulerPoints = [location]
       return $.evolve({
-        rulerActive: true, rulerPoints, ringsPlacing: false, menu: null, placement: null, draft: null, renaming: false, actionError: ""
+        rulerActive: true, rulerPoints, ringsPlacing: false, tocAnchorPlacing: false, menu: null, placement: null, draft: null, renaming: false, actionError: ""
       }).run(PreviewPoint.make({ draft: null, placing: false }))
         .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false }))
+        .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: false }))
         .run(DrawRuler.make({ points: rulerPoints, active: true }))
         .run(FocusCanvas.make({}))
     },
@@ -2425,8 +2634,10 @@ const Interface = Html.component({
       if (!$.model.historyConfigured || $.model.status !== "live") return $.model
       return $.evolve({
         playbackActive: true, playbackPlaying: false, playbackLoading: true, playbackError: "",
+        tocAnchorPlacing: false,
         menu: null, placement: null, draft: null, renaming: false, selection: null, selectedEmergency: null
       }).run(PreviewPoint.make({ draft: null, placing: false }))
+        .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: false }))
         .run(FetchPlaybackHistory.make({ window: $.model.playbackWindow }))
     },
     ChangedPlaybackWindow: ($, { window: win }) => {
@@ -2545,10 +2756,11 @@ const Interface = Html.component({
           .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false }))
       }
       return $.evolve({
-        ringsPlacing: true, rulerActive: false, rulerPoints: [],
+        ringsPlacing: true, rulerActive: false, rulerPoints: [], tocAnchorPlacing: false,
         menu: null, placement: null, draft: null, renaming: false, actionError: "", ringsError: ""
       }).run(PreviewPoint.make({ draft: null, placing: false }))
         .run(DrawRuler.make({ points: [], active: false }))
+        .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: false }))
         .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: true }))
         .run(FocusCanvas.make({}))
     },
@@ -2561,6 +2773,7 @@ const Interface = Html.component({
         ringsError: "",
         rulerActive: false,
         rulerPoints: [],
+        tocAnchorPlacing: false,
         menu: null,
         placement: null,
         draft: null,
@@ -2568,6 +2781,7 @@ const Interface = Html.component({
         actionError: ""
       }).run(PreviewPoint.make({ draft: null, placing: false }))
         .run(DrawRuler.make({ points: [], active: false }))
+        .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: false }))
         .run(DrawRings.make({ center, radii: $.model.ringsRadii, placing: false }))
         .run(FocusEmergency.make({ latitude, longitude }))
     },
@@ -2590,6 +2804,128 @@ const Interface = Html.component({
     }).run(DrawRings.make({ center: null, radii: $.model.ringsRadii, placing: false })),
     DonePlacingRings: ($) => $.evolve({ ringsPlacing: false })
       .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false })),
+    ToggledWatchlistPin: ($, { uid, label }) => {
+      const exists = $.model.pinnedUids.includes(uid)
+      if (exists) {
+        return $.evolve({
+          pinnedUids: $.model.pinnedUids.filter((item) => item !== uid),
+          toast: `Removed ${label} from Watchlist.`
+        }).run(DismissToast.make({}))
+      }
+      if (!$.model.tracks.some((t) => t.uid === uid)) return $.model
+      return $.evolve({
+        pinnedUids: [...$.model.pinnedUids, uid],
+        toast: `Pinned ${label} to Watchlist.`
+      }).run(DismissToast.make({}))
+    },
+    SelectedWatchlistTrack: ($, { id }) => {
+      if ($.model.draft) return $.model
+      const target = $.model.tracks.find((t) => t.id === id)
+      if (!target) return $.model
+      const currentVisible = filterTracks(
+        $.model.tracks,
+        $.model.query,
+        $.model.channelFilter,
+        $.model.affiliationFilter,
+        $.model.freshnessFilter
+      )
+      const needsFilterReset = !currentVisible.some((t) => t.id === id)
+      const selection = { panel: "tracks" as const, id }
+      if (needsFilterReset) {
+        const allVisible = filterTracks($.model.tracks, "", "", "all", "all")
+        return $.evolve({
+          panel: "tracks",
+          selection,
+          lastSelectedTrackId: id,
+          selectedEmergency: null,
+          menu: null,
+          confirmWithdraw: false,
+          actionError: "",
+          query: "",
+          channelFilter: "",
+          affiliationFilter: "all",
+          freshnessFilter: "all",
+          playbackActive: false,
+          playbackPlaying: false
+        }).run(Draw.make({
+          tracks: allVisible,
+          emergencies: $.model.emergencies ?? [],
+          tiles: $.model.tiles,
+          basemap: $.model.basemap,
+          selection,
+          points: sharedItems($.model.sharing)
+        })).run(Focus.make({ selection }))
+      }
+      return $.evolve({
+        panel: "tracks",
+        selection,
+        lastSelectedTrackId: id,
+        selectedEmergency: null,
+        menu: null,
+        confirmWithdraw: false,
+        actionError: ""
+      }).run(Focus.make({ selection }))
+    },
+    ClickedSetTocAnchorOnMap: ($) => {
+      if ($.model.tocAnchorPlacing) {
+        return $.evolve({ tocAnchorPlacing: false })
+          .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: false }))
+      }
+      return $.evolve({
+        tocAnchorPlacing: true,
+        tocAnchorError: "",
+        rulerActive: false,
+        rulerPoints: [],
+        ringsPlacing: false,
+        menu: null,
+        placement: null,
+        draft: null,
+        renaming: false,
+        actionError: ""
+      }).run(PreviewPoint.make({ draft: null, placing: false }))
+        .run(DrawRuler.make({ points: [], active: false }))
+        .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false }))
+        .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: true }))
+        .run(FocusCanvas.make({}))
+    },
+    CancelledTocAnchorPlacing: ($) => $.evolve({ tocAnchorPlacing: false })
+      .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: false })),
+    SetTocAnchor: ($, { latitude, longitude, label }) => {
+      if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+        return $.model
+      }
+      const anchor = { latitude, longitude, label: label.trim() || "TOC Anchor" }
+      return $.evolve({
+        tocAnchor: anchor,
+        tocAnchorPlacing: false,
+        tocAnchorInput: `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`,
+        tocAnchorError: "",
+        toast: `TOC Anchor set to ${anchor.label}.`
+      }).run(DrawTocAnchor.make({ anchor, placing: false })).run(DismissToast.make({}))
+    },
+    UpdatedTocAnchorInput: ($, { value }) => $.evolve({ tocAnchorInput: value, tocAnchorError: "" }),
+    AppliedTocAnchorInput: ($) => {
+      const parsed = parseAnchorCoords($.model.tocAnchorInput)
+      if (!parsed) {
+        return $.evolve({
+          tocAnchorError: "Enter decimal lat, lon (e.g. 35.003, -109.992) or MGRS."
+        })
+      }
+      const anchor = { latitude: parsed.latitude, longitude: parsed.longitude, label: "TOC Anchor" }
+      return $.evolve({
+        tocAnchor: anchor,
+        tocAnchorPlacing: false,
+        tocAnchorError: "",
+        toast: "TOC Anchor updated."
+      }).run(DrawTocAnchor.make({ anchor, placing: false })).run(DismissToast.make({}))
+    },
+    ClearedTocAnchor: ($) => $.evolve({
+      tocAnchor: null,
+      tocAnchorPlacing: false,
+      tocAnchorInput: "",
+      tocAnchorError: "",
+      toast: "Cleared TOC Anchor."
+    }).run(DrawTocAnchor.make({ anchor: null, placing: false })).run(DismissToast.make({})),
     ChatTick: ($) => {
       if ($.model.workspace !== "map" || $.model.status !== "live") return $.model
       if ($.model.transport === "sse") {
@@ -2694,6 +3030,10 @@ const Interface = Html.component({
       if ($.model.menu !== null || $.model.placement !== null) {
         return $.evolve({ menu: null, placement: null }).run(PreviewPoint.make({ draft: $.model.draft }))
       }
+      if ($.model.tocAnchorPlacing) {
+        return $.evolve({ tocAnchorPlacing: false })
+          .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: false }))
+      }
       if ($.model.rulerActive || $.model.rulerPoints.length > 0) {
         return $.evolve({ rulerActive: false, rulerPoints: [] })
           .run(DrawRuler.make({ points: [], active: false }))
@@ -2739,11 +3079,13 @@ const Interface = Html.component({
           rulerActive: false,
           rulerPoints: [],
           ringsPlacing: false,
+          tocAnchorPlacing: false,
           playbackPlaying: false,
           admin: { ...$.model.admin, loading: true, error: "", errorSticky: false }
         }).run(SetMapVisibility.make({ hidden: true }))
           .run(DrawRuler.make({ points: [], active: false }))
           .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false }))
+          .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: false }))
           .run(LoadAdminData.make({ auditFilter: $.model.admin.auditFilter }))
         if ($.model.bigBoard) update = update.run(SetBigBoard.make({ enabled: false }))
         return update
@@ -3471,6 +3813,13 @@ const Interface = Html.component({
     )
     const sharedPoints = [...(sharing?.points ?? [])].sort((a, b) => a.expiresAt - b.expiresAt)
     const track = selection?.panel === "tracks" && visibleTracks.find(({ id }) => id === selection.id)
+    const liveAuthorizedTracks = model.status === "denied" || model.status === "offline" ? [] : model.tracks
+    const watchlistEntries = projectWatchlist(model.pinnedUids, liveAuthorizedTracks, model.tocAnchor)
+    const selectedAnchorCandidate = (selection?.panel === "tracks"
+      ? liveAuthorizedTracks.find((t) => t.id === selection.id)
+      : model.lastSelectedTrackId
+        ? liveAuthorizedTracks.find((t) => t.id === model.lastSelectedTrackId)
+        : undefined) ?? null
     const selectedEmergencyObj = model.selectedEmergency
       ? emergencies.find((e) => emergencyKey(e) === model.selectedEmergency) ?? null
       : null
@@ -3611,6 +3960,8 @@ const Interface = Html.component({
         !draft && h.nav.class("workspace-panels").attr("aria-label", "Browse map items").children(
           h.button.attr("aria-pressed", `${panel === "tracks"}`).on("click", Message.OpenedPanel({ panel: "tracks" }))
             .children("Tracks", h.span.class("panel-count").attr("aria-hidden", "true").children(String(sourceTracks.length))),
+          h.button.attr("aria-pressed", `${panel === "watchlist"}`).on("click", Message.OpenedPanel({ panel: "watchlist" }))
+            .children("Watchlist", h.span.class("panel-count").attr("aria-hidden", "true").children(String(watchlistEntries.length))),
           (sharing || panel === "points") && h.button.attr("aria-pressed", `${panel === "points"}`)
             .on("click", Message.OpenedPanel({ panel: "points" }))
             .children("Shared points", h.span.class("panel-count").attr("aria-hidden", "true").children(String(sharedPoints.length))),
@@ -3716,7 +4067,7 @@ const Interface = Html.component({
           ),
           !draft && panel === "tracks" && h.section.attr("aria-label", "Tracks").children(
             selectedEmergencyObj && emergencyDetails(h, selectedEmergencyObj, model.now),
-            track && trackDetails(h, track, model.now),
+            track && trackDetails(h, track, model.now, model.pinnedUids.includes(track.uid)),
             lapsed > 0 && h.p.class("lapsed-summary").children(`${lapsed} without a current report`),
             h.div.class("item-list").children(
               visibleTracks.length === 0 && h.p.class("empty").children(sourceTracks.length ? "No matching tracks" : "No visible tracks"),
@@ -3724,6 +4075,8 @@ const Interface = Html.component({
                 const cotType = track.cotType ?? ""
                 const affiliation = classifyCotAffiliation(cotType)
                 const chLabel = track.channels?.length ? track.channels.join(", ") : ""
+                const lowBat = isLowBattery(track.batteryPct)
+                const batLabel = formatBattery(track.batteryPct)
                 return h.button
                   .class("item-row", "track-row", !track.current && "aged")
                   .attr("data-affiliation", affiliation)
@@ -3734,7 +4087,12 @@ const Interface = Html.component({
                       renderCotSymbolView(h, cotType, { size: 22, stale: !track.current, decorative: true })
                     ),
                     h.span.class("item-body").children(
-                      h.strong(track.label),
+                      h.span.class("track-row-title").children(
+                        h.strong(track.label),
+                        lowBat && batLabel && h.span.class("telemetry-badge", "low-battery")
+                          .attr("aria-label", `Low battery ${batLabel}`)
+                          .children(`BAT ${batLabel}`)
+                      ),
                       track.current
                         ? h.small.class("coordinates").children(
                           latLonToMgrs(track.latitude, track.longitude, 5),
@@ -3745,6 +4103,118 @@ const Interface = Html.component({
                           h.span("No current report"),
                           timestamp(h, track.updatedAt)
                         )
+                    )
+                  )
+              })
+            )
+          ),
+          !draft && panel === "watchlist" && h.section.class("watchlist-panel").attr("aria-label", "TOC Watchlist").children(
+            h.div.class("toc-anchor-card").attr("role", "region").attr("aria-label", "TOC Anchor point").children(
+              h.div.class("toc-anchor-head").children(
+                h.strong("TOC Anchor"),
+                h.span.class("toc-anchor-state", model.tocAnchor && "is-set")
+                  .children(model.tocAnchor ? "Active" : "Not set")
+              ),
+              model.tocAnchor
+                ? h.div.class("toc-anchor-readout").children(
+                  h.strong.class("toc-anchor-name").children(model.tocAnchor.label),
+                  h.span.class("coordinates").children(latLonToMgrs(model.tocAnchor.latitude, model.tocAnchor.longitude, 5)),
+                  h.small.class("coordinates").children(`${model.tocAnchor.latitude.toFixed(5)}, ${model.tocAnchor.longitude.toFixed(5)}`)
+                )
+                : h.p.class("toc-anchor-hint").children(
+                  "Set a TOC reference point to compute live geodesic range and bearing for pinned units."
+                ),
+              h.div.class("toc-anchor-actions").children(
+                h.button.class("control", model.tocAnchorPlacing && "primary").attr("type", "button")
+                  .attr("aria-pressed", `${model.tocAnchorPlacing}`)
+                  .on("click", Message.ClickedSetTocAnchorOnMap())
+                  .children(model.tocAnchorPlacing ? "Cancel Map Pick" : "Set on Map"),
+                h.button.class("control").attr("type", "button")
+                  .disabled(selectedAnchorCandidate === null)
+                  .on("click", selectedAnchorCandidate
+                    ? Message.SetTocAnchor({
+                      latitude: selectedAnchorCandidate.latitude,
+                      longitude: selectedAnchorCandidate.longitude,
+                      label: selectedAnchorCandidate.label
+                    })
+                    : Message.ClearedTocAnchor())
+                  .children(selectedAnchorCandidate ? `From ${selectedAnchorCandidate.label}` : "Set from Selected"),
+                model.tocAnchor && h.button.class("control", "quiet").attr("type", "button")
+                  .on("click", Message.ClearedTocAnchor())
+                  .children("Clear Anchor")
+              ),
+              h.div.class("toc-anchor-input-row").children(
+                h.input.class("field", "toc-anchor-input").attr("type", "text")
+                  .attr("aria-label", "TOC Anchor coordinates")
+                  .attr("placeholder", "Lat, Lon or MGRS")
+                  .value(model.tocAnchorInput)
+                  .on("input", ({ value }) => Message.UpdatedTocAnchorInput({ value })),
+                h.button.class("control").attr("type", "button")
+                  .on("click", Message.AppliedTocAnchorInput())
+                  .children("Set")
+              ),
+              model.tocAnchorError && h.p.class("action-error", "toc-anchor-error").attr("role", "alert").children(model.tocAnchorError)
+            ),
+            h.div.class("watchlist-list").children(
+              watchlistEntries.length === 0 && h.div.class("watchlist-empty").children(
+                h.p.class("empty").children("No pinned units"),
+                h.p.class("watchlist-empty-hint").children(
+                  "Select a unit in Tracks and choose Pin to Watchlist to monitor range, bearing, battery, and freshness."
+                )
+              ),
+              ...watchlistEntries.map((entry) => {
+                const cotType = entry.track.cotType ?? ""
+                const chLabel = entry.track.channels?.length ? entry.track.channels.join(", ") : ""
+                const movementParts = [entry.speedText, entry.courseText].filter(Boolean)
+                return h.article
+                  .class("watchlist-item", entry.stale && "is-stale", entry.lowBattery && "is-low-battery")
+                  .attr("data-watchlist-uid", entry.track.uid)
+                  .attr("data-low-battery", `${entry.lowBattery}`)
+                  .attr("data-stale", `${entry.stale}`)
+                  .children(
+                    h.button.class("watchlist-select-btn").attr("type", "button")
+                      .attr("aria-label", `Select pinned unit ${entry.track.label}`)
+                      .on("click", Message.SelectedWatchlistTrack({ id: entry.track.id }))
+                      .children(
+                        h.div.class("watchlist-item-head").children(
+                          h.span.class("item-symbol", "track-icon").attr("aria-hidden", "true").children(
+                            renderCotSymbolView(h, cotType, { size: 22, stale: entry.stale, decorative: true })
+                          ),
+                          h.div.class("watchlist-item-title").children(
+                            h.strong(entry.track.label),
+                            chLabel && h.span.class("cop-channel-pill").children(chLabel)
+                          )
+                        ),
+                        (entry.stale || entry.batteryText !== null) && h.div.class("watchlist-badges").children(
+                          entry.stale && h.span.class("telemetry-badge", "overdue")
+                            .attr("role", "status")
+                            .children(`OVERDUE · ${relativeLabel(entry.track.updatedAt, model.now)}`),
+                          entry.lowBattery && entry.batteryText
+                            ? h.span.class("telemetry-badge", "low-battery")
+                              .attr("role", "status")
+                              .attr("aria-label", `Low battery warning: ${entry.batteryText}`)
+                              .children(`LOW BAT ${entry.batteryText}`)
+                            : entry.batteryText && h.span.class("telemetry-badge", "battery-ok")
+                              .children(`BAT ${entry.batteryText}`)
+                        ),
+                        h.div.class("watchlist-metrics").children(
+                          entry.rangeText && entry.bearingText
+                            ? h.div.class("watchlist-metric-row").attr("data-watchlist-metric", "range-bearing").children(
+                              h.span.class("watchlist-metric-label").children("TOC"),
+                              h.span.class("coordinates").children(`${entry.rangeText} · ${entry.bearingText}`)
+                            )
+                            : h.small.class("watchlist-no-anchor").children("Set TOC Anchor for range & bearing"),
+                          movementParts.length > 0 && h.div.class("watchlist-metric-row").attr("data-watchlist-metric", "movement").children(
+                            h.span.class("watchlist-metric-label").children("Track"),
+                            h.span.class("coordinates").children(movementParts.join(" · "))
+                          )
+                        )
+                      ),
+                    h.div.class("watchlist-item-actions").children(
+                      h.button.class("control", "quiet", "watchlist-unpin-btn").attr("type", "button")
+                        .attr("aria-label", `Unpin ${entry.track.label} from Watchlist`)
+                        .on("click", Message.ToggledWatchlistPin({ uid: entry.track.uid, label: entry.track.label }))
+                        .children("Unpin")
                     )
                   )
               })
@@ -3886,7 +4356,7 @@ const Interface = Html.component({
           )
         )
       ),
-      !inAdmin && h.div.class("map-tools", (placement !== null || model.rulerActive || model.ringsPlacing || (draft !== null && draft.kind !== "spot")) && "placing").children(
+      !inAdmin && h.div.class("map-tools", (placement !== null || model.rulerActive || model.ringsPlacing || model.tocAnchorPlacing || (draft !== null && draft.kind !== "spot")) && "placing").children(
         emergencies.length > 0 && h.section
           .class("emergency-banner")
           .attr("role", "alert")
@@ -4101,6 +4571,13 @@ const Interface = Html.component({
             model.ringsPlacing && h.button.class("control").attr("type", "button")
               .on("click", Message.DonePlacingRings()).children("Done")
           )
+        ),
+        !inBigBoard && model.tocAnchorPlacing && h.div.class("map-instruction").children(
+          h.span.attr("role", "status").children(
+            "Click or tap the map to place the TOC Anchor. Press Enter for map center, Esc to cancel."
+          ),
+          h.button.class("control", "quiet").attr("type", "button")
+            .on("click", Message.CancelledTocAnchorPlacing()).children("Cancel")
         ),
         !inBigBoard && placement !== null && h.div.class("map-instruction").children(
           h.span.attr("role", "status").children(
