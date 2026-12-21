@@ -7,7 +7,7 @@
 
 Rusty TAK is a Team Awareness Kit (TAK) server written in Rust. It relays Cursor on Target (CoT) events over mutually authenticated TLS, enforces directional channel permissions, and ships with a low-light browser map and integrated Operator Admin Console.
 
-> **Status (`0.1.0` early preview):** Verified in CI on Linux (Ubuntu 24.04) and locally on macOS (Apple silicon), with live client interoperability verified against **ATAK-CIV `5.5.1.8`**. WinTAK and iTAK verification remain pending — see [server parity](docs/parity.md) for tested workflows and evidence.
+> **Status (`0.2.0`):** Verified in CI on Linux (Ubuntu 24.04) and locally on macOS (Apple silicon), with live client interoperability verified against **ATAK-CIV `5.5.1.8`**. WinTAK and iTAK verification remain pending — see [server parity](docs/parity.md) for tested workflows and evidence, and [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ![Rusty TAK low-light browser map showing synthetic tracks ALPHA, BRAVO, and CHARLIE alongside a shared point and Map | Admin navigation](docs/images/browser-map.png)
 
@@ -17,12 +17,13 @@ Rusty TAK is a Team Awareness Kit (TAK) server written in Rust. It relays Cursor
 
 - **Mutual TLS CoT relay & TAK Protocol v1:** Streams CoT XML and negotiates TAK Protocol v1 protobuf (`--encoding tak-v1`) with strict certificate verification, session limits, and audit logging.
 - **Loopback-only UDP CoT ingest:** Opt-in loopback UDP bridge (`--udp-ingest` + `--udp-ingest-identity`) for local sensor gateways (ADS-B, AIS, mesh bridges) with per-datagram fail-closed channel authorization ([UDP ingest guide](docs/udp-ingest.md)).
+- **Prebuilt releases, Docker & Compose:** Multi-stage OCI container image, Docker Compose stack, loopback `/readyz` readiness probe, and checksummed GitHub Release archives ([deployment guide](docs/deployment.md)).
 - **CoT track history & KML/GeoJSON export:** Opt-in SQLite WAL track persistence (`--history-store`, `--history-retention-hours`) with bounded retention, channel-scoped `/map/api/history` KML/GeoJSON/JSON exports, Admin Console visibility, and CLI export/prune subcommands ([track history guide](docs/track-history.md)).
-- **Channel-scoped video feed catalog (`/Marti/vcm`):** Opt-in SQLite WAL video feed catalog (`--video-store`) serving ATAK-compatible `/Marti/vcm` XML over mTLS with directional channel isolation, strict URL scheme & credential validation, Admin Console management, and CLI subcommands ([video feeds guide](docs/video-feeds.md)).
+- **Channel-scoped video feed catalog (`/Marti/vcm`):** Opt-in SQLite WAL video feed catalog (`--video-store`) serving ATAK-compatible `/Marti/vcm` XML over mTLS with directional channel isolation, strict URL scheme & credential validation, browser Map Video Feeds drawer, Admin Console management, and CLI subcommands ([video feeds guide](docs/video-feeds.md)).
 - **Persistent active emergency alerts:** Opt-in SQLite WAL emergency store (`--emergency-store`, `--emergency-max-age-secs`) persisting active `<emergency>` CoT alerts across restarts, replaying to late-joining authorized mTLS clients, enforcing channel-scoped cancellation, and rendering an accessible low-light alert banner in the browser map ([emergencies guide](docs/emergencies.md)).
 - **Directional channels:** Fine-grained per-device send (`IN`), receive (`OUT`), or bidirectional channel grants enforced atomically in SQLite.
-- **Authenticated browser map & object sharing:** Low-light Field atlas map (`MapLibre GL` + `@effect/ui`) with live team tracks, last-report visibility, offline dark topographic basemaps, and expiring shared points, polygons, routes, and Locations synced with ATAK.
-- **Integrated Operator Admin Console (`Map | Admin`):** Built into the browser workspace for CLI-designated admins (`device set-admin`), covering Overview metrics, Devices, Channels, Enrollment grants, Missions, Data Packages, Device Profiles, ATAK Plugins, and a filterable `audit_v1` log ([admin guide](docs/browser-admin.md)).
+- **Authenticated browser map & TOC COP:** Low-light Field atlas map (`MapLibre GL` + `@effect/ui`) with MIL-STD-2525D/E symbology (`@mil-std-icons/core`), MGRS readout, ruler and range rings, Zulu clock, Big Board, breadcrumb trails, AAR playback, channel GeoChat, Video Feeds drawer, offline dark topographic basemaps, and expiring shared points, polygons, routes, and Locations synced with ATAK.
+- **Integrated Operator Admin Console & S6 Exercise Admin (`Map | Admin`):** Built into the browser workspace for CLI-designated admins (`device set-admin`), covering Overview metrics, live sessions with force-disconnect, bulk device grants/status, channel templates, batch enrollment & ATAK onboarding ZIPs, certificate/enrollment expiry radar, Federation & Ingest Health, Missions, Data Packages, Device Profiles, ATAK Plugins, and a filterable `audit_v1` log with JSONL/CSV export ([admin guide](docs/browser-admin.md)).
 - **Certificate enrollment & renewal:** Marti-compatible CSR signing and renewal over HTTPS with one-time salted PBKDF2-HMAC-SHA256 enrollment secrets ([enrollment guide](docs/enrollment.md)).
 - **Directory / LDAP admission:** Optional directory-backed enrollment and admission controls (cached or fresh verification).
 - **Missions & Data Sync:** Mission creation, channel binding, subscriptions, and reconnect change synchronization ([missions guide](docs/missions.md)).
@@ -97,6 +98,7 @@ cargo run --locked --example cot_sender -- \
 
 Browse the full [documentation index](docs/README.md) for operator guides, architecture decisions, and interoperability evidence:
 
+- [Changelog](CHANGELOG.md)
 - [Documentation index](docs/README.md)
 - [Deployment guide](docs/deployment.md) (prebuilt binaries, Docker, and Compose)
 - [Operator Admin Console](docs/browser-admin.md)
