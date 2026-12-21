@@ -1,6 +1,6 @@
 use std::{collections::HashMap, env, net::SocketAddr, path::Path, process::ExitCode};
 
-const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 [--allow-non-loopback-bind] --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--directory-admission cached | --directory-admission fresh --directory-config PATH] [--encoding xml|tak-v1] [--health-bind 127.0.0.1:8090] [--udp-ingest LOOPBACK:PORT --udp-ingest-identity SHA256] [--history-store PATH [--history-retention-hours HOURS]] [--video-store PATH] [--emergency-store PATH [--emergency-max-age-secs SECS]] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH] [--missions enabled]] [--map-bind IP:8444 --map-assets DIST [--map-tiles URL | --map-basemap DIR | --map-mbtiles PATH] [--point-store PATH]] [--plugin-store PATH] [--package-store PATH --package-origin https://localhost:8443] (or: device init|create|disable|set-admin|list --store PATH; channel create|set|list --store PATH; history export|prune --store PATH ...; video init|list|add|remove --store PATH ...; package init --store PATH; profile ...; directory ...; mission init|bind --store PATH ...; point init|list --store PATH; enrollment grant|grant-directory|disable --store PATH --name NAME ...)";
+const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 [--allow-non-loopback-bind] --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--directory-admission cached | --directory-admission fresh --directory-config PATH] [--encoding xml|tak-v1] [--health-bind 127.0.0.1:8090] [--metrics-bind 127.0.0.1:9090] [--udp-ingest LOOPBACK:PORT --udp-ingest-identity SHA256] [--history-store PATH [--history-retention-hours HOURS]] [--video-store PATH] [--emergency-store PATH [--emergency-max-age-secs SECS]] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH] [--missions enabled]] [--map-bind IP:8444 --map-assets DIST [--map-tiles URL | --map-basemap DIR | --map-mbtiles PATH] [--point-store PATH]] [--plugin-store PATH] [--package-store PATH --package-origin https://localhost:8443] (or: device init|create|disable|set-admin|list --store PATH; channel create|set|list --store PATH; history export|prune --store PATH ...; video init|list|add|remove --store PATH ...; package init --store PATH; profile ...; directory ...; mission init|bind --store PATH ...; point init|list --store PATH; enrollment grant|grant-directory|disable --store PATH --name NAME ...)";
 
 fn run() -> Result<(), String> {
     let mut args = env::args().skip(1).peekable();
@@ -88,7 +88,10 @@ fn run() -> Result<(), String> {
             "Readiness probe: --health-bind LOOPBACK:PORT (loopback-only HTTP/1.1 GET /readyz returning 200 when ready, 503 otherwise)."
         );
         println!(
-            "Container networking: --allow-non-loopback-bind allows --bind to listen on a non-loopback interface for bridged container ports; --health-bind and --udp-ingest remain loopback-only."
+            "Prometheus metrics: --metrics-bind LOOPBACK:PORT (loopback-only HTTP/1.1 GET /metrics in Prometheus text exposition format 0.0.4; never exposes identities, callsigns, coordinates, or secrets)."
+        );
+        println!(
+            "Container networking: --allow-non-loopback-bind allows --bind to listen on a non-loopback interface for bridged container ports; --health-bind, --metrics-bind, and --udp-ingest remain loopback-only."
         );
         return Ok(());
     }
@@ -112,6 +115,7 @@ fn run() -> Result<(), String> {
             "--directory-config",
             "--encoding",
             "--health-bind",
+            "--metrics-bind",
             "--https-bind",
             "--enrollment-ca-key",
             "--profile-store",
@@ -435,6 +439,7 @@ fn run() -> Result<(), String> {
     let federation_telemetry = federation
         .as_ref()
         .map(rusty_tak::federation::Federation::telemetry);
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let browser_map = match (options.get("--map-bind"), options.get("--map-assets")) {
         (None, None)
             if !options.contains_key("--map-tiles")
@@ -488,8 +493,9 @@ fn run() -> Result<(), String> {
             .with_history(history.clone())
             .with_videos(videos.clone())
             .with_emergencies(emergencies.clone())
-            .with_udp_ingest_telemetry(udp_ingest_telemetry)
-            .with_federation_telemetry(federation_telemetry);
+            .with_udp_ingest_telemetry(udp_ingest_telemetry.clone())
+            .with_federation_telemetry(federation_telemetry.clone())
+            .with_stop(stop.clone());
             // Every map route requires an admitted client certificate, so the
             // operator may expose it to the local network.
             let (listener, tls) = rusty_tak::https::bind_network(
@@ -510,6 +516,15 @@ fn run() -> Result<(), String> {
                 format!("invalid --health-bind address: {e}; use a loopback IP:port")
             })?;
             rusty_tak::monitor::HealthServer::bind(addr).map_err(|e| e.to_string())
+        })
+        .transpose()?;
+    let metrics = options
+        .get("--metrics-bind")
+        .map(|address| {
+            let addr: SocketAddr = address.parse().map_err(|e| {
+                format!("invalid --metrics-bind address: {e}; use a loopback IP:port")
+            })?;
+            rusty_tak::metrics::MetricsServer::bind(addr).map_err(|e| e.to_string())
         })
         .transpose()?;
     let (listener, config) = if allow_non_loopback_bind {
@@ -536,6 +551,10 @@ fn run() -> Result<(), String> {
     }
     if let Some(address) = options.get("--health-bind") {
         configuration.extend(b"health_bind:");
+        configuration.extend(address.as_bytes());
+    }
+    if let Some(address) = options.get("--metrics-bind") {
+        configuration.extend(b"metrics_bind:");
         configuration.extend(address.as_bytes());
     }
     configuration.extend(if tak_v1 {
@@ -657,6 +676,21 @@ fn run() -> Result<(), String> {
             ingest.local_addr().map_err(|e| e.to_string())?
         );
     }
+    let metrics_registry = rusty_tak::metrics::MetricsRegistry {
+        monitor: monitor.clone(),
+        sse_clients: browser_map.as_ref().map(|(_, _, map)| map.sse_clients()),
+        udp_ingest: udp_ingest_telemetry,
+        federation: federation_telemetry,
+        devices: policy.clone(),
+        points: points.clone(),
+        history: history.clone(),
+        videos: videos.clone(),
+        emergencies: emergencies.clone(),
+        missions: missions.clone(),
+        packages: packages.as_ref().map(|(store, _, _)| store.clone()),
+        profiles: profiles.clone(),
+        plugins: plugins.clone(),
+    };
     let mission_events = missions.clone();
     if let Some((listener, config, enrollment)) = https {
         let devices = policy.clone().expect("HTTPS requires device policy");
@@ -728,17 +762,18 @@ fn run() -> Result<(), String> {
         });
     }
     let map_events = browser_map.as_ref().map(|(_, _, map)| map.clone());
+    let map_shutdown = map_events.clone();
     if let Some((listener, config, map)) = browser_map {
         println!(
             "Browser map listening on {}",
             listener.local_addr().map_err(|e| e.to_string())?
         );
         std::thread::spawn(move || {
-            if rusty_tak::https::serve_with_options(
+            if rusty_tak::https::serve_with_stream_options(
                 listener,
                 config,
                 rusty_tak::https::Options::browser_map(),
-                move |request| map.handle(request),
+                move |request| map.handle_stream(request),
             )
             .is_err()
             {
@@ -746,10 +781,15 @@ fn run() -> Result<(), String> {
             }
         });
     }
-    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let stopping = stop.clone();
-    ctrlc::set_handler(move || stopping.store(true, std::sync::atomic::Ordering::Release))
-        .map_err(|e| format!("install shutdown handler: {e}"))?;
+    let map_shutdown_signal = map_shutdown.clone();
+    ctrlc::set_handler(move || {
+        stopping.store(true, std::sync::atomic::Ordering::Release);
+        if let Some(map) = &map_shutdown_signal {
+            map.shutdown();
+        }
+    })
+    .map_err(|e| format!("install shutdown handler: {e}"))?;
     let health_stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let health_worker = match health {
         Some(server) => {
@@ -762,6 +802,22 @@ fn run() -> Result<(), String> {
             Some(std::thread::spawn(move || {
                 if server.serve(monitor, health_stop).is_err() {
                     eprintln!("Health probe listener stopped");
+                }
+            }))
+        }
+        None => None,
+    };
+    let metrics_stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let metrics_worker = match metrics {
+        Some(server) => {
+            println!(
+                "Metrics listening on {}",
+                server.local_addr().map_err(|e| e.to_string())?
+            );
+            let metrics_stop = metrics_stop.clone();
+            Some(std::thread::spawn(move || {
+                if server.serve(metrics_registry, metrics_stop).is_err() {
+                    eprintln!("Metrics listener stopped");
                 }
             }))
         }
@@ -821,8 +877,21 @@ fn run() -> Result<(), String> {
         },
     )
     .map_err(|e| e.to_string());
+    if let Some(map) = &map_shutdown {
+        map.shutdown();
+        let drain_deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while map.sse_clients().load(std::sync::atomic::Ordering::Acquire) > 0
+            && std::time::Instant::now() < drain_deadline
+        {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
     health_stop.store(true, std::sync::atomic::Ordering::Release);
+    metrics_stop.store(true, std::sync::atomic::Ordering::Release);
     if let Some(worker) = health_worker {
+        let _ = worker.join();
+    }
+    if let Some(worker) = metrics_worker {
         let _ = worker.join();
     }
     serve_result?;

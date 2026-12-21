@@ -576,6 +576,12 @@ impl Store {
         Ok(id)
     }
 
+    pub(crate) fn count(&self) -> io::Result<i64> {
+        let db = self.connect(false)?;
+        db.query_row("SELECT COUNT(*) FROM devices", [], |r| r.get(0))
+            .map_err(error)
+    }
+
     pub fn list(&self) -> io::Result<Vec<(String, bool)>> {
         let db = self.connect(false)?;
         let mut query = db

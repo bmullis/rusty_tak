@@ -23,7 +23,7 @@ from threading import Event, Thread
 from xml.sax.saxutils import escape
 import time
 
-from local_map import LocalMap
+from local_map import LocalMap, stream_sse_response
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -143,12 +143,13 @@ def preview(session, control=None):
                 return
             if method == "GET":
                 allowed = (
-                    path in ("/map/", "/map/api/tracks")
+                    path in ("/map/", "/map/api/tracks", "/map/api/events", "/map/api/chat",
+                             "/map/api/videos", "/map/api/emergencies")
                     or ASSET.fullmatch(path) is not None
                     or ADMIN_API.fullmatch(path) is not None
                 )
             else:
-                allowed = ADMIN_API.fullmatch(path) is not None
+                allowed = ADMIN_API.fullmatch(path) is not None or path == "/map/api/chat"
             if not allowed:
                 self.send_error(404)
                 return
@@ -181,10 +182,21 @@ def preview(session, control=None):
                     "Content-Type": "application/json",
                 }
 
-            connection = HTTPSConnection("localhost", session.map_port, context=context, timeout=4)
+            is_sse = method == "GET" and path == "/map/api/events"
+            connection = HTTPSConnection(
+                "localhost",
+                session.map_port,
+                context=context,
+                timeout=30 if is_sse else 4,
+            )
             try:
-                connection.request(method, path, body=payload, headers=headers)
+                connection.request(method, self.path, body=payload, headers=headers)
                 upstream = connection.getresponse()
+                content_type = (upstream.getheader("Content-Type") or "").split(";", 1)[0].strip().lower()
+                if content_type == "text/event-stream":
+                    self.request.settimeout(30)
+                    stream_sse_response(self, upstream)
+                    return
                 body = upstream.read()
             except (OSError, HTTPException):
                 self.send_error(503, "Rusty TAK map listener unavailable")

@@ -100,6 +100,7 @@ fn emit(
         || event == "video_vcm"
         || event == "emergency"
         || event == "browser_chat"
+        || event == "sse_stream"
         || shared_resource
         || event.starts_with("operator_")
     {
@@ -269,5 +270,20 @@ mod tests {
         assert!(!chat_audit.entries.is_empty());
         assert_eq!(chat_audit.entries[0].actor, "peer");
         assert_eq!(chat_audit.entries[0].identity, "abc123");
+
+        record("sse_stream", "connected", Some("def456"), Some("sse-1-1"));
+        record("sse_stream", "unauthenticated", None, None);
+        let sse_audit = recent(Filter {
+            event: Some("sse_stream"),
+            outcome: None,
+            actor: Some("peer"),
+            limit: 5,
+        });
+        assert!(sse_audit.entries.len() >= 2);
+        assert_eq!(sse_audit.entries[0].actor, "peer");
+        assert_eq!(sse_audit.entries[0].outcome, "unauthenticated");
+        assert_eq!(sse_audit.entries[1].actor, "peer");
+        assert_eq!(sse_audit.entries[1].outcome, "connected");
+        assert_eq!(sse_audit.entries[1].identity, "def456");
     }
 }

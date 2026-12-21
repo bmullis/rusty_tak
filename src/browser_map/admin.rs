@@ -1421,6 +1421,7 @@ impl BrowserMap {
         };
         match self.devices.set_enabled_guarded(id, enabled, Some(actor)) {
             Ok(()) => {
+                self.notify_change();
                 crate::audit::record(
                     "operator_device_status",
                     if enabled { "enabled" } else { "disabled" },
@@ -1471,6 +1472,7 @@ impl BrowserMap {
         let channel_hash = device::identity(channel_name.as_bytes());
         match channel::bulk_set(&self.devices, channel_name, &device_ids, access) {
             Ok((outcome, updated)) => {
+                self.notify_change();
                 crate::audit::record(
                     "operator_bulk_grants",
                     outcome,
@@ -1521,6 +1523,7 @@ impl BrowserMap {
             .bulk_set_enabled_guarded(&device_ids, enabled, Some(actor))
         {
             Ok(updated) => {
+                self.notify_change();
                 crate::audit::record(
                     "operator_bulk_status",
                     if enabled { "enabled" } else { "disabled" },
@@ -1699,6 +1702,7 @@ impl BrowserMap {
         };
         match channel::set(&self.devices, name, id, mode) {
             Ok(outcome) => {
+                self.notify_change();
                 crate::audit::record("operator_channel_grant", outcome, Some(id), Some(actor));
                 json_response(200, json!({ "channel": name, "id": id, "mode": mode }))
             }

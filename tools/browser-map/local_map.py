@@ -1,8 +1,36 @@
-"""Disposable TLS listener and certificate setup shared by the demo and checks."""
+"""Disposable TLS listener, SSE proxy helper, and certificate setup shared by the demo and checks."""
 
 import ssl
 import subprocess
 from threading import Thread
+
+
+def stream_sse_response(handler, upstream):
+    """Forward an upstream `text/event-stream` HTTPResponse incrementally without buffering."""
+    handler.close_connection = True
+    handler.send_response(upstream.status)
+    for name in (
+        "Content-Type",
+        "Cache-Control",
+        "X-Accel-Buffering",
+        "Content-Security-Policy",
+        "Referrer-Policy",
+        "X-Content-Type-Options",
+    ):
+        value = upstream.getheader(name)
+        if value:
+            handler.send_header(name, value)
+    handler.send_header("Connection", "close")
+    handler.end_headers()
+    try:
+        while True:
+            chunk = upstream.read1(4096) if hasattr(upstream, "read1") else upstream.read(1)
+            if not chunk:
+                break
+            handler.wfile.write(chunk)
+            handler.wfile.flush()
+    except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
+        pass
 
 
 class LocalMap:
@@ -56,7 +84,8 @@ class LocalMap:
         return context
 
     def start(self, tiles=None, *, basemap=None, mbtiles=None, map_host="127.0.0.1", points=None, cot_port=0,
-              map_port=0, https_port=None, missions=False, packages=None, profiles=None,
+              map_port=0, https_port=None, health_port=None, metrics_port=None,
+              missions=False, packages=None, profiles=None,
               plugins=None, videos=None, history=None, history_retention_hours=None,
               emergencies=None, emergency_max_age_secs=None,
               udp_ingest=None, federation=None,
@@ -64,6 +93,7 @@ class LocalMap:
         """Start Rusty TAK. Optional stores are passed through when configured."""
         self.start_options = dict(tiles=tiles, basemap=basemap, mbtiles=mbtiles, map_host=map_host, points=points,
                                   cot_port=cot_port, map_port=map_port, https_port=https_port,
+                                  health_port=health_port, metrics_port=metrics_port,
                                   missions=missions, packages=packages, profiles=profiles,
                                   plugins=plugins, videos=videos, history=history,
                                   history_retention_hours=history_retention_hours,
@@ -89,6 +119,10 @@ class LocalMap:
             args.extend(("--point-store", points))
         if https_port is not None:
             args.extend(("--https-bind", f"127.0.0.1:{https_port}", "--enrollment-ca-key", "ca.key"))
+        if health_port is not None:
+            args.extend(("--health-bind", f"127.0.0.1:{health_port}"))
+        if metrics_port is not None:
+            args.extend(("--metrics-bind", f"127.0.0.1:{metrics_port}"))
         if missions:
             args.extend(("--missions", "enabled"))
         if packages:
@@ -137,6 +171,10 @@ class LocalMap:
         if https_port is not None:
             expected.append(("HTTPS listening on ", "https_port"))
         expected.append(("Browser map listening on ", "map_port"))
+        if health_port is not None:
+            expected.append(("Health probe listening on ", "health_port"))
+        if metrics_port is not None:
+            expected.append(("Metrics listening on ", "metrics_port"))
         for prefix, attr in expected:
             line = self.server.stdout.readline().strip()
             if not line.startswith(prefix):

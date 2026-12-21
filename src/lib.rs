@@ -14,6 +14,7 @@ pub mod history;
 pub mod https;
 pub mod listener;
 pub mod mbtiles;
+pub mod metrics;
 pub mod mission;
 pub mod monitor;
 pub mod package;

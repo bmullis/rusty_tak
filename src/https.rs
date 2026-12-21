@@ -94,6 +94,68 @@ impl Response {
     }
 }
 
+/// Incrementally writes chunks to an open TLS HTTP/1.1 streaming response (such as SSE).
+pub struct StreamWriter<'a> {
+    stream: &'a mut StreamOwned<ServerConnection, TcpStream>,
+}
+
+impl StreamWriter<'_> {
+    /// Write a single frame or comment chunk and flush it immediately over TLS.
+    pub fn write_chunk(&mut self, bytes: &[u8], timeout: Duration) -> io::Result<()> {
+        if bytes.is_empty() {
+            return Ok(());
+        }
+        let deadline = Instant::now() + timeout;
+        for chunk in bytes.chunks(WRITE_CHUNK_BYTES) {
+            self.stream
+                .sock
+                .set_write_timeout(Some(remaining(deadline)?))?;
+            self.stream.write_all(chunk)?;
+        }
+        self.stream
+            .sock
+            .set_write_timeout(Some(remaining(deadline)?))?;
+        self.stream.flush()
+    }
+
+    /// Non-blocking probe to detect if the peer closed the TLS/TCP stream while idle.
+    pub fn is_peer_closed(&mut self) -> bool {
+        if self.stream.sock.set_nonblocking(true).is_err() {
+            return true;
+        }
+        let mut probe = [0u8; 64];
+        let closed = match self.stream.read(&mut probe) {
+            Ok(0) => true,
+            Ok(_) => false,
+            Err(err)
+                if matches!(
+                    err.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
+                ) =>
+            {
+                false
+            }
+            Err(_) => true,
+        };
+        let _ = self.stream.sock.set_nonblocking(false);
+        closed
+    }
+}
+
+/// Long-lived HTTP/1.1 streaming response (always closes the connection when done).
+pub struct StreamResponse {
+    pub status: u16,
+    pub content_type: &'static str,
+    pub headers: Vec<(&'static str, String)>,
+    pub run: Box<dyn FnOnce(&mut StreamWriter<'_>) + Send>,
+}
+
+/// Output of a streaming-capable HTTPS handler.
+pub enum HandlerOutput {
+    Buffered(Response),
+    Stream(StreamResponse),
+}
+
 pub fn bind(
     address: SocketAddr,
     cert: &Path,
@@ -343,14 +405,8 @@ fn read_request(
     Ok(Some((result, client_keep_alive, deadline)))
 }
 
-fn write_response(
-    stream: &mut StreamOwned<ServerConnection, TcpStream>,
-    response: Response,
-    head: bool,
-    keep_alive: bool,
-    deadline: Instant,
-) -> io::Result<()> {
-    let reason = match response.status {
+fn status_reason(status: u16) -> &'static str {
+    match status {
         200 => "OK",
         206 => "Partial Content",
         416 => "Range Not Satisfiable",
@@ -365,7 +421,54 @@ fn write_response(
         413 => "Content Too Large",
         503 => "Service Unavailable",
         _ => "Internal Server Error",
-    };
+    }
+}
+
+fn write_stream_headers(
+    stream: &mut StreamOwned<ServerConnection, TcpStream>,
+    status: u16,
+    content_type: &'static str,
+    headers: Vec<(&'static str, String)>,
+    deadline: Instant,
+) -> io::Result<()> {
+    let reason = status_reason(status);
+    let has_cache_control = headers
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case("cache-control"));
+    let mut wire = Vec::with_capacity(256);
+    write!(
+        wire,
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: {content_type}\r\nConnection: close\r\n",
+    )?;
+    if !has_cache_control {
+        wire.extend_from_slice(b"Cache-Control: no-store\r\n");
+    }
+    for (name, value) in headers {
+        if !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+            || value.contains(['\r', '\n'])
+            || ["content-length", "transfer-encoding", "connection"]
+                .iter()
+                .any(|reserved| name.eq_ignore_ascii_case(reserved))
+        {
+            return Err(io::Error::other("invalid response header"));
+        }
+        write!(wire, "{name}: {value}\r\n")?;
+    }
+    wire.extend_from_slice(b"\r\n");
+    stream.sock.set_write_timeout(Some(remaining(deadline)?))?;
+    stream.write_all(&wire)?;
+    stream.sock.set_write_timeout(Some(remaining(deadline)?))?;
+    stream.flush()
+}
+
+fn write_response(
+    stream: &mut StreamOwned<ServerConnection, TcpStream>,
+    response: Response,
+    head: bool,
+    keep_alive: bool,
+    deadline: Instant,
+) -> io::Result<()> {
+    let reason = status_reason(response.status);
     let connection = if keep_alive { "keep-alive" } else { "close" };
     let has_cache_control = response
         .headers
@@ -430,6 +533,25 @@ pub fn serve_with_options(
     options: Options,
     handler: impl Fn(Request) -> Response + Send + Sync + 'static,
 ) -> io::Result<()> {
+    serve_with_stream_options(listener, config, options, move |request| {
+        HandlerOutput::Buffered(handler(request))
+    })
+}
+
+/// Serve HTTPS with explicit connection concurrency, keep-alive bounds, and
+/// streaming responses (such as Server-Sent Events).
+///
+/// When a handler returns [`HandlerOutput::Stream`], the general HTTP connection
+/// slot is released immediately after response headers are written so long-lived
+/// streams governed by their own concurrency cap cannot starve normal API or
+/// tile requests.
+/// Never logs request bodies, headers, credentials or underlying parser errors.
+pub fn serve_with_stream_options(
+    listener: TcpListener,
+    config: Arc<ServerConfig>,
+    options: Options,
+    handler: impl Fn(Request) -> HandlerOutput + Send + Sync + 'static,
+) -> io::Result<()> {
     if options.max_connections == 0
         || options.request_timeout.is_zero()
         || (options.keep_alive && options.idle_timeout.is_zero())
@@ -457,88 +579,112 @@ pub fn serve_with_options(
             let _ = socket.shutdown(Shutdown::Both);
             continue;
         }
-        let slot = ActiveSlot(active.clone());
+        let mut slot = Some(ActiveSlot(active.clone()));
         let config = config.clone();
         let handler = handler.clone();
         std::thread::spawn(move || {
-            let result = {
-                let _slot = slot;
-                (|| -> io::Result<()> {
-                    let _ = socket.set_nodelay(true);
-                    let connection = ServerConnection::new(config).map_err(io::Error::other)?;
-                    let mut stream = StreamOwned::new(connection, socket);
-                    complete_handshake(&mut stream, Instant::now() + options.request_timeout)?;
-                    let peer_leaf = stream
-                        .conn
-                        .peer_certificates()
-                        .and_then(|chain| chain.first())
-                        .map(|leaf| leaf.to_vec());
-                    let mut conn = BufferedTls::new(stream);
-                    let mut served = 0usize;
-                    loop {
-                        let first_timeout = if served == 0 {
-                            options.request_timeout
-                        } else {
-                            options.idle_timeout
-                        };
-                        match read_request(&mut conn, first_timeout, options.request_timeout) {
-                            Ok(Some((mut request, client_keep_alive, deadline))) => {
-                                served += 1;
-                                let head = request.method == "HEAD";
-                                request.verified_client_leaf = peer_leaf.clone();
-                                let response = handler(request);
-                                let keep_alive = options.keep_alive
-                                    && client_keep_alive
-                                    && served < max_requests
-                                    && !matches!(
-                                        response.status,
-                                        400 | 401 | 403 | 413 | 500..=599
-                                    );
-                                write_response(
-                                    &mut conn.stream,
-                                    response,
-                                    head,
-                                    keep_alive,
-                                    deadline,
-                                )?;
-                                if !keep_alive {
+            let result = (|| -> io::Result<()> {
+                let _ = socket.set_nodelay(true);
+                let connection = ServerConnection::new(config).map_err(io::Error::other)?;
+                let mut stream = StreamOwned::new(connection, socket);
+                complete_handshake(&mut stream, Instant::now() + options.request_timeout)?;
+                let peer_leaf = stream
+                    .conn
+                    .peer_certificates()
+                    .and_then(|chain| chain.first())
+                    .map(|leaf| leaf.to_vec());
+                let mut conn = BufferedTls::new(stream);
+                let mut served = 0usize;
+                loop {
+                    let first_timeout = if served == 0 {
+                        options.request_timeout
+                    } else {
+                        options.idle_timeout
+                    };
+                    match read_request(&mut conn, first_timeout, options.request_timeout) {
+                        Ok(Some((mut request, client_keep_alive, deadline))) => {
+                            served += 1;
+                            let head = request.method == "HEAD";
+                            request.verified_client_leaf = peer_leaf.clone();
+                            match handler(request) {
+                                HandlerOutput::Buffered(response) => {
+                                    let keep_alive = options.keep_alive
+                                        && client_keep_alive
+                                        && served < max_requests
+                                        && !matches!(
+                                            response.status,
+                                            400 | 401 | 403 | 413 | 500..=599
+                                        );
+                                    write_response(
+                                        &mut conn.stream,
+                                        response,
+                                        head,
+                                        keep_alive,
+                                        deadline,
+                                    )?;
+                                    if !keep_alive {
+                                        return Ok(());
+                                    }
+                                }
+                                HandlerOutput::Stream(stream_response) => {
+                                    write_stream_headers(
+                                        &mut conn.stream,
+                                        stream_response.status,
+                                        stream_response.content_type,
+                                        stream_response.headers,
+                                        deadline,
+                                    )?;
+                                    // Release the bounded HTTP request slot before entering the
+                                    // long-lived stream loop (governed by its own SSE guard).
+                                    drop(slot.take());
+                                    let mut writer = StreamWriter {
+                                        stream: &mut conn.stream,
+                                    };
+                                    (stream_response.run)(&mut writer);
+                                    let _ = conn
+                                        .stream
+                                        .sock
+                                        .set_write_timeout(Some(Duration::from_secs(1)));
+                                    conn.stream.conn.send_close_notify();
+                                    let _ = conn.stream.flush();
                                     return Ok(());
                                 }
                             }
-                            Ok(None) => {
-                                let _ = conn
-                                    .stream
-                                    .sock
-                                    .set_write_timeout(Some(Duration::from_secs(1)));
-                                conn.stream.conn.send_close_notify();
-                                let _ = conn.stream.flush();
-                                return Ok(());
-                            }
-                            Err(e)
-                                if matches!(
-                                    e.kind(),
-                                    io::ErrorKind::FileTooLarge | io::ErrorKind::InvalidData
-                                ) =>
-                            {
-                                let status = if e.kind() == io::ErrorKind::FileTooLarge {
-                                    413
-                                } else {
-                                    400
-                                };
-                                let deadline = Instant::now() + options.request_timeout;
-                                return write_response(
-                                    &mut conn.stream,
-                                    Response::empty(status),
-                                    false,
-                                    false,
-                                    deadline,
-                                );
-                            }
-                            Err(e) => return Err(e),
                         }
+                        Ok(None) => {
+                            let _ = conn
+                                .stream
+                                .sock
+                                .set_write_timeout(Some(Duration::from_secs(1)));
+                            conn.stream.conn.send_close_notify();
+                            let _ = conn.stream.flush();
+                            return Ok(());
+                        }
+                        Err(e)
+                            if matches!(
+                                e.kind(),
+                                io::ErrorKind::FileTooLarge | io::ErrorKind::InvalidData
+                            ) =>
+                        {
+                            let status = if e.kind() == io::ErrorKind::FileTooLarge {
+                                413
+                            } else {
+                                400
+                            };
+                            let deadline = Instant::now() + options.request_timeout;
+                            return write_response(
+                                &mut conn.stream,
+                                Response::empty(status),
+                                false,
+                                false,
+                                deadline,
+                            );
+                        }
+                        Err(e) => return Err(e),
                     }
-                })()
-            };
+                }
+            })();
+            drop(slot);
             if result.is_err() {
                 eprintln!("HTTPS connection closed");
             }

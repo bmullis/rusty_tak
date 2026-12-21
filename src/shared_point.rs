@@ -450,6 +450,26 @@ impl Points {
         self.select("withdrawn_ms IS NULL AND expires_ms > ?1", [now])
     }
 
+    pub(crate) fn active_count(&self) -> io::Result<i64> {
+        let now = now_ms();
+        let db = self.connect(false)?;
+        let points: i64 = db
+            .query_row(
+                "SELECT COUNT(*) FROM points WHERE withdrawn_ms IS NULL AND expires_ms > ?1",
+                [now],
+                |r| r.get(0),
+            )
+            .map_err(error)?;
+        let objects: i64 = db
+            .query_row(
+                "SELECT COUNT(*) FROM map_objects WHERE withdrawn_ms IS NULL AND expires_ms > ?1",
+                [now],
+                |r| r.get(0),
+            )
+            .map_err(error)?;
+        Ok(points.saturating_add(objects))
+    }
+
     /// Connect the live relay and announce expiries as they happen.
     pub(crate) fn attach(self: &Arc<Self>, hub: Hub) {
         if self.hub.set(hub).is_err() {

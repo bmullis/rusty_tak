@@ -52,6 +52,11 @@ services:
       # Loopback-only HTTP/1.1 GET /readyz probe consumed by Docker HEALTHCHECK.
       - "--health-bind"
       - "127.0.0.1:8090"
+      # Optional: loopback-only Prometheus text exposition (GET /metrics).
+      # Strictly 127.0.0.1 / ::1 inside the container network namespace (e.g. for
+      # a local scraper sidecar using `network_mode: service:rusty-tak`).
+      # - "--metrics-bind"
+      # - "127.0.0.1:9090"
       # Optional: advertise and negotiate TAK Protocol v1 protobuf alongside XML.
       # - "--encoding"
       # - "tak-v1"
