@@ -21,6 +21,7 @@ Rusty TAK is a Team Awareness Kit (TAK) server written in Rust. It relays Cursor
 - **CoT track history & KML/GeoJSON export:** Opt-in SQLite WAL track persistence (`--history-store`, `--history-retention-hours`) with bounded retention, channel-scoped `/map/api/history` KML/GeoJSON/JSON exports, Admin Console visibility, and CLI export/prune subcommands ([track history guide](docs/track-history.md)).
 - **Channel-scoped video feed catalog (`/Marti/vcm`):** Opt-in SQLite WAL video feed catalog (`--video-store`) serving ATAK-compatible `/Marti/vcm` XML over mTLS with directional channel isolation, strict URL scheme & credential validation, browser Map Video Feeds drawer, Admin Console management, and CLI subcommands ([video feeds guide](docs/video-feeds.md)).
 - **Persistent active emergency alerts:** Opt-in SQLite WAL emergency store (`--emergency-store`, `--emergency-max-age-secs`) persisting active `<emergency>` CoT alerts across restarts, replaying to late-joining authorized mTLS clients, enforcing channel-scoped cancellation, and rendering an accessible low-light alert banner in the browser map ([emergencies guide](docs/emergencies.md)).
+- **Channel-scoped geofencing & alert rules:** Opt-in SQLite WAL polygon geofence engine (`--geofence-store`) evaluating live mTLS XML, TAK Protocol v1, and loopback UDP tracks by channel and CoT affiliation, pushing live acknowledgeable breach banners over SSE, and optionally broadcasting channel-scoped TAK `b-a-g` CoT alerts ([geofences guide](docs/geofences.md)).
 - **Directional channels:** Fine-grained per-device send (`IN`), receive (`OUT`), or bidirectional channel grants enforced atomically in SQLite.
 - **Authenticated browser map & TOC COP:** Low-light Field atlas map (`MapLibre GL` + `@effect/ui`) with MIL-STD-2525D/E symbology (`@mil-std-icons/core`), MGRS readout, ruler and range rings, Zulu clock, Big Board, breadcrumb trails, AAR playback, channel GeoChat, Video Feeds drawer, offline dark topographic basemaps, and expiring shared points, polygons, routes, and Locations synced with ATAK.
 - **Integrated Operator Admin Console & S6 Exercise Admin (`Map | Admin`):** Built into the browser workspace for CLI-designated admins (`device set-admin`), covering Overview metrics, live sessions with force-disconnect, bulk device grants/status, channel templates, batch enrollment & ATAK onboarding ZIPs, certificate/enrollment expiry radar, Federation & Ingest Health, Missions, Data Packages, Device Profiles, ATAK Plugins, and a filterable `audit_v1` log with JSONL/CSV export ([admin guide](docs/browser-admin.md)).
@@ -109,6 +110,7 @@ Browse the full [documentation index](docs/README.md) for operator guides, archi
 - [CoT track history & KML/GeoJSON export](docs/track-history.md)
 - [Channel-scoped video feed catalog (`/Marti/vcm`)](docs/video-feeds.md)
 - [Persistent active emergency alerts](docs/emergencies.md)
+- [Channel-scoped geofencing & alert rules](docs/geofences.md)
 - [Backup and restore](docs/state-recovery.md)
 - [Tested client versions and workflows](docs/parity.md)
 

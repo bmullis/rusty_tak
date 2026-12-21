@@ -127,7 +127,7 @@ def run_unconfigured_pass(scenario, channel):
         stores_card = page.get_by_role("region", name="Stores and retention health")
         expect(fed_card).to_contain_text("Not configured")
         expect(udp_card).to_contain_text("Not configured")
-        expect(stores_card).to_contain_text("1 / 8 configured")
+        expect(stores_card).to_contain_text("1 / 9 configured")
         expect(stores_card.locator('[data-store-key="devices"]')).to_contain_text("Configured")
         expect(stores_card.locator('[data-store-key="videos"]')).to_contain_text("Not configured")
         check_no_overflow(page, "desktop unconfigured Health")
@@ -288,7 +288,7 @@ def run_configured_pass(scenario, channel):
             expect(udp_card.locator("dd.metric-value").nth(2)).to_have_text("1")
 
             stores_card = page.get_by_role("region", name="Stores and retention health")
-            expect(stores_card).to_contain_text("8 / 8 configured")
+            expect(stores_card).to_contain_text("8 / 9 configured")
             expect(stores_card.locator('[data-store-key="history"]')).to_contain_text("72 h (3 d)")
             expect(stores_card.locator('[data-store-key="emergencies"]')).to_contain_text("1 h (3,600 s)")
             expect(stores_card.locator('[data-store-key="videos"]')).to_contain_text("5 total · 4 active")

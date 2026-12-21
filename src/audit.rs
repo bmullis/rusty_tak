@@ -88,9 +88,12 @@ fn emit(
     let ts = timestamp();
     let actor = if event == "access"
         || event == "udp_ingest"
+        || event == "geofence_breach"
         || (event == "mbtiles_store" && session.is_none())
-        || (matches!(event, "history_store" | "video_store" | "emergency_store")
-            && outcome == "unavailable"
+        || (matches!(
+            event,
+            "history_store" | "video_store" | "emergency_store" | "geofence_store"
+        ) && outcome == "unavailable"
             && session.is_none())
         || ((shared_resource || event == "emergency") && outcome == "expired")
     {
@@ -101,6 +104,8 @@ fn emit(
         || event == "emergency"
         || event == "browser_chat"
         || event == "sse_stream"
+        || event == "geofence_rule"
+        || event == "geofence_ack"
         || shared_resource
         || event.starts_with("operator_")
     {
@@ -285,5 +290,38 @@ mod tests {
         assert_eq!(sse_audit.entries[1].actor, "peer");
         assert_eq!(sse_audit.entries[1].outcome, "connected");
         assert_eq!(sse_audit.entries[1].identity, "def456");
+
+        record("geofence_rule", "created", Some("peer01"), None);
+        record("geofence_ack", "acknowledged", Some("peer01"), None);
+        record("geofence_breach", "enter", Some("sender01"), Some("sess-1"));
+        record("geofence_store", "unavailable", None, None);
+        let rule_audit = recent(Filter {
+            event: Some("geofence_rule"),
+            outcome: Some("created"),
+            actor: Some("peer"),
+            limit: 2,
+        });
+        assert_eq!(rule_audit.entries[0].actor, "peer");
+        let ack_audit = recent(Filter {
+            event: Some("geofence_ack"),
+            outcome: Some("acknowledged"),
+            actor: Some("peer"),
+            limit: 2,
+        });
+        assert_eq!(ack_audit.entries[0].actor, "peer");
+        let breach_audit = recent(Filter {
+            event: Some("geofence_breach"),
+            outcome: Some("enter"),
+            actor: Some("server"),
+            limit: 2,
+        });
+        assert_eq!(breach_audit.entries[0].actor, "server");
+        let store_audit = recent(Filter {
+            event: Some("geofence_store"),
+            outcome: Some("unavailable"),
+            actor: Some("server"),
+            limit: 2,
+        });
+        assert_eq!(store_audit.entries[0].actor, "server");
     }
 }

@@ -1,6 +1,6 @@
 use std::{collections::HashMap, env, net::SocketAddr, path::Path, process::ExitCode};
 
-const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 [--allow-non-loopback-bind] --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--directory-admission cached | --directory-admission fresh --directory-config PATH] [--encoding xml|tak-v1] [--health-bind 127.0.0.1:8090] [--metrics-bind 127.0.0.1:9090] [--udp-ingest LOOPBACK:PORT --udp-ingest-identity SHA256] [--history-store PATH [--history-retention-hours HOURS]] [--video-store PATH] [--emergency-store PATH [--emergency-max-age-secs SECS]] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH] [--missions enabled]] [--map-bind IP:8444 --map-assets DIST [--map-tiles URL | --map-basemap DIR | --map-mbtiles PATH] [--point-store PATH]] [--plugin-store PATH] [--package-store PATH --package-origin https://localhost:8443] (or: device init|create|disable|set-admin|list --store PATH; channel create|set|list --store PATH; history export|prune --store PATH ...; video init|list|add|remove --store PATH ...; package init --store PATH; profile ...; directory ...; mission init|bind --store PATH ...; point init|list --store PATH; enrollment grant|grant-directory|disable --store PATH --name NAME ...)";
+const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 [--allow-non-loopback-bind] --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--directory-admission cached | --directory-admission fresh --directory-config PATH] [--encoding xml|tak-v1] [--health-bind 127.0.0.1:8090] [--metrics-bind 127.0.0.1:9090] [--udp-ingest LOOPBACK:PORT --udp-ingest-identity SHA256] [--history-store PATH [--history-retention-hours HOURS]] [--video-store PATH] [--emergency-store PATH [--emergency-max-age-secs SECS]] [--geofence-store PATH] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH] [--missions enabled]] [--map-bind IP:8444 --map-assets DIST [--map-tiles URL | --map-basemap DIR | --map-mbtiles PATH] [--point-store PATH]] [--plugin-store PATH] [--package-store PATH --package-origin https://localhost:8443] (or: device init|create|disable|set-admin|list --store PATH; channel create|set|list --store PATH; history export|prune --store PATH ...; video init|list|add|remove --store PATH ...; package init --store PATH; profile ...; directory ...; mission init|bind --store PATH ...; point init|list --store PATH; enrollment grant|grant-directory|disable --store PATH --name NAME ...)";
 
 fn run() -> Result<(), String> {
     let mut args = env::args().skip(1).peekable();
@@ -82,6 +82,9 @@ fn run() -> Result<(), String> {
             "Persistent emergencies: --emergency-store PATH [--emergency-max-age-secs 60..=604800] (opt-in SQLite WAL active emergency persistence, late-joiner replay, and browser map alerts; requires --device-store; default 86400 seconds)."
         );
         println!(
+            "Geofencing & alerts: --geofence-store PATH (opt-in SQLite WAL channel-scoped polygon geofence rules, real-time crossing evaluation, breach history, and optional TAK b-a-g CoT alerts; requires --device-store)."
+        );
+        println!(
             "Offline MBTiles: --map-mbtiles PATH (opt-in read-only SQLite .mbtiles tile archive served over mTLS at /map/tiles/{{z}}/{{x}}/{{y}}; requires --map-bind and --map-assets; mutually exclusive with --map-tiles and --map-basemap)."
         );
         println!(
@@ -145,6 +148,7 @@ fn run() -> Result<(), String> {
             "--video-store",
             "--emergency-store",
             "--emergency-max-age-secs",
+            "--geofence-store",
         ]
         .contains(&flag.as_str())
         {
@@ -429,6 +433,17 @@ fn run() -> Result<(), String> {
                 .map_err(|e| e.to_string())
         })
         .transpose()?;
+    let geofences = options
+        .get("--geofence-store")
+        .map(|path| {
+            if policy.is_none() {
+                return Err("--geofence-store requires --device-store".to_string());
+            }
+            rusty_tak::geofence::Store::open_or_init(Path::new(path))
+                .map(std::sync::Arc::new)
+                .map_err(|e| e.to_string())
+        })
+        .transpose()?;
     let monitor = rusty_tak::monitor::Monitor::default();
     let sessions = rusty_tak::relay::SessionRegistry::default();
     let broadcaster = rusty_tak::relay::Broadcaster::default();
@@ -493,6 +508,7 @@ fn run() -> Result<(), String> {
             .with_history(history.clone())
             .with_videos(videos.clone())
             .with_emergencies(emergencies.clone())
+            .with_geofences(geofences.clone())
             .with_udp_ingest_telemetry(udp_ingest_telemetry.clone())
             .with_federation_telemetry(federation_telemetry.clone())
             .with_stop(stop.clone());
@@ -665,6 +681,10 @@ fn run() -> Result<(), String> {
             configuration.extend(secs.to_string().as_bytes());
         }
     }
+    if let Some(path) = options.get("--geofence-store") {
+        configuration.extend(b"geofences:");
+        configuration.extend(path.as_bytes());
+    }
     rusty_tak::audit::configuration(&configuration);
     println!(
         "Listening on {}",
@@ -686,6 +706,7 @@ fn run() -> Result<(), String> {
         history: history.clone(),
         videos: videos.clone(),
         emergencies: emergencies.clone(),
+        geofences: geofences.clone(),
         missions: missions.clone(),
         packages: packages.as_ref().map(|(store, _, _)| store.clone()),
         profiles: profiles.clone(),
@@ -827,6 +848,10 @@ fn run() -> Result<(), String> {
     let udp_map_events = map_events.clone();
     let history_events = history.clone().zip(policy.clone());
     let udp_history_events = history.zip(policy.clone());
+    let geofence_events = geofences.clone().zip(policy.clone());
+    let udp_geofence_events = geofences.zip(policy.clone());
+    let cot_broadcaster = broadcaster.clone();
+    let udp_cot_broadcaster = broadcaster.clone();
     let serve_result = rusty_tak::server::serve_with_broadcaster(
         listener,
         config,
@@ -857,6 +882,28 @@ fn run() -> Result<(), String> {
             {
                 eprintln!("Track history recording failed");
             }
+            if let Some((geofences, devices)) = &geofence_events {
+                let sender_id = rusty_tak::device::identity(leaf);
+                match geofences.evaluate_identity(devices, &sender_id, None, event, None) {
+                    Ok(breaches) if !breaches.is_empty() => {
+                        for triggered in &breaches {
+                            if triggered.broadcast_cot {
+                                let cot = rusty_tak::geofence::build_alert_cot(&triggered.breach);
+                                cot_broadcaster.publish_channel(
+                                    devices,
+                                    &triggered.breach.channel,
+                                    std::sync::Arc::new(cot),
+                                );
+                            }
+                        }
+                        if let Some(map) = &map_events {
+                            map.notify_change();
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(_) => eprintln!("Geofence evaluation failed"),
+                }
+            }
             println!("Accepted CoT event ({} bytes)", event.len());
         },
         move |identity, event| {
@@ -872,6 +919,27 @@ fn run() -> Result<(), String> {
                 && history.observe_identity(devices, identity, event).is_err()
             {
                 eprintln!("Track history recording failed");
+            }
+            if let Some((geofences, devices)) = &udp_geofence_events {
+                match geofences.evaluate_identity(devices, identity, None, event, None) {
+                    Ok(breaches) if !breaches.is_empty() => {
+                        for triggered in &breaches {
+                            if triggered.broadcast_cot {
+                                let cot = rusty_tak::geofence::build_alert_cot(&triggered.breach);
+                                udp_cot_broadcaster.publish_channel(
+                                    devices,
+                                    &triggered.breach.channel,
+                                    std::sync::Arc::new(cot),
+                                );
+                            }
+                        }
+                        if let Some(map) = &udp_map_events {
+                            map.notify_change();
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(_) => eprintln!("Geofence evaluation failed"),
+                }
             }
             println!("Accepted CoT event ({} bytes)", event.len());
         },

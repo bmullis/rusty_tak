@@ -35,6 +35,10 @@ import {
   formatBattery, formatCourse, formatSpeed, hasMovingHeading, isLowBattery,
   normalizeCourseDeg, parseAnchorCoords, projectWatchlist, renderHeadingIndicator
 } from "./telemetry"
+import {
+  GEOFENCE_MAX_VERTICES, GEOFENCE_MIN_VERTICES, buildGeofenceGeoJson, formatGeofenceAffiliation,
+  formatTransitionLabel, formatTriggerMode, polygonCentroid, unacknowledgedBreaches
+} from "./geofence"
 import { isSameOriginBrowserPlayable } from "./video_preview"
 
 type FeatureCollection = Extract<Parameters<GeoJSONSource["setData"]>[0], { type: "FeatureCollection" }>
@@ -82,7 +86,7 @@ const SPOTS = [
 const SpotColor = Schema.Literals(SPOTS.map((spot) => spot.color))
 const spotName = (color: number) => (SPOTS.find((spot) => spot.color === color) ?? SPOTS[0]).name
 const spotClass = (color: number) => `spot-${spotName(color).toLowerCase()}`
-const Panel = Schema.Literals(["tracks", "watchlist", "points", "objects", "chat", "videos"])
+const Panel = Schema.Literals(["tracks", "watchlist", "geofences", "points", "objects", "chat", "videos"])
 const Selection = Schema.Struct({ panel: Panel, id: Schema.String })
 type Selection = typeof Selection.Type
 const TrailWindow = Schema.Literals(["off", "15m", "1h", "4h"])
@@ -150,6 +154,77 @@ const MapVideosSnapshot = Schema.Struct({
 })
 type MapVideosSnapshot = typeof MapVideosSnapshot.Type
 const readMapVideosSnapshot = Schema.decodeUnknownSync(MapVideosSnapshot)
+const GeofenceTriggerMode = Schema.Literals(["enter", "exit", "both"])
+type GeofenceTriggerMode = typeof GeofenceTriggerMode.Type
+const GeofenceAffiliation = Schema.Literals(["all", "friendly", "hostile", "neutral", "unknown"])
+type GeofenceAffiliation = typeof GeofenceAffiliation.Type
+const GeofenceTransition = Schema.Literals(["enter", "exit"])
+const GeofenceVertex = Schema.Tuple([Schema.Number, Schema.Number])
+type GeofenceVertex = typeof GeofenceVertex.Type
+const GeofenceRule = Schema.Struct({
+  id: Schema.Number,
+  name: Schema.String,
+  channel: Schema.String,
+  triggerMode: GeofenceTriggerMode,
+  affiliation: GeofenceAffiliation,
+  vertices: Schema.Array(GeofenceVertex),
+  enabled: Schema.Boolean,
+  broadcastCot: Schema.Boolean,
+  createdAt: Schema.Number,
+  updatedAt: Schema.Number,
+  canManage: Schema.Boolean
+})
+type GeofenceRule = typeof GeofenceRule.Type
+const GeofenceBreach = Schema.Struct({
+  id: Schema.Number,
+  ruleId: Schema.Number,
+  ruleName: Schema.String,
+  channel: Schema.String,
+  uid: Schema.String,
+  callsign: Schema.String,
+  cotType: Schema.String,
+  affiliation: Schema.String,
+  transition: GeofenceTransition,
+  latitude: Schema.Number,
+  longitude: Schema.Number,
+  occurredAt: Schema.Number,
+  acknowledgedAt: Schema.NullOr(Schema.Number),
+  acknowledgedBy: Schema.NullOr(Schema.String),
+  canAcknowledge: Schema.Boolean
+})
+type GeofenceBreach = typeof GeofenceBreach.Type
+const GeofencesSnapshot = Schema.Struct({
+  configured: Schema.Boolean,
+  rules: Schema.Array(GeofenceRule),
+  breaches: Schema.Array(GeofenceBreach),
+  sendChannels: Schema.Array(Schema.String)
+})
+type GeofencesSnapshot = typeof GeofencesSnapshot.Type
+const GeofenceRulesResponse = Schema.Struct({
+  configured: Schema.Boolean,
+  rules: Schema.Array(GeofenceRule),
+  sendChannels: Schema.optional(Schema.Array(Schema.String))
+})
+const GeofenceBreachesResponse = Schema.Struct({
+  configured: Schema.Boolean,
+  breaches: Schema.Array(GeofenceBreach)
+})
+const GeofenceDraft = Schema.Struct({
+  name: Schema.String,
+  channel: Schema.String,
+  triggerMode: GeofenceTriggerMode,
+  affiliation: GeofenceAffiliation,
+  broadcastCot: Schema.Boolean,
+  vertices: Schema.Array(GeofenceVertex)
+})
+type GeofenceDraft = typeof GeofenceDraft.Type
+const readGeofencesSnapshot = Schema.decodeUnknownSync(GeofencesSnapshot)
+const readGeofenceRulesResponse = Schema.decodeUnknownSync(GeofenceRulesResponse)
+const readGeofenceBreachesResponse = Schema.decodeUnknownSync(GeofenceBreachesResponse)
+const readGeofenceRule = Schema.decodeUnknownSync(GeofenceRule)
+const readGeofenceBreach = Schema.decodeUnknownSync(GeofenceBreach)
+const breachedRuleIdsFrom = (breaches: readonly GeofenceBreach[]) =>
+  Array.from(new Set(unacknowledgedBreaches(breaches).map((b) => b.ruleId)))
 const Location = Schema.Struct({ latitude: Schema.Number, longitude: Schema.Number })
 const DraftMarker = Schema.Struct({ ...Location.fields, name: Schema.String, color: SpotColor })
 const OBJECT_KINDS = ["polygon", "route", "location"] as const
@@ -179,7 +254,8 @@ const Snapshot = Schema.Struct({
   sharing: Schema.optional(Schema.NullOr(Sharing)),
   isAdmin: Schema.optional(Schema.Boolean),
   historyConfigured: Schema.optional(Schema.Boolean),
-  videoConfigured: Schema.optional(Schema.Boolean)
+  videoConfigured: Schema.optional(Schema.Boolean),
+  geofenceConfigured: Schema.optional(Schema.Boolean)
 })
 const AffiliationFilter = Schema.Literals(["all", "friendly", "hostile", "neutral", "unknown", "other"])
 type AffiliationFilter = typeof AffiliationFilter.Type
@@ -217,7 +293,7 @@ const sharedItems = (sharing: typeof Sharing.Type | null | undefined) =>
 const readSnapshot = Schema.decodeUnknownSync(Snapshot)
 const empty = {
   tiles: null, basemap: null, tracks: [], channels: [] as readonly string[], emergencies: [] as readonly Emergency[],
-  sharing: null, isAdmin: false, historyConfigured: false, videoConfigured: false
+  sharing: null, isAdmin: false, historyConfigured: false, videoConfigured: false, geofenceConfigured: false
 }
 // Expiry choices offered before sharing; the server accepts one minute to seven days.
 const LIFETIMES = [
@@ -362,6 +438,12 @@ let ringsData = ""
 const ringLabelMarkers: Marker[] = []
 let tocAnchorPlacingMode = false
 let tocAnchorMarker: Marker | null = null
+let geofenceDraftActive = false
+let geofenceRulesOverlay: readonly GeofenceRule[] = []
+let geofenceBreachedRuleIds = new Set<number>()
+let geofenceDraftVertices: readonly GeofenceVertex[] | null = null
+let geofenceData = ""
+const geofenceLabelMarkers: Marker[] = []
 let trailsData = ""
 let rawLiveTrails: readonly PlaybackTrailFeature[] = []
 let rawPlaybackRecords: readonly HistoryPointRecord[] = []
@@ -389,7 +471,7 @@ map.on("moveend", () => {
   scheduleCursorEvent(center.lat, center.lng, "center")
 })
 map.on("click", ({ lngLat, point }) => {
-  if (!placingPoint && !geometryDraft && !rulerMode && !ringsPlacingMode && !tocAnchorPlacingMode && map.getLayer("objects-edge")) {
+  if (!placingPoint && !geometryDraft && !rulerMode && !ringsPlacingMode && !tocAnchorPlacingMode && !geofenceDraftActive && map.getLayer("objects-edge")) {
     const uid = map.queryRenderedFeatures(
       [[point.x - 5, point.y - 5], [point.x + 5, point.y + 5]],
       { layers: ["objects-edge", "objects-fill", "objects-vertex"] }
@@ -714,6 +796,95 @@ function drawRuler() {
   map.getSource<GeoJSONSource>("map-ruler")?.setData(data)
 }
 
+function drawGeofences() {
+  for (const marker of geofenceLabelMarkers) marker.remove()
+  geofenceLabelMarkers.length = 0
+  document.getElementById("map")?.setAttribute("data-geofences-count", String(geofenceRulesOverlay.length))
+  if (!loaded) return
+  const fc = buildGeofenceGeoJson(geofenceRulesOverlay, geofenceBreachedRuleIds, geofenceDraftVertices)
+  const data: FeatureCollection = {
+    type: "FeatureCollection",
+    features: fc.features as unknown as Feature[]
+  }
+  const key = JSON.stringify(data)
+  if (key !== geofenceData) {
+    geofenceData = key
+    map.getSource<GeoJSONSource>("map-geofences")?.setData(data)
+  }
+  for (const rule of geofenceRulesOverlay) {
+    const center = polygonCentroid(rule.vertices)
+    if (!center) continue
+    const el = document.createElement("span")
+    el.className = "geofence-label"
+    if (!rule.enabled) el.classList.add("is-disabled")
+    if (geofenceBreachedRuleIds.has(rule.id)) el.classList.add("is-breached")
+    el.setAttribute("aria-hidden", "true")
+    el.textContent = `${rule.name} · ${rule.channel}`
+    const marker = new Marker({ element: el, anchor: "center" })
+      .setLngLat([center.longitude, center.latitude])
+      .addTo(map)
+    geofenceLabelMarkers.push(marker)
+  }
+}
+
+function installGeofenceLayers() {
+  const tokens = getComputedStyle(document.documentElement)
+  const colorToken = (name: string, fallback: string) => tokens.getPropertyValue(name).trim() || fallback
+  const lineColor = colorToken("--geofence-line", "#e4c18b")
+  const disabledColor = colorToken("--geofence-disabled", "#686873")
+  const breachColor = colorToken("--geofence-breach", "#f87171")
+  const draftColor = colorToken("--geofence-draft", "#ffd285")
+  const vertexOutline = colorToken("--surface-base", "#101012")
+  map.addSource("map-geofences", { type: "geojson", data: { type: "FeatureCollection", features: [] } })
+  const strokeExpr: ExpressionSpecification = [
+    "case",
+    ["boolean", ["get", "draft"], false], draftColor,
+    ["boolean", ["get", "breached"], false], breachColor,
+    ["!", ["boolean", ["get", "enabled"], true]], disabledColor,
+    lineColor
+  ]
+  map.addLayer({
+    id: "geofences-fill",
+    type: "fill",
+    source: "map-geofences",
+    filter: ["==", ["geometry-type"], "Polygon"],
+    paint: {
+      "fill-color": strokeExpr,
+      "fill-opacity": [
+        "case",
+        ["boolean", ["get", "draft"], false], 0.16,
+        ["boolean", ["get", "breached"], false], 0.2,
+        ["!", ["boolean", ["get", "enabled"], true]], 0.05,
+        0.12
+      ]
+    }
+  })
+  map.addLayer({
+    id: "geofences-line",
+    type: "line",
+    source: "map-geofences",
+    filter: ["any", ["==", ["geometry-type"], "Polygon"], ["==", ["geometry-type"], "LineString"]],
+    paint: {
+      "line-color": strokeExpr,
+      "line-width": ["case", ["boolean", ["get", "breached"], false], 2.5, 2],
+      "line-dasharray": [4, 2]
+    }
+  })
+  map.addLayer({
+    id: "geofences-vertex",
+    type: "circle",
+    source: "map-geofences",
+    filter: ["==", ["geometry-type"], "Point"],
+    paint: {
+      "circle-color": draftColor,
+      "circle-radius": 5,
+      "circle-stroke-color": vertexOutline,
+      "circle-stroke-width": 2
+    }
+  })
+  drawGeofences()
+}
+
 function installRulerLayers() {
   const tokens = getComputedStyle(document.documentElement)
   const colorToken = (name: string) => tokens.getPropertyValue(name).trim()
@@ -763,6 +934,7 @@ function installObjectLayers() {
     paint: { "circle-color": [...color], "circle-radius": 5, "circle-stroke-color": colorToken("--geometry-vertex-outline"), "circle-stroke-width": 2 } })
   drawObjects()
   drawRings()
+  installGeofenceLayers()
   installRulerLayers()
 }
 let framedBasemap = false
@@ -1180,6 +1352,31 @@ const DrawTocAnchor = Command.make("map/DrawTocAnchor", {
   return Component.noop
 }))
 
+const DrawGeofences = Command.make("map/DrawGeofences", {
+  args: {
+    rules: Schema.Array(GeofenceRule),
+    breachedRuleIds: Schema.Array(Schema.Number),
+    draftVertices: Schema.NullOr(Schema.Array(GeofenceVertex))
+  }
+}, ({ rules, breachedRuleIds, draftVertices }) => Effect.sync(() => {
+  geofenceDraftActive = draftVertices !== null
+  geofenceRulesOverlay = rules
+  geofenceBreachedRuleIds = new Set(breachedRuleIds)
+  geofenceDraftVertices = draftVertices
+  drawGeofences()
+  return Component.noop
+}))
+
+const FocusGeofence = Command.make("map/FocusGeofence", {
+  args: { vertices: Schema.Array(GeofenceVertex) }
+}, ({ vertices }) => Effect.sync(() => {
+  if (vertices.length === 0) return Component.noop
+  const bounds = new LngLatBounds()
+  for (const [lat, lon] of vertices) bounds.extend([lon, lat])
+  map.fitBounds(bounds, { padding: 72, maxZoom: 15, duration: 340 })
+  return Component.noop
+}))
+
 const DrawTrails = Command.make("map/DrawTrails", {
   args: {
     mode: Schema.Literals(["off", "live", "playback"]),
@@ -1266,6 +1463,30 @@ const Message = UiSchema.TaggedEnum({
   ClickedCopyVideoUrl: { alias: Schema.String, url: Schema.String },
   CopiedVideoUrlDone: { alias: Schema.String, url: Schema.String, ok: Schema.Boolean },
   ToggledVideoPreview: { uid: Schema.String },
+  GeofencesSynced: { snapshot: GeofencesSnapshot },
+  GeofencesLoadFailed: {},
+  ClickedNewGeofence: {},
+  CancelledGeofenceDraft: {},
+  UpdatedGeofenceDraftName: { value: Schema.String },
+  ChangedGeofenceDraftChannel: { channel: Schema.String },
+  ChangedGeofenceDraftTrigger: { triggerMode: GeofenceTriggerMode },
+  ChangedGeofenceDraftAffiliation: { affiliation: GeofenceAffiliation },
+  ToggledGeofenceDraftBroadcast: { broadcastCot: Schema.Boolean },
+  UndoGeofenceVertex: {},
+  ClearedGeofenceVertices: {},
+  SubmittedGeofenceRule: {},
+  SucceededCreateGeofenceRule: { rule: GeofenceRule },
+  FailedGeofenceAction: { reason: Schema.String },
+  ToggledGeofenceRule: { id: Schema.Number, name: Schema.String, enabled: Schema.Boolean },
+  SucceededToggleGeofenceRule: { rule: GeofenceRule },
+  RequestedDeleteGeofenceRule: { id: Schema.Number },
+  CancelledDeleteGeofenceRule: {},
+  ConfirmedDeleteGeofenceRule: { id: Schema.Number, name: Schema.String },
+  SucceededDeleteGeofenceRule: { id: Schema.Number, name: Schema.String },
+  FocusedGeofenceRule: { id: Schema.Number },
+  FocusedGeofenceBreach: { latitude: Schema.Number, longitude: Schema.Number },
+  ClickedAcknowledgeBreach: { id: Schema.Number, ruleName: Schema.String },
+  SucceededAcknowledgeBreach: { breach: GeofenceBreach },
   ToggledBigBoard: {}, ExitedBigBoard: {},
   Fitted: {}, ClickedLayers: {}, ClickedExport: {}, ToggledImagery: {}, DismissedMenu: {},
   RequestedHistoryExport: { format: Schema.Literals(["kml", "geojson"]), uid: Schema.optional(Schema.String) },
@@ -1729,6 +1950,118 @@ const LoadVideos = Command.make("map/LoadVideos", { args: {}, mode: "switch" }, 
     }
   }))
 
+const LoadGeofences = Command.make("map/LoadGeofences", { args: {}, mode: "switch" }, () =>
+  Effect.promise(async () => {
+    try {
+      const [rulesRes, breachesRes] = await Promise.all([
+        fetch("/map/api/geofences", { signal: AbortSignal.timeout(4000) }),
+        fetch("/map/api/geofences/breaches", { signal: AbortSignal.timeout(4000) })
+      ])
+      if (!rulesRes.ok || !breachesRes.ok) return Message.GeofencesLoadFailed()
+      const rulesData = readGeofenceRulesResponse(await rulesRes.json())
+      const breachesData = readGeofenceBreachesResponse(await breachesRes.json())
+      return Message.GeofencesSynced({
+        snapshot: {
+          configured: rulesData.configured && breachesData.configured,
+          rules: rulesData.rules,
+          breaches: breachesData.breaches,
+          sendChannels: rulesData.sendChannels ?? []
+        }
+      })
+    } catch {
+      return Message.GeofencesLoadFailed()
+    }
+  }))
+
+const CreateGeofenceRule = Command.make("map/CreateGeofenceRule", {
+  args: {
+    name: Schema.String,
+    channel: Schema.String,
+    triggerMode: GeofenceTriggerMode,
+    affiliation: GeofenceAffiliation,
+    vertices: Schema.Array(GeofenceVertex),
+    broadcastCot: Schema.Boolean
+  }
+}, (payload) => Effect.promise(async () => {
+  try {
+    const response = await fetch("/map/api/geofences", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...payload, enabled: true }),
+      signal: AbortSignal.timeout(5000)
+    })
+    if (response.ok) {
+      const rule = readGeofenceRule(await response.json())
+      return Message.SucceededCreateGeofenceRule({ rule })
+    }
+    const reply = await response.json().catch(() => null) as { error?: string } | null
+    return Message.FailedGeofenceAction({ reason: reply?.error ?? `Geofence request refused (${response.status}).` })
+  } catch {
+    return Message.FailedGeofenceAction({ reason: "Rusty TAK did not answer. Try again." })
+  }
+}))
+
+const ToggleGeofenceRule = Command.make("map/ToggleGeofenceRule", {
+  args: { id: Schema.Number, enabled: Schema.Boolean }
+}, ({ id, enabled }) => Effect.promise(async () => {
+  try {
+    const response = await fetch(`/map/api/geofences/${encodeURIComponent(String(id))}/toggle`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled }),
+      signal: AbortSignal.timeout(5000)
+    })
+    if (response.ok) {
+      const rule = readGeofenceRule(await response.json())
+      return Message.SucceededToggleGeofenceRule({ rule })
+    }
+    const reply = await response.json().catch(() => null) as { error?: string } | null
+    return Message.FailedGeofenceAction({ reason: reply?.error ?? `Unable to update rule (${response.status}).` })
+  } catch {
+    return Message.FailedGeofenceAction({ reason: "Rusty TAK did not answer. Try again." })
+  }
+}))
+
+const DeleteGeofenceRule = Command.make("map/DeleteGeofenceRule", {
+  args: { id: Schema.Number, name: Schema.String }
+}, ({ id, name }) => Effect.promise(async () => {
+  try {
+    const response = await fetch(`/map/api/geofences/${encodeURIComponent(String(id))}`, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(5000)
+    })
+    if (response.ok) {
+      return Message.SucceededDeleteGeofenceRule({ id, name })
+    }
+    const reply = await response.json().catch(() => null) as { error?: string } | null
+    return Message.FailedGeofenceAction({ reason: reply?.error ?? `Unable to delete rule (${response.status}).` })
+  } catch {
+    return Message.FailedGeofenceAction({ reason: "Rusty TAK did not answer. Try again." })
+  }
+}))
+
+const AcknowledgeGeofenceBreach = Command.make("map/AcknowledgeGeofenceBreach", {
+  args: { id: Schema.Number }
+}, ({ id }) => Effect.promise(async () => {
+  try {
+    const response = await fetch(`/map/api/geofences/breaches/${encodeURIComponent(String(id))}/acknowledge`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+      signal: AbortSignal.timeout(5000)
+    })
+    if (response.ok) {
+      const breach = readGeofenceBreach(await response.json())
+      return Message.SucceededAcknowledgeBreach({ breach })
+    }
+    const reply = await response.json().catch(() => null) as { error?: string } | null
+    return Message.FailedGeofenceAction({ reason: reply?.error ?? `Unable to acknowledge breach (${response.status}).` })
+  } catch {
+    return Message.FailedGeofenceAction({ reason: "Rusty TAK did not answer. Try again." })
+  }
+}))
+
 const CopyVideoUrl = Command.make("map/CopyVideoUrl", {
   args: { alias: Schema.String, url: Schema.String }
 }, ({ alias, url }) =>
@@ -2027,6 +2360,13 @@ const Interface = Html.component({
     chatMaxLength: Schema.Number, chatChannel: Schema.String, chatCallsign: Schema.String,
     chatDraftText: Schema.String, chatSending: Schema.Boolean, chatError: Schema.String,
     videoFeeds: Schema.Array(MapVideoFeed), previewVideoUid: Schema.NullOr(Schema.String),
+    geofenceRules: Schema.Array(GeofenceRule),
+    geofenceBreaches: Schema.Array(GeofenceBreach),
+    geofenceSendChannels: Schema.Array(Schema.String),
+    geofenceDraft: Schema.NullOr(GeofenceDraft),
+    geofenceBusy: Schema.NullOr(Schema.String),
+    geofenceConfirmDelete: Schema.NullOr(Schema.Number),
+    geofenceError: Schema.String,
     imagery: Schema.Boolean,
     menu: Schema.NullOr(Schema.Literals(["spot", "objects", "layers", "export"])), placement: Schema.NullOr(SpotColor), renaming: Schema.Boolean,
     now: Schema.Number, draft: Schema.NullOr(Draft), sending: Schema.Boolean, exportingHistory: Schema.Boolean,
@@ -2053,6 +2393,8 @@ const Interface = Html.component({
     chatMessages: [], chatSendChannels: [], chatMaxLength: 500,
     chatChannel: "", chatCallsign: "", chatDraftText: "", chatSending: false, chatError: "",
     videoFeeds: [], previewVideoUid: null,
+    geofenceRules: [], geofenceBreaches: [], geofenceSendChannels: [],
+    geofenceDraft: null, geofenceBusy: null, geofenceConfirmDelete: null, geofenceError: "",
     imagery: true, now: Date.now(),
     menu: null, placement: null, draft: null, renaming: false, sending: false, exportingHistory: false,
     confirmWithdraw: false, withdrawing: null, awaitingWithdrawalSnapshot: [], actionError: "", toast: "",
@@ -2067,6 +2409,7 @@ const Interface = Html.component({
       const becameLive = value.status === "live" && $.model.status !== "live"
       const historyConfigured = value.status === "live" && Boolean(value.historyConfigured)
       const videoConfigured = value.status === "live" && Boolean(value.videoConfigured)
+      const geofenceConfigured = value.status === "live" && Boolean(value.geofenceConfigured)
       // A poll can start before withdrawal commits and finish after the response.
       const awaitingWithdrawalSnapshot = value.status === "denied"
         ? []
@@ -2140,6 +2483,7 @@ const Interface = Html.component({
         isAdmin,
         historyConfigured,
         videoConfigured,
+        geofenceConfigured,
         trailWindow,
         trailCount,
         playbackActive,
@@ -2156,10 +2500,20 @@ const Interface = Html.component({
         renaming: keepDraft && $.model.renaming,
         confirmWithdraw: Boolean(point?.canWithdraw && $.model.confirmWithdraw),
         ...(value.status === "denied"
-          ? { chatMessages: [], chatSendChannels: [], videoFeeds: [], previewVideoUid: null }
-          : !videoConfigured
-            ? { videoFeeds: [], previewVideoUid: null }
-            : {})
+          ? {
+            chatMessages: [], chatSendChannels: [], videoFeeds: [], previewVideoUid: null,
+            geofenceRules: [], geofenceBreaches: [], geofenceSendChannels: [],
+            geofenceDraft: null, geofenceConfirmDelete: null, geofenceError: ""
+          }
+          : {
+            ...(!videoConfigured ? { videoFeeds: [], previewVideoUid: null } : {}),
+            ...(!geofenceConfigured
+              ? {
+                geofenceRules: [], geofenceBreaches: [], geofenceSendChannels: [],
+                geofenceDraft: null, geofenceConfirmDelete: null, geofenceError: ""
+              }
+              : {})
+          })
       }).run(Draw.make({
         tracks: visibleTracks, emergencies, tiles: value.tiles, basemap: value.basemap,
         selection, points: sharedItems(sharing)
@@ -2172,8 +2526,14 @@ const Interface = Html.component({
         liveTracks: value.tracks,
         playbackCursorMs: $.model.playbackCursorMs
       }))
+      if (value.status === "denied" || !geofenceConfigured) {
+        update = update.run(DrawGeofences.make({ rules: [], breachedRuleIds: [], draftVertices: null }))
+      }
       if (becameLive) {
-        if (value.transport === "polling") update = update.run(LoadChat.make({}))
+        if (value.transport === "polling") {
+          update = update.run(LoadChat.make({}))
+          if (geofenceConfigured) update = update.run(LoadGeofences.make({}))
+        }
         if (videoConfigured) update = update.run(LoadVideos.make({}))
       }
       if (lostAdmin) update = update.run(SetMapVisibility.make({ hidden: false }))
@@ -2205,8 +2565,10 @@ const Interface = Html.component({
         status: "offline", transport: "polling", missedPolls, now: Date.now(),
         playbackActive: false, playbackPlaying: false, trailWindow: "off", trailCount: 0,
         videoFeeds: [], previewVideoUid: null,
+        geofenceRules: [], geofenceBreaches: [], geofenceSendChannels: [], geofenceConfirmDelete: null,
         confirmWithdraw: false
       }).run(Draw.make({ tracks: [], emergencies: [], tiles, basemap, selection, points: [] }))
+        .run(DrawGeofences.make({ rules: [], breachedRuleIds: [], draftVertices: $.model.geofenceDraft?.vertices ?? null }))
         .run(DrawTrails.make({
           mode: "off", query: "", channelFilter: "", affiliationFilter: "all", freshnessFilter: "all",
           liveTracks: [], playbackCursorMs: 0
@@ -2214,18 +2576,20 @@ const Interface = Html.component({
     },
     ClickedSharePoint: ($) => $.evolve({
       menu: $.model.menu === "spot" ? null : "spot", placement: null, actionError: "",
-      rulerActive: false, rulerPoints: [], ringsPlacing: false, tocAnchorPlacing: false, playbackActive: false, playbackPlaying: false
+      rulerActive: false, rulerPoints: [], ringsPlacing: false, tocAnchorPlacing: false, geofenceDraft: null, playbackActive: false, playbackPlaying: false
     }).run(PreviewPoint.make({ draft: null }))
       .run(DrawRuler.make({ points: [], active: false }))
       .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false }))
-      .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: false })),
+      .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: false }))
+      .run(DrawGeofences.make({ rules: $.model.geofenceRules, breachedRuleIds: breachedRuleIdsFrom($.model.geofenceBreaches), draftVertices: null })),
     ClickedShareObject: ($) => $.evolve({
       menu: $.model.menu === "objects" ? null : "objects", placement: null, actionError: "",
-      rulerActive: false, rulerPoints: [], ringsPlacing: false, tocAnchorPlacing: false, playbackActive: false, playbackPlaying: false
+      rulerActive: false, rulerPoints: [], ringsPlacing: false, tocAnchorPlacing: false, geofenceDraft: null, playbackActive: false, playbackPlaying: false
     }).run(PreviewPoint.make({ draft: null }))
       .run(DrawRuler.make({ points: [], active: false }))
       .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false }))
-      .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: false })),
+      .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: false }))
+      .run(DrawGeofences.make({ rules: $.model.geofenceRules, breachedRuleIds: breachedRuleIdsFrom($.model.geofenceBreaches), draftVertices: null })),
     ChoseObject: ($, { kind }) => {
       const channels = $.model.sharing?.shareChannels
       if (!channels?.length || $.model.draft) return $.model
@@ -2234,12 +2598,13 @@ const Interface = Html.component({
         channel: channels.length === 1 ? channels[0] : "", lifetime: 3600 }
       return $.evolve({
         menu: null, placement: null, draft, now,
-        rulerActive: false, rulerPoints: [], ringsPlacing: false, tocAnchorPlacing: false, playbackActive: false, playbackPlaying: false
+        rulerActive: false, rulerPoints: [], ringsPlacing: false, tocAnchorPlacing: false, geofenceDraft: null, playbackActive: false, playbackPlaying: false
       })
         .run(PreviewPoint.make({ draft }))
         .run(DrawRuler.make({ points: [], active: false }))
         .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false }))
         .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: false }))
+        .run(DrawGeofences.make({ rules: $.model.geofenceRules, breachedRuleIds: breachedRuleIdsFrom($.model.geofenceBreaches), draftVertices: null }))
         .run(FocusCanvas.make({}))
     },
     UndoVertex: ($) => {
@@ -2250,17 +2615,33 @@ const Interface = Html.component({
     },
     ChoseSpot: ($, { color }) => $.evolve({
       menu: null, placement: color,
-      rulerActive: false, rulerPoints: [], ringsPlacing: false, tocAnchorPlacing: false, playbackActive: false, playbackPlaying: false
+      rulerActive: false, rulerPoints: [], ringsPlacing: false, tocAnchorPlacing: false, geofenceDraft: null, playbackActive: false, playbackPlaying: false
     })
       .run(PreviewPoint.make({ draft: null, placing: true }))
       .run(DrawRuler.make({ points: [], active: false }))
       .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false }))
       .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: false }))
+      .run(DrawGeofences.make({ rules: $.model.geofenceRules, breachedRuleIds: breachedRuleIdsFrom($.model.geofenceBreaches), draftVertices: null }))
       .run(FocusCanvas.make({})),
     ClickedCancelShare: ($) => $.evolve({ draft: null, menu: null, placement: null, renaming: false, actionError: "" })
       .run(PreviewPoint.make({ draft: null })),
     PickedMapLocation: ($, { latitude, longitude }) => {
       const location = { latitude, longitude }
+      if ($.model.geofenceDraft !== null) {
+        if ($.model.geofenceBusy !== null
+          || Math.abs(location.latitude) > 85.051129
+          || Math.abs(location.longitude) > 180
+          || $.model.geofenceDraft.vertices.length >= GEOFENCE_MAX_VERTICES) {
+          return $.model
+        }
+        const vertices: GeofenceVertex[] = [...$.model.geofenceDraft.vertices, [location.latitude, location.longitude]]
+        const geofenceDraft = { ...$.model.geofenceDraft, vertices }
+        return $.evolve({ geofenceDraft, geofenceError: "", menu: null }).run(DrawGeofences.make({
+          rules: $.model.geofenceRules,
+          breachedRuleIds: breachedRuleIdsFrom($.model.geofenceBreaches),
+          draftVertices: vertices
+        }))
+      }
       if ($.model.tocAnchorPlacing) {
         if (Math.abs(location.latitude) > 85.051129 || Math.abs(location.longitude) > 180) {
           return $.model
@@ -2517,6 +2898,7 @@ const Interface = Html.component({
         .run(Focus.make({ selection: null }))
       if (panel === "chat" && $.model.status === "live") return next.run(LoadChat.make({}))
       if (panel === "videos" && $.model.status === "live") return next.run(LoadVideos.make({}))
+      if (panel === "geofences" && $.model.status === "live" && $.model.geofenceConfigured) return next.run(LoadGeofences.make({}))
       return next
     },
     ClosedInspector: ($) => $.evolve({ selection: null, selectedEmergency: null, confirmWithdraw: false, actionError: "" }).run(Focus.make({ selection: null })),
@@ -2544,20 +2926,22 @@ const Interface = Html.component({
           .run(DrawRuler.make({ points: [], active: false }))
       }
       return $.evolve({
-        rulerActive: true, ringsPlacing: false, tocAnchorPlacing: false, menu: null, placement: null, draft: null, renaming: false, actionError: ""
+        rulerActive: true, ringsPlacing: false, tocAnchorPlacing: false, geofenceDraft: null, menu: null, placement: null, draft: null, renaming: false, actionError: ""
       }).run(PreviewPoint.make({ draft: null, placing: false }))
         .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false }))
         .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: false }))
+        .run(DrawGeofences.make({ rules: $.model.geofenceRules, breachedRuleIds: breachedRuleIdsFrom($.model.geofenceBreaches), draftVertices: null }))
         .run(DrawRuler.make({ points: $.model.rulerPoints, active: true }))
         .run(FocusCanvas.make({}))
     },
     StartedRulerFrom: ($, location) => {
       const rulerPoints = [location]
       return $.evolve({
-        rulerActive: true, rulerPoints, ringsPlacing: false, tocAnchorPlacing: false, menu: null, placement: null, draft: null, renaming: false, actionError: ""
+        rulerActive: true, rulerPoints, ringsPlacing: false, tocAnchorPlacing: false, geofenceDraft: null, menu: null, placement: null, draft: null, renaming: false, actionError: ""
       }).run(PreviewPoint.make({ draft: null, placing: false }))
         .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false }))
         .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: false }))
+        .run(DrawGeofences.make({ rules: $.model.geofenceRules, breachedRuleIds: breachedRuleIdsFrom($.model.geofenceBreaches), draftVertices: null }))
         .run(DrawRuler.make({ points: rulerPoints, active: true }))
         .run(FocusCanvas.make({}))
     },
@@ -2634,10 +3018,11 @@ const Interface = Html.component({
       if (!$.model.historyConfigured || $.model.status !== "live") return $.model
       return $.evolve({
         playbackActive: true, playbackPlaying: false, playbackLoading: true, playbackError: "",
-        tocAnchorPlacing: false,
+        tocAnchorPlacing: false, geofenceDraft: null,
         menu: null, placement: null, draft: null, renaming: false, selection: null, selectedEmergency: null
       }).run(PreviewPoint.make({ draft: null, placing: false }))
         .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: false }))
+        .run(DrawGeofences.make({ rules: $.model.geofenceRules, breachedRuleIds: breachedRuleIdsFrom($.model.geofenceBreaches), draftVertices: null }))
         .run(FetchPlaybackHistory.make({ window: $.model.playbackWindow }))
     },
     ChangedPlaybackWindow: ($, { window: win }) => {
@@ -2756,11 +3141,12 @@ const Interface = Html.component({
           .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false }))
       }
       return $.evolve({
-        ringsPlacing: true, rulerActive: false, rulerPoints: [], tocAnchorPlacing: false,
+        ringsPlacing: true, rulerActive: false, rulerPoints: [], tocAnchorPlacing: false, geofenceDraft: null,
         menu: null, placement: null, draft: null, renaming: false, actionError: "", ringsError: ""
       }).run(PreviewPoint.make({ draft: null, placing: false }))
         .run(DrawRuler.make({ points: [], active: false }))
         .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: false }))
+        .run(DrawGeofences.make({ rules: $.model.geofenceRules, breachedRuleIds: breachedRuleIdsFrom($.model.geofenceBreaches), draftVertices: null }))
         .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: true }))
         .run(FocusCanvas.make({}))
     },
@@ -2774,6 +3160,7 @@ const Interface = Html.component({
         rulerActive: false,
         rulerPoints: [],
         tocAnchorPlacing: false,
+        geofenceDraft: null,
         menu: null,
         placement: null,
         draft: null,
@@ -2782,6 +3169,7 @@ const Interface = Html.component({
       }).run(PreviewPoint.make({ draft: null, placing: false }))
         .run(DrawRuler.make({ points: [], active: false }))
         .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: false }))
+        .run(DrawGeofences.make({ rules: $.model.geofenceRules, breachedRuleIds: breachedRuleIdsFrom($.model.geofenceBreaches), draftVertices: null }))
         .run(DrawRings.make({ center, radii: $.model.ringsRadii, placing: false }))
         .run(FocusEmergency.make({ latitude, longitude }))
     },
@@ -2877,6 +3265,7 @@ const Interface = Html.component({
         rulerActive: false,
         rulerPoints: [],
         ringsPlacing: false,
+        geofenceDraft: null,
         menu: null,
         placement: null,
         draft: null,
@@ -2885,6 +3274,7 @@ const Interface = Html.component({
       }).run(PreviewPoint.make({ draft: null, placing: false }))
         .run(DrawRuler.make({ points: [], active: false }))
         .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false }))
+        .run(DrawGeofences.make({ rules: $.model.geofenceRules, breachedRuleIds: breachedRuleIdsFrom($.model.geofenceBreaches), draftVertices: null }))
         .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: true }))
         .run(FocusCanvas.make({}))
     },
@@ -2931,8 +3321,10 @@ const Interface = Html.component({
       if ($.model.transport === "sse") {
         return $.model.videoConfigured ? $.evolve({}).run(LoadVideos.make({})) : $.model
       }
-      const next = $.evolve({}).run(LoadChat.make({}))
-      return $.model.videoConfigured ? next.run(LoadVideos.make({})) : next
+      let next = $.evolve({}).run(LoadChat.make({}))
+      if ($.model.videoConfigured) next = next.run(LoadVideos.make({}))
+      if ($.model.geofenceConfigured) next = next.run(LoadGeofences.make({}))
+      return next
     },
     ChatLoaded: ($, { snapshot }) => {
       const sendChannels = snapshot.sendChannels
@@ -2998,12 +3390,227 @@ const Interface = Html.component({
     ToggledVideoPreview: ($, { uid }) => $.evolve({
       previewVideoUid: $.model.previewVideoUid === uid ? null : uid
     }),
+    GeofencesSynced: ($, { snapshot }) => {
+      const geofenceConfirmDelete = $.model.geofenceConfirmDelete !== null
+        && snapshot.rules.some((r) => r.id === $.model.geofenceConfirmDelete)
+        ? $.model.geofenceConfirmDelete
+        : null
+      const draftVertices = snapshot.configured ? ($.model.geofenceDraft?.vertices ?? null) : null
+      return $.evolve({
+        geofenceConfigured: snapshot.configured,
+        geofenceRules: snapshot.rules,
+        geofenceBreaches: snapshot.breaches,
+        geofenceSendChannels: snapshot.sendChannels,
+        geofenceConfirmDelete,
+        ...(!snapshot.configured ? { geofenceDraft: null } : {})
+      }).run(DrawGeofences.make({
+        rules: snapshot.rules,
+        breachedRuleIds: breachedRuleIdsFrom(snapshot.breaches),
+        draftVertices
+      }))
+    },
+    GeofencesLoadFailed: ($) => $.model,
+    ClickedNewGeofence: ($) => {
+      if (!$.model.geofenceConfigured || $.model.geofenceSendChannels.length === 0) return $.model
+      const draft: GeofenceDraft = {
+        name: "",
+        channel: $.model.geofenceSendChannels[0] ?? "",
+        triggerMode: "enter",
+        affiliation: "all",
+        broadcastCot: false,
+        vertices: []
+      }
+      return $.evolve({
+        panel: "geofences",
+        geofenceDraft: draft,
+        geofenceConfirmDelete: null,
+        geofenceError: "",
+        rulerActive: false,
+        rulerPoints: [],
+        ringsPlacing: false,
+        tocAnchorPlacing: false,
+        playbackActive: false,
+        playbackPlaying: false,
+        menu: null,
+        placement: null,
+        draft: null,
+        renaming: false,
+        actionError: ""
+      }).run(PreviewPoint.make({ draft: null, placing: false }))
+        .run(DrawRuler.make({ points: [], active: false }))
+        .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false }))
+        .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: false }))
+        .run(DrawGeofences.make({
+          rules: $.model.geofenceRules,
+          breachedRuleIds: breachedRuleIdsFrom($.model.geofenceBreaches),
+          draftVertices: []
+        }))
+        .run(FocusCanvas.make({}))
+    },
+    CancelledGeofenceDraft: ($) => $.evolve({
+      geofenceDraft: null,
+      geofenceError: ""
+    }).run(DrawGeofences.make({
+      rules: $.model.geofenceRules,
+      breachedRuleIds: breachedRuleIdsFrom($.model.geofenceBreaches),
+      draftVertices: null
+    })),
+    UpdatedGeofenceDraftName: ($, { value }) => $.model.geofenceDraft === null
+      ? $.model
+      : $.evolve({ geofenceDraft: { ...$.model.geofenceDraft, name: value }, geofenceError: "" }),
+    ChangedGeofenceDraftChannel: ($, { channel }) => $.model.geofenceDraft === null
+      ? $.model
+      : $.evolve({ geofenceDraft: { ...$.model.geofenceDraft, channel }, geofenceError: "" }),
+    ChangedGeofenceDraftTrigger: ($, { triggerMode }) => $.model.geofenceDraft === null
+      ? $.model
+      : $.evolve({ geofenceDraft: { ...$.model.geofenceDraft, triggerMode }, geofenceError: "" }),
+    ChangedGeofenceDraftAffiliation: ($, { affiliation }) => $.model.geofenceDraft === null
+      ? $.model
+      : $.evolve({ geofenceDraft: { ...$.model.geofenceDraft, affiliation }, geofenceError: "" }),
+    ToggledGeofenceDraftBroadcast: ($, { broadcastCot }) => $.model.geofenceDraft === null
+      ? $.model
+      : $.evolve({ geofenceDraft: { ...$.model.geofenceDraft, broadcastCot }, geofenceError: "" }),
+    UndoGeofenceVertex: ($) => {
+      if ($.model.geofenceDraft === null || $.model.geofenceBusy !== null) return $.model
+      const vertices = $.model.geofenceDraft.vertices.slice(0, -1)
+      return $.evolve({
+        geofenceDraft: { ...$.model.geofenceDraft, vertices },
+        geofenceError: ""
+      }).run(DrawGeofences.make({
+        rules: $.model.geofenceRules,
+        breachedRuleIds: breachedRuleIdsFrom($.model.geofenceBreaches),
+        draftVertices: vertices
+      }))
+    },
+    ClearedGeofenceVertices: ($) => {
+      if ($.model.geofenceDraft === null || $.model.geofenceBusy !== null) return $.model
+      return $.evolve({
+        geofenceDraft: { ...$.model.geofenceDraft, vertices: [] },
+        geofenceError: ""
+      }).run(DrawGeofences.make({
+        rules: $.model.geofenceRules,
+        breachedRuleIds: breachedRuleIdsFrom($.model.geofenceBreaches),
+        draftVertices: []
+      }))
+    },
+    SubmittedGeofenceRule: ($) => {
+      const draft = $.model.geofenceDraft
+      if (!draft || $.model.geofenceBusy !== null) return $.model
+      const name = draft.name.trim()
+      if (!name || !draft.channel || draft.vertices.length < GEOFENCE_MIN_VERTICES) return $.model
+      return $.evolve({ geofenceBusy: "create", geofenceError: "", toast: "" }).run(CreateGeofenceRule.make({
+        name,
+        channel: draft.channel,
+        triggerMode: draft.triggerMode,
+        affiliation: draft.affiliation,
+        vertices: draft.vertices,
+        broadcastCot: draft.broadcastCot
+      }))
+    },
+    SucceededCreateGeofenceRule: ($, { rule }) => {
+      const rules = [...$.model.geofenceRules.filter((r) => r.id !== rule.id), rule]
+      return $.evolve({
+        geofenceBusy: null,
+        geofenceDraft: null,
+        geofenceError: "",
+        geofenceRules: rules,
+        toast: `Created geofence ${rule.name} on ${rule.channel}.`
+      }).run(DrawGeofences.make({
+        rules,
+        breachedRuleIds: breachedRuleIdsFrom($.model.geofenceBreaches),
+        draftVertices: null
+      })).run(LoadGeofences.make({})).run(DismissToast.make({}))
+    },
+    FailedGeofenceAction: ($, { reason }) => $.evolve({
+      geofenceBusy: null,
+      geofenceConfirmDelete: null,
+      geofenceError: reason
+    }),
+    ToggledGeofenceRule: ($, { id, enabled }) => {
+      if ($.model.geofenceBusy !== null) return $.model
+      return $.evolve({
+        geofenceBusy: `toggle:${id}`,
+        geofenceConfirmDelete: null,
+        geofenceError: "",
+        toast: ""
+      }).run(ToggleGeofenceRule.make({ id, enabled }))
+    },
+    SucceededToggleGeofenceRule: ($, { rule }) => {
+      const rules = $.model.geofenceRules.map((r) => r.id === rule.id ? rule : r)
+      return $.evolve({
+        geofenceBusy: null,
+        geofenceError: "",
+        geofenceRules: rules,
+        toast: rule.enabled ? `Enabled geofence ${rule.name}.` : `Disabled geofence ${rule.name}.`
+      }).run(DrawGeofences.make({
+        rules,
+        breachedRuleIds: breachedRuleIdsFrom($.model.geofenceBreaches),
+        draftVertices: $.model.geofenceDraft?.vertices ?? null
+      })).run(LoadGeofences.make({})).run(DismissToast.make({}))
+    },
+    RequestedDeleteGeofenceRule: ($, { id }) => $.evolve({
+      geofenceConfirmDelete: id,
+      geofenceError: ""
+    }),
+    CancelledDeleteGeofenceRule: ($) => $.evolve({ geofenceConfirmDelete: null }),
+    ConfirmedDeleteGeofenceRule: ($, { id, name }) => {
+      if ($.model.geofenceBusy !== null) return $.model
+      return $.evolve({
+        geofenceBusy: `delete:${id}`,
+        geofenceError: "",
+        toast: ""
+      }).run(DeleteGeofenceRule.make({ id, name }))
+    },
+    SucceededDeleteGeofenceRule: ($, { id, name }) => {
+      const rules = $.model.geofenceRules.filter((r) => r.id !== id)
+      return $.evolve({
+        geofenceBusy: null,
+        geofenceConfirmDelete: null,
+        geofenceError: "",
+        geofenceRules: rules,
+        toast: `Deleted geofence ${name}.`
+      }).run(DrawGeofences.make({
+        rules,
+        breachedRuleIds: breachedRuleIdsFrom($.model.geofenceBreaches),
+        draftVertices: $.model.geofenceDraft?.vertices ?? null
+      })).run(LoadGeofences.make({})).run(DismissToast.make({}))
+    },
+    FocusedGeofenceRule: ($, { id }) => {
+      const rule = $.model.geofenceRules.find((r) => r.id === id)
+      if (!rule) return $.model
+      return $.evolve({ menu: null }).run(FocusGeofence.make({ vertices: rule.vertices }))
+    },
+    FocusedGeofenceBreach: ($, { latitude, longitude }) => $.evolve({ menu: null })
+      .run(FocusEmergency.make({ latitude, longitude })),
+    ClickedAcknowledgeBreach: ($, { id }) => {
+      if ($.model.geofenceBusy !== null) return $.model
+      return $.evolve({
+        geofenceBusy: `ack:${id}`,
+        geofenceError: "",
+        toast: ""
+      }).run(AcknowledgeGeofenceBreach.make({ id }))
+    },
+    SucceededAcknowledgeBreach: ($, { breach }) => {
+      const breaches = $.model.geofenceBreaches.map((b) => b.id === breach.id ? breach : b)
+      return $.evolve({
+        geofenceBusy: null,
+        geofenceError: "",
+        geofenceBreaches: breaches,
+        toast: `Acknowledged ${breach.ruleName} breach.`
+      }).run(DrawGeofences.make({
+        rules: $.model.geofenceRules,
+        breachedRuleIds: breachedRuleIdsFrom(breaches),
+        draftVertices: $.model.geofenceDraft?.vertices ?? null
+      })).run(LoadGeofences.make({})).run(DismissToast.make({}))
+    },
     ToggledBigBoard: ($) => {
       const next = !$.model.bigBoard
       if (next) {
         return $.evolve({
-          bigBoard: true, menu: null, placement: null, draft: null, renaming: false, actionError: ""
-        }).run(PreviewPoint.make({ draft: null, placing: false })).run(SetBigBoard.make({ enabled: true }))
+          bigBoard: true, menu: null, placement: null, draft: null, geofenceDraft: null, renaming: false, actionError: ""
+        }).run(PreviewPoint.make({ draft: null, placing: false }))
+          .run(DrawGeofences.make({ rules: $.model.geofenceRules, breachedRuleIds: breachedRuleIdsFrom($.model.geofenceBreaches), draftVertices: null }))
+          .run(SetBigBoard.make({ enabled: true }))
       }
       return $.evolve({ bigBoard: false }).run(SetBigBoard.make({ enabled: false }))
     },
@@ -3029,6 +3636,13 @@ const Interface = Html.component({
     DismissedMenu: ($) => {
       if ($.model.menu !== null || $.model.placement !== null) {
         return $.evolve({ menu: null, placement: null }).run(PreviewPoint.make({ draft: $.model.draft }))
+      }
+      if ($.model.geofenceDraft !== null) {
+        return $.evolve({ geofenceDraft: null, geofenceError: "" }).run(DrawGeofences.make({
+          rules: $.model.geofenceRules,
+          breachedRuleIds: breachedRuleIdsFrom($.model.geofenceBreaches),
+          draftVertices: null
+        }))
       }
       if ($.model.tocAnchorPlacing) {
         return $.evolve({ tocAnchorPlacing: false })
@@ -3080,12 +3694,14 @@ const Interface = Html.component({
           rulerPoints: [],
           ringsPlacing: false,
           tocAnchorPlacing: false,
+          geofenceDraft: null,
           playbackPlaying: false,
           admin: { ...$.model.admin, loading: true, error: "", errorSticky: false }
         }).run(SetMapVisibility.make({ hidden: true }))
           .run(DrawRuler.make({ points: [], active: false }))
           .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false }))
           .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: false }))
+          .run(DrawGeofences.make({ rules: $.model.geofenceRules, breachedRuleIds: breachedRuleIdsFrom($.model.geofenceBreaches), draftVertices: null }))
           .run(LoadAdminData.make({ auditFilter: $.model.admin.auditFilter }))
         if ($.model.bigBoard) update = update.run(SetBigBoard.make({ enabled: false }))
         return update
@@ -3784,6 +4400,8 @@ const Interface = Html.component({
   view: (h, model) => {
     const { sharing, selection, draft, panel } = model
     const emergencies = model.emergencies ?? []
+    const unackedGeofenceBreaches = unacknowledgedBreaches(model.geofenceBreaches)
+    const breachedRuleIdSet = new Set(unackedGeofenceBreaches.map((b) => b.ruleId))
     const activePlaybackFrame = model.playbackActive
       ? computePlaybackFrame(rawPlaybackRecords, model.playbackCursorMs, {
         query: model.query,
@@ -3962,6 +4580,8 @@ const Interface = Html.component({
             .children("Tracks", h.span.class("panel-count").attr("aria-hidden", "true").children(String(sourceTracks.length))),
           h.button.attr("aria-pressed", `${panel === "watchlist"}`).on("click", Message.OpenedPanel({ panel: "watchlist" }))
             .children("Watchlist", h.span.class("panel-count").attr("aria-hidden", "true").children(String(watchlistEntries.length))),
+          h.button.attr("aria-pressed", `${panel === "geofences"}`).on("click", Message.OpenedPanel({ panel: "geofences" }))
+            .children("Geofences", h.span.class("panel-count").attr("aria-hidden", "true").children(String(model.geofenceRules.length))),
           (sharing || panel === "points") && h.button.attr("aria-pressed", `${panel === "points"}`)
             .on("click", Message.OpenedPanel({ panel: "points" }))
             .children("Shared points", h.span.class("panel-count").attr("aria-hidden", "true").children(String(sharedPoints.length))),
@@ -4220,6 +4840,225 @@ const Interface = Html.component({
               })
             )
           ),
+          !draft && panel === "geofences" && h.section.class("geofence-panel").attr("aria-label", "Geofences").children(
+            !model.geofenceConfigured
+              ? h.div.class("geofence-unconfigured").children(
+                h.strong("Geofences not configured"),
+                h.p("Geofencing and alert rules are not configured on this server. Start Rusty TAK with --geofence-store PATH and --device-store PATH.")
+              )
+              : [
+                model.geofenceError && h.p.class("action-error").attr("role", "alert").children(model.geofenceError),
+                h.div.class("geofence-toolbar").children(
+                  h.strong(`Rules (${model.geofenceRules.length})`),
+                  model.geofenceSendChannels.length > 0 && !model.geofenceDraft && h.button
+                    .class("control", "primary", "geofence-new-btn")
+                    .attr("type", "button")
+                    .disabled(model.geofenceBusy !== null)
+                    .on("click", Message.ClickedNewGeofence())
+                    .children("New Rule")
+                ),
+                model.geofenceSendChannels.length === 0 && h.p.class("chat-readonly-notice").children(
+                  "Read-only access. A channel send grant or administrator role is required to create, modify, or acknowledge geofences."
+                ),
+                model.geofenceDraft && h.div.class("geofence-draft-card").attr("role", "form").attr("aria-label", "New geofence rule").children(
+                  h.label.children(
+                    "Rule name",
+                    h.input.class("field", "geofence-name-input").attr("type", "text")
+                      .attr("aria-label", "Geofence name")
+                      .attr("placeholder", "e.g. North Perimeter")
+                      .attr("maxlength", "96")
+                      .disabled(model.geofenceBusy !== null)
+                      .value(model.geofenceDraft.name)
+                      .on("input", ({ value }) => Message.UpdatedGeofenceDraftName({ value }))
+                  ),
+                  h.div.class("geofence-draft-grid").children(
+                    h.label.children(
+                      "Channel",
+                      h.select.class("field", "geofence-channel-select").attr("aria-label", "Geofence channel")
+                        .disabled(model.geofenceBusy !== null)
+                        .on("change", ({ value }) => Message.ChangedGeofenceDraftChannel({ channel: value }))
+                        .children(
+                          ...model.geofenceSendChannels.map((ch) =>
+                            h.option.attr("value", ch).selected(ch === model.geofenceDraft!.channel).children(ch))
+                        )
+                    ),
+                    h.label.children(
+                      "Trigger",
+                      h.select.class("field", "geofence-trigger-select").attr("aria-label", "Trigger mode")
+                        .disabled(model.geofenceBusy !== null)
+                        .on("change", ({ value }) => Message.ChangedGeofenceDraftTrigger({ triggerMode: value as GeofenceTriggerMode }))
+                        .children(
+                          h.option.attr("value", "enter").selected(model.geofenceDraft.triggerMode === "enter").children("Enter"),
+                          h.option.attr("value", "exit").selected(model.geofenceDraft.triggerMode === "exit").children("Exit"),
+                          h.option.attr("value", "both").selected(model.geofenceDraft.triggerMode === "both").children("Enter & Exit")
+                        )
+                    )
+                  ),
+                  h.label.children(
+                    "Affiliation filter",
+                    h.select.class("field", "geofence-affiliation-select").attr("aria-label", "Affiliation filter")
+                      .disabled(model.geofenceBusy !== null)
+                      .on("change", ({ value }) => Message.ChangedGeofenceDraftAffiliation({ affiliation: value as GeofenceAffiliation }))
+                      .children(
+                        h.option.attr("value", "all").selected(model.geofenceDraft.affiliation === "all").children("All tracks"),
+                        h.option.attr("value", "friendly").selected(model.geofenceDraft.affiliation === "friendly").children("Friendly"),
+                        h.option.attr("value", "hostile").selected(model.geofenceDraft.affiliation === "hostile").children("Hostile"),
+                        h.option.attr("value", "neutral").selected(model.geofenceDraft.affiliation === "neutral").children("Neutral"),
+                        h.option.attr("value", "unknown").selected(model.geofenceDraft.affiliation === "unknown").children("Unknown")
+                      )
+                  ),
+                  h.label.class("geofence-checkbox-label").children(
+                    h.input.attr("type", "checkbox")
+                      .attr("aria-label", "Broadcast TAK CoT alert")
+                      .disabled(model.geofenceBusy !== null)
+                      .checked(model.geofenceDraft.broadcastCot)
+                      .on("change", ({ checked }) => Message.ToggledGeofenceDraftBroadcast({ broadcastCot: Boolean(checked) })),
+                    "Broadcast TAK CoT alert (b-a-g)"
+                  ),
+                  h.div.class("geofence-vertex-status").children(
+                    h.span(`${model.geofenceDraft.vertices.length} of ${GEOFENCE_MAX_VERTICES} vertices · min ${GEOFENCE_MIN_VERTICES}`),
+                    h.span("Click map to place")
+                  ),
+                  h.div.class("geofence-vertex-actions").children(
+                    h.button.class("control", "quiet").attr("type", "button")
+                      .disabled(model.geofenceBusy !== null || model.geofenceDraft.vertices.length === 0)
+                      .on("click", Message.UndoGeofenceVertex()).children("Undo vertex"),
+                    h.button.class("control", "quiet").attr("type", "button")
+                      .disabled(model.geofenceBusy !== null || model.geofenceDraft.vertices.length === 0)
+                      .on("click", Message.ClearedGeofenceVertices()).children("Clear")
+                  ),
+                  h.div.class("geofence-rule-actions").children(
+                    h.button.class("control", "primary", "geofence-save-btn", model.geofenceBusy === "create" && "is-pending")
+                      .attr("type", "button")
+                      .attr("aria-busy", `${model.geofenceBusy === "create"}`)
+                      .disabled(
+                        model.geofenceBusy !== null
+                        || !model.geofenceDraft.name.trim()
+                        || !model.geofenceDraft.channel
+                        || model.geofenceDraft.vertices.length < GEOFENCE_MIN_VERTICES
+                      )
+                      .on("click", Message.SubmittedGeofenceRule())
+                      .children(...(model.geofenceBusy === "create" ? pendingLabel(h, "Saving…") : ["Save Rule"])),
+                    h.button.class("control").attr("type", "button")
+                      .disabled(model.geofenceBusy !== null)
+                      .on("click", Message.CancelledGeofenceDraft())
+                      .children("Cancel")
+                  )
+                ),
+                h.div.class("geofence-rule-list").children(
+                  model.geofenceRules.length === 0 && h.p.class("empty").children("No geofence rules on authorized channels"),
+                  ...model.geofenceRules.map((rule) => {
+                    const toggling = model.geofenceBusy === `toggle:${rule.id}`
+                    const deleting = model.geofenceBusy === `delete:${rule.id}`
+                    const confirming = model.geofenceConfirmDelete === rule.id
+                    const breached = breachedRuleIdSet.has(rule.id)
+                    return h.article
+                      .class("geofence-rule-card", !rule.enabled && "is-disabled", breached && "is-breached")
+                      .attr("data-geofence-rule-id", String(rule.id))
+                      .children(
+                        h.button.class("geofence-rule-focus").attr("type", "button")
+                          .attr("aria-label", `Focus geofence ${rule.name} on map`)
+                          .on("click", Message.FocusedGeofenceRule({ id: rule.id }))
+                          .children(
+                            h.div.class("geofence-rule-head").children(
+                              h.strong.class("geofence-rule-name").children(rule.name),
+                              h.span.class("chat-channel-badge").children(rule.channel)
+                            ),
+                            h.div.class("geofence-pills").children(
+                              h.span.class("geofence-pill", rule.enabled && "is-enabled")
+                                .children(rule.enabled ? "Enabled" : "Disabled"),
+                              h.span.class("geofence-pill").children(formatTriggerMode(rule.triggerMode)),
+                              h.span.class("geofence-pill").children(formatGeofenceAffiliation(rule.affiliation)),
+                              rule.broadcastCot && h.span.class("geofence-pill").children("CoT b-a-g"),
+                              h.span.class("geofence-pill").children(`${rule.vertices.length} pts`)
+                            )
+                          ),
+                        rule.canManage && (confirming || deleting
+                          ? h.div.class("inspector-confirm").children(
+                            h.p(`Delete geofence "${rule.name}"?`),
+                            h.div.class("geofence-rule-actions").children(
+                              h.button.class("control", "danger", deleting && "is-pending").attr("type", "button")
+                                .disabled(model.geofenceBusy !== null)
+                                .attr("aria-busy", `${deleting}`)
+                                .attr("aria-label", `Confirm delete ${rule.name}`)
+                                .on("click", Message.ConfirmedDeleteGeofenceRule({ id: rule.id, name: rule.name }))
+                                .children(...(deleting ? pendingLabel(h, "Deleting…") : ["Confirm Delete"])),
+                              h.button.class("control").attr("type", "button")
+                                .disabled(deleting)
+                                .on("click", Message.CancelledDeleteGeofenceRule())
+                                .children("Cancel")
+                            )
+                          )
+                          : h.div.class("geofence-rule-actions").children(
+                            h.button.class("control", "quiet", toggling && "is-pending").attr("type", "button")
+                              .disabled(model.geofenceBusy !== null)
+                              .attr("aria-busy", `${toggling}`)
+                              .attr("aria-label", `${rule.enabled ? "Disable" : "Enable"} ${rule.name}`)
+                              .on("click", Message.ToggledGeofenceRule({ id: rule.id, name: rule.name, enabled: !rule.enabled }))
+                              .children(...(toggling ? pendingLabel(h, "Updating…") : [rule.enabled ? "Disable" : "Enable"])),
+                            h.button.class("control", "danger").attr("type", "button")
+                              .disabled(model.geofenceBusy !== null)
+                              .attr("aria-label", `Delete ${rule.name}`)
+                              .on("click", Message.RequestedDeleteGeofenceRule({ id: rule.id }))
+                              .children("Delete")
+                          ))
+                      )
+                  })
+                ),
+                h.div.class("geofence-section-heading").children(
+                  h.strong(`Breach History (${model.geofenceBreaches.length})`),
+                  unackedGeofenceBreaches.length > 0 && h.span.class("geofence-pill", "is-exit")
+                    .children(`${unackedGeofenceBreaches.length} active`)
+                ),
+                h.div.class("geofence-history-list").children(
+                  model.geofenceBreaches.length === 0 && h.p.class("empty").children("No geofence breaches recorded"),
+                  ...model.geofenceBreaches.map((breach) => {
+                    const acked = breach.acknowledgedAt !== null
+                    const acking = model.geofenceBusy === `ack:${breach.id}`
+                    const occurredDate = new Date(breach.occurredAt * 1000)
+                    return h.article
+                      .class("geofence-breach-card", acked && "is-acked")
+                      .attr("data-geofence-breach-id", String(breach.id))
+                      .children(
+                        h.button.class("geofence-rule-focus").attr("type", "button")
+                          .attr("aria-label", `Focus breach ${breach.ruleName} by ${breach.callsign}`)
+                          .on("click", Message.FocusedGeofenceBreach({ latitude: breach.latitude, longitude: breach.longitude }))
+                          .children(
+                            h.div.class("geofence-rule-head").children(
+                              h.strong.class("geofence-rule-name").children(breach.ruleName),
+                              h.div.class("geofence-pills").children(
+                                h.span.class("geofence-pill", breach.transition === "enter" ? "is-enter" : "is-exit")
+                                  .children(formatTransitionLabel(breach.transition)),
+                                h.span.class("chat-channel-badge").children(breach.channel)
+                              )
+                            ),
+                            h.div.class("geofence-breach-card-meta").children(
+                              h.strong(breach.callsign),
+                              h.span("·"),
+                              h.span(formatGeofenceAffiliation(breach.affiliation)),
+                              h.span("·"),
+                              h.time.attr("datetime", occurredDate.toISOString()).attr("title", utcLabel(breach.occurredAt))
+                                .children(formatZuluTime(occurredDate))
+                            ),
+                            h.small.class("coordinates").children(latLonToMgrs(breach.latitude, breach.longitude, 5))
+                          ),
+                        acked
+                          ? h.div.class("geofence-pills").children(
+                            h.span.class("geofence-pill", "is-acked").children("Acknowledged")
+                          )
+                          : breach.canAcknowledge && h.button
+                            .class("control", "primary", "geofence-breach-ack-btn", acking && "is-pending")
+                            .attr("type", "button")
+                            .disabled(model.geofenceBusy !== null)
+                            .attr("aria-busy", `${acking}`)
+                            .attr("aria-label", `Acknowledge breach ${breach.ruleName} by ${breach.callsign}`)
+                            .on("click", Message.ClickedAcknowledgeBreach({ id: breach.id, ruleName: breach.ruleName }))
+                            .children(...(acking ? pendingLabel(h, "Acknowledging…") : ["Acknowledge"]))
+                      )
+                  })
+                )
+              ]
+          ),
           !draft && (panel === "points" || panel === "objects") && h.section.attr("aria-label", sharedLabel).children(
             point && pointDetails(h, point, model.confirmWithdraw, model.withdrawing),
             h.div.class("item-list").children(
@@ -4356,7 +5195,53 @@ const Interface = Html.component({
           )
         )
       ),
-      !inAdmin && h.div.class("map-tools", (placement !== null || model.rulerActive || model.ringsPlacing || model.tocAnchorPlacing || (draft !== null && draft.kind !== "spot")) && "placing").children(
+      !inAdmin && h.div.class("map-tools", (placement !== null || model.rulerActive || model.ringsPlacing || model.tocAnchorPlacing || model.geofenceDraft !== null || (draft !== null && draft.kind !== "spot")) && "placing").children(
+        unackedGeofenceBreaches.length > 0 && h.section
+          .class("geofence-breach-banner")
+          .attr("role", "alert")
+          .attr("aria-live", "assertive")
+          .attr("aria-label", "Geofence breach alerts")
+          .children(
+            h.div.class("geofence-breach-banner-head").children(
+              h.span.class("geofence-breach-badge").attr("aria-hidden", "true").children("!"),
+              h.strong(unackedGeofenceBreaches.length === 1
+                ? "Geofence breach"
+                : `${unackedGeofenceBreaches.length} geofence breaches`)
+            ),
+            h.div.class("geofence-breach-list").children(
+              ...unackedGeofenceBreaches.slice(0, 10).map((breach) => {
+                const acking = model.geofenceBusy === `ack:${breach.id}`
+                const occurredDate = new Date(breach.occurredAt * 1000)
+                return h.div.class("geofence-breach-row").attr("data-banner-breach-id", String(breach.id)).children(
+                  h.button.class("geofence-breach-focus").attr("type", "button")
+                    .attr("aria-label", `Pan to geofence breach ${breach.ruleName} by ${breach.callsign}`)
+                    .on("click", Message.FocusedGeofenceBreach({ latitude: breach.latitude, longitude: breach.longitude }))
+                    .children(
+                      h.span.class("emergency-item-primary").children(
+                        h.strong(breach.ruleName),
+                        h.span.class("geofence-pill", breach.transition === "enter" ? "is-enter" : "is-exit")
+                          .children(formatTransitionLabel(breach.transition)),
+                        h.span(breach.callsign),
+                        h.span.class("emergency-channel").children(breach.channel)
+                      ),
+                      h.span.class("emergency-item-meta").children(
+                        h.time.attr("datetime", occurredDate.toISOString()).attr("title", utcLabel(breach.occurredAt))
+                          .children(formatZuluTime(occurredDate)),
+                        h.span.class("coordinates").children(latLonToMgrs(breach.latitude, breach.longitude, 5))
+                      )
+                    ),
+                  breach.canAcknowledge && h.button
+                    .class("control", "primary", "geofence-breach-ack-btn", acking && "is-pending")
+                    .attr("type", "button")
+                    .disabled(model.geofenceBusy !== null)
+                    .attr("aria-busy", `${acking}`)
+                    .attr("aria-label", `Acknowledge ${breach.ruleName} breach`)
+                    .on("click", Message.ClickedAcknowledgeBreach({ id: breach.id, ruleName: breach.ruleName }))
+                    .children(...(acking ? pendingLabel(h, "Ack…") : ["Acknowledge"]))
+                )
+              })
+            )
+          ),
         emergencies.length > 0 && h.section
           .class("emergency-banner")
           .attr("role", "alert")
@@ -4571,6 +5456,13 @@ const Interface = Html.component({
             model.ringsPlacing && h.button.class("control").attr("type", "button")
               .on("click", Message.DonePlacingRings()).children("Done")
           )
+        ),
+        !inBigBoard && model.geofenceDraft && h.div.class("map-instruction").children(
+          h.span.attr("role", "status").children(
+            `Click or tap the map to place geofence polygon vertices (${model.geofenceDraft.vertices.length} placed, min ${GEOFENCE_MIN_VERTICES}). Press Enter for map center, Esc to cancel.`
+          ),
+          h.button.class("control", "quiet").attr("type", "button")
+            .on("click", Message.CancelledGeofenceDraft()).children("Cancel")
         ),
         !inBigBoard && model.tocAnchorPlacing && h.div.class("map-instruction").children(
           h.span.attr("role", "status").children(
@@ -4794,6 +5686,15 @@ function startLiveFeed(): () => void {
       try {
         const snapshot = readChatSnapshot(JSON.parse((ev as MessageEvent<string>).data))
         emit(Message.ChatLoaded({ snapshot }))
+      } catch {
+        // Ignore malformed frame
+      }
+    })
+    source.addEventListener("geofences", (ev) => {
+      if (disposed || es !== source) return
+      try {
+        const snapshot = readGeofencesSnapshot(JSON.parse((ev as MessageEvent<string>).data))
+        emit(Message.GeofencesSynced({ snapshot }))
       } catch {
         // Ignore malformed frame
       }

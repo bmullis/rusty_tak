@@ -2188,3 +2188,335 @@ time, .coordinates, .panel-count { font-variant-numeric: tabular-nums; }
   padding: 0 12px;
   font-size: var(--text-caption);
 }
+
+/* Wave 4 — Channel-Scoped Geofencing & Alert Rules (RT-43) */
+.geofence-label {
+  pointer-events: none;
+  padding: 2px 6px;
+  border: 1px solid var(--geofence-line);
+  border-radius: var(--radius);
+  background: var(--map-label);
+  color: var(--geofence-line);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.geofence-label.is-disabled {
+  border-color: var(--geofence-disabled);
+  color: var(--muted);
+  opacity: 0.78;
+}
+.geofence-label.is-breached {
+  border-color: var(--geofence-breach);
+  color: var(--danger);
+  background: var(--danger-surface);
+}
+
+.geofence-breach-banner {
+  pointer-events: auto;
+  width: min(100%, 440px);
+  max-width: 100%;
+  border: 1px solid var(--danger-line-hover);
+  border-left: 3px solid var(--warning);
+  border-radius: var(--radius);
+  background: var(--danger-surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.geofence-breach-banner-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--danger-line);
+  color: var(--warning);
+  font-size: var(--text-caption);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.geofence-breach-badge {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius);
+  background: var(--warning);
+  color: var(--surface-base);
+  font-weight: 800;
+  font-size: 12px;
+  line-height: 1;
+}
+.geofence-breach-list {
+  display: grid;
+  max-height: 212px;
+  overflow-y: auto;
+}
+.geofence-breach-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 6px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--danger-line);
+}
+.geofence-breach-row:first-child {
+  border-top: 0;
+}
+.geofence-breach-focus {
+  width: 100%;
+  min-height: var(--control-height);
+  display: grid;
+  gap: 3px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  min-width: 0;
+}
+.geofence-breach-focus:hover {
+  background: var(--danger-hover);
+}
+.geofence-breach-ack-btn {
+  align-self: center;
+  min-height: var(--control-height);
+  padding: 0 10px;
+  font-size: var(--text-caption);
+}
+
+.geofence-panel {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.geofence-unconfigured {
+  display: grid;
+  gap: var(--space-1);
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--muted);
+  border-radius: var(--radius);
+  background: var(--surface-base);
+}
+.geofence-unconfigured strong {
+  font-size: var(--text-body);
+  color: var(--text);
+}
+.geofence-unconfigured p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  line-height: 1.45;
+}
+.geofence-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.geofence-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-body);
+  color: var(--text);
+}
+.geofence-draft-card {
+  display: grid;
+  gap: var(--space-2);
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--geofence-draft);
+  border-radius: var(--radius);
+  background: var(--surface-base);
+  min-width: 0;
+}
+.geofence-draft-card label {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+.geofence-draft-card .field {
+  color: var(--text);
+}
+.geofence-draft-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.geofence-checkbox-label {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--control-height);
+  color: var(--text) !important;
+  font-size: var(--text-caption);
+  cursor: pointer;
+}
+.geofence-checkbox-label input {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.geofence-vertex-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+.geofence-vertex-actions,
+.geofence-rule-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.geofence-rule-actions .control,
+.geofence-vertex-actions .control {
+  flex: 1 1 auto;
+  min-height: var(--control-height);
+  font-size: var(--text-caption);
+}
+
+.geofence-rule-list,
+.geofence-history-list {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.geofence-rule-card {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--geofence-line);
+  border-radius: var(--radius);
+  background: var(--surface-base);
+  min-width: 0;
+}
+.geofence-rule-card.is-disabled {
+  border-left-color: var(--geofence-disabled);
+  opacity: 0.85;
+}
+.geofence-rule-card.is-breached {
+  border-left-color: var(--geofence-breach);
+}
+.geofence-rule-focus {
+  width: 100%;
+  min-height: var(--control-height);
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  min-width: 0;
+}
+.geofence-rule-focus:hover strong {
+  color: var(--accent-hover);
+}
+.geofence-rule-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.geofence-rule-name {
+  font-size: var(--text-body);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.geofence-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.geofence-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.geofence-pill.is-enabled {
+  color: var(--success);
+  border-color: var(--line-strong);
+}
+.geofence-pill.is-enter {
+  color: var(--warning);
+  border-color: var(--warning);
+  background: var(--warning-surface);
+}
+.geofence-pill.is-exit {
+  color: var(--danger);
+  border-color: var(--danger-line-hover);
+  background: var(--danger-surface);
+}
+.geofence-pill.is-acked {
+  color: var(--success);
+  border-color: var(--line-strong);
+  background: var(--surface);
+}
+
+.geofence-breach-card {
+  display: grid;
+  gap: 6px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--danger-line-hover);
+  border-radius: var(--radius);
+  background: var(--surface-base);
+  min-width: 0;
+}
+.geofence-breach-card.is-acked {
+  border-left-color: var(--line-strong);
+}
+.geofence-breach-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 740px) {
+  .geofence-breach-banner {
+    width: min(100%, 330px);
+  }
+  .geofence-breach-list {
+    max-height: 112px;
+  }
+  .geofence-breach-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .geofence-draft-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

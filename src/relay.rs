@@ -820,11 +820,18 @@ impl Channel {
                         eprintln!("Emergency alert persistence failed");
                     }
                 }
+                let sender_identity = {
+                    let members = self.0.lock().unwrap();
+                    let Some(sender) = members.peers.get(&id) else {
+                        break;
+                    };
+                    sender.identity.clone()
+                };
+                on_event(&sender_identity, &event);
                 let mut members = self.0.lock().unwrap();
                 let Some(sender) = members.peers.get(&id) else {
                     break;
                 };
-                on_event(&sender.identity, &event);
                 if heartbeat {
                     // Client keepalives are local only. Echoing them on both
                     // ends of a peer stream would create an unbounded loop.

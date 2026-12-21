@@ -36,6 +36,7 @@ pub struct MetricsRegistry {
     pub history: Option<crate::history::Store>,
     pub videos: Option<crate::video::Store>,
     pub emergencies: Option<Arc<crate::emergency::Store>>,
+    pub geofences: Option<Arc<crate::geofence::Store>>,
     pub missions: Option<crate::mission::Missions>,
     pub packages: Option<crate::package::Store>,
     pub profiles: Option<crate::profile::Store>,
@@ -61,7 +62,7 @@ impl MetricsRegistry {
             .map(crate::federation::Telemetry::snapshot)
             .unwrap_or_default();
 
-        let stores: [(&'static str, bool, u64); 9] = [
+        let stores: [(&'static str, bool, u64); 10] = [
             (
                 "devices",
                 self.devices.is_some(),
@@ -101,6 +102,14 @@ impl MetricsRegistry {
                     .as_ref()
                     .and_then(|s| s.status().ok())
                     .map_or(0, |(active, _)| active),
+            ),
+            (
+                "geofences",
+                self.geofences.is_some(),
+                self.geofences
+                    .as_ref()
+                    .and_then(|s| s.status().ok())
+                    .map_or(0, |s| s.rule_count),
             ),
             (
                 "missions",

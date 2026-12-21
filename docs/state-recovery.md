@@ -14,12 +14,13 @@ Use Python 3.11+ and the same Rusty TAK build for recovery.
 | `--history-store` (optional) | `history` | Persisted retention policy (`history_meta`) and channel-tagged CoT track history (`track_history`) |
 | `--video-store` (optional) | `videos` | Channel-scoped video feed catalog metadata (`video_meta` and `video_feeds`) |
 | `--emergency-store` (optional) | `emergencies` | Persisted max-age policy (`emergency_meta`) and active channel-scoped emergency alerts (`active_emergencies`) |
+| `--geofence-store` (optional) | `geofences` | Channel-scoped geofence polygon rules (`geofence_meta`, `geofence_rules`) and bounded breach/acknowledgement history (`geofence_breaches`) |
 
 There is no separate package/profile blob directory in this build. Every table
 in each SQLite file is copied, including optional feature tables. Socket state,
 queues and ordinary relayed events are ephemeral; only mission event snapshots,
-opt-in `--history-store` track records, and opt-in `--emergency-store` active
-alerts are durable. Retain audit output separately through the operator's log
+opt-in `--history-store` track records, opt-in `--emergency-store` active
+alerts, and opt-in `--geofence-store` rules and breaches are durable. Retain audit output separately through the operator's log
 system.
 
 Stop the server and wait for process exit. Prevent **all** operator commands,
@@ -46,17 +47,18 @@ python3 tools/state_backup.py backup --writers-stopped \
   --history /srv/rusty-tak/current/history \
   --videos /srv/rusty-tak/current/videos \
   --emergencies /srv/rusty-tak/current/emergencies \
+  --geofences /srv/rusty-tak/current/geofences \
   /srv/rusty-tak/backups/snapshot-001
 ```
 
-Omit `--history`, `--videos`, or `--emergencies` when the corresponding optional
+Omit `--history`, `--videos`, `--emergencies`, or `--geofences` when the corresponding optional
 store is not configured. The destination must not exist. Each database receives
 an integrity check and SHA-256 digest. Databases and manifest are flushed before
 the completion marker is written and flushed. The tool uses a private umask and
 mode 0700 directory. Restart the original instance after backup. This recipe
 requires the three core stores (`devices`, `packages`, `profiles`) and
-optionally includes `history` (`--history`), `videos` (`--videos`), and
-`emergencies` (`--emergencies`); if packages or profiles are unused, initialize
+optionally includes `history` (`--history`), `videos` (`--videos`),
+`emergencies` (`--emergencies`), and `geofences` (`--geofences`); if packages or profiles are unused, initialize
 an empty corresponding store before adopting this recipe and record that
 configuration explicitly.
 
@@ -81,7 +83,7 @@ marker. The server does not enforce this marker; activation is an operator step.
 Provision the separately held keys/configuration below. Stop the current server
 and all writers, preserve its dataset and launch configuration, then point
 **all configured** store options (`--device-store`, `--package-store`,
-`--profile-store`, and `--history-store` / `--video-store` / `--emergency-store`
+`--profile-store`, and `--history-store` / `--video-store` / `--emergency-store` / `--geofence-store`
 if backed up) at the restored directory in one launch. Never mix generations.
 Validate on isolated loopback ports before allowing clients back:
 
@@ -105,6 +107,10 @@ Validate on isolated loopback ports before allowing clients back:
    only non-expired active emergencies for the caller's current `receive`
    channels, expired emergencies remain excluded, and a reconnecting authorized
    mTLS client receives replay of active alerts.
+9. When `--geofence-store` is restored, verify `/map/api/geofences` and
+   `/map/api/geofences/breaches` return the expected channel-scoped rules and
+   breach history strictly filtered to the caller's current `receive` grants,
+   and that live track crossings trigger evaluation cleanly.
 
 The automated test qualifies local cached admission. Live LDAP and native TAK
 client recovery remain separate work. Restoring older history can invalidate a

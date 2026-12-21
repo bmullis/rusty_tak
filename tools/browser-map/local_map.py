@@ -88,6 +88,7 @@ class LocalMap:
               missions=False, packages=None, profiles=None,
               plugins=None, videos=None, history=None, history_retention_hours=None,
               emergencies=None, emergency_max_age_secs=None,
+              geofences=None,
               udp_ingest=None, federation=None,
               server=("server.pem", "server.key"), client_ca="ca.pem"):
         """Start Rusty TAK. Optional stores are passed through when configured."""
@@ -99,6 +100,7 @@ class LocalMap:
                                   history_retention_hours=history_retention_hours,
                                   emergencies=emergencies,
                                   emergency_max_age_secs=emergency_max_age_secs,
+                                  geofences=geofences,
                                   udp_ingest=udp_ingest, federation=federation,
                                   server=server, client_ca=client_ca)
         map_bind = f"[{map_host}]:{map_port}" if ":" in map_host else f"{map_host}:{map_port}"
@@ -141,6 +143,8 @@ class LocalMap:
             args.extend(("--emergency-store", str(emergencies)))
             if emergency_max_age_secs is not None:
                 args.extend(("--emergency-max-age-secs", str(emergency_max_age_secs)))
+        if geofences:
+            args.extend(("--geofence-store", str(geofences)))
         if udp_ingest is not None:
             udp_bind, udp_identity = udp_ingest
             args.extend(("--udp-ingest", str(udp_bind), "--udp-ingest-identity", str(udp_identity)))

@@ -1001,6 +1001,25 @@ impl BrowserMap {
             },
         };
 
+        let geofences_health = match &self.geofences {
+            None => unconfigured_store_health(),
+            Some(store) => match store.status() {
+                Ok(summary) => json!({
+                    "configured": true,
+                    "sizeBytes": sqlite_disk_bytes(store.path()),
+                    "itemCount": summary.rule_count,
+                    "activeCount": summary.breach_count,
+                    "retentionHours": Value::Null,
+                    "maxAgeSecs": Value::Null,
+                    "sharedStore": Value::Null,
+                }),
+                Err(_) => {
+                    crate::audit::record("geofence_store", "unavailable", None, Some(actor));
+                    return error_response(503, "Geofence store is temporarily unavailable.");
+                }
+            },
+        };
+
         let missions_health = match &self.missions {
             None => unconfigured_store_health(),
             Some(store) => match store.count() {
@@ -1126,6 +1145,7 @@ impl BrowserMap {
                     "history": history_health,
                     "videos": videos_health,
                     "emergencies": emergencies_health,
+                    "geofences": geofences_health,
                     "missions": missions_health,
                     "packages": packages_health,
                     "profiles": profiles_health,
