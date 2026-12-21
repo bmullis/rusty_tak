@@ -55,14 +55,14 @@ class LocalMap:
             context.load_cert_chain(self.dir / f"{alias}.pem", self.dir / f"{alias}.key")
         return context
 
-    def start(self, tiles=None, *, basemap=None, map_host="127.0.0.1", points=None, cot_port=0,
+    def start(self, tiles=None, *, basemap=None, mbtiles=None, map_host="127.0.0.1", points=None, cot_port=0,
               map_port=0, https_port=None, missions=False, packages=None, profiles=None,
               plugins=None, videos=None, history=None, history_retention_hours=None,
               emergencies=None, emergency_max_age_secs=None,
               udp_ingest=None, federation=None,
               server=("server.pem", "server.key"), client_ca="ca.pem"):
         """Start Rusty TAK. Optional stores are passed through when configured."""
-        self.start_options = dict(tiles=tiles, basemap=basemap, map_host=map_host, points=points,
+        self.start_options = dict(tiles=tiles, basemap=basemap, mbtiles=mbtiles, map_host=map_host, points=points,
                                   cot_port=cot_port, map_port=map_port, https_port=https_port,
                                   missions=missions, packages=packages, profiles=profiles,
                                   plugins=plugins, videos=videos, history=history,
@@ -81,6 +81,8 @@ class LocalMap:
             args.extend(("--map-tiles", tiles))
         if basemap:
             args.extend(("--map-basemap", str(basemap)))
+        if mbtiles:
+            args.extend(("--map-mbtiles", str(mbtiles)))
         if points:
             if not (self.dir / points).exists():
                 self.command(self.binary, "point", "init", "--store", points)

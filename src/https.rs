@@ -367,16 +367,23 @@ fn write_response(
         _ => "Internal Server Error",
     };
     let connection = if keep_alive { "keep-alive" } else { "close" };
+    let has_cache_control = response
+        .headers
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case("cache-control"));
     let mut wire = Vec::with_capacity(256 + if head { 0 } else { response.body.len() });
     write!(
         wire,
-        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: {}\r\nCache-Control: no-store\r\n",
+        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: {}\r\n",
         response.status,
         reason,
         response.content_type,
         response.body.len(),
         connection,
     )?;
+    if !has_cache_control {
+        wire.extend_from_slice(b"Cache-Control: no-store\r\n");
+    }
     for (name, value) in response.headers {
         if !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
             || value.contains(['\r', '\n'])

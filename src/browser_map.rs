@@ -425,6 +425,7 @@ pub struct BrowserMap {
     chat: Mutex<VecDeque<ChatRecord>>,
     tiles: Option<String>,
     basemap: Option<Basemap>,
+    mbtiles: Option<Arc<crate::mbtiles::MbTiles>>,
     points: Option<Arc<crate::shared_point::Points>>,
     monitor: Monitor,
     sessions: crate::relay::SessionRegistry,
@@ -506,6 +507,7 @@ impl BrowserMap {
             chat: Mutex::new(VecDeque::with_capacity(MAX_CHAT_MESSAGES)),
             tiles: tiles.map(str::to_owned),
             basemap,
+            mbtiles: None,
             points: None,
             monitor: Monitor::default(),
             sessions: crate::relay::SessionRegistry::default(),
@@ -522,6 +524,20 @@ impl BrowserMap {
             federation_telemetry: None,
             csp,
         })
+    }
+
+    /// Serve authenticated offline `.mbtiles` tiles over `/map/tiles/{z}/{x}/{y}`.
+    pub fn with_mbtiles(
+        mut self,
+        mbtiles: Option<Arc<crate::mbtiles::MbTiles>>,
+    ) -> io::Result<Self> {
+        if mbtiles.is_some() && (self.tiles.is_some() || self.basemap.is_some()) {
+            return Err(io::Error::other(
+                "choose at most one of --map-tiles, --map-basemap, or --map-mbtiles",
+            ));
+        }
+        self.mbtiles = mbtiles;
+        Ok(self)
     }
 
     /// Let admitted browsers create and withdraw single-channel shared points.
@@ -840,12 +856,17 @@ impl BrowserMap {
             } else {
                 Vec::new()
             };
+            let basemap = self
+                .basemap
+                .as_ref()
+                .map(|b| b.client.clone())
+                .or_else(|| self.mbtiles.as_ref().map(|m| m.metadata_json()));
             let mut body = json!({
                 "tracks": tracks,
                 "channels": receive_channels,
                 "emergencies": emergencies,
                 "tiles": self.tiles,
-                "basemap": self.basemap.as_ref().map(|b| &b.client),
+                "basemap": basemap,
                 "sharing": null,
                 "isAdmin": is_admin,
                 "historyConfigured": self.history.is_some(),
@@ -862,6 +883,41 @@ impl BrowserMap {
                 content_type: "application/json",
                 body: body.to_string().into_bytes(),
                 headers: vec![],
+            };
+        }
+        if target == "/map/tiles/metadata.json" {
+            return match &self.mbtiles {
+                Some(mbtiles) => admin::json_response(200, mbtiles.metadata_json()),
+                None => Response::empty(404),
+            };
+        }
+        if target.starts_with("/map/tiles/") {
+            let Some(mbtiles) = &self.mbtiles else {
+                return Response::empty(404);
+            };
+            let (z, x, y) = match crate::mbtiles::MbTiles::parse_tile_target(target) {
+                Ok(coords) => coords,
+                Err(_) => return Response::empty(400),
+            };
+            return match mbtiles.get_tile(z, x, y) {
+                Ok(tile) => {
+                    let mut headers = vec![(
+                        "Cache-Control",
+                        crate::mbtiles::TILE_CACHE_CONTROL.to_owned(),
+                    )];
+                    if tile.gzip {
+                        headers.push(("Content-Encoding", "gzip".to_owned()));
+                    }
+                    Response {
+                        status: 200,
+                        content_type: tile.content_type,
+                        body: tile.data,
+                        headers,
+                    }
+                }
+                Err(crate::mbtiles::TileError::InvalidCoordinates) => Response::empty(400),
+                Err(crate::mbtiles::TileError::NotFound) => Response::empty(404),
+                Err(crate::mbtiles::TileError::Unavailable) => Response::empty(503),
             };
         }
         if let Some(basemap) = &self.basemap
