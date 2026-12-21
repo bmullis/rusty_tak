@@ -7,7 +7,7 @@
 
 Rusty TAK is a Team Awareness Kit (TAK) server written in Rust. It relays Cursor on Target (CoT) events over mutually authenticated TLS, enforces directional channel permissions, and ships with a low-light browser map and integrated Operator Admin Console.
 
-> **Status (`0.2.0`):** Verified in CI on Linux (Ubuntu 24.04) and locally on macOS (Apple silicon), with live client interoperability verified against **ATAK-CIV `5.5.1.8`**. WinTAK and iTAK verification remain pending — see [server parity](docs/parity.md) for tested workflows and evidence, and [CHANGELOG.md](CHANGELOG.md) for release notes.
+> **Status (`0.3.0`):** Verified in CI on Linux (Ubuntu 24.04) and locally on macOS (Apple silicon), with live client interoperability verified against **ATAK-CIV `5.5.1.8`**. WinTAK and iTAK verification remain pending — see [server parity](docs/parity.md) for tested workflows and evidence, and [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ![Rusty TAK low-light browser map showing synthetic MIL-STD-2525D/E tracks and a shared point on dark topographic imagery with COP filters, Zulu DTG clock, Live · SSE status, MGRS readout HUD, and Track Inspector](docs/images/browser-map.png)
 
