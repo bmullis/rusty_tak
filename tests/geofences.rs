@@ -381,6 +381,7 @@ impl Fixture {
         args.extend_from_slice(extra_args);
         let expect_udp = extra_args.contains(&"--udp-ingest");
         let expect_metrics = extra_args.contains(&"--metrics-bind");
+        let expect_fed = extra_args.contains(&"--federation-bind");
 
         let mut child = Command::new(env!("CARGO_BIN_EXE_rusty-tak"))
             .args(&args)
@@ -404,6 +405,7 @@ impl Fixture {
         let mut map_addr = None;
         let mut udp_addr = None;
         let mut metrics_addr = None;
+        let mut fed_addr = None;
         for _ in 0..10 {
             let mut line = String::new();
             let n = reader.read_line(&mut line).unwrap();
@@ -411,7 +413,9 @@ impl Fixture {
                 break;
             }
             let trimmed = line.trim();
-            if let Some(rest) = trimmed.strip_prefix("Listening on ") {
+            if let Some(rest) = trimmed.strip_prefix("Federation transport configured on ") {
+                fed_addr = Some(rest.parse::<SocketAddr>().unwrap());
+            } else if let Some(rest) = trimmed.strip_prefix("Listening on ") {
                 cot_addr = Some(rest.parse::<SocketAddr>().unwrap());
             } else if let Some(rest) = trimmed.strip_prefix("UDP CoT ingest listening on ") {
                 udp_addr = Some(rest.parse::<SocketAddr>().unwrap());
@@ -424,6 +428,7 @@ impl Fixture {
                 && map_addr.is_some()
                 && (!expect_udp || udp_addr.is_some())
                 && (!expect_metrics || metrics_addr.is_some())
+                && (!expect_fed || fed_addr.is_some())
             {
                 break;
             }
@@ -452,6 +457,7 @@ impl Fixture {
             map_addr,
             udp_addr,
             metrics_addr,
+            fed_addr,
             stdout_drain: Some(stdout_drain),
             stderr_handle: Some(stderr_handle),
         }
@@ -558,6 +564,7 @@ struct RunningServer {
     map_addr: SocketAddr,
     udp_addr: Option<SocketAddr>,
     metrics_addr: Option<SocketAddr>,
+    fed_addr: Option<SocketAddr>,
     stdout_drain: Option<thread::JoinHandle<()>>,
     stderr_handle: Option<thread::JoinHandle<String>>,
 }
@@ -1370,5 +1377,168 @@ fn geofences_evaluate_tak_protocol_v1_tracks() {
     assert_eq!(list[0]["callsign"], json!("PROTO-ALPHA"));
     assert_eq!(list[0]["transition"], json!("enter"));
 
+    let _ = server.stop_and_stderr();
+}
+
+#[test]
+fn geofences_scope_federated_peer_to_pinned_federation_channel() {
+    let fx = Fixture::new();
+    let admin = fx.device("admin-fed", true);
+    let ops_rx_dev = fx.device("ops-rx", true);
+    let secret_rx_dev = fx.device("secret-rx", true);
+    let fed_peer = fx.device("fed-peer", true);
+
+    fx.set_admin(&admin.2, true);
+    fx.grant(&admin.2, "ops", "both");
+    fx.grant(&admin.2, "secret", "both");
+    fx.grant(&ops_rx_dev.2, "ops", "receive");
+    fx.grant(&secret_rx_dev.2, "secret", "receive");
+    // Deliberately grant fed_peer send+receive on BOTH ops and secret; the
+    // pinned --federation-channel ops MUST prevent it from triggering secret
+    // geofence rules or b-a-g broadcasts!
+    fx.grant(&fed_peer.2, "ops", "both");
+    fx.grant(&fed_peer.2, "secret", "both");
+
+    let server = fx.spawn_server(&[
+        "--geofence-store",
+        "geofences-fed.sqlite",
+        "--federation-bind",
+        "127.0.0.1:0",
+        "--federation-cert",
+        "server.pem",
+        "--federation-key",
+        "key.pem",
+        "--federation-ca",
+        "ca.pem",
+        "--federation-peer",
+        &fed_peer.2,
+        "--federation-channel",
+        "ops",
+        "--federation-hostname",
+        "localhost",
+    ]);
+    let fed_addr = server.fed_addr.expect("federation listener bound");
+
+    let square = json!([
+        [35.00, -110.00],
+        [35.00, -109.96],
+        [35.04, -109.96],
+        [35.04, -110.00]
+    ]);
+    let ops_rule = fx.https_json(
+        server.map_addr,
+        Some(&admin),
+        "POST",
+        "/map/api/geofences",
+        Some(json!({
+            "name": "Ops Fed Zone",
+            "channel": "ops",
+            "triggerMode": "enter",
+            "affiliation": "hostile",
+            "vertices": square,
+            "broadcastCot": true
+        })),
+    );
+    assert_eq!(ops_rule.status, 201);
+    let ops_rule_id = ops_rule.json()["id"].as_i64().unwrap();
+
+    let secret_rule = fx.https_json(
+        server.map_addr,
+        Some(&admin),
+        "POST",
+        "/map/api/geofences",
+        Some(json!({
+            "name": "Secret Fed Zone",
+            "channel": "secret",
+            "triggerMode": "enter",
+            "affiliation": "hostile",
+            "vertices": square,
+            "broadcastCot": true
+        })),
+    );
+    assert_eq!(secret_rule.status, 201);
+
+    let open_cot_receiver = |identity: &(Certificate, KeyPair, String)| {
+        let tcp = TcpStream::connect_timeout(&server.cot_addr, Duration::from_secs(3)).unwrap();
+        tcp.set_read_timeout(Some(Duration::from_millis(600)))
+            .unwrap();
+        let conn = ClientConnection::new(
+            fx.client_config(Some(identity)),
+            ServerName::try_from("localhost").unwrap(),
+        )
+        .unwrap();
+        let mut tls = StreamOwned::new(conn, tcp);
+        let ping = heartbeat_xml("fed-rx-ready");
+        tls.write_all(ping.as_bytes()).unwrap();
+        tls.flush().unwrap();
+        let mut buf = [0u8; 2048];
+        let _ = tls.read(&mut buf).unwrap();
+        tls
+    };
+    let mut ops_rx = open_cot_receiver(&ops_rx_dev);
+    let mut secret_rx = open_cot_receiver(&secret_rx_dev);
+
+    // Connect federated peer on --federation-bind and send a hostile track inside the shared polygon
+    let fed_tcp = TcpStream::connect_timeout(&fed_addr, Duration::from_secs(3)).unwrap();
+    fed_tcp
+        .set_write_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    let fed_conn = ClientConnection::new(
+        fx.client_config(Some(&fed_peer)),
+        ServerName::try_from("localhost").unwrap(),
+    )
+    .unwrap();
+    let mut fed_tls = StreamOwned::new(fed_conn, fed_tcp);
+    let fed_track = track_xml("FED-HOSTILE-1", "FED-BANDIT", "a-h-G-U-C", 35.02, -109.98);
+    fed_tls.write_all(fed_track.as_bytes()).unwrap();
+    fed_tls.flush().unwrap();
+
+    // ops_rx MUST receive the b-a-g geofence alert for Ops Fed Zone (pinned federation channel)
+    let mut ops_received = String::new();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < deadline && !ops_received.contains("type=\"b-a-g\"") {
+        let mut buf = [0u8; 4096];
+        match ops_rx.read(&mut buf) {
+            Ok(n) if n > 0 => ops_received.push_str(&String::from_utf8_lossy(&buf[..n])),
+            _ => {}
+        }
+    }
+    assert!(
+        ops_received.contains("type=\"b-a-g\"")
+            && ops_received.contains(&format!("uid=\"rt-geofence-{ops_rule_id}-")),
+        "ops receiver missing federated geofence b-a-g alert:\n{ops_received}"
+    );
+
+    // secret_rx MUST receive ZERO geofence alerts or relayed tracks from fed_peer
+    let mut secret_buf = [0u8; 4096];
+    if let Ok(n) = secret_rx.read(&mut secret_buf) {
+        let text = String::from_utf8_lossy(&secret_buf[..n]);
+        assert!(
+            !text.contains("rt-geofence-") && !text.contains("FED-HOSTILE-1"),
+            "secret receiver leaked federated event or geofence alert: {text}"
+        );
+    }
+
+    // Admin inspects all breaches across ops and secret: ONLY ops must have a breach!
+    let all_breaches = fx
+        .https_json(
+            server.map_addr,
+            Some(&admin),
+            "GET",
+            "/map/api/geofences/breaches",
+            None,
+        )
+        .json();
+    let list = all_breaches["breaches"].as_array().unwrap();
+    assert_eq!(
+        list.len(),
+        1,
+        "expected only 1 ops breach, got: {all_breaches}"
+    );
+    assert_eq!(list[0]["channel"], json!("ops"));
+    assert_eq!(list[0]["ruleName"], json!("Ops Fed Zone"));
+    assert_eq!(list[0]["uid"], json!("FED-HOSTILE-1"));
+
+    drop(fed_tls);
     let _ = server.stop_and_stderr();
 }

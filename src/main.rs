@@ -846,13 +846,58 @@ fn run() -> Result<(), String> {
     };
     let udp_mission_events = mission_events.clone();
     let udp_map_events = map_events.clone();
+    let peer_map_events = map_events.clone();
     let history_events = history.clone().zip(policy.clone());
     let udp_history_events = history.zip(policy.clone());
     let geofence_events = geofences.clone().zip(policy.clone());
-    let udp_geofence_events = geofences.zip(policy.clone());
+    let udp_geofence_events = geofences.clone().zip(policy.clone());
+    let peer_geofence_events = geofences.zip(policy.clone());
+    let federation_scope = federation.as_ref().map(|_| {
+        (
+            options["--federation-peer"].clone(),
+            options["--federation-channel"].clone(),
+        )
+    });
+    let udp_federation_scope = federation_scope.clone();
+    let peer_federation_scope = federation_scope.clone();
     let cot_broadcaster = broadcaster.clone();
     let udp_cot_broadcaster = broadcaster.clone();
-    let serve_result = rusty_tak::server::serve_with_broadcaster(
+    let peer_cot_broadcaster = broadcaster.clone();
+
+    fn evaluate_geofences(
+        geofences: &rusty_tak::geofence::Store,
+        devices: &rusty_tak::device::Store,
+        broadcaster: &rusty_tak::relay::Broadcaster,
+        map: Option<&std::sync::Arc<rusty_tak::browser_map::BrowserMap>>,
+        federation_scope: Option<&(String, String)>,
+        sender_id: &str,
+        event: &[u8],
+    ) {
+        let channel_scope = federation_scope
+            .filter(|(peer_id, _)| peer_id == sender_id)
+            .map(|(_, ch)| ch.as_str());
+        match geofences.evaluate_identity(devices, sender_id, channel_scope, event, None) {
+            Ok(breaches) if !breaches.is_empty() => {
+                for triggered in &breaches {
+                    if triggered.broadcast_cot {
+                        let cot = rusty_tak::geofence::build_alert_cot(&triggered.breach);
+                        broadcaster.publish_channel(
+                            devices,
+                            &triggered.breach.channel,
+                            std::sync::Arc::new(cot),
+                        );
+                    }
+                }
+                if let Some(map) = map {
+                    map.notify_change();
+                }
+            }
+            Ok(_) => {}
+            Err(_) => eprintln!("Geofence evaluation failed"),
+        }
+    }
+
+    let serve_result = rusty_tak::server::serve_with_peer_events(
         listener,
         config,
         policy,
@@ -884,25 +929,15 @@ fn run() -> Result<(), String> {
             }
             if let Some((geofences, devices)) = &geofence_events {
                 let sender_id = rusty_tak::device::identity(leaf);
-                match geofences.evaluate_identity(devices, &sender_id, None, event, None) {
-                    Ok(breaches) if !breaches.is_empty() => {
-                        for triggered in &breaches {
-                            if triggered.broadcast_cot {
-                                let cot = rusty_tak::geofence::build_alert_cot(&triggered.breach);
-                                cot_broadcaster.publish_channel(
-                                    devices,
-                                    &triggered.breach.channel,
-                                    std::sync::Arc::new(cot),
-                                );
-                            }
-                        }
-                        if let Some(map) = &map_events {
-                            map.notify_change();
-                        }
-                    }
-                    Ok(_) => {}
-                    Err(_) => eprintln!("Geofence evaluation failed"),
-                }
+                evaluate_geofences(
+                    geofences,
+                    devices,
+                    &cot_broadcaster,
+                    map_events.as_ref(),
+                    federation_scope.as_ref(),
+                    &sender_id,
+                    event,
+                );
             }
             println!("Accepted CoT event ({} bytes)", event.len());
         },
@@ -921,27 +956,31 @@ fn run() -> Result<(), String> {
                 eprintln!("Track history recording failed");
             }
             if let Some((geofences, devices)) = &udp_geofence_events {
-                match geofences.evaluate_identity(devices, identity, None, event, None) {
-                    Ok(breaches) if !breaches.is_empty() => {
-                        for triggered in &breaches {
-                            if triggered.broadcast_cot {
-                                let cot = rusty_tak::geofence::build_alert_cot(&triggered.breach);
-                                udp_cot_broadcaster.publish_channel(
-                                    devices,
-                                    &triggered.breach.channel,
-                                    std::sync::Arc::new(cot),
-                                );
-                            }
-                        }
-                        if let Some(map) = &udp_map_events {
-                            map.notify_change();
-                        }
-                    }
-                    Ok(_) => {}
-                    Err(_) => eprintln!("Geofence evaluation failed"),
-                }
+                evaluate_geofences(
+                    geofences,
+                    devices,
+                    &udp_cot_broadcaster,
+                    udp_map_events.as_ref(),
+                    udp_federation_scope.as_ref(),
+                    identity,
+                    event,
+                );
             }
             println!("Accepted CoT event ({} bytes)", event.len());
+        },
+        move |leaf, event| {
+            if let Some((geofences, devices)) = &peer_geofence_events {
+                let sender_id = rusty_tak::device::identity(leaf);
+                evaluate_geofences(
+                    geofences,
+                    devices,
+                    &peer_cot_broadcaster,
+                    peer_map_events.as_ref(),
+                    peer_federation_scope.as_ref(),
+                    &sender_id,
+                    event,
+                );
+            }
         },
     )
     .map_err(|e| e.to_string());

@@ -3402,6 +3402,7 @@ const Interface = Html.component({
         geofenceBreaches: snapshot.breaches,
         geofenceSendChannels: snapshot.sendChannels,
         geofenceConfirmDelete,
+        geofenceError: "",
         ...(!snapshot.configured ? { geofenceDraft: null } : {})
       }).run(DrawGeofences.make({
         rules: snapshot.rules,
@@ -3409,7 +3410,17 @@ const Interface = Html.component({
         draftVertices
       }))
     },
-    GeofencesLoadFailed: ($) => $.model,
+    GeofencesLoadFailed: ($) => $.evolve({
+      geofenceRules: [],
+      geofenceBreaches: [],
+      geofenceSendChannels: [],
+      geofenceConfirmDelete: null,
+      geofenceError: "Geofence store is temporarily unavailable."
+    }).run(DrawGeofences.make({
+      rules: [],
+      breachedRuleIds: [],
+      draftVertices: $.model.geofenceDraft?.vertices ?? null
+    })),
     ClickedNewGeofence: ($) => {
       if (!$.model.geofenceConfigured || $.model.geofenceSendChannels.length === 0) return $.model
       const draft: GeofenceDraft = {
@@ -3445,7 +3456,6 @@ const Interface = Html.component({
           breachedRuleIds: breachedRuleIdsFrom($.model.geofenceBreaches),
           draftVertices: []
         }))
-        .run(FocusCanvas.make({}))
     },
     CancelledGeofenceDraft: ($) => $.evolve({
       geofenceDraft: null,

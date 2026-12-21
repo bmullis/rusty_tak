@@ -267,21 +267,61 @@ def run_configured_pass(scenario, channel):
         expect(history_card).to_contain_text("Acknowledged", timeout=4000)
         expect(page.locator(".toast")).to_contain_text("Acknowledged North Perimeter breach", timeout=4000)
 
-        # Return to desktop & verify Admin Health shows Geofences store configured
+        # Fail-closed UI regression: trigger a second unacknowledged breach, then simulate HTTP 503
+        # on /map/api/geofences* and verify stale rules, breach banner, and MapLibre overlays clear
+        # immediately with an error alert (never lingering).
         page.set_viewport_size({"width": 1280, "height": 800})
+        publish_cot(scenario, "ops-sender", track_xml("BREACH-H2", "BANDIT-BRAVO", 35.025, -109.975, "a-h-G-U-C"))
+        expect(banner).to_be_visible(timeout=4000)
+        expect(banner).to_contain_text("BANDIT-BRAVO")
+        expect(page.locator("#map")).to_have_attribute("data-geofences-count", "1")
+        expect(page.locator(".geofence-label")).to_have_count(1)
+
+        page.route(
+            "**/map/api/geofences*",
+            lambda route: route.fulfill(
+                status=503,
+                headers={"Content-Type": "application/json", "Cache-Control": "no-store"},
+                body=json.dumps({"error": "Geofence store is temporarily unavailable."}),
+            ),
+        )
+        # Switch away and back to Geofences to trigger LoadGeofences against the 503 response
+        page.get_by_role("button", name=re.compile(r"^Tracks")).click()
+        page.get_by_role("button", name=re.compile(r"^Geofences")).click()
+
+        expect(geo_panel.locator(".action-error")).to_contain_text(
+            "Geofence store is temporarily unavailable.", timeout=4000
+        )
+        expect(banner).to_have_count(0, timeout=4000)
+        expect(geo_panel.locator(".geofence-rule-card")).to_have_count(0, timeout=4000)
+        expect(page.locator("#map")).to_have_attribute("data-geofences-count", "0", timeout=4000)
+        expect(page.locator(".geofence-label")).to_have_count(0, timeout=4000)
+
+        # Unroute 503 and verify Geofences cleanly recover
+        page.unroute("**/map/api/geofences*")
+        page.get_by_role("button", name=re.compile(r"^Tracks")).click()
+        page.get_by_role("button", name=re.compile(r"^Geofences")).click()
+        expect(geo_panel.locator(".geofence-rule-card")).to_have_count(1, timeout=4000)
+        expect(geo_panel.locator(".action-error")).to_have_count(0, timeout=4000)
+        expect(banner).to_be_visible(timeout=4000)
+        expect(page.locator("#map")).to_have_attribute("data-geofences-count", "1", timeout=4000)
+
+        # Return to desktop & verify Admin Health shows Geofences store configured
         page.get_by_role("button", name="Admin", exact=True).click()
         nav = page.get_by_role("navigation", name="Admin sections")
         nav.get_by_role("button", name="Health", exact=True).click()
         stores_card = page.get_by_role("region", name="Stores and retention health")
         expect(stores_card.locator('[data-store-key="geofences"]')).to_contain_text("Configured", timeout=5000)
-        expect(stores_card.locator('[data-store-key="geofences"]')).to_contain_text("1 rules · 1 breaches", timeout=5000)
+        expect(stores_card.locator('[data-store-key="geofences"]')).to_contain_text("1 rules · 2 breaches", timeout=5000)
         check_no_overflow(page, "desktop Admin Health with geofences")
 
         ops_ctx.close()
         secret_ctx.close()
         browser.close()
 
-    assert not console_errors, f"Configured console errors: {console_errors}"
+    # Ignore the expected browser console 503 log from our simulated store-outage route check
+    unexpected_console = [err for err in console_errors if "status of 503" not in err]
+    assert not unexpected_console, f"Configured console errors: {unexpected_console}"
     assert not page_errors, f"Configured page errors: {page_errors}"
 
 
