@@ -2,6 +2,17 @@
 
 All notable changes to Rusty TAK are documented in this file.
 
+## [0.3.0] - 2026-12-21
+
+### Added
+- **Built-in `.mbtiles` offline tile server & native ARM64 release builds (`RT-40`):** Read-only single-file SQLite `.mbtiles` basemap serving (`--map-mbtiles`) over the authenticated mTLS browser map listener, plus parallel native `ubuntu-24.04` and `ubuntu-24.04-arm` multi-arch OCI container builds and ARM64 release archives.
+- **Real-time SSE push & loopback Prometheus `/metrics` (`RT-41`):** Authenticated, channel-scoped `/map/api/events` Server-Sent Events stream for live browser map updates (with clean `SIGTERM` drain, overflow handling, and polling fallback) and a strictly loopback-only `--metrics-bind` Prometheus `/metrics` endpoint exporting aggregate readiness, session, delivery, SSE, UDP ingest, federation, and store counters without exposing peer identifiers or coordinates.
+- **CoT track/status telemetry, heading indicators & TOC Watchlist (`RT-42`):** Parsed CoT `<track>` (speed, course) and `<status>` (battery) telemetry in the browser map and Track Inspector, directional heading indicators for moving tracks, and a TOC Watchlist & TOC Anchor for monitoring priority tracks with distance and bearing readouts.
+- **Channel-scoped geofencing & alert rules engine (`RT-43`):** Opt-in SQLite WAL polygon geofence store (`--geofence-store`) evaluating live mTLS XML, TAK Protocol v1, and loopback UDP tracks by channel and CoT affiliation, pushing live acknowledgeable breach banners over SSE, optionally broadcasting channel-scoped TAK `b-a-g` CoT alerts, and providing fail-closed browser map/Admin Console and CLI management.
+
+### Changed
+- **Architecture & documentation (`ADR-0004`):** Recorded the v0.3.0 DDIL offline basemaps, real-time push, observability, and tactical C2 rules architecture decision (`ADR-0004`) and refreshed dark-mode browser map and Operator Admin Console screenshots in `README.md`.
+
 ## [0.2.0] - 2026-12-20
 
 ### Added
