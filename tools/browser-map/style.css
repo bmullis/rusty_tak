@@ -98,10 +98,20 @@ button:disabled { cursor: default; opacity: .5; }
 }
 .link-status {
   display: flex; gap: 7px; align-items: center; padding: 5px 9px;
-  border: 1px solid var(--line); border-radius: var(--radius); color: var(--muted); font-size: var(--text-caption); white-space: nowrap;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface);
+  color: var(--muted); font-size: var(--text-caption); font-weight: 600;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 .status-light { width: 7px; height: 7px; border-radius: 50%; background: var(--warning); }
-.link-status.live .status-light { background: var(--success); }
+.link-status.live { color: var(--text); border-color: var(--line-strong); }
+.link-status.live .status-light,
+.link-status.live.sse .status-light { background: var(--success); }
+.link-status.live.polling .status-light { background: var(--accent); }
+.link-status.reconnecting { color: var(--warning); }
+.link-status.reconnecting .status-light { background: var(--warning); }
+.link-status.offline,
+.link-status.denied { color: var(--danger); border-color: var(--danger-line); background: var(--danger-surface); }
+.link-status.offline .status-light,
 .link-status.denied .status-light { background: var(--danger); }
 
 .workspace-rail {

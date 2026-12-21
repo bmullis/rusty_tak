@@ -100,6 +100,23 @@ uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/check_m
   target/debug/rusty-tak --browser-channel chrome
 ```
 
+### Real-time SSE push & polling fallback (RT-41)
+
+The browser map connects over mTLS to `GET /map/api/events` (`Content-Type: text/event-stream`, `Cache-Control: no-store`, `X-Accel-Buffering: no`, `Connection: close`) via `EventSource` to receive sub-second JSON `snapshot` (tracks, shared points/objects, active emergencies, authorized channels) and `chat` (channel GeoChat) updates with periodic `: keepalive` comments every ~10 seconds:
+
+- **Per-viewer fail-closed authorization & channel isolation:** Re-checks device authorization (`enabled` + directory admission) and re-reads the viewer's current `receive` (`OUT`) channels before every pushed frame and on every wakeup tick. Disabling or revoking a device tears down the stream immediately with zero post-revocation events delivered; shrinking channel grants immediately pushes a filtered snapshot removing revoked items.
+- **Dedicated SSE concurrency bound:** Up to `16` concurrent SSE streams (`MAX_SSE_CLIENTS = 16`) are tracked independently from the 64-connection HTTPS pool so long-lived streams never starve tiles or REST APIs. Excess SSE requests receive `503` while `/map/api/tracks` continues serving normally.
+- **Live status & seamless polling fallback:** The header indicator displays square-corner Field Atlas states (`Live · SSE`, `Live · Polling`, `Reconnecting`, `Offline`, or `Access denied`). If SSE disconnects or is unavailable, the client closes `EventSource`, immediately falls back to `/map/api/tracks` polling without losing live tracks, and retries SSE with bounded exponential backoff (`1 s` to `30 s`). Active **AAR Playback** sessions are never overwritten by live SSE frames.
+- **Sanitized auditing:** Emits `audit_v1` `sse_stream` lifecycle records (`actor=peer`) for `connected`, `disconnected`, `revoked`, `capacity_rejected`, `unauthenticated`, and `forbidden`.
+
+Run the SSE & Prometheus Rust integration tests and Playwright Chrome E2E suite:
+
+```sh
+cargo test --locked --test sse_and_metrics
+uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/check_sse.py \
+  target/debug/rusty-tak --browser-channel chrome
+```
+
 ## Map workspace
 
 Use **Tracks**, **Shared points**, **Shared objects**, **Chat**, and **Video** to browse map items. Selecting a row or its map representation opens the same inspector. **Layers** shows the server’s configured basemap and Trails controls, and **Fit** frames visible map items. Times are formatted in the browser’s locale, with UTC available in the inspector.

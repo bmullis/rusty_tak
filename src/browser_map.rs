@@ -7,7 +7,7 @@
 //! every request.
 use crate::{
     device::{Store, identity},
-    https::{Request, Response},
+    https::{HandlerOutput, Request, Response, StreamResponse, StreamWriter},
     monitor::Monitor,
 };
 mod admin;
@@ -17,10 +17,24 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
     fs, io,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Condvar, Mutex,
+        atomic::{AtomicU64, AtomicUsize, Ordering},
+    },
     time::{Duration, Instant},
 };
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+
+/// Maximum number of concurrent authenticated SSE streams (`GET /map/api/events`).
+/// Bounded separately from the 64-connection HTTPS pool so SSE streams cannot
+/// starve tiles or REST API requests.
+pub const MAX_SSE_CLIENTS: usize = 16;
+
+const SSE_KEEPALIVE: &[u8] = b": keepalive\n\n";
+const SSE_KEEPALIVE_INTERVAL: Duration = Duration::from_secs(10);
+const SSE_WAIT_TICK: Duration = Duration::from_millis(250);
+const SSE_RESYNC_INTERVAL: Duration = Duration::from_millis(500);
+const SSE_WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 
 const MAX_TRACKS: usize = 512;
 const MAX_CHAT_MESSAGES: usize = 200;
@@ -418,11 +432,62 @@ fn parse_inbound_chat(event: &[u8], sender: &str) -> Option<InboundChat> {
     })
 }
 
+#[derive(Default)]
+struct ChangeNotifier {
+    revision: Mutex<u64>,
+    condvar: Condvar,
+}
+
+impl ChangeNotifier {
+    fn notify(&self) {
+        let mut rev = self.revision.lock().unwrap_or_else(|e| e.into_inner());
+        *rev = rev.wrapping_add(1);
+        self.condvar.notify_all();
+    }
+
+    fn revision(&self) -> u64 {
+        *self.revision.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn wait_for_change(&self, last_revision: u64, timeout: Duration) -> u64 {
+        let guard = self.revision.lock().unwrap_or_else(|e| e.into_inner());
+        if *guard != last_revision {
+            return *guard;
+        }
+        let (guard, _) = self
+            .condvar
+            .wait_timeout(guard, timeout)
+            .unwrap_or_else(|e| e.into_inner());
+        *guard
+    }
+}
+
+struct SseClientGuard(Arc<AtomicUsize>);
+
+impl Drop for SseClientGuard {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+fn next_sse_session_id() -> String {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let seq = NEXT.fetch_add(1, Ordering::Relaxed);
+    format!("sse-{:x}-{:x}", std::process::id(), seq)
+}
+
+fn format_sse_frame(event: &str, json_payload: &str) -> Vec<u8> {
+    debug_assert!(!json_payload.contains(['\r', '\n']));
+    format!("event: {event}\ndata: {json_payload}\n\n").into_bytes()
+}
+
 pub struct BrowserMap {
     devices: Store,
     assets: HashMap<String, (&'static str, Vec<u8>)>,
     tracks: Mutex<BTreeMap<(String, String), Arc<Publication>>>,
     chat: Mutex<VecDeque<ChatRecord>>,
+    notifier: ChangeNotifier,
+    sse_clients: Arc<AtomicUsize>,
     tiles: Option<String>,
     basemap: Option<Basemap>,
     mbtiles: Option<Arc<crate::mbtiles::MbTiles>>,
@@ -505,6 +570,8 @@ impl BrowserMap {
             assets,
             tracks: Mutex::default(),
             chat: Mutex::new(VecDeque::with_capacity(MAX_CHAT_MESSAGES)),
+            notifier: ChangeNotifier::default(),
+            sse_clients: Arc::new(AtomicUsize::new(0)),
             tiles: tiles.map(str::to_owned),
             basemap,
             mbtiles: None,
@@ -632,12 +699,22 @@ impl BrowserMap {
         self
     }
 
+    /// Shareable counter of currently active authenticated SSE client streams.
+    pub fn sse_clients(&self) -> Arc<AtomicUsize> {
+        Arc::clone(&self.sse_clients)
+    }
+
+    pub(crate) fn notify_change(&self) {
+        self.notifier.notify();
+    }
+
     pub fn observe(&self, leaf: &[u8], event: &[u8]) -> io::Result<()> {
         self.observe_identity(&identity(leaf), event)
     }
 
-    /// Record a track or inbound GeoChat attributed directly to a verified 64-hex device identity
-    /// (used by both mTLS sessions and the loopback UDP ingest bridge).
+    /// Record a track, emergency notification, or inbound GeoChat attributed
+    /// directly to a verified 64-hex device identity (used by both mTLS
+    /// sessions and the loopback UDP ingest bridge).
     pub fn observe_identity(&self, sender: &str, event: &[u8]) -> io::Result<()> {
         if let Some(track) = Track::parse(event) {
             let channels = self.devices.publication_channels(sender)?;
@@ -671,6 +748,8 @@ impl BrowserMap {
                     track,
                 }),
             );
+            drop(tracks);
+            self.notify_change();
             return Ok(());
         }
         if let Some(inbound) = parse_inbound_chat(event, sender) {
@@ -686,6 +765,11 @@ impl BrowserMap {
                 sent_at_ms: crate::shared_point::now_ms(),
                 source: "cot",
             });
+            self.notify_change();
+            return Ok(());
+        }
+        if self.emergencies.is_some() && crate::emergency::parse_cot(event).is_some() {
+            self.notify_change();
         }
         Ok(())
     }
@@ -698,14 +782,301 @@ impl BrowserMap {
         chat.push_back(record);
     }
 
-    pub fn handle(&self, request: Request) -> Response {
-        let mut response = self.route(request);
+    fn with_security_headers(&self, mut response: Response) -> Response {
         response.headers.extend([
             ("X-Content-Type-Options", "nosniff".into()),
             ("Content-Security-Policy", self.csp.clone()),
             ("Referrer-Policy", "no-referrer".into()),
         ]);
         response
+    }
+
+    pub fn handle(&self, request: Request) -> Response {
+        self.with_security_headers(self.route(request))
+    }
+
+    /// Streaming-capable HTTPS handler supporting `GET /map/api/events` (SSE)
+    /// alongside all buffered browser map and Admin Console routes.
+    pub fn handle_stream(self: &Arc<Self>, request: Request) -> HandlerOutput {
+        let target = request.target.split('?').next().unwrap_or_default();
+        if target == "/map/api/events" {
+            return self.handle_sse(request);
+        }
+        HandlerOutput::Buffered(self.handle(request))
+    }
+
+    fn handle_sse(self: &Arc<Self>, request: Request) -> HandlerOutput {
+        if request.method != "GET" {
+            return HandlerOutput::Buffered(self.with_security_headers(Response::empty(405)));
+        }
+        let recipient = match request.authorized_device(&self.devices) {
+            Ok(id) => id,
+            Err(err) => {
+                let status = if request.verified_client_leaf.is_none() {
+                    crate::audit::record("sse_stream", "unauthenticated", None, None);
+                    401
+                } else if err.kind() == io::ErrorKind::PermissionDenied {
+                    let peer = request.verified_client_leaf.as_deref().map(identity);
+                    crate::audit::record("sse_stream", "forbidden", peer.as_deref(), None);
+                    403
+                } else {
+                    let peer = request.verified_client_leaf.as_deref().map(identity);
+                    crate::audit::record("sse_stream", "unavailable", peer.as_deref(), None);
+                    503
+                };
+                return HandlerOutput::Buffered(
+                    self.with_security_headers(Response::empty(status)),
+                );
+            }
+        };
+        if self
+            .sse_clients
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| {
+                (n < MAX_SSE_CLIENTS).then_some(n + 1)
+            })
+            .is_err()
+        {
+            crate::audit::record("sse_stream", "capacity_rejected", Some(&recipient), None);
+            return HandlerOutput::Buffered(self.with_security_headers(admin::error_response(
+                503,
+                "Too many active event streams.",
+            )));
+        }
+        let guard = SseClientGuard(Arc::clone(&self.sse_clients));
+        let directory_refresh_interval = match self.devices.directory_config() {
+            Some(config) => match crate::directory::has_lease(&self.devices, &recipient) {
+                Ok(true) => match crate::directory::refresh_interval(config) {
+                    Ok(interval) => interval,
+                    Err(_) => {
+                        crate::audit::record("sse_stream", "unavailable", Some(&recipient), None);
+                        return HandlerOutput::Buffered(
+                            self.with_security_headers(Response::empty(503)),
+                        );
+                    }
+                },
+                Ok(false) => None,
+                Err(_) => {
+                    crate::audit::record("sse_stream", "unavailable", Some(&recipient), None);
+                    return HandlerOutput::Buffered(
+                        self.with_security_headers(Response::empty(503)),
+                    );
+                }
+            },
+            None => None,
+        };
+        let initial_rev = self.notifier.revision();
+        let initial_tracks = match self.build_tracks_snapshot(&recipient) {
+            Ok(val) => val.to_string(),
+            Err(status) => {
+                crate::audit::record("sse_stream", "unavailable", Some(&recipient), None);
+                return HandlerOutput::Buffered(
+                    self.with_security_headers(Response::empty(status)),
+                );
+            }
+        };
+        let initial_chat = match self.build_chat_snapshot(&recipient) {
+            Ok(val) => val.to_string(),
+            Err(status) => {
+                crate::audit::record("sse_stream", "unavailable", Some(&recipient), None);
+                return HandlerOutput::Buffered(
+                    self.with_security_headers(Response::empty(status)),
+                );
+            }
+        };
+        let sse_session_id = next_sse_session_id();
+        let map = Arc::clone(self);
+        let headers = vec![
+            ("Cache-Control", "no-store".into()),
+            ("X-Accel-Buffering", "no".into()),
+            ("X-Content-Type-Options", "nosniff".into()),
+            ("Content-Security-Policy", self.csp.clone()),
+            ("Referrer-Policy", "no-referrer".into()),
+        ];
+        HandlerOutput::Stream(StreamResponse {
+            status: 200,
+            content_type: "text/event-stream",
+            headers,
+            run: Box::new(move |writer: &mut StreamWriter<'_>| {
+                let _guard = guard;
+                crate::audit::record(
+                    "sse_stream",
+                    "connected",
+                    Some(&recipient),
+                    Some(&sse_session_id),
+                );
+                if map.devices.authorize(&recipient).is_err() {
+                    crate::audit::record(
+                        "sse_stream",
+                        "revoked",
+                        Some(&recipient),
+                        Some(&sse_session_id),
+                    );
+                    return;
+                }
+                let initial_snapshot_frame = format_sse_frame("snapshot", &initial_tracks);
+                let initial_chat_frame = format_sse_frame("chat", &initial_chat);
+                if writer
+                    .write_chunk(&initial_snapshot_frame, SSE_WRITE_TIMEOUT)
+                    .is_err()
+                    || writer
+                        .write_chunk(&initial_chat_frame, SSE_WRITE_TIMEOUT)
+                        .is_err()
+                {
+                    crate::audit::record(
+                        "sse_stream",
+                        "disconnected",
+                        Some(&recipient),
+                        Some(&sse_session_id),
+                    );
+                    return;
+                }
+                let mut last_tracks = initial_tracks;
+                let mut last_chat = initial_chat;
+                let mut last_rev = initial_rev;
+                let mut last_write = Instant::now();
+                let mut last_resync = Instant::now();
+                let mut next_dir_refresh = directory_refresh_interval
+                    .and_then(|interval| Instant::now().checked_add(interval));
+                loop {
+                    let current_rev = map.notifier.wait_for_change(last_rev, SSE_WAIT_TICK);
+                    let notified = current_rev != last_rev;
+                    last_rev = current_rev;
+
+                    if writer.is_peer_closed() {
+                        crate::audit::record(
+                            "sse_stream",
+                            "disconnected",
+                            Some(&recipient),
+                            Some(&sse_session_id),
+                        );
+                        break;
+                    }
+
+                    if map.devices.authorize(&recipient).is_err() {
+                        crate::audit::record(
+                            "sse_stream",
+                            "revoked",
+                            Some(&recipient),
+                            Some(&sse_session_id),
+                        );
+                        break;
+                    }
+
+                    if let (Some(interval), Some(deadline)) =
+                        (directory_refresh_interval, next_dir_refresh)
+                        && Instant::now() >= deadline
+                    {
+                        if map.devices.admit(&recipient).is_err() {
+                            crate::audit::record(
+                                "sse_stream",
+                                "revoked",
+                                Some(&recipient),
+                                Some(&sse_session_id),
+                            );
+                            break;
+                        }
+                        next_dir_refresh = Instant::now().checked_add(interval);
+                    }
+
+                    if notified || last_resync.elapsed() >= SSE_RESYNC_INTERVAL {
+                        last_resync = Instant::now();
+                        let Ok(next_tracks_val) = map.build_tracks_snapshot(&recipient) else {
+                            crate::audit::record(
+                                "sse_stream",
+                                "revoked",
+                                Some(&recipient),
+                                Some(&sse_session_id),
+                            );
+                            break;
+                        };
+                        let Ok(next_chat_val) = map.build_chat_snapshot(&recipient) else {
+                            crate::audit::record(
+                                "sse_stream",
+                                "revoked",
+                                Some(&recipient),
+                                Some(&sse_session_id),
+                            );
+                            break;
+                        };
+                        let next_tracks = next_tracks_val.to_string();
+                        let next_chat = next_chat_val.to_string();
+
+                        if next_tracks != last_tracks {
+                            if map.devices.authorize(&recipient).is_err() {
+                                crate::audit::record(
+                                    "sse_stream",
+                                    "revoked",
+                                    Some(&recipient),
+                                    Some(&sse_session_id),
+                                );
+                                break;
+                            }
+                            let frame = format_sse_frame("snapshot", &next_tracks);
+                            if writer.write_chunk(&frame, SSE_WRITE_TIMEOUT).is_err() {
+                                crate::audit::record(
+                                    "sse_stream",
+                                    "disconnected",
+                                    Some(&recipient),
+                                    Some(&sse_session_id),
+                                );
+                                break;
+                            }
+                            last_tracks = next_tracks;
+                            last_write = Instant::now();
+                        }
+
+                        if next_chat != last_chat {
+                            if map.devices.authorize(&recipient).is_err() {
+                                crate::audit::record(
+                                    "sse_stream",
+                                    "revoked",
+                                    Some(&recipient),
+                                    Some(&sse_session_id),
+                                );
+                                break;
+                            }
+                            let frame = format_sse_frame("chat", &next_chat);
+                            if writer.write_chunk(&frame, SSE_WRITE_TIMEOUT).is_err() {
+                                crate::audit::record(
+                                    "sse_stream",
+                                    "disconnected",
+                                    Some(&recipient),
+                                    Some(&sse_session_id),
+                                );
+                                break;
+                            }
+                            last_chat = next_chat;
+                            last_write = Instant::now();
+                        }
+                    }
+
+                    if last_write.elapsed() >= SSE_KEEPALIVE_INTERVAL {
+                        if map.devices.authorize(&recipient).is_err() {
+                            crate::audit::record(
+                                "sse_stream",
+                                "revoked",
+                                Some(&recipient),
+                                Some(&sse_session_id),
+                            );
+                            break;
+                        }
+                        if writer
+                            .write_chunk(SSE_KEEPALIVE, SSE_WRITE_TIMEOUT)
+                            .is_err()
+                        {
+                            crate::audit::record(
+                                "sse_stream",
+                                "disconnected",
+                                Some(&recipient),
+                                Some(&sse_session_id),
+                            );
+                            break;
+                        }
+                        last_write = Instant::now();
+                    }
+                }
+            }),
+        })
     }
 
     fn route(&self, request: Request) -> Response {
@@ -795,94 +1166,14 @@ impl BrowserMap {
             return self.handle_videos(&recipient);
         }
         if target == "/map/api/tracks" {
-            let Ok(is_admin) = self.devices.is_admin(&recipient) else {
-                return Response::empty(503);
-            };
-            let Ok(receive_channels) = self.viewer_receive_channels(&recipient) else {
-                return Response::empty(503);
-            };
-            let tracks: Vec<_> = self
-                .tracks
-                .lock()
-                .unwrap()
-                .iter()
-                .filter(|(_, event)| event.retained())
-                .map(|(key, event)| (key.clone(), event.clone()))
-                .collect();
-            let publishers = tracks
-                .iter()
-                .map(|((sender, _), _)| sender.as_str())
-                .collect::<HashSet<_>>();
-            let Ok(current) = self.devices.map_publishers(&recipient, &publishers) else {
-                return Response::empty(503);
-            };
-            // Last reports keep the publication's original channels: they are
-            // shown only while that publisher can still send there and this
-            // viewer can currently receive there.
-            let now = OffsetDateTime::now_utc();
-            let tracks: Vec<_> = tracks
-                .iter()
-                .filter_map(|((sender, uid), event)| {
-                    if !event.retained() {
-                        return None;
-                    }
-                    let channels = current.get(sender)?;
-                    let visible_channels: Vec<&str> = event
-                        .channels
-                        .intersection(channels)
-                        .map(String::as_str)
-                        .collect();
-                    if visible_channels.is_empty() {
-                        return None;
-                    }
-                    Some(event.json(
-                        &identity(format!("{sender}:{uid}").as_bytes()),
-                        &visible_channels,
-                        now,
-                    ))
-                })
-                .collect();
-            let emergencies = if let Some(store) = &self.emergencies {
-                match store.list_active_for_channels(&receive_channels) {
-                    Ok((_, active)) => active
-                        .iter()
-                        .map(crate::emergency::ActiveEmergency::json)
-                        .collect::<Vec<_>>(),
-                    Err(_) => {
-                        crate::audit::record("emergency_store", "unavailable", None, None);
-                        return Response::empty(503);
-                    }
-                }
-            } else {
-                Vec::new()
-            };
-            let basemap = self
-                .basemap
-                .as_ref()
-                .map(|b| b.client.clone())
-                .or_else(|| self.mbtiles.as_ref().map(|m| m.metadata_json()));
-            let mut body = json!({
-                "tracks": tracks,
-                "channels": receive_channels,
-                "emergencies": emergencies,
-                "tiles": self.tiles,
-                "basemap": basemap,
-                "sharing": null,
-                "isAdmin": is_admin,
-                "historyConfigured": self.history.is_some(),
-                "videoConfigured": self.videos.is_some(),
-            });
-            if let Some(points) = &self.points {
-                match points.view(&recipient) {
-                    Ok(view) => body["sharing"] = view,
-                    Err(_) => return Response::empty(503),
-                }
-            }
-            return Response {
-                status: 200,
-                content_type: "application/json",
-                body: body.to_string().into_bytes(),
-                headers: vec![],
+            return match self.build_tracks_snapshot(&recipient) {
+                Ok(body) => Response {
+                    status: 200,
+                    content_type: "application/json",
+                    body: body.to_string().into_bytes(),
+                    headers: vec![],
+                },
+                Err(status) => Response::empty(status),
             };
         }
         if target == "/map/tiles/metadata.json" {
@@ -964,13 +1255,96 @@ impl BrowserMap {
         Ok(receive_channels)
     }
 
-    /// Authenticated, channel-scoped GeoChat listing (`GET /map/api/chat`).
-    fn handle_get_chat(&self, recipient: &str) -> Response {
+    fn build_tracks_snapshot(&self, recipient: &str) -> Result<Value, u16> {
+        let Ok(is_admin) = self.devices.is_admin(recipient) else {
+            return Err(503);
+        };
+        let Ok(receive_channels) = self.viewer_receive_channels(recipient) else {
+            return Err(503);
+        };
+        let tracks: Vec<_> = self
+            .tracks
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, event)| event.retained())
+            .map(|(key, event)| (key.clone(), event.clone()))
+            .collect();
+        let publishers = tracks
+            .iter()
+            .map(|((sender, _), _)| sender.as_str())
+            .collect::<HashSet<_>>();
+        let Ok(current) = self.devices.map_publishers(recipient, &publishers) else {
+            return Err(503);
+        };
+        // Last reports keep the publication's original channels: they are
+        // shown only while that publisher can still send there and this
+        // viewer can currently receive there.
+        let now = OffsetDateTime::now_utc();
+        let tracks: Vec<_> = tracks
+            .iter()
+            .filter_map(|((sender, uid), event)| {
+                if !event.retained() {
+                    return None;
+                }
+                let channels = current.get(sender)?;
+                let visible_channels: Vec<&str> = event
+                    .channels
+                    .intersection(channels)
+                    .map(String::as_str)
+                    .collect();
+                if visible_channels.is_empty() {
+                    return None;
+                }
+                Some(event.json(
+                    &identity(format!("{sender}:{uid}").as_bytes()),
+                    &visible_channels,
+                    now,
+                ))
+            })
+            .collect();
+        let emergencies = if let Some(store) = &self.emergencies {
+            match store.list_active_for_channels(&receive_channels) {
+                Ok((_, active)) => active
+                    .iter()
+                    .map(crate::emergency::ActiveEmergency::json)
+                    .collect::<Vec<_>>(),
+                Err(_) => {
+                    crate::audit::record("emergency_store", "unavailable", None, None);
+                    return Err(503);
+                }
+            }
+        } else {
+            Vec::new()
+        };
+        let basemap = self
+            .basemap
+            .as_ref()
+            .map(|b| b.client.clone())
+            .or_else(|| self.mbtiles.as_ref().map(|m| m.metadata_json()));
+        let mut body = json!({
+            "tracks": tracks,
+            "channels": receive_channels,
+            "emergencies": emergencies,
+            "tiles": self.tiles,
+            "basemap": basemap,
+            "sharing": null,
+            "isAdmin": is_admin,
+            "historyConfigured": self.history.is_some(),
+            "videoConfigured": self.videos.is_some(),
+        });
+        if let Some(points) = &self.points {
+            match points.view(recipient) {
+                Ok(view) => body["sharing"] = view,
+                Err(_) => return Err(503),
+            }
+        }
+        Ok(body)
+    }
+
+    fn build_chat_snapshot(&self, recipient: &str) -> Result<Value, u16> {
         let Ok(viewer_grants) = self.devices.viewer_grants(recipient) else {
-            return admin::error_response(
-                503,
-                "Rusty TAK authorization is temporarily unavailable.",
-            );
+            return Err(503);
         };
         let receive_set: BTreeSet<String> = viewer_grants
             .grants
@@ -1011,15 +1385,23 @@ impl BrowserMap {
             })
             .collect();
 
-        admin::json_response(
-            200,
-            json!({
-                "messages": messages,
-                "channels": receive_channels,
-                "sendChannels": send_channels,
-                "maxMessageLength": MAX_CHAT_MESSAGE_CHARS,
-            }),
-        )
+        Ok(json!({
+            "messages": messages,
+            "channels": receive_channels,
+            "sendChannels": send_channels,
+            "maxMessageLength": MAX_CHAT_MESSAGE_CHARS,
+        }))
+    }
+
+    /// Authenticated, channel-scoped GeoChat listing (`GET /map/api/chat`).
+    fn handle_get_chat(&self, recipient: &str) -> Response {
+        match self.build_chat_snapshot(recipient) {
+            Ok(body) => admin::json_response(200, body),
+            Err(status) => admin::error_response(
+                status,
+                "Rusty TAK authorization is temporarily unavailable.",
+            ),
+        }
     }
 
     /// Authenticated, same-origin channel-scoped TOC GeoChat broadcast (`POST /map/api/chat`).
@@ -1118,6 +1500,7 @@ impl BrowserMap {
         });
         self.broadcaster
             .publish_channel(&self.devices, channel, Arc::new(cot_xml));
+        self.notify_change();
         crate::audit::record("browser_chat", "sent", Some(sender), None);
 
         admin::json_response(
@@ -1411,10 +1794,13 @@ impl BrowserMap {
                 points.create(creator, &value)
             };
             return match created {
-                Ok(point) => json_response(
-                    201,
-                    json!({ "uid": point.uid, "expiresAt": point.expires_ms as f64 / 1e3 }),
-                ),
+                Ok(point) => {
+                    self.notify_change();
+                    json_response(
+                        201,
+                        json!({ "uid": point.uid, "expiresAt": point.expires_ms as f64 / 1e3 }),
+                    )
+                }
                 Err(refusal) => refused(refusal),
             };
         }
@@ -1429,10 +1815,13 @@ impl BrowserMap {
             points.withdraw(uid, creator)
         };
         match withdrawn {
-            Ok(point) => json_response(
-                200,
-                json!({ "uid": point.uid, "withdrawnAt": point.withdrawn_ms.map(|ms| ms as f64 / 1e3) }),
-            ),
+            Ok(point) => {
+                self.notify_change();
+                json_response(
+                    200,
+                    json!({ "uid": point.uid, "withdrawnAt": point.withdrawn_ms.map(|ms| ms as f64 / 1e3) }),
+                )
+            }
             Err(refusal) => refused(refusal),
         }
     }

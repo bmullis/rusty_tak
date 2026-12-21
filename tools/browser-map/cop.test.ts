@@ -14,6 +14,12 @@ import {
 import { computePlaybackFrame } from "./playback.ts"
 import { formatRetentionSummary, isSameOriginBrowserPlayable } from "./video_preview.ts"
 import {
+  SSE_BACKOFF_INITIAL_MS,
+  SSE_BACKOFF_MAX_MS,
+  formatConnectionStatus,
+  sseBackoffDelayMs
+} from "./sse_state.ts"
+import {
   AFFILIATION_COLORS,
   MIL_STD_THEME,
   classifyCotAffiliation,
@@ -501,5 +507,28 @@ describe("isSameOriginBrowserPlayable & formatRetentionSummary", () => {
     assert.equal(formatRetentionSummary(null, 3600), "1 h (3,600 s)")
     assert.equal(formatRetentionSummary(null, 900), "900 s")
     assert.equal(formatRetentionSummary(null, null), "—")
+  })
+})
+
+describe("sse_state backoff & connection status labels", () => {
+  it("computes bounded exponential backoff delays for SSE retries", () => {
+    assert.equal(sseBackoffDelayMs(-1), SSE_BACKOFF_INITIAL_MS)
+    assert.equal(sseBackoffDelayMs(0), 1000)
+    assert.equal(sseBackoffDelayMs(1), 2000)
+    assert.equal(sseBackoffDelayMs(2), 4000)
+    assert.equal(sseBackoffDelayMs(3), 8000)
+    assert.equal(sseBackoffDelayMs(4), 16000)
+    assert.equal(sseBackoffDelayMs(5), SSE_BACKOFF_MAX_MS)
+    assert.equal(sseBackoffDelayMs(20), SSE_BACKOFF_MAX_MS)
+    assert.equal(sseBackoffDelayMs(Number.NaN), SSE_BACKOFF_INITIAL_MS)
+  })
+
+  it("formats distinct Field Atlas connection status labels", () => {
+    assert.equal(formatConnectionStatus("live", "sse"), "Live · SSE")
+    assert.equal(formatConnectionStatus("live", "polling"), "Live · Polling")
+    assert.equal(formatConnectionStatus("reconnecting", "sse"), "Reconnecting")
+    assert.equal(formatConnectionStatus("reconnecting", "polling"), "Reconnecting")
+    assert.equal(formatConnectionStatus("offline", "polling"), "Offline")
+    assert.equal(formatConnectionStatus("denied", "polling"), "Access denied")
   })
 })

@@ -30,6 +30,7 @@ import {
 } from "./mgrs"
 import { computePlaybackFrame } from "./playback"
 import type { HistoryPointRecord, PlaybackTrailFeature } from "./playback"
+import { formatConnectionStatus, sseBackoffDelayMs } from "./sse_state"
 import { isSameOriginBrowserPlayable } from "./video_preview"
 
 type FeatureCollection = Extract<Parameters<GeoJSONSource["setData"]>[0], { type: "FeatureCollection" }>
@@ -187,7 +188,9 @@ const ShareRequest = Schema.Union([
   Schema.Struct({ ...DraftMarker.fields, ...SharedFields, expiresAt: Schema.Number }),
   Schema.Struct({ ...Geometry.fields, ...SharedFields, expiresAt: Schema.Number })
 ])
-const Feed = Schema.Struct({ ...Snapshot.fields, status: Schema.Literals(["live", "denied", "offline"]) })
+const ConnectionStatusSchema = Schema.Literals(["live", "reconnecting", "offline", "denied"])
+const FeedTransportSchema = Schema.Literals(["sse", "polling"])
+const Feed = Schema.Struct({ ...Snapshot.fields, status: ConnectionStatusSchema, transport: FeedTransportSchema })
 type Track = typeof Track.Type
 type Emergency = typeof Emergency.Type
 type Basemap = typeof Basemap.Type
@@ -307,9 +310,10 @@ function formatAzimuth(degrees: number, natoMils: number): string {
   const mils = String(natoMils).padStart(4, "0")
   return `${deg}° (${mils} mils)`
 }
-const initial = { ...empty, status: "offline" as const }
-// Keep the last live snapshot through brief poll hiccups before switching to Reconnecting.
+const initial = { ...empty, status: "reconnecting" as const, transport: "sse" as const }
+// Keep the last live snapshot through brief poll hiccups before switching to Offline.
 const OFFLINE_AFTER_FAILURES = 3
+const POLL_FALLBACK_INTERVAL_MS = 1000
 
 setWorkerUrl(workerUrl)
 const map = new MapView({
@@ -1077,7 +1081,7 @@ const DrawTrails = Command.make("map/DrawTrails", {
 const Workspace = Schema.Literals(["map", "admin"])
 
 const Message = UiSchema.TaggedEnum({
-  Received: Feed.fields, PollFailed: {}, ClockTick: { now: Schema.Number },
+  Received: Feed.fields, SseDisconnected: {}, PollFailed: {}, ClockTick: { now: Schema.Number },
   Searched: { query: Schema.String },
   ChangedChannelFilter: { value: Schema.String },
   ChangedAffiliationFilter: { value: AffiliationFilter },
@@ -1928,11 +1932,11 @@ const Interface = Html.component({
       const selectionVisible = previous?.panel === "tracks"
         ? visibleTracks.some(({ id }) => id === previous.id)
         : Boolean(point)
-      const selection = value.status === "offline" || selectionVisible ? previous : null
+      const selection = value.status === "offline" || value.status === "reconnecting" || selectionVisible ? previous : null
       // A draft is private. Losing a channel grant gates submission without
       // clearing the selected channel or discarding work.
       const keepDraft = value.status !== "denied"
-      const canPlace = value.status === "offline" || Boolean(sharing?.shareChannels.length)
+      const canPlace = value.status === "offline" || value.status === "reconnecting" || Boolean(sharing?.shareChannels.length)
       const emergencies = value.emergencies ?? []
       const selectedEmergency = $.model.selectedEmergency && emergencies.some((e) => emergencyKey(e) === $.model.selectedEmergency)
         ? $.model.selectedEmergency
@@ -1958,7 +1962,7 @@ const Interface = Html.component({
         workspace: lostAdmin ? "map" : $.model.workspace,
         admin: lostAdmin ? initialAdminState : $.model.admin,
         panel: nextPanel,
-        status: value.status, missedPolls: 0, now: Date.now(),
+        status: value.status, transport: value.transport, missedPolls: 0, now: Date.now(),
         draft: keepDraft ? $.model.draft : null, placement: canPlace ? $.model.placement : null,
         menu: (!canPlace && $.model.menu !== "layers" && $.model.menu !== "export")
           || (!historyConfigured && $.model.menu === "export")
@@ -1984,24 +1988,29 @@ const Interface = Html.component({
         playbackCursorMs: $.model.playbackCursorMs
       }))
       if (becameLive) {
-        update = update.run(LoadChat.make({}))
+        if (value.transport === "polling") update = update.run(LoadChat.make({}))
         if (videoConfigured) update = update.run(LoadVideos.make({}))
       }
       if (lostAdmin) update = update.run(SetMapVisibility.make({ hidden: false }))
       return (!keepDraft && $.model.draft) || (!canPlace && $.model.placement !== null)
         ? update.run(PreviewPoint.make({ draft: null })) : update
     },
+    SseDisconnected: ($) => {
+      if ($.model.status === "denied" || $.model.status === "offline") return $.model
+      return $.evolve({ status: "reconnecting", transport: "polling", now: Date.now() })
+    },
     PollFailed: ($) => {
       const missedPolls = $.model.missedPolls + 1
       if ($.model.status !== "offline" && missedPolls < OFFLINE_AFTER_FAILURES) {
-        return $.evolve({ missedPolls, now: Date.now() })
+        return $.evolve({ status: "reconnecting", transport: "polling", missedPolls, now: Date.now() })
       }
-      // Once genuinely offline, show Reconnecting and clear live server items
+      // Once genuinely offline, show Offline and clear live server items
       // while keeping the basemap loaded and any private draft intact.
       const { tiles, basemap, selection } = $.model
       rawLiveTrails = []
       return $.evolve({
-        tracks: [], channels: [], emergencies: [], selectedEmergency: null, sharing: null, status: "offline", missedPolls, now: Date.now(),
+        tracks: [], channels: [], emergencies: [], selectedEmergency: null, sharing: null,
+        status: "offline", transport: "polling", missedPolls, now: Date.now(),
         playbackActive: false, playbackPlaying: false, trailWindow: "off", trailCount: 0,
         videoFeeds: [], previewVideoUid: null,
         confirmWithdraw: false
@@ -2577,6 +2586,9 @@ const Interface = Html.component({
       .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false })),
     ChatTick: ($) => {
       if ($.model.workspace !== "map" || $.model.status !== "live") return $.model
+      if ($.model.transport === "sse") {
+        return $.model.videoConfigured ? $.evolve({}).run(LoadVideos.make({})) : $.model
+      }
       const next = $.evolve({}).run(LoadChat.make({}))
       return $.model.videoConfigured ? next.run(LoadVideos.make({})) : next
     },
@@ -3391,21 +3403,8 @@ const Interface = Html.component({
     })
   },
   subscriptions: () => [
-    Subscription.make("snapshot", null, () => Stream.tick("1 second").pipe(
-      Stream.mapEffect(() => Effect.promise(async () => {
-        try {
-          const response = await fetch("/map/api/tracks", { signal: AbortSignal.timeout(2000) })
-          if (response.status === 401 || response.status === 403) {
-            return Message.Received({ ...empty, status: "denied" as const })
-          }
-          return response.ok
-            ? Message.Received({ ...readSnapshot(await response.json()), status: "live" as const })
-            : Message.PollFailed()
-        } catch {
-          return Message.PollFailed()
-        }
-      }))
-    )),
+    Subscription.make("feed", null, () => Stream.fromEventListener<CustomEvent<typeof Message.Type>>(window, "feed-message")
+      .pipe(Stream.map(({ detail }) => detail))),
     Subscription.make("clock", null, () => Stream.tick("1 second").pipe(
       Stream.map(() => Message.ClockTick({ now: Date.now() }))
     )),
@@ -3524,10 +3523,14 @@ const Interface = Html.component({
             .attr("aria-label", `Zulu time ${zuluDtg}`)
             .attr("title", "UTC Date-Time Group (DDHHMMZ MON YY)")
             .children(zuluDtg),
-          h.div.class("link-status", model.status).attr("role", "status").children(
-            h.span.class("status-light"),
-            model.status === "live" ? "Connected" : model.status === "denied" ? "Access denied" : "Reconnecting"
-          )
+          h.div.class("link-status", model.status, model.status === "live" && model.transport)
+            .attr("role", "status")
+            .attr("data-status", model.status)
+            .attr("data-transport", model.transport)
+            .children(
+              h.span.class("status-light"),
+              formatConnectionStatus(model.status, model.transport)
+            )
         )
       ),
       inAdmin && renderAdminWorkspace(
@@ -4174,4 +4177,170 @@ const Interface = Html.component({
   }
 })
 
+function startLiveFeed(): () => void {
+  let disposed = false
+  let denied = false
+  let es: EventSource | null = null
+  let sseActive = false
+  let sseAttempt = 0
+  let sseRetryTimer: ReturnType<typeof setTimeout> | null = null
+  let pollTimer: ReturnType<typeof setTimeout> | null = null
+  let pollInFlight = false
+
+  const emit = (message: typeof Message.Type) => {
+    if (disposed) return
+    window.dispatchEvent(new CustomEvent("feed-message", { detail: message }))
+  }
+
+  const closeEventSource = () => {
+    if (es !== null) {
+      try {
+        es.close()
+      } catch {
+        // Ignore close errors during teardown
+      }
+      es = null
+    }
+    sseActive = false
+  }
+
+  const stopPolling = () => {
+    if (pollTimer !== null) {
+      clearTimeout(pollTimer)
+      pollTimer = null
+    }
+  }
+
+  const clearSseRetry = () => {
+    if (sseRetryTimer !== null) {
+      clearTimeout(sseRetryTimer)
+      sseRetryTimer = null
+    }
+  }
+
+  const scheduleNextPoll = () => {
+    if (disposed || denied || sseActive) return
+    stopPolling()
+    pollTimer = setTimeout(() => {
+      pollTimer = null
+      void pollOnce()
+    }, POLL_FALLBACK_INTERVAL_MS)
+  }
+
+  const pollOnce = async () => {
+    if (disposed || denied || sseActive || pollInFlight) return
+    pollInFlight = true
+    try {
+      const response = await fetch("/map/api/tracks", { signal: AbortSignal.timeout(2000) })
+      if (disposed || sseActive) return
+      if (response.status === 401 || response.status === 403) {
+        denied = true
+        closeEventSource()
+        clearSseRetry()
+        stopPolling()
+        emit(Message.Received({ ...empty, status: "denied" as const, transport: "polling" as const }))
+        return
+      }
+      if (response.ok) {
+        const snapshot = readSnapshot(await response.json())
+        if (!disposed && !sseActive) {
+          emit(Message.Received({ ...snapshot, status: "live" as const, transport: "polling" as const }))
+        }
+      } else {
+        emit(Message.PollFailed())
+      }
+    } catch {
+      if (!disposed && !sseActive) emit(Message.PollFailed())
+    } finally {
+      pollInFlight = false
+      scheduleNextPoll()
+    }
+  }
+
+  const startPolling = () => {
+    if (disposed || denied || sseActive) return
+    stopPolling()
+    void pollOnce()
+  }
+
+  const scheduleSseRetry = () => {
+    if (disposed || denied || typeof EventSource === "undefined") return
+    clearSseRetry()
+    const delay = sseBackoffDelayMs(sseAttempt)
+    sseAttempt += 1
+    sseRetryTimer = setTimeout(() => {
+      sseRetryTimer = null
+      connectSse()
+    }, delay)
+  }
+
+  const connectSse = () => {
+    if (disposed || denied) return
+    if (typeof EventSource === "undefined") {
+      startPolling()
+      return
+    }
+    closeEventSource()
+    clearSseRetry()
+    let source: EventSource
+    try {
+      source = new EventSource("/map/api/events")
+    } catch {
+      emit(Message.SseDisconnected())
+      startPolling()
+      scheduleSseRetry()
+      return
+    }
+    es = source
+    source.addEventListener("snapshot", (ev) => {
+      if (disposed || es !== source) return
+      try {
+        const snapshot = readSnapshot(JSON.parse((ev as MessageEvent<string>).data))
+        sseActive = true
+        sseAttempt = 0
+        stopPolling()
+        clearSseRetry()
+        emit(Message.Received({ ...snapshot, status: "live" as const, transport: "sse" as const }))
+      } catch {
+        // Ignore malformed frame; reconnect handles broken streams
+      }
+    })
+    source.addEventListener("chat", (ev) => {
+      if (disposed || es !== source) return
+      try {
+        const snapshot = readChatSnapshot(JSON.parse((ev as MessageEvent<string>).data))
+        emit(Message.ChatLoaded({ snapshot }))
+      } catch {
+        // Ignore malformed frame
+      }
+    })
+    source.onerror = () => {
+      if (disposed || es !== source) return
+      closeEventSource()
+      emit(Message.SseDisconnected())
+      startPolling()
+      scheduleSseRetry()
+    }
+  }
+
+  const cleanup = () => {
+    disposed = true
+    closeEventSource()
+    stopPolling()
+    clearSseRetry()
+    window.removeEventListener("beforeunload", cleanup)
+    window.removeEventListener("pagehide", cleanup)
+  }
+
+  window.addEventListener("beforeunload", cleanup)
+  window.addEventListener("pagehide", cleanup)
+  // Defer initial connect by one tick so BrowserHost has attached the feed-message listener.
+  setTimeout(() => {
+    if (!disposed) connectSse()
+  }, 0)
+
+  return cleanup
+}
+
 Effect.runFork(Layer.launch(BrowserHost.mount(Interface, {}, document.getElementById("interface")!)))
+startLiveFeed()
