@@ -51,7 +51,12 @@ const Emergency = Schema.Struct({
 })
 const Basemap = Schema.Struct({
   name: Schema.String, attribution: Schema.String, tiles: Schema.String,
-  bounds: Schema.Array(Schema.Number), minzoom: Schema.Number, maxzoom: Schema.Number
+  bounds: Schema.Array(Schema.Number), minzoom: Schema.Number, maxzoom: Schema.Number,
+  format: Schema.optional(Schema.String),
+  tileType: Schema.optional(Schema.String),
+  source: Schema.optional(Schema.String),
+  center: Schema.optional(Schema.NullOr(Schema.Array(Schema.Number))),
+  description: Schema.optional(Schema.NullOr(Schema.String))
 })
 const SPOTS = [
   { color: -65536, name: "Red" },
@@ -929,28 +934,44 @@ const Focus = Command.make("map/Focus", { args: { selection: Schema.NullOr(Selec
   }))
 const Fit = Command.make("map/Fit", { args: {} },
   () => Effect.sync(() => { fitTracks(); return Component.noop }))
+function isVectorBasemap(basemap: Basemap | null | undefined): boolean {
+  return basemap?.tileType === "vector" || basemap?.format === "pbf"
+}
+function clampMercatorLat(lat: number): number {
+  return Math.max(-85.051129, Math.min(85.051129, lat))
+}
 function updateBasemap() {
   const key = requestedBasemap && JSON.stringify(requestedBasemap)
   if (appliedBasemap === key) return
-  if (appliedBasemap) {
-    map.removeLayer("basemap")
-    map.removeSource("basemap")
-  }
+  if (map.getLayer("basemap")) map.removeLayer("basemap")
+  if (map.getSource("basemap")) map.removeSource("basemap")
   if (requestedBasemap) {
-    const [west, south, east, north] = requestedBasemap.bounds
-    map.addSource("basemap", {
-      type: "raster", tileSize: 256,
-      // Same-origin path; new URL() would percent-encode the {z}/{x}/{y} placeholders.
-      tiles: [location.origin + requestedBasemap.tiles],
-      bounds: [west, south, east, north],
-      minzoom: requestedBasemap.minzoom, maxzoom: requestedBasemap.maxzoom,
-      attribution: requestedBasemap.attribution
-    })
-    map.addLayer({ id: "basemap", type: "raster", source: "basemap" },
-      map.getLayer("trails-line") ? "trails-line" : map.getLayer("objects-fill") ? "objects-fill" : undefined)
+    const [rawWest, rawSouth, rawEast, rawNorth] = requestedBasemap.bounds
+    const west = Math.max(-180, Math.min(180, rawWest))
+    const east = Math.max(-180, Math.min(180, rawEast))
+    const south = clampMercatorLat(rawSouth)
+    const north = clampMercatorLat(rawNorth)
+    if (!isVectorBasemap(requestedBasemap)) {
+      map.addSource("basemap", {
+        type: "raster", tileSize: 256,
+        // Same-origin path; new URL() would percent-encode the {z}/{x}/{y} placeholders.
+        tiles: [location.origin + requestedBasemap.tiles],
+        bounds: [west, south, east, north],
+        minzoom: requestedBasemap.minzoom, maxzoom: requestedBasemap.maxzoom,
+        attribution: requestedBasemap.attribution
+      })
+      map.addLayer({ id: "basemap", type: "raster", source: "basemap" },
+        map.getLayer("trails-line") ? "trails-line" : map.getLayer("objects-fill") ? "objects-fill" : undefined)
+    }
     if (!framedBasemap && !tracks.length) {
       framedBasemap = true
-      map.fitBounds([[west, south], [east, north]], { padding: 48, duration: 0 })
+      const center = requestedBasemap.center
+      if (center && center.length === 3 && center.every(Number.isFinite)) {
+        const clampedZoom = Math.min(Math.max(center[2], requestedBasemap.minzoom), requestedBasemap.maxzoom)
+        map.jumpTo({ center: [center[0], clampMercatorLat(center[1])], zoom: clampedZoom })
+      } else {
+        map.fitBounds([[west, south], [east, north]], { padding: 48, duration: 0 })
+      }
     }
   }
   appliedBasemap = key
@@ -958,7 +979,9 @@ function updateBasemap() {
 function updateImagery() {
   if (!loaded) return
   updateBasemap()
-  if (appliedBasemap) map.setLayoutProperty("basemap", "visibility", imagery ? "visible" : "none")
+  if (map.getLayer("basemap")) {
+    map.setLayoutProperty("basemap", "visibility", imagery ? "visible" : "none")
+  }
   if (appliedTiles !== requestedTiles) {
     if (appliedTiles) {
       map.removeLayer("imagery")
@@ -3936,12 +3959,28 @@ const Interface = Html.component({
               .on("click", Message.ClickedLayers()).children("Layers", h.span.class("chevron").attr("aria-hidden", "true")),
             layersOpen && h.section.class("toolbar-popover").attr("aria-label", "Map layers").children(
               h.h2("Basemap"),
-              layerName
-                ? h.label.class("layer-option").children(
-                  h.input.attr("type", "checkbox").checked(model.imagery).on("change", Message.ToggledImagery()),
-                  layerName
+              model.basemap && isVectorBasemap(model.basemap)
+                ? h.div.class("layers-meta").children(
+                  h.strong(model.basemap.name),
+                  h.p.class("layers-note").children(
+                    `Vector MBTiles (.pbf) · z${model.basemap.minzoom}–z${model.basemap.maxzoom} served at /map/tiles/{z}/{x}/{y}.pbf (raster .mbtiles renders directly).`
+                  ),
+                  model.basemap.attribution && h.p.class("layers-note").children(model.basemap.attribution)
                 )
-                : h.p.class("empty").children("No basemap configured"),
+                : layerName
+                  ? h.div.class("layers-meta").children(
+                    h.label.class("layer-option").children(
+                      h.input.attr("type", "checkbox").checked(model.imagery).on("change", Message.ToggledImagery()),
+                      layerName
+                    ),
+                    model.basemap?.source === "mbtiles" && h.p.class("layers-note").children(
+                      `Offline MBTiles · ${(model.basemap.format ?? "png").toUpperCase()} · z${model.basemap.minzoom}–z${model.basemap.maxzoom}`
+                    ),
+                    model.basemap?.source === "mbtiles" && model.basemap.attribution && h.p.class("layers-note").children(
+                      model.basemap.attribution
+                    )
+                  )
+                  : h.p.class("empty").children("No basemap configured"),
               h.div.class("layers-divider"),
               h.h2("Trails"),
               h.div.class("trail-window-group").attr("role", "group").attr("aria-label", "Breadcrumb trail window").children(

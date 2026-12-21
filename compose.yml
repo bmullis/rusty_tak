@@ -29,6 +29,9 @@ services:
       - ./certs:/etc/rusty-tak/certs:ro
       # Persistent SQLite stores (devices.sqlite and optional points/packages/profiles).
       - ./data:/var/lib/rusty-tak
+      # Optional: read-only single-file .mbtiles offline basemap (uncomment alongside
+      # --map-mbtiles below; opened strictly read-only with immutable mount support).
+      # - ./maps/basemap.mbtiles:/etc/rusty-tak/maps/basemap.mbtiles:ro
     environment:
       # Matches --health-bind below so Docker's HEALTHCHECK polls GET /readyz.
       RUSTY_TAK_HEALTH_URL: http://127.0.0.1:8090/readyz
@@ -58,6 +61,10 @@ services:
       # - "0.0.0.0:8444"
       # - "--map-assets"
       # - "/usr/share/rusty-tak/map-assets"
+      # Optional: built-in read-only .mbtiles offline tile server (mutually exclusive
+      # with --map-tiles and --map-basemap).
+      # - "--map-mbtiles"
+      # - "/etc/rusty-tak/maps/basemap.mbtiles"
       # - "--point-store"
       # - "/var/lib/rusty-tak/points.sqlite"
       # Optional: loopback-only UDP CoT ingest bridge (strictly 127.0.0.1 / ::1

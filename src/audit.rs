@@ -88,6 +88,7 @@ fn emit(
     let ts = timestamp();
     let actor = if event == "access"
         || event == "udp_ingest"
+        || (event == "mbtiles_store" && session.is_none())
         || (matches!(event, "history_store" | "video_store" | "emergency_store")
             && outcome == "unavailable"
             && session.is_none())

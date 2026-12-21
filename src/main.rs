@@ -1,6 +1,6 @@
 use std::{collections::HashMap, env, net::SocketAddr, path::Path, process::ExitCode};
 
-const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 [--allow-non-loopback-bind] --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--directory-admission cached | --directory-admission fresh --directory-config PATH] [--encoding xml|tak-v1] [--health-bind 127.0.0.1:8090] [--udp-ingest LOOPBACK:PORT --udp-ingest-identity SHA256] [--history-store PATH [--history-retention-hours HOURS]] [--video-store PATH] [--emergency-store PATH [--emergency-max-age-secs SECS]] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH] [--missions enabled]] [--map-bind IP:8444 --map-assets DIST [--map-tiles URL | --map-basemap DIR] [--point-store PATH]] [--plugin-store PATH] [--package-store PATH --package-origin https://localhost:8443] (or: device init|create|disable|set-admin|list --store PATH; channel create|set|list --store PATH; history export|prune --store PATH ...; video init|list|add|remove --store PATH ...; package init --store PATH; profile ...; directory ...; mission init|bind --store PATH ...; point init|list --store PATH; enrollment grant|grant-directory|disable --store PATH --name NAME ...)";
+const USAGE: &str = "Usage: rusty-tak --bind 127.0.0.1:8089 [--allow-non-loopback-bind] --cert SERVER.pem --key SERVER-key.pem --client-ca CLIENT-CA.pem [--device-store PATH] [--directory-admission cached | --directory-admission fresh --directory-config PATH] [--encoding xml|tak-v1] [--health-bind 127.0.0.1:8090] [--udp-ingest LOOPBACK:PORT --udp-ingest-identity SHA256] [--history-store PATH [--history-retention-hours HOURS]] [--video-store PATH] [--emergency-store PATH [--emergency-max-age-secs SECS]] [--https-bind 127.0.0.1:8443 --enrollment-ca-key CA-key.pem [--profile-store PATH] [--missions enabled]] [--map-bind IP:8444 --map-assets DIST [--map-tiles URL | --map-basemap DIR | --map-mbtiles PATH] [--point-store PATH]] [--plugin-store PATH] [--package-store PATH --package-origin https://localhost:8443] (or: device init|create|disable|set-admin|list --store PATH; channel create|set|list --store PATH; history export|prune --store PATH ...; video init|list|add|remove --store PATH ...; package init --store PATH; profile ...; directory ...; mission init|bind --store PATH ...; point init|list --store PATH; enrollment grant|grant-directory|disable --store PATH --name NAME ...)";
 
 fn run() -> Result<(), String> {
     let mut args = env::args().skip(1).peekable();
@@ -82,6 +82,9 @@ fn run() -> Result<(), String> {
             "Persistent emergencies: --emergency-store PATH [--emergency-max-age-secs 60..=604800] (opt-in SQLite WAL active emergency persistence, late-joiner replay, and browser map alerts; requires --device-store; default 86400 seconds)."
         );
         println!(
+            "Offline MBTiles: --map-mbtiles PATH (opt-in read-only SQLite .mbtiles tile archive served over mTLS at /map/tiles/{{z}}/{{x}}/{{y}}; requires --map-bind and --map-assets; mutually exclusive with --map-tiles and --map-basemap)."
+        );
+        println!(
             "Readiness probe: --health-bind LOOPBACK:PORT (loopback-only HTTP/1.1 GET /readyz returning 200 when ready, 503 otherwise)."
         );
         println!(
@@ -116,6 +119,7 @@ fn run() -> Result<(), String> {
             "--map-assets",
             "--map-tiles",
             "--map-basemap",
+            "--map-mbtiles",
             "--point-store",
             "--package-store",
             "--plugin-store",
@@ -433,20 +437,44 @@ fn run() -> Result<(), String> {
         .map(rusty_tak::federation::Federation::telemetry);
     let browser_map = match (options.get("--map-bind"), options.get("--map-assets")) {
         (None, None)
-            if !options.contains_key("--map-tiles") && !options.contains_key("--map-basemap") =>
+            if !options.contains_key("--map-tiles")
+                && !options.contains_key("--map-basemap")
+                && !options.contains_key("--map-mbtiles") =>
         {
             None
         }
+        (None, None) => {
+            return Err(
+                "--map-tiles, --map-basemap, and --map-mbtiles require --map-bind and --map-assets"
+                    .into(),
+            );
+        }
         (Some(address), Some(assets)) => {
+            let basemap_sources = usize::from(options.contains_key("--map-tiles"))
+                + usize::from(options.contains_key("--map-basemap"))
+                + usize::from(options.contains_key("--map-mbtiles"));
+            if basemap_sources > 1 {
+                return Err(
+                    "choose at most one of --map-tiles, --map-basemap, or --map-mbtiles".into(),
+                );
+            }
             let devices = policy
                 .clone()
                 .ok_or("browser map requires --device-store")?;
+            let mbtiles = options
+                .get("--map-mbtiles")
+                .map(|path| {
+                    rusty_tak::mbtiles::MbTiles::open(Path::new(path)).map(std::sync::Arc::new)
+                })
+                .transpose()
+                .map_err(|e| e.to_string())?;
             let map = rusty_tak::browser_map::BrowserMap::open(
                 devices,
                 Path::new(assets),
                 options.get("--map-tiles").map(String::as_str),
                 options.get("--map-basemap").map(Path::new),
             )
+            .and_then(|map| map.with_mbtiles(mbtiles))
             .map_err(|e| e.to_string())?
             .with_points(points.clone())
             .with_monitor(monitor.clone())
@@ -582,6 +610,10 @@ fn run() -> Result<(), String> {
         if let Some(basemap) = options.get("--map-basemap") {
             configuration.extend(b"basemap:");
             configuration.extend(basemap.as_bytes());
+        }
+        if let Some(mbtiles) = options.get("--map-mbtiles") {
+            configuration.extend(b"mbtiles:");
+            configuration.extend(mbtiles.as_bytes());
         }
         if let Some(store) = options.get("--point-store") {
             configuration.extend(b"points:");

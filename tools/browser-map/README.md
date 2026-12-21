@@ -74,6 +74,32 @@ uv run --no-project --with 'Pillow==13.0.0' python tools/browser-map/prepare_bas
 
 Pass the resulting directory to `--map-basemap`. [Low-light design](../../docs/browser-map-design-system.md)
 
+### Built-in `.mbtiles` offline tile server (RT-40)
+
+For single-file DDIL and air-gapped basemaps, pass an existing SQLite `.mbtiles` archive to `--map-mbtiles <PATH>` (mutually exclusive with `--map-tiles` and `--map-basemap`; requires `--map-bind` and `--map-assets`):
+
+```sh
+target/debug/rusty-tak \
+  --bind 127.0.0.1:8089 \
+  --cert /private/tak/server.pem --key /private/tak/server.key \
+  --client-ca /private/tak/ca.pem --device-store /private/tak/devices.sqlite \
+  --map-bind 127.0.0.1:8444 --map-assets tools/browser-map/dist \
+  --map-mbtiles /private/tak/basemap.mbtiles
+```
+
+- **Read-only & immutable mount safe:** Opened strictly read-only (`SQLITE_OPEN_READ_ONLY` + `PRAGMA query_only = ON`, with automatic `immutable=1` URI fallback for read-only container volume mounts). Startup validates `metadata` and `tiles` tables and fails closed on missing, unreadable, or corrupt archives.
+- **Authenticated mTLS routes:** Serves tiles at `GET /map/tiles/{z}/{x}/{y}` (and `.{ext}`) with automatic MBTiles TMS→XYZ row flipping (`tms_y = (1 << z) - 1 - y`), zoom/coordinate bounds validation (`0..=22`, `400` on invalid coords), 4 MiB payload cap, accurate `Content-Type` (`image/png`, `image/jpeg`, `image/webp`, or `application/vnd.mapbox-vector-tile` with `Content-Encoding: gzip` when gzip magic bytes are detected), `404` on missing tiles, `503` on runtime archive failure, and `Cache-Control: private, max-age=300` (never `public`, never cross-origin).
+- **Sanitized metadata & Layers switcher:** Exposes validated plain-text metadata (HTML stripped from `attribution`/`name`/`description`) via `GET /map/tiles/metadata.json` (`Cache-Control: no-store`) and `/map/api/tracks`. The browser map **Layers** popover automatically displays the offline `.mbtiles` basemap with bounds, zoom range, and attribution for raster archives and surfaces clean metadata without console errors for vector `.pbf` archives.
+- **Audit hygiene:** Emits sanitized `audit_v1` `mbtiles_store` records (`configured`, `open_failed`, `unavailable`) without host filesystem paths and never floods the 500-entry audit ring on tile fetches.
+
+Run the `.mbtiles` Rust integration tests and Playwright Chrome E2E suite:
+
+```sh
+cargo test --locked --test mbtiles
+uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/check_mbtiles.py \
+  target/debug/rusty-tak --browser-channel chrome
+```
+
 ## Map workspace
 
 Use **Tracks**, **Shared points**, **Shared objects**, **Chat**, and **Video** to browse map items. Selecting a row or its map representation opens the same inspector. **Layers** shows the server’s configured basemap and Trails controls, and **Fit** frames visible map items. Times are formatted in the browser’s locale, with UTC available in the inspector.

@@ -80,12 +80,12 @@ Start Rusty TAK on loopback with optional readiness probe and browser map:
 
 ## 2. Container image (Docker / OCI)
 
-Multi-architecture (`linux/amd64`, `linux/arm64`) images are built from [`Dockerfile`](../Dockerfile) and published on release tags to `ghcr.io/bmullis/rusty_tak`.
+Multi-architecture (`linux/amd64`, `linux/arm64`) images are built natively in parallel on `ubuntu-24.04` (`linux/amd64`) and `ubuntu-24.04-arm` (`linux/arm64`) runners from [`Dockerfile`](../Dockerfile), pushed by digest, and merged into a single multi-arch OCI manifest published on release tags to `ghcr.io/bmullis/rusty_tak`.
 
 - **Non-root user:** `rusty-tak` (`10001:10001`)
 - **Binary:** `/usr/local/bin/rusty-tak` (entrypoint)
 - **Bundled browser map assets:** `/usr/share/rusty-tak/map-assets`
-- **Volumes:** `/etc/rusty-tak/certs` (mount read-only) and `/var/lib/rusty-tak` (writable SQLite stores)
+- **Volumes:** `/etc/rusty-tak/certs` (mount read-only), `/var/lib/rusty-tak` (writable SQLite stores), and optional `/etc/rusty-tak/maps/basemap.mbtiles` (mount read-only `:ro` for `--map-mbtiles`)
 - **Health check:** Polls `$RUSTY_TAK_HEALTH_URL` (default `http://127.0.0.1:8090/readyz`) every 10s; returns HTTP `200` (`{"ready":true}`) when `--health-bind 127.0.0.1:8090` is configured and the CoT listener is serving, and HTTP `503` (`{"ready":false}`) during startup or shutdown drain.
 
 ### Build locally or pull from GHCR
@@ -191,7 +191,7 @@ docker logs --tail 20 rusty-tak
 | Capability | Flags | Notes |
 | --- | --- | --- |
 | TAK Protocol v1 protobuf | `--encoding tak-v1` | Advertises TAK Protocol v1 alongside legacy CoT XML ([parity](parity.md)). |
-| Browser map & Admin Console | `--map-bind 0.0.0.0:8444 --map-assets /usr/share/rusty-tak/map-assets` | Optional `--point-store /var/lib/rusty-tak/points.sqlite` (initialize with `point init`) and `--map-basemap` / `--map-tiles` ([browser map guide](../tools/browser-map/README.md), [Admin Console](browser-admin.md)). |
+| Browser map & Admin Console | `--map-bind 0.0.0.0:8444 --map-assets /usr/share/rusty-tak/map-assets` | Optional `--point-store /var/lib/rusty-tak/points.sqlite` (initialize with `point init`) and at most one of `--map-mbtiles /etc/rusty-tak/maps/basemap.mbtiles` (read-only `:ro` mount supported), `--map-basemap DIR`, or `--map-tiles URL` ([browser map guide](../tools/browser-map/README.md), [Admin Console](browser-admin.md)). |
 | Readiness HTTP probe | `--health-bind 127.0.0.1:8090` | Strictly loopback-only `GET /readyz` (`200` when `Monitor` reports `ready=true`, `503` otherwise; `404`/`405` on other paths/methods). Never exposes peer identities or CoT data. |
 | Loopback UDP CoT ingest | `--udp-ingest 127.0.0.1:4242 --udp-ingest-identity <SHA256>` | Strictly loopback-only even when `--allow-non-loopback-bind` is set. In containers, run the sensor bridge in a sidecar sharing `network_mode: service:rusty-tak` ([UDP ingest guide](udp-ingest.md)). |
 | Enrollment, missions, packages, profiles, plugins | `--https-bind 127.0.0.1:8443 --enrollment-ca-key /etc/rusty-tak/certs/ca.key` | Loopback-only HTTPS surface; see [enrollment](enrollment.md), [missions](missions.md), [data packages](data-packages.md), and [plugin catalog](plugin-catalog.md). |
