@@ -439,6 +439,7 @@ fn run() -> Result<(), String> {
     let federation_telemetry = federation
         .as_ref()
         .map(rusty_tak::federation::Federation::telemetry);
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let browser_map = match (options.get("--map-bind"), options.get("--map-assets")) {
         (None, None)
             if !options.contains_key("--map-tiles")
@@ -493,7 +494,8 @@ fn run() -> Result<(), String> {
             .with_videos(videos.clone())
             .with_emergencies(emergencies.clone())
             .with_udp_ingest_telemetry(udp_ingest_telemetry.clone())
-            .with_federation_telemetry(federation_telemetry.clone());
+            .with_federation_telemetry(federation_telemetry.clone())
+            .with_stop(stop.clone());
             // Every map route requires an admitted client certificate, so the
             // operator may expose it to the local network.
             let (listener, tls) = rusty_tak::https::bind_network(
@@ -760,6 +762,7 @@ fn run() -> Result<(), String> {
         });
     }
     let map_events = browser_map.as_ref().map(|(_, _, map)| map.clone());
+    let map_shutdown = map_events.clone();
     if let Some((listener, config, map)) = browser_map {
         println!(
             "Browser map listening on {}",
@@ -778,10 +781,15 @@ fn run() -> Result<(), String> {
             }
         });
     }
-    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let stopping = stop.clone();
-    ctrlc::set_handler(move || stopping.store(true, std::sync::atomic::Ordering::Release))
-        .map_err(|e| format!("install shutdown handler: {e}"))?;
+    let map_shutdown_signal = map_shutdown.clone();
+    ctrlc::set_handler(move || {
+        stopping.store(true, std::sync::atomic::Ordering::Release);
+        if let Some(map) = &map_shutdown_signal {
+            map.shutdown();
+        }
+    })
+    .map_err(|e| format!("install shutdown handler: {e}"))?;
     let health_stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let health_worker = match health {
         Some(server) => {
@@ -869,6 +877,15 @@ fn run() -> Result<(), String> {
         },
     )
     .map_err(|e| e.to_string());
+    if let Some(map) = &map_shutdown {
+        map.shutdown();
+        let drain_deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while map.sse_clients().load(std::sync::atomic::Ordering::Acquire) > 0
+            && std::time::Instant::now() < drain_deadline
+        {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
     health_stop.store(true, std::sync::atomic::Ordering::Release);
     metrics_stop.store(true, std::sync::atomic::Ordering::Release);
     if let Some(worker) = health_worker {

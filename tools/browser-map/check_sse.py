@@ -258,12 +258,16 @@ def run_checks(scenario, channel):
         attach_error_listeners(fb_page)
 
         # Simulate SSE stream unavailable (empty 200 text/event-stream closes immediately -> triggers fallback)
+        sse_attempts = []
         fb_page.route(
             "**/map/api/events",
-            lambda route: route.fulfill(
-                status=200,
-                headers={"Content-Type": "text/event-stream", "Cache-Control": "no-store"},
-                body="",
+            lambda route: (
+                sse_attempts.append(1),
+                route.fulfill(
+                    status=200,
+                    headers={"Content-Type": "text/event-stream", "Cache-Control": "no-store"},
+                    body="",
+                ),
             ),
         )
         assert fb_page.goto(url).status == 200
@@ -271,6 +275,28 @@ def run_checks(scenario, channel):
         expect(fb_status).to_have_text("Live · Polling", timeout=6000)
         expect(fb_status).to_have_css("border-radius", "0px")
         check_no_overflow(fb_page, "desktop polling fallback")
+
+        # Verify status remains stably "Live · Polling" across background SSE retry attempts (no flicker to Reconnecting)
+        fb_page.evaluate("""() => {
+            window.__statusHistory = [];
+            const el = document.querySelector('.link-status');
+            if (el) {
+                window.__statusHistory.push(el.textContent?.trim() || '');
+                const obs = new MutationObserver(() => {
+                    window.__statusHistory.push(el.textContent?.trim() || '');
+                });
+                obs.observe(el, { childList: true, characterData: true, subtree: true });
+            }
+        }""")
+        deadline = time.monotonic() + 5.0
+        while len(sse_attempts) < 2 and time.monotonic() < deadline:
+            fb_page.wait_for_timeout(100)
+        assert len(sse_attempts) >= 2, f"expected background SSE retry, got {len(sse_attempts)}"
+        fb_page.wait_for_timeout(200)
+        history = fb_page.evaluate("window.__statusHistory")
+        assert all(text == "Live · Polling" for text in history), (
+            f"status flickered during healthy polling SSE retry: {history}"
+        )
 
         publish_cot(scenario, "ops-sender", track_xml("SSE-POLL-1", "OPS-VIA-POLL", 35.025, -109.968))
         expect(fb_page.get_by_role("button", name="Select OPS-VIA-POLL on map")).to_be_visible(timeout=4000)

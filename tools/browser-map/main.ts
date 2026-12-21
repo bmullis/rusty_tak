@@ -1996,7 +1996,13 @@ const Interface = Html.component({
         ? update.run(PreviewPoint.make({ draft: null })) : update
     },
     SseDisconnected: ($) => {
-      if ($.model.status === "denied" || $.model.status === "offline") return $.model
+      if (
+        $.model.status === "denied"
+        || $.model.status === "offline"
+        || ($.model.status === "live" && $.model.transport === "polling")
+      ) {
+        return $.model
+      }
       return $.evolve({ status: "reconnecting", transport: "polling", now: Date.now() })
     },
     PollFailed: ($) => {
@@ -4259,7 +4265,7 @@ function startLiveFeed(): () => void {
 
   const startPolling = () => {
     if (disposed || denied || sseActive) return
-    stopPolling()
+    if (pollTimer !== null || pollInFlight) return
     void pollOnce()
   }
 
@@ -4280,13 +4286,14 @@ function startLiveFeed(): () => void {
       startPolling()
       return
     }
+    const wasSseActive = sseActive
     closeEventSource()
     clearSseRetry()
     let source: EventSource
     try {
       source = new EventSource("/map/api/events")
     } catch {
-      emit(Message.SseDisconnected())
+      if (wasSseActive) emit(Message.SseDisconnected())
       startPolling()
       scheduleSseRetry()
       return
@@ -4316,8 +4323,9 @@ function startLiveFeed(): () => void {
     })
     source.onerror = () => {
       if (disposed || es !== source) return
+      const droppedLiveSse = sseActive
       closeEventSource()
-      emit(Message.SseDisconnected())
+      if (droppedLiveSse) emit(Message.SseDisconnected())
       startPolling()
       scheduleSseRetry()
     }

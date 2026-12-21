@@ -19,7 +19,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Condvar, Mutex,
-        atomic::{AtomicU64, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -449,9 +449,9 @@ impl ChangeNotifier {
         *self.revision.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn wait_for_change(&self, last_revision: u64, timeout: Duration) -> u64 {
+    fn wait_for_change(&self, last_revision: u64, stop: &AtomicBool, timeout: Duration) -> u64 {
         let guard = self.revision.lock().unwrap_or_else(|e| e.into_inner());
-        if *guard != last_revision {
+        if *guard != last_revision || stop.load(Ordering::Acquire) {
             return *guard;
         }
         let (guard, _) = self
@@ -487,6 +487,7 @@ pub struct BrowserMap {
     tracks: Mutex<BTreeMap<(String, String), Arc<Publication>>>,
     chat: Mutex<VecDeque<ChatRecord>>,
     notifier: ChangeNotifier,
+    stop: Arc<AtomicBool>,
     sse_clients: Arc<AtomicUsize>,
     tiles: Option<String>,
     basemap: Option<Basemap>,
@@ -571,6 +572,7 @@ impl BrowserMap {
             tracks: Mutex::default(),
             chat: Mutex::new(VecDeque::with_capacity(MAX_CHAT_MESSAGES)),
             notifier: ChangeNotifier::default(),
+            stop: Arc::new(AtomicBool::new(false)),
             sse_clients: Arc::new(AtomicUsize::new(0)),
             tiles: tiles.map(str::to_owned),
             basemap,
@@ -699,6 +701,25 @@ impl BrowserMap {
         self
     }
 
+    /// Wire a shared shutdown flag so active SSE streams close cleanly on SIGTERM/shutdown.
+    pub fn with_stop(mut self, stop: Arc<AtomicBool>) -> Self {
+        self.stop = stop;
+        self
+    }
+
+    /// Signal shutdown and immediately wake every active SSE stream so it sends
+    /// TLS `close_notify` and records its `disconnected` audit event cleanly.
+    pub fn shutdown(&self) {
+        let mut rev = self
+            .notifier
+            .revision
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        self.stop.store(true, Ordering::Release);
+        *rev = rev.wrapping_add(1);
+        self.notifier.condvar.notify_all();
+    }
+
     /// Shareable counter of currently active authenticated SSE client streams.
     pub fn sse_clients(&self) -> Arc<AtomicUsize> {
         Arc::clone(&self.sse_clients)
@@ -809,6 +830,9 @@ impl BrowserMap {
         if request.method != "GET" {
             return HandlerOutput::Buffered(self.with_security_headers(Response::empty(405)));
         }
+        if self.stop.load(Ordering::Acquire) {
+            return HandlerOutput::Buffered(self.with_security_headers(Response::empty(503)));
+        }
         let recipient = match request.authorized_device(&self.devices) {
             Ok(id) => id,
             Err(err) => {
@@ -864,6 +888,18 @@ impl BrowserMap {
             },
             None => None,
         };
+        let initial_dir_refresh = match directory_refresh_interval {
+            Some(interval) => match Instant::now().checked_add(interval) {
+                Some(deadline) => Some(deadline),
+                None => {
+                    crate::audit::record("sse_stream", "unavailable", Some(&recipient), None);
+                    return HandlerOutput::Buffered(
+                        self.with_security_headers(Response::empty(503)),
+                    );
+                }
+            },
+            None => None,
+        };
         let initial_rev = self.notifier.revision();
         let initial_tracks = match self.build_tracks_snapshot(&recipient) {
             Ok(val) => val.to_string(),
@@ -904,10 +940,24 @@ impl BrowserMap {
                     Some(&recipient),
                     Some(&sse_session_id),
                 );
-                if map.devices.authorize(&recipient).is_err() {
+                if map.stop.load(Ordering::Acquire) {
                     crate::audit::record(
                         "sse_stream",
-                        "revoked",
+                        "disconnected",
+                        Some(&recipient),
+                        Some(&sse_session_id),
+                    );
+                    return;
+                }
+                if let Err(err) = map.devices.authorize(&recipient) {
+                    let outcome = if err.kind() == io::ErrorKind::PermissionDenied {
+                        "revoked"
+                    } else {
+                        "unavailable"
+                    };
+                    crate::audit::record(
+                        "sse_stream",
+                        outcome,
                         Some(&recipient),
                         Some(&sse_session_id),
                     );
@@ -935,14 +985,15 @@ impl BrowserMap {
                 let mut last_rev = initial_rev;
                 let mut last_write = Instant::now();
                 let mut last_resync = Instant::now();
-                let mut next_dir_refresh = directory_refresh_interval
-                    .and_then(|interval| Instant::now().checked_add(interval));
+                let mut next_dir_refresh = initial_dir_refresh;
                 loop {
-                    let current_rev = map.notifier.wait_for_change(last_rev, SSE_WAIT_TICK);
+                    let current_rev =
+                        map.notifier
+                            .wait_for_change(last_rev, &map.stop, SSE_WAIT_TICK);
                     let notified = current_rev != last_rev;
                     last_rev = current_rev;
 
-                    if writer.is_peer_closed() {
+                    if map.stop.load(Ordering::Acquire) || writer.is_peer_closed() {
                         crate::audit::record(
                             "sse_stream",
                             "disconnected",
@@ -952,10 +1003,15 @@ impl BrowserMap {
                         break;
                     }
 
-                    if map.devices.authorize(&recipient).is_err() {
+                    if let Err(err) = map.devices.authorize(&recipient) {
+                        let outcome = if err.kind() == io::ErrorKind::PermissionDenied {
+                            "revoked"
+                        } else {
+                            "unavailable"
+                        };
                         crate::audit::record(
                             "sse_stream",
-                            "revoked",
+                            outcome,
                             Some(&recipient),
                             Some(&sse_session_id),
                         );
@@ -966,16 +1022,32 @@ impl BrowserMap {
                         (directory_refresh_interval, next_dir_refresh)
                         && Instant::now() >= deadline
                     {
-                        if map.devices.admit(&recipient).is_err() {
+                        if let Err(err) = map.devices.admit(&recipient) {
+                            let outcome = if err.kind() == io::ErrorKind::PermissionDenied {
+                                "revoked"
+                            } else {
+                                "unavailable"
+                            };
                             crate::audit::record(
                                 "sse_stream",
-                                "revoked",
+                                outcome,
                                 Some(&recipient),
                                 Some(&sse_session_id),
                             );
                             break;
                         }
-                        next_dir_refresh = Instant::now().checked_add(interval);
+                        match Instant::now().checked_add(interval) {
+                            Some(next) => next_dir_refresh = Some(next),
+                            None => {
+                                crate::audit::record(
+                                    "sse_stream",
+                                    "revoked",
+                                    Some(&recipient),
+                                    Some(&sse_session_id),
+                                );
+                                break;
+                            }
+                        }
                     }
 
                     if notified || last_resync.elapsed() >= SSE_RESYNC_INTERVAL {
@@ -983,7 +1055,7 @@ impl BrowserMap {
                         let Ok(next_tracks_val) = map.build_tracks_snapshot(&recipient) else {
                             crate::audit::record(
                                 "sse_stream",
-                                "revoked",
+                                "unavailable",
                                 Some(&recipient),
                                 Some(&sse_session_id),
                             );
@@ -992,7 +1064,7 @@ impl BrowserMap {
                         let Ok(next_chat_val) = map.build_chat_snapshot(&recipient) else {
                             crate::audit::record(
                                 "sse_stream",
-                                "revoked",
+                                "unavailable",
                                 Some(&recipient),
                                 Some(&sse_session_id),
                             );
@@ -1002,10 +1074,15 @@ impl BrowserMap {
                         let next_chat = next_chat_val.to_string();
 
                         if next_tracks != last_tracks {
-                            if map.devices.authorize(&recipient).is_err() {
+                            if let Err(err) = map.devices.authorize(&recipient) {
+                                let outcome = if err.kind() == io::ErrorKind::PermissionDenied {
+                                    "revoked"
+                                } else {
+                                    "unavailable"
+                                };
                                 crate::audit::record(
                                     "sse_stream",
-                                    "revoked",
+                                    outcome,
                                     Some(&recipient),
                                     Some(&sse_session_id),
                                 );
@@ -1026,10 +1103,15 @@ impl BrowserMap {
                         }
 
                         if next_chat != last_chat {
-                            if map.devices.authorize(&recipient).is_err() {
+                            if let Err(err) = map.devices.authorize(&recipient) {
+                                let outcome = if err.kind() == io::ErrorKind::PermissionDenied {
+                                    "revoked"
+                                } else {
+                                    "unavailable"
+                                };
                                 crate::audit::record(
                                     "sse_stream",
-                                    "revoked",
+                                    outcome,
                                     Some(&recipient),
                                     Some(&sse_session_id),
                                 );
@@ -1051,10 +1133,15 @@ impl BrowserMap {
                     }
 
                     if last_write.elapsed() >= SSE_KEEPALIVE_INTERVAL {
-                        if map.devices.authorize(&recipient).is_err() {
+                        if let Err(err) = map.devices.authorize(&recipient) {
+                            let outcome = if err.kind() == io::ErrorKind::PermissionDenied {
+                                "revoked"
+                            } else {
+                                "unavailable"
+                            };
                             crate::audit::record(
                                 "sse_stream",
-                                "revoked",
+                                outcome,
                                 Some(&recipient),
                                 Some(&sse_session_id),
                             );

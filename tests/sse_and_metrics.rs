@@ -208,6 +208,25 @@ impl SseClient {
         }
     }
 
+    /// Wait for a clean TLS `close_notify` EOF (`Ok(0)`), failing on abrupt TCP
+    /// reset/unexpected EOF or timeout.
+    fn expect_clean_tls_eof(&mut self, timeout: Duration) {
+        self.reader
+            .get_mut()
+            .sock
+            .set_read_timeout(Some(timeout))
+            .unwrap();
+        let mut line = String::new();
+        let bytes = self
+            .reader
+            .read_line(&mut line)
+            .expect("expected clean TLS close_notify EOF, got I/O error");
+        assert_eq!(
+            bytes, 0,
+            "expected clean TLS close_notify EOF, received extra data: {line:?}"
+        );
+    }
+
     fn next_named_event(&mut self, name: &str, timeout: Duration) -> SseEvent {
         let deadline = Instant::now() + timeout;
         loop {
@@ -595,6 +614,19 @@ impl RunningServer {
                 break;
             }
         }
+    }
+
+    fn wait_after_signal(mut self) -> (std::process::ExitStatus, String) {
+        let exit = self.child.wait().expect("wait for rusty-tak exit");
+        if let Some(h) = self.stdout_handle.take() {
+            let _ = h.join();
+        }
+        let stderr = self
+            .stderr_handle
+            .take()
+            .map(|h| h.join().unwrap_or_default())
+            .unwrap_or_default();
+        (exit, stderr)
     }
 
     fn stop_and_stderr(mut self) -> String {
@@ -1214,4 +1246,55 @@ fn metrics_bind_enforces_loopback_exposes_accurate_counters_excludes_pii_and_pre
         "periodic /metrics scrapes must not append to or evict the in-memory audit ring"
     );
     assert_eq!(audit_after["totalBuffered"].as_u64().unwrap(), total_before);
+}
+
+#[cfg(unix)]
+#[test]
+fn sse_stream_closes_cleanly_with_close_notify_and_audit_on_sigterm() {
+    let fx = Fixture::new();
+    let viewer = fx.device("viewer", true);
+    fx.grant(&viewer.2, "ops", "receive");
+    let server = fx.spawn_server(&[]);
+
+    let mut sse = SseClient::connect(server.map_addr, fx.client_config(Some(&viewer)));
+    assert_eq!(sse.status, 200);
+    let _ = sse.next_named_event("snapshot", Duration::from_secs(2));
+    let _ = sse.next_named_event("chat", Duration::from_secs(2));
+
+    let pid = server.child.id().to_string();
+    let started = Instant::now();
+    let kill_status = Command::new("kill")
+        .args(["-TERM", &pid])
+        .status()
+        .expect("send SIGTERM");
+    assert!(kill_status.success());
+
+    // Server must immediately wake the active SSE stream, send TLS close_notify,
+    // and close cleanly well under the 10s keepalive interval.
+    sse.expect_clean_tls_eof(Duration::from_secs(3));
+    assert!(
+        started.elapsed() < Duration::from_secs(3),
+        "SSE shutdown took too long: {:?}",
+        started.elapsed()
+    );
+
+    let (exit, stderr) = server.wait_after_signal();
+    assert!(
+        exit.success(),
+        "expected clean exit on SIGTERM, got {exit}\n{stderr}"
+    );
+    assert!(
+        stderr.contains(&format!(
+            "event=sse_stream outcome=connected actor=peer identity={}",
+            viewer.2
+        )),
+        "missing sse_stream connected audit:\n{stderr}"
+    );
+    assert!(
+        stderr.contains(&format!(
+            "event=sse_stream outcome=disconnected actor=peer identity={}",
+            viewer.2
+        )),
+        "missing sse_stream disconnected audit on SIGTERM:\n{stderr}"
+    );
 }
