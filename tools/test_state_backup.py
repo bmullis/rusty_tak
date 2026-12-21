@@ -89,6 +89,7 @@ class RecoveryTests(unittest.TestCase):
             connections = []
             try:
                 self.assertIn("emergencies", recovery.OPTIONAL_STORES)
+                self.assertIn("geofences", recovery.OPTIONAL_STORES)
                 for name in recovery.ALLOWED_STORES:
                     path = root / name
                     sources[name] = path

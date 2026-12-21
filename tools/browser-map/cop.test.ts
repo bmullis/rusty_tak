@@ -33,6 +33,16 @@ import {
   renderHeadingIndicator
 } from "./telemetry.ts"
 import {
+  GEOFENCE_MAX_VERTICES,
+  GEOFENCE_MIN_VERTICES,
+  buildGeofenceGeoJson,
+  formatGeofenceAffiliation,
+  formatTransitionLabel,
+  formatTriggerMode,
+  polygonCentroid,
+  unacknowledgedBreaches
+} from "./geofence.ts"
+import {
   AFFILIATION_COLORS,
   MIL_STD_THEME,
   classifyCotAffiliation,
@@ -727,5 +737,61 @@ describe("telemetry formatting, anchor parsing, heading SVG & watchlist projecti
     const poly = group.children[0] as ReturnType<typeof makeEl>
     assert.equal(poly.tagName, "polygon")
     assert.equal(poly.getAttribute("fill"), "#4ea1ff")
+  })
+})
+
+describe("geofence overlay & breach helpers", () => {
+  it("computes polygon centroids, filters unacknowledged breaches, and builds closed GeoJSON features", () => {
+    assert.equal(GEOFENCE_MIN_VERTICES, 3)
+    assert.equal(GEOFENCE_MAX_VERTICES, 64)
+    assert.equal(formatTriggerMode("enter"), "Enter")
+    assert.equal(formatTriggerMode("exit"), "Exit")
+    assert.equal(formatTriggerMode("both"), "Enter & Exit")
+    assert.equal(formatGeofenceAffiliation("hostile"), "Hostile")
+    assert.equal(formatTransitionLabel("enter"), "ENTER")
+    assert.equal(formatTransitionLabel("exit"), "EXIT")
+
+    const vertices: Array<[number, number]> = [
+      [35.0, -110.0],
+      [35.0, -109.9],
+      [35.1, -109.9],
+      [35.1, -110.0]
+    ]
+    const centroid = polygonCentroid(vertices)
+    assert.ok(centroid !== null)
+    assert.ok(Math.abs(centroid.latitude - 35.05) < 1e-6)
+    assert.ok(Math.abs(centroid.longitude - (-109.95)) < 1e-6)
+    assert.equal(polygonCentroid([]), null)
+
+    const breaches = [
+      { id: 1, ruleId: 10, acknowledgedAt: null },
+      { id: 2, ruleId: 11, acknowledgedAt: 1766200100 }
+    ]
+    const active = unacknowledgedBreaches(breaches)
+    assert.equal(active.length, 1)
+    assert.equal(active[0].id, 1)
+
+    const fc = buildGeofenceGeoJson(
+      [
+        { id: 10, name: "North Box", channel: "ops", enabled: true, vertices },
+        { id: 11, name: "Too Small", channel: "ops", enabled: true, vertices: vertices.slice(0, 2) }
+      ],
+      new Set([10]),
+      [[35.2, -109.8], [35.2, -109.7]]
+    )
+    // 1 valid saved polygon + 1 draft line + 2 draft vertex points
+    assert.equal(fc.features.length, 4)
+    assert.equal(fc.features[0].geometry.type, "Polygon")
+    assert.equal(fc.features[0].properties.breached, true)
+    assert.equal(fc.features[0].properties.draft, false)
+    if (fc.features[0].geometry.type === "Polygon") {
+      const ring = fc.features[0].geometry.coordinates[0]
+      assert.equal(ring.length, 5)
+      assert.deepEqual(ring[0], [-110.0, 35.0])
+      assert.deepEqual(ring[0], ring[4])
+    }
+    assert.equal(fc.features[1].geometry.type, "LineString")
+    assert.equal(fc.features[2].geometry.type, "Point")
+    assert.equal(fc.features[3].geometry.type, "Point")
   })
 })

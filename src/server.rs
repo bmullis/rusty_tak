@@ -245,6 +245,47 @@ pub fn serve_with_broadcaster(
     on_event: impl Fn(&[u8], &[u8]) + Send + Sync + 'static,
     on_udp_event: impl Fn(&str, &[u8]) + Send + Sync + 'static,
 ) -> io::Result<()> {
+    serve_with_peer_events(
+        listener,
+        config,
+        policy,
+        limits,
+        stop,
+        monitor,
+        federation,
+        points,
+        udp_ingest,
+        emergencies,
+        session_registry,
+        broadcaster,
+        on_event,
+        on_udp_event,
+        |_, _| {},
+    )
+}
+
+/// Bounded local relay with optional pinned federation, shared points,
+/// loopback-only UDP CoT ingest bridge, persistent active emergency store,
+/// live-session registry, channel broadcaster, and a callback for verified
+/// pinned federation peer events (which remain strictly channel-scoped).
+#[allow(clippy::too_many_arguments)]
+pub fn serve_with_peer_events(
+    listener: TcpListener,
+    config: Arc<ServerConfig>,
+    policy: Option<crate::device::Store>,
+    limits: Limits,
+    stop: Arc<AtomicBool>,
+    monitor: crate::monitor::Monitor,
+    federation: Option<crate::federation::Federation>,
+    points: Option<Arc<crate::shared_point::Points>>,
+    udp_ingest: Option<crate::udp_ingest::UdpIngest>,
+    emergencies: Option<Arc<crate::emergency::Store>>,
+    session_registry: Option<crate::relay::SessionRegistry>,
+    broadcaster: Option<crate::relay::Broadcaster>,
+    on_event: impl Fn(&[u8], &[u8]) + Send + Sync + 'static,
+    on_udp_event: impl Fn(&str, &[u8]) + Send + Sync + 'static,
+    on_peer_event: impl Fn(&[u8], &[u8]) + Send + Sync + 'static,
+) -> io::Result<()> {
     limits.validate()?;
     if points.is_some() && policy.is_none() {
         return Err(io::Error::other("shared points require device policy"));
@@ -298,6 +339,7 @@ pub fn serve_with_broadcaster(
             ingest.run(channel, policy, stop, monitor, on_udp_event);
         })
     });
+    let on_peer_event = Arc::new(on_peer_event);
     let outgoing_socket = Arc::new(std::sync::Mutex::new(None::<std::net::TcpStream>));
     let connector = federation.as_ref().and_then(|f| {
         f.connect.map(|address| {
@@ -311,6 +353,7 @@ pub fn serve_with_broadcaster(
             let monitor = monitor.clone();
             let official_v2 = f.official_v2;
             let peer = f.peer.clone();
+            let on_peer_event = on_peer_event.clone();
             thread::spawn(move || {
                 while !stop.load(Ordering::Acquire) {
                     if let Ok(socket) =
@@ -342,7 +385,13 @@ pub fn serve_with_broadcaster(
                         };
                         match connected {
                             Ok((stream, identity)) => {
-                                let _ = channel.receive_peer(stream, identity, &policy, &limits);
+                                let _ = channel.receive_peer(
+                                    stream,
+                                    identity,
+                                    &policy,
+                                    &limits,
+                                    |id, event| on_peer_event(id, event),
+                                );
                             }
                             Err(_) => monitor.update(|s| s.authentication_rejected += 1),
                         }
@@ -421,6 +470,7 @@ pub fn serve_with_broadcaster(
                     let policy = policy.clone();
                     let limits = limits.clone();
                     let on_event = on_event.clone();
+                    let on_peer_event = on_peer_event.clone();
                     let connection = monitor.connection();
                     let peer_monitor = monitor.clone();
                     let worker = thread::spawn(move || {
@@ -440,6 +490,7 @@ pub fn serve_with_broadcaster(
                                     id,
                                     policy.as_ref().unwrap(),
                                     &limits,
+                                    |peer_id, event| on_peer_event(peer_id, event),
                                 )
                             })
                         } else {

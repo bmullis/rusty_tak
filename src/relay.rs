@@ -462,6 +462,7 @@ impl Channel {
         identity: Vec<u8>,
         policy: &device::Store,
         limits: &Limits,
+        on_event: impl FnMut(&[u8], &[u8]),
     ) -> io::Result<()> {
         let mut audit = crate::audit::Session::new();
         audit.authenticated(&identity);
@@ -473,7 +474,7 @@ impl Channel {
                 audit.record("authorization", "unconfigured_peer");
                 self.1.update(|s| s.authorization_rejected += 1);
             })?;
-        self.authenticated(stream, identity, Some(policy), limits, audit, |_, _| {})
+        self.authenticated(stream, identity, Some(policy), limits, audit, on_event)
     }
 
     fn authenticated(
@@ -820,11 +821,18 @@ impl Channel {
                         eprintln!("Emergency alert persistence failed");
                     }
                 }
+                let sender_identity = {
+                    let members = self.0.lock().unwrap();
+                    let Some(sender) = members.peers.get(&id) else {
+                        break;
+                    };
+                    sender.identity.clone()
+                };
+                on_event(&sender_identity, &event);
                 let mut members = self.0.lock().unwrap();
                 let Some(sender) = members.peers.get(&id) else {
                     break;
                 };
-                on_event(&sender.identity, &event);
                 if heartbeat {
                     // Client keepalives are local only. Echoing them on both
                     // ends of a peer stream would create an unbounded loop.

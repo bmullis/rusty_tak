@@ -389,6 +389,7 @@ export const AdminHealth = Schema.Struct({
     history: AdminStoreHealth,
     videos: AdminStoreHealth,
     emergencies: AdminStoreHealth,
+    geofences: AdminStoreHealth,
     missions: AdminStoreHealth,
     packages: AdminStoreHealth,
     profiles: AdminStoreHealth,
@@ -617,6 +618,7 @@ export const emptyAdminHealth: AdminHealth = {
     history: emptyStoreHealth,
     videos: emptyStoreHealth,
     emergencies: emptyStoreHealth,
+    geofences: emptyStoreHealth,
     missions: emptyStoreHealth,
     packages: emptyStoreHealth,
     profiles: emptyStoreHealth,
@@ -1717,6 +1719,12 @@ function renderHealthSection<M>(
       label: "Emergencies",
       data: stores.emergencies,
       summary: (s) => `${s.activeCount ?? 0} active`
+    },
+    {
+      key: "geofences",
+      label: "Geofences",
+      data: stores.geofences,
+      summary: (s) => `${s.itemCount ?? 0} rules · ${s.activeCount ?? 0} breaches`
     },
     {
       key: "missions",

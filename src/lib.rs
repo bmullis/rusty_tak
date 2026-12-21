@@ -10,6 +10,7 @@ pub mod enrollment;
 pub mod federation;
 mod federation_proto;
 mod federation_v2;
+pub mod geofence;
 pub mod history;
 pub mod https;
 pub mod listener;

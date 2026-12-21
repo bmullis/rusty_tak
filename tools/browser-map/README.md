@@ -132,9 +132,22 @@ uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/check_w
   target/debug/rusty-tak --browser-channel chrome
 ```
 
+### Channel-scoped geofencing & alert rules (RT-43)
+
+- **Opt-in SQLite WAL geofence engine (`--geofence-store <PATH>`)**: Persists channel-scoped polygon rules (`enter` / `exit` / `both`, affiliation filter `all` / `friendly` / `hostile` / `neutral` / `unknown`, `3..=64` WGS84 vertices, `enabled`, optional `broadcastCot`) and bounded breach history (`MAX_GEOFENCE_RULES = 256`, `MAX_GEOFENCE_BREACHES = 2000`, `MAX_TRACKED_STATES = 10000`), evaluating incoming mTLS XML, TAK Protocol v1, and loopback UDP tracks with deterministic ray-casting and per-`(rule_id, uid)` transition tracking. See [docs/geofences.md](../../docs/geofences.md).
+- **Browser map Geofences tab & live breach banner**: Renders authorized geofence polygons and centroid labels on the map, supports interactive map polygon vertex placement (mutually exclusive with Ruler/Rings/Anchor/Drafts, `Esc` cancel), Enable/Disable toggles, inline-confirmed Delete, an accessible assertive breach banner (`role="alert"`, `aria-live="assertive"`) pushed over SSE with click-to-pan and one-click **Acknowledge**, Breach History, and a clean unconfigured fallback when `--geofence-store` is omitted.
+
+Run the geofencing Rust integration tests and Playwright Chrome E2E suite:
+
+```sh
+cargo test --locked --test geofences
+uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/check_geofences.py \
+  target/debug/rusty-tak --browser-channel chrome
+```
+
 ## Map workspace
 
-Use **Tracks**, **Watchlist**, **Shared points**, **Shared objects**, **Chat**, and **Video** to browse map items. Selecting a row or its map representation opens the same inspector. **Layers** shows the server’s configured basemap and Trails controls, and **Fit** frames visible map items. Times are formatted in the browser’s locale, with UTC available in the inspector.
+Use **Tracks**, **Watchlist**, **Geofences**, **Shared points**, **Shared objects**, **Chat**, and **Video** to browse map items. Selecting a row or its map representation opens the same inspector. **Layers** shows the server’s configured basemap and Trails controls, and **Fit** frames visible map items. Times are formatted in the browser’s locale, with UTC available in the inspector.
 
 ### TOC Tactical COP essentials (RT-36)
 
