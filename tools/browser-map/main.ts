@@ -2,47 +2,35 @@ import { Command, Component, Subscription, UiSchema } from "@effect/ui"
 import type { View } from "@effect/ui"
 import { BrowserHost, Html } from "@effect/ui/html"
 import { Effect, Layer, Schema, Stream } from "effect"
-import { LngLatBounds, Map as MapView, Marker, NavigationControl, ScaleControl, setWorkerUrl } from "maplibre-gl"
 import "maplibre-gl/dist/maplibre-gl.css"
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url"
 import "./tokens.css"
 import "./style.css"
 import {
-  AdminAuditPayload, AdminDraft, AdminSection, AdminSnapshot, AdminState, AuditFilter,
-  BatchEnrollmentResult, ChannelMode, CreatedEnrollmentSecret, GrantMode, TemplateChannelSpec,
-  defaultAuditFilter, deleteTemplate, deleteVideoFeed, downloadAuditExport, downloadBatchManifest,
-  downloadHistoryExport, downloadOnboardingPackage, fetchAdminSnapshot, fetchAuditLog,
-  initialAdminState, parseBatchEnrollmentLines, postBatchEnrollments, postBulkDeviceGrants,
-  postBulkDeviceStatus, postCreateChannel, postCreateEnrollment, postCreateTemplate,
-  postDeviceStatus, postDisableEnrollment, postDisconnectSession, postPruneHistory,
-  postRegisterDevice, postVideoActive, postVideoFeed, putChannelGrant, putMissionChannel,
-  renderAdminWorkspace
-} from "./admin"
-import type { ExpressionSpecification, GeoJSONSource } from "maplibre-gl"
+  AdminMessage, AdminState, adminEffectCommands, adminUpdate, downloadHistoryExport,
+  initialAdminState, renderAdminWorkspace
+} from "./admin.ts"
 import {
-  AFFILIATION_COLORS, AFFILIATION_LABELS, DOMAIN_LABELS, classifyCotAffiliation, classifyCotDomain,
-  describeCotSymbol, getCotSymbolRenderer, renderCotSymbol
-} from "./cot_symbol"
-import type { CotAffiliation, CotSymbolOptions } from "./cot_symbol"
+  AFFILIATION_LABELS, DOMAIN_LABELS, classifyCotAffiliation, classifyCotDomain, renderCotSymbol
+} from "./cot_symbol.ts"
+import type { CotAffiliation, CotSymbolOptions } from "./cot_symbol.ts"
 import {
-  buildRangeRingPolygon, destinationPoint, formatRangeRadius, formatZuluDtg, formatZuluTime,
-  latLonToMgrs, measurePolyline, parseRangeRadii
-} from "./mgrs"
-import { computePlaybackFrame } from "./playback"
-import type { HistoryPointRecord, PlaybackTrailFeature } from "./playback"
-import { formatConnectionStatus, sseBackoffDelayMs } from "./sse_state"
+  formatZuluDtg, formatZuluTime, latLonToMgrs, measurePolyline, parseRangeRadii
+} from "./mgrs.ts"
+import { computePlaybackFrame } from "./playback.ts"
+import type { HistoryPointRecord, PlaybackTrailFeature } from "./playback.ts"
+import { formatConnectionStatus, sseBackoffDelayMs } from "./sse_state.ts"
 import {
-  formatBattery, formatCourse, formatSpeed, hasMovingHeading, isLowBattery,
-  normalizeCourseDeg, parseAnchorCoords, projectWatchlist, renderHeadingIndicator
-} from "./telemetry"
+  formatBattery, formatCourse, formatSpeed, isLowBattery, parseAnchorCoords, projectWatchlist
+} from "./telemetry.ts"
 import {
-  GEOFENCE_MAX_VERTICES, GEOFENCE_MIN_VERTICES, buildGeofenceGeoJson, formatGeofenceAffiliation,
-  formatTransitionLabel, formatTriggerMode, polygonCentroid, unacknowledgedBreaches
-} from "./geofence"
-import { isSameOriginBrowserPlayable } from "./video_preview"
-
-type FeatureCollection = Extract<Parameters<GeoJSONSource["setData"]>[0], { type: "FeatureCollection" }>
-type Feature = FeatureCollection["features"][number]
+  GEOFENCE_MAX_VERTICES, GEOFENCE_MIN_VERTICES, formatGeofenceAffiliation,
+  formatTransitionLabel, formatTriggerMode, unacknowledgedBreaches
+} from "./geofence.ts"
+import { isSameOriginBrowserPlayable } from "./video_preview.ts"
+import {
+  MapViewport, emergencyOverlayKey as emergencyKey, isVectorBasemap
+} from "./map_viewport.ts"
 
 const Track = Schema.Struct({
   id: Schema.String, uid: Schema.String, label: Schema.String,
@@ -286,7 +274,6 @@ type Basemap = typeof Basemap.Type
 type SharedPoint = typeof SharedPoint.Type
 type Draft = typeof Draft.Type
 type Location = typeof Location.Type
-const mapPosition = ({ longitude, latitude }: Location): [number, number] => [longitude, latitude]
 const pointsPanel = (point: SharedPoint) => point.geometry ? "objects" : "points"
 const sharedItems = (sharing: typeof Sharing.Type | null | undefined) =>
   [...sharing?.points ?? [], ...sharing?.objects ?? []]
@@ -337,11 +324,6 @@ function relativeLabel(seconds: number, now: number) {
   if (magnitude < 86400) return relativeTime.format(Math.round(difference / 3600), "hour")
   return relativeTime.format(Math.round(difference / 86400), "day")
 }
-const markerName = (track: Track) => {
-  const describe = getCotSymbolRenderer().describe ?? describeCotSymbol
-  return `Select ${track.label} on map${track.current ? "" : ", no current report"}, ${describe(track.cotType ?? "")}`
-}
-
 function authorizedChannelList(channels: readonly string[] | undefined, list: readonly Track[]): string[] {
   const set = new Set<string>(channels ?? [])
   for (const track of list) {
@@ -404,243 +386,8 @@ const initial = { ...empty, status: "reconnecting" as const, transport: "sse" as
 const OFFLINE_AFTER_FAILURES = 3
 const POLL_FALLBACK_INTERVAL_MS = 1000
 
-setWorkerUrl(workerUrl)
-const map = new MapView({
-  container: "map", center: [0, 20], zoom: 1.5, maxZoom: 19,
-  renderWorldCopies: false,
-  style: {
-    version: 8,
-    sources: {},
-    layers: [
-      { id: "background", type: "background", paint: { "background-color": getComputedStyle(document.documentElement).getPropertyValue("--map-background").trim() } }
-    ]
-  }
-})
-map.addControl(new NavigationControl({ showCompass: true }), "top-right")
-map.addControl(new ScaleControl({ unit: "metric" }), "bottom-left")
-const markers = new globalThis.Map<string, Marker>()
-const pointMarkers = new globalThis.Map<string, Marker>()
-const emergencyMarkers = new globalThis.Map<string, Marker>()
-let draftMarker: Marker | null = null
-let draftDragging = false
-function pickLocation(latitude: number, longitude: number) {
-  window.dispatchEvent(new CustomEvent("map-picked", { detail: { latitude, longitude } }))
-}
-let geometryDraft: typeof Geometry.Type | null = null
-let placingPoint = false
-let rulerMode = false
-let rulerCoords: readonly Location[] = []
-let rulerData = ""
-let ringsPlacingMode = false
-let ringsCenterLoc: Location | null = null
-let ringsRadiiList: readonly number[] = DEFAULT_RING_RADII
-let ringsData = ""
-const ringLabelMarkers: Marker[] = []
-let tocAnchorPlacingMode = false
-let tocAnchorMarker: Marker | null = null
-let geofenceDraftActive = false
-let geofenceRulesOverlay: readonly GeofenceRule[] = []
-let geofenceBreachedRuleIds = new Set<number>()
-let geofenceDraftVertices: readonly GeofenceVertex[] | null = null
-let geofenceData = ""
-const geofenceLabelMarkers: Marker[] = []
-let trailsData = ""
 let rawLiveTrails: readonly PlaybackTrailFeature[] = []
 let rawPlaybackRecords: readonly HistoryPointRecord[] = []
-let selectedTrackId: string | null = null
-
-let pendingCursor: CursorPosition | null = null
-let cursorRaf = 0
-function scheduleCursorEvent(latitude: number, longitude: number, source: "cursor" | "center") {
-  pendingCursor = { latitude, longitude, source }
-  if (cursorRaf) return
-  cursorRaf = requestAnimationFrame(() => {
-    cursorRaf = 0
-    if (!pendingCursor) return
-    window.dispatchEvent(new CustomEvent("cursor-moved", { detail: pendingCursor }))
-    pendingCursor = null
-  })
-}
-
-map.on("mousemove", ({ lngLat }) => {
-  const wrapped = lngLat.wrap()
-  scheduleCursorEvent(wrapped.lat, wrapped.lng, "cursor")
-})
-map.on("moveend", () => {
-  const center = map.getCenter().wrap()
-  scheduleCursorEvent(center.lat, center.lng, "center")
-})
-map.on("click", ({ lngLat, point }) => {
-  if (!placingPoint && !geometryDraft && !rulerMode && !ringsPlacingMode && !tocAnchorPlacingMode && !geofenceDraftActive && map.getLayer("objects-edge")) {
-    const uid = map.queryRenderedFeatures(
-      [[point.x - 5, point.y - 5], [point.x + 5, point.y + 5]],
-      { layers: ["objects-edge", "objects-fill", "objects-vertex"] }
-    )[0]?.properties.uid
-    if (uid) {
-      window.dispatchEvent(new CustomEvent("map-selected", { detail: { panel: "objects", id: uid } }))
-      return
-    }
-  }
-  pickLocation(lngLat.lat, lngLat.lng)
-})
-map.getCanvas().addEventListener("keydown", (event) => {
-  if (event.key !== "Enter") return
-  const { lat, lng } = map.getCenter().wrap()
-  pickLocation(lat, lng)
-})
-
-function selectOnMap(button: HTMLButtonElement, selection: Selection) {
-  button.type = "button"
-  button.addEventListener("click", (event) => {
-    event.stopPropagation()
-    window.dispatchEvent(new CustomEvent("map-selected", { detail: selection }))
-  })
-}
-
-function makePointMarker(element: HTMLElement) {
-  element.className = "point-marker"
-  const pin = document.createElement("span")
-  pin.className = "point-pin"
-  const label = document.createElement("span")
-  label.className = "marker-label"
-  element.append(pin, label)
-  return element
-}
-
-function stylePointMarker(marker: Marker, point: { name: string; color?: number | undefined }, description: string) {
-  const element = marker.getElement()
-  element.dataset.spot = spotClass(point.color ?? SPOTS[0].color)
-  element.setAttribute("aria-label", description)
-  element.querySelector(".marker-label")!.textContent = point.name
-}
-
-function renderPoints(next: readonly SharedPoint[]) {
-  points = next
-  drawObjects()
-  for (const [uid, marker] of pointMarkers) {
-    if (!next.some((point) => point.uid === uid)) {
-      marker.remove()
-      pointMarkers.delete(uid)
-    }
-  }
-  for (const point of next) {
-    let marker = pointMarkers.get(point.uid)
-    if (!marker) {
-      const button = document.createElement("button")
-      selectOnMap(button, { panel: pointsPanel(point), id: point.uid })
-      marker = new Marker({ element: makePointMarker(button), anchor: point.geometry ? "center" : "bottom" })
-        .setLngLat([point.longitude, point.latitude]).addTo(map)
-      pointMarkers.set(point.uid, marker)
-    }
-    marker.setLngLat([point.longitude, point.latitude])
-    const label = point.geometry ? objectName(point.geometry.kind) : "Shared point"
-    stylePointMarker(marker, point, `${label} ${point.name} on ${point.channel}`)
-    if (point.geometry) marker.getElement().dataset.geometry = point.geometry.kind
-  }
-}
-
-function renderDraft(view: Draft | null) {
-  geometryDraft = view && view.kind !== "spot" ? view : null
-  drawObjects()
-  const draft = view?.kind === "spot" ? view : null
-  if (!draft) {
-    draftMarker?.remove()
-    draftMarker = null
-    draftDragging = false
-    return
-  }
-  if (!draftMarker) {
-    const element = makePointMarker(document.createElement("div"))
-    element.classList.add("draft")
-    element.setAttribute("role", "group")
-    element.tabIndex = 0
-    draftMarker = new Marker({ element, draggable: true, anchor: "bottom" })
-      .setLngLat([draft.longitude, draft.latitude]).addTo(map)
-    if (document.activeElement === map.getCanvas()) element.focus()
-    document.querySelector(".rail-content")?.scrollTo({ top: 0 })
-    const marker = draftMarker
-    function moveDraft(latitude: number, longitude: number) {
-      window.dispatchEvent(new CustomEvent("draft-moved", { detail: { latitude, longitude } }))
-    }
-    marker.on("dragstart", () => { draftDragging = true })
-    marker.on("dragend", () => {
-      draftDragging = false
-      const { lat, lng } = marker.getLngLat().wrap()
-      moveDraft(lat, lng)
-    })
-    element.addEventListener("keydown", (event) => {
-      const offsets = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -8], ArrowDown: [0, 8] } as const
-      if (!Object.hasOwn(offsets, event.key)) return
-      event.preventDefault()
-      event.stopPropagation()
-      const [dx, dy] = offsets[event.key as keyof typeof offsets]
-      const { x, y } = map.project(marker.getLngLat())
-      const { lat, lng } = map.unproject([x + dx, y + dy]).wrap()
-      moveDraft(lat, lng)
-    })
-  }
-  if (!draftDragging) draftMarker.setLngLat([draft.longitude, draft.latitude])
-  stylePointMarker(draftMarker, draft, `Draft point ${draft.name}. Drag or use the arrow keys to adjust.`)
-}
-let tracks: readonly Track[] = []
-let points: readonly SharedPoint[] = []
-let activeEmergencies: readonly Emergency[] = []
-let imagery = true
-let loaded = false
-let requestedTiles: string | null = null
-let appliedTiles: string | null = null
-let requestedBasemap: Basemap | null = null
-let appliedBasemap: string | null = null
-let fitted = false
-let selectedObject: string | null = null
-let geometryData = ""
-
-function drawObjects() {
-  if (!loaded) return
-  const features: Feature[] = []
-  function add(geometry: typeof Geometry.Type, uid: string, draft: boolean) {
-    const coordinates = geometry.vertices.map(mapPosition)
-    const properties = { uid, draft, kind: geometry.kind, selected: uid === selectedObject }
-    if (geometry.kind === "polygon" && coordinates.length >= 3) {
-      features.push({ type: "Feature", properties, geometry: {
-        type: "Polygon", coordinates: [[...coordinates, coordinates[0]]]
-      } })
-    } else if (coordinates.length >= 2) {
-      features.push({ type: "Feature", properties, geometry: { type: "LineString", coordinates } })
-    }
-    if (draft || geometry.kind === "route") {
-      for (const coordinate of coordinates) {
-        features.push({ type: "Feature", properties, geometry: { type: "Point", coordinates: coordinate } })
-      }
-    }
-  }
-  for (const point of points) {
-    if (point.geometry) add(point.geometry, point.uid, false)
-  }
-  if (geometryDraft) add(geometryDraft, "", true)
-  const data: FeatureCollection = { type: "FeatureCollection", features }
-  const key = JSON.stringify(data)
-  if (key === geometryData) return
-  geometryData = key
-  map.getSource<GeoJSONSource>("map-objects")?.setData(data)
-}
-
-function setTrailsFeatures(features: readonly PlaybackTrailFeature[]) {
-  document.getElementById("map")?.setAttribute("data-trails-count", String(features.length))
-  if (!loaded) return
-  const data: FeatureCollection = {
-    type: "FeatureCollection",
-    features: features.map((f) => ({
-      type: "Feature",
-      properties: f.properties,
-      geometry: f.geometry
-    }))
-  }
-  const key = JSON.stringify(data)
-  if (key === trailsData) return
-  trailsData = key
-  map.getSource<GeoJSONSource>("map-trails")?.setData(data)
-}
 
 function filterLiveTrails(
   list: readonly PlaybackTrailFeature[],
@@ -669,518 +416,29 @@ function filterLiveTrails(
   })
 }
 
-function drawRings() {
-  for (const marker of ringLabelMarkers) marker.remove()
-  ringLabelMarkers.length = 0
-  const count = ringsCenterLoc ? ringsRadiiList.length : 0
-  document.getElementById("map")?.setAttribute("data-rings-count", String(count))
-  if (!loaded) return
-  const features: Feature[] = []
-  if (ringsCenterLoc && ringsRadiiList.length > 0) {
-    features.push({
-      type: "Feature",
-      properties: { role: "center" },
-      geometry: { type: "Point", coordinates: [ringsCenterLoc.longitude, ringsCenterLoc.latitude] }
-    })
-    for (const radius of ringsRadiiList) {
-      const ring = buildRangeRingPolygon(ringsCenterLoc.latitude, ringsCenterLoc.longitude, radius, 72)
-      if (ring.length >= 4) {
-        features.push({
-          type: "Feature",
-          properties: { role: "ring", radius, label: formatRangeRadius(radius) },
-          geometry: { type: "Polygon", coordinates: [ring] }
-        })
-        const north = destinationPoint(ringsCenterLoc.latitude, ringsCenterLoc.longitude, radius, 0)
-        const el = document.createElement("span")
-        el.className = "range-ring-label"
-        el.setAttribute("aria-hidden", "true")
-        el.textContent = formatRangeRadius(radius)
-        const labelMarker = new Marker({ element: el, anchor: "bottom" })
-          .setLngLat([north.longitude, north.latitude])
-          .addTo(map)
-        ringLabelMarkers.push(labelMarker)
-      }
-    }
+const viewport = new MapViewport()
+viewport.mount("map", workerUrl)
+const unsubscribeViewport = viewport.subscribe({
+  onPickedLocation: (detail) => {
+    window.dispatchEvent(new CustomEvent("map-picked", { detail }))
+  },
+  onSelected: (detail) => {
+    window.dispatchEvent(new CustomEvent("map-selected", { detail }))
+  },
+  onDraftMoved: (detail) => {
+    window.dispatchEvent(new CustomEvent("draft-moved", { detail }))
+  },
+  onCursorMoved: (detail) => {
+    window.dispatchEvent(new CustomEvent("cursor-moved", { detail }))
+  },
+  onEmergencyFocused: (detail) => {
+    window.dispatchEvent(new CustomEvent("emergency-focused", { detail }))
   }
-  const data: FeatureCollection = { type: "FeatureCollection", features }
-  const key = JSON.stringify(data)
-  if (key === ringsData) return
-  ringsData = key
-  map.getSource<GeoJSONSource>("map-rings")?.setData(data)
-}
-
-function installTrailAndRingLayers() {
-  const tokens = getComputedStyle(document.documentElement)
-  const colorToken = (name: string) => tokens.getPropertyValue(name).trim()
-  map.addSource("map-trails", { type: "geojson", data: { type: "FeatureCollection", features: [] } })
-  map.addLayer({
-    id: "trails-line",
-    type: "line",
-    source: "map-trails",
-    layout: { "line-cap": "round", "line-join": "round" },
-    paint: {
-      "line-color": [
-        "match",
-        ["get", "affiliation"],
-        "friendly", colorToken("--aff-friendly") || "#4ea1ff",
-        "hostile", colorToken("--aff-hostile") || "#f87171",
-        "neutral", colorToken("--aff-neutral") || "#4ade80",
-        "unknown", colorToken("--aff-unknown") || "#facc15",
-        colorToken("--aff-other") || "#a1a1aa"
-      ],
-      "line-width": 2.5,
-      "line-opacity": 0.78
-    }
-  })
-
-  map.addSource("map-rings", { type: "geojson", data: { type: "FeatureCollection", features: [] } })
-  const ringColor = colorToken("--range-ring-line") || "#62dbea"
-  map.addLayer({
-    id: "rings-fill",
-    type: "fill",
-    source: "map-rings",
-    filter: ["==", ["geometry-type"], "Polygon"],
-    paint: {
-      "fill-color": ringColor,
-      "fill-opacity": 0.05
-    }
-  })
-  map.addLayer({
-    id: "rings-line",
-    type: "line",
-    source: "map-rings",
-    filter: ["==", ["geometry-type"], "Polygon"],
-    paint: {
-      "line-color": ringColor,
-      "line-width": 1.75,
-      "line-dasharray": [5, 3],
-      "line-opacity": 0.9
-    }
-  })
-  map.addLayer({
-    id: "rings-center",
-    type: "circle",
-    source: "map-rings",
-    filter: ["==", ["geometry-type"], "Point"],
-    paint: {
-      "circle-color": ringColor,
-      "circle-radius": 4.5,
-      "circle-stroke-color": colorToken("--surface-base") || "#101012",
-      "circle-stroke-width": 2
-    }
-  })
-}
-
-function drawRuler() {
-  if (!loaded) return
-  const features: Feature[] = []
-  const coordinates = rulerCoords.map(mapPosition)
-  if (coordinates.length >= 2) {
-    features.push({
-      type: "Feature",
-      properties: { role: "line" },
-      geometry: { type: "LineString", coordinates }
-    })
-  }
-  for (let i = 0; i < coordinates.length; i += 1) {
-    features.push({
-      type: "Feature",
-      properties: { index: i },
-      geometry: { type: "Point", coordinates: coordinates[i] }
-    })
-  }
-  const data: FeatureCollection = { type: "FeatureCollection", features }
-  const key = JSON.stringify(data)
-  if (key === rulerData) return
-  rulerData = key
-  map.getSource<GeoJSONSource>("map-ruler")?.setData(data)
-}
-
-function drawGeofences() {
-  for (const marker of geofenceLabelMarkers) marker.remove()
-  geofenceLabelMarkers.length = 0
-  document.getElementById("map")?.setAttribute("data-geofences-count", String(geofenceRulesOverlay.length))
-  if (!loaded) return
-  const fc = buildGeofenceGeoJson(geofenceRulesOverlay, geofenceBreachedRuleIds, geofenceDraftVertices)
-  const data: FeatureCollection = {
-    type: "FeatureCollection",
-    features: fc.features as unknown as Feature[]
-  }
-  const key = JSON.stringify(data)
-  if (key !== geofenceData) {
-    geofenceData = key
-    map.getSource<GeoJSONSource>("map-geofences")?.setData(data)
-  }
-  for (const rule of geofenceRulesOverlay) {
-    const center = polygonCentroid(rule.vertices)
-    if (!center) continue
-    const el = document.createElement("span")
-    el.className = "geofence-label"
-    if (!rule.enabled) el.classList.add("is-disabled")
-    if (geofenceBreachedRuleIds.has(rule.id)) el.classList.add("is-breached")
-    el.setAttribute("aria-hidden", "true")
-    el.textContent = `${rule.name} · ${rule.channel}`
-    const marker = new Marker({ element: el, anchor: "center" })
-      .setLngLat([center.longitude, center.latitude])
-      .addTo(map)
-    geofenceLabelMarkers.push(marker)
-  }
-}
-
-function installGeofenceLayers() {
-  const tokens = getComputedStyle(document.documentElement)
-  const colorToken = (name: string, fallback: string) => tokens.getPropertyValue(name).trim() || fallback
-  const lineColor = colorToken("--geofence-line", "#e4c18b")
-  const disabledColor = colorToken("--geofence-disabled", "#686873")
-  const breachColor = colorToken("--geofence-breach", "#f87171")
-  const draftColor = colorToken("--geofence-draft", "#ffd285")
-  const vertexOutline = colorToken("--surface-base", "#101012")
-  map.addSource("map-geofences", { type: "geojson", data: { type: "FeatureCollection", features: [] } })
-  const strokeExpr: ExpressionSpecification = [
-    "case",
-    ["boolean", ["get", "draft"], false], draftColor,
-    ["boolean", ["get", "breached"], false], breachColor,
-    ["!", ["boolean", ["get", "enabled"], true]], disabledColor,
-    lineColor
-  ]
-  map.addLayer({
-    id: "geofences-fill",
-    type: "fill",
-    source: "map-geofences",
-    filter: ["==", ["geometry-type"], "Polygon"],
-    paint: {
-      "fill-color": strokeExpr,
-      "fill-opacity": [
-        "case",
-        ["boolean", ["get", "draft"], false], 0.16,
-        ["boolean", ["get", "breached"], false], 0.2,
-        ["!", ["boolean", ["get", "enabled"], true]], 0.05,
-        0.12
-      ]
-    }
-  })
-  map.addLayer({
-    id: "geofences-line",
-    type: "line",
-    source: "map-geofences",
-    filter: ["any", ["==", ["geometry-type"], "Polygon"], ["==", ["geometry-type"], "LineString"]],
-    paint: {
-      "line-color": strokeExpr,
-      "line-width": ["case", ["boolean", ["get", "breached"], false], 2.5, 2],
-      "line-dasharray": [4, 2]
-    }
-  })
-  map.addLayer({
-    id: "geofences-vertex",
-    type: "circle",
-    source: "map-geofences",
-    filter: ["==", ["geometry-type"], "Point"],
-    paint: {
-      "circle-color": draftColor,
-      "circle-radius": 5,
-      "circle-stroke-color": vertexOutline,
-      "circle-stroke-width": 2
-    }
-  })
-  drawGeofences()
-}
-
-function installRulerLayers() {
-  const tokens = getComputedStyle(document.documentElement)
-  const colorToken = (name: string) => tokens.getPropertyValue(name).trim()
-  map.addSource("map-ruler", { type: "geojson", data: { type: "FeatureCollection", features: [] } })
-  map.addLayer({
-    id: "ruler-line",
-    type: "line",
-    source: "map-ruler",
-    filter: ["==", ["geometry-type"], "LineString"],
-    paint: {
-      "line-color": colorToken("--ruler-line") || "#ffd285",
-      "line-width": 2.5,
-      "line-dasharray": [3, 2]
-    }
-  })
-  map.addLayer({
-    id: "ruler-vertex",
-    type: "circle",
-    source: "map-ruler",
-    filter: ["==", ["geometry-type"], "Point"],
-    paint: {
-      "circle-color": colorToken("--ruler-line") || "#ffd285",
-      "circle-radius": 5,
-      "circle-stroke-color": colorToken("--surface-base") || "#101012",
-      "circle-stroke-width": 2
-    }
-  })
-  drawRuler()
-}
-
-function installObjectLayers() {
-  installTrailAndRingLayers()
-  const tokens = getComputedStyle(document.documentElement)
-  const colorToken = (name: string) => tokens.getPropertyValue(name).trim()
-  map.addSource("map-objects", { type: "geojson", data: { type: "FeatureCollection", features: [] } })
-  const color: ExpressionSpecification = ["case",
-    ["boolean", ["get", "draft"], false], colorToken("--geometry-draft"),
-    ["==", ["get", "kind"], "route"], colorToken("--geometry-route"),
-    colorToken("--geometry-polygon")]
-  map.addLayer({ id: "objects-fill", type: "fill", source: "map-objects",
-    filter: ["==", ["geometry-type"], "Polygon"],
-    paint: { "fill-color": [...color], "fill-opacity": 0.22 } })
-  map.addLayer({ id: "objects-edge", type: "line", source: "map-objects",
-    paint: { "line-color": [...color], "line-width": ["case", ["boolean", ["get", "selected"], false], 5, 3] } })
-  map.addLayer({ id: "objects-vertex", type: "circle", source: "map-objects",
-    filter: ["==", ["geometry-type"], "Point"],
-    paint: { "circle-color": [...color], "circle-radius": 5, "circle-stroke-color": colorToken("--geometry-vertex-outline"), "circle-stroke-width": 2 } })
-  drawObjects()
-  drawRings()
-  installGeofenceLayers()
-  installRulerLayers()
-}
-let framedBasemap = false
-
-function fitTracks() {
-  const draft = draftMarker?.getLngLat()
-  if (!tracks.length && !points.length && !activeEmergencies.length && !draft && !geometryDraft?.vertices.length) return
-  const bounds = new LngLatBounds()
-  if (draft) bounds.extend(draft)
-  for (const track of tracks) bounds.extend([track.longitude, track.latitude])
-  for (const emergency of activeEmergencies) bounds.extend([emergency.longitude, emergency.latitude])
-  for (const point of points) {
-    for (const location of point.geometry?.vertices ?? [point]) bounds.extend(mapPosition(location))
-  }
-  for (const vertex of geometryDraft?.vertices ?? []) bounds.extend(mapPosition(vertex))
-  map.fitBounds(bounds, { padding: { top: 70, right: 48, bottom: 44, left: 48 }, maxZoom: 14, duration: 400 })
-}
-
-function syncTrackSymbol(button: HTMLElement, track: Track, selected: boolean) {
-  const cotType = track.cotType ?? ""
-  const stale = !track.current
-  const symbolKey = `${cotType}|${stale}|${selected}`
-  if (button.dataset.symbolKey === symbolKey) return
-  button.dataset.symbolKey = symbolKey
-  button.dataset.affiliation = classifyCotAffiliation(cotType)
-  button.dataset.domain = classifyCotDomain(cotType)
-  const host = button.querySelector(".marker-symbol")
-  if (host) {
-    host.replaceChildren(renderCotSymbol(cotType, { size: 28, stale, selected, decorative: true }))
-  }
-}
-
-function syncTrackHeading(button: HTMLElement, track: Track) {
-  const moving = hasMovingHeading(track.speedMps, track.courseDeg)
-  const course = moving ? normalizeCourseDeg(track.courseDeg) : null
-  const affiliation = classifyCotAffiliation(track.cotType ?? "")
-  const stale = !track.current
-  const headingKey = course !== null ? `${Math.round(course * 10) / 10}|${affiliation}|${stale}` : ""
-  if (button.dataset.headingKey === headingKey) return
-  button.dataset.headingKey = headingKey
-  button.querySelector(".marker-heading")?.remove()
-  if (course !== null) {
-    const holder = document.createElement("span")
-    holder.className = "marker-heading"
-    holder.setAttribute("aria-hidden", "true")
-    holder.appendChild(renderHeadingIndicator(course, {
-      color: AFFILIATION_COLORS[affiliation],
-      stale
-    }))
-    button.prepend(holder)
-    button.classList.add("has-heading")
-    button.dataset.courseDeg = String(Math.round(course) % 360)
-  } else {
-    button.classList.remove("has-heading")
-    delete button.dataset.courseDeg
-  }
-}
-
-function makeTocAnchorElement(anchor: TocAnchorState): HTMLElement {
-  const SVG_NS = "http://www.w3.org/2000/svg"
-  const root = document.createElement("div")
-  root.className = "toc-anchor-marker"
-  root.setAttribute("role", "img")
-  root.setAttribute("aria-label", `TOC Anchor ${anchor.label}`)
-
-  const svg = document.createElementNS(SVG_NS, "svg")
-  svg.setAttribute("viewBox", "0 0 32 32")
-  svg.setAttribute("width", "28")
-  svg.setAttribute("height", "28")
-  svg.setAttribute("aria-hidden", "true")
-  svg.setAttribute("class", "toc-anchor-svg")
-
-  const diamond = document.createElementNS(SVG_NS, "polygon")
-  diamond.setAttribute("points", "16,3 29,16 16,29 3,16")
-  diamond.setAttribute("fill", "#101012")
-  diamond.setAttribute("fill-opacity", "0.9")
-  diamond.setAttribute("stroke", "#c69880")
-  diamond.setAttribute("stroke-width", "2.2")
-  svg.appendChild(diamond)
-
-  const hLine = document.createElementNS(SVG_NS, "line")
-  hLine.setAttribute("x1", "9")
-  hLine.setAttribute("y1", "16")
-  hLine.setAttribute("x2", "23")
-  hLine.setAttribute("y2", "16")
-  hLine.setAttribute("stroke", "#c69880")
-  hLine.setAttribute("stroke-width", "1.6")
-  svg.appendChild(hLine)
-
-  const vLine = document.createElementNS(SVG_NS, "line")
-  vLine.setAttribute("x1", "16")
-  vLine.setAttribute("y1", "9")
-  vLine.setAttribute("x2", "16")
-  vLine.setAttribute("y2", "23")
-  vLine.setAttribute("stroke", "#c69880")
-  vLine.setAttribute("stroke-width", "1.6")
-  svg.appendChild(vLine)
-
-  const core = document.createElementNS(SVG_NS, "rect")
-  core.setAttribute("x", "14")
-  core.setAttribute("y", "14")
-  core.setAttribute("width", "4")
-  core.setAttribute("height", "4")
-  core.setAttribute("fill", "#dedee4")
-  svg.appendChild(core)
-
-  const label = document.createElement("span")
-  label.className = "marker-label toc-anchor-label"
-  label.textContent = anchor.label === "TOC Anchor" ? "TOC" : `TOC · ${anchor.label}`
-
-  root.append(svg, label)
-  return root
-}
-
-function renderTocAnchor(anchor: TocAnchorState | null) {
-  const mapEl = document.getElementById("map")
-  if (!anchor) {
-    tocAnchorMarker?.remove()
-    tocAnchorMarker = null
-    mapEl?.removeAttribute("data-toc-anchor")
-    return
-  }
-  mapEl?.setAttribute("data-toc-anchor", "true")
-  if (!tocAnchorMarker) {
-    tocAnchorMarker = new Marker({ element: makeTocAnchorElement(anchor), anchor: "center" })
-      .setLngLat([anchor.longitude, anchor.latitude])
-      .addTo(map)
-  } else {
-    tocAnchorMarker.setLngLat([anchor.longitude, anchor.latitude])
-    const el = tocAnchorMarker.getElement()
-    el.setAttribute("aria-label", `TOC Anchor ${anchor.label}`)
-    const label = el.querySelector(".toc-anchor-label")
-    if (label) label.textContent = anchor.label === "TOC Anchor" ? "TOC" : `TOC · ${anchor.label}`
-  }
-}
-
-function setSelected(selection: Selection | null) {
-  selectedTrackId = selection?.panel === "tracks" ? selection.id : null
-  for (const [id, marker] of markers) {
-    const isSelected = selectedTrackId === id
-    const el = marker.getElement()
-    el.setAttribute("aria-pressed", String(isSelected))
-    const track = tracks.find((t) => t.id === id)
-    if (track) syncTrackSymbol(el, track, isSelected)
-  }
-  for (const [id, marker] of pointMarkers) {
-    marker.getElement().setAttribute("aria-pressed", String(selection?.panel !== "tracks" && selection?.id === id))
-  }
-  selectedObject = selection?.panel === "objects" ? selection.id : null
-  drawObjects()
-}
-
-function renderTracks(next: readonly Track[]) {
-  tracks = next
-  for (const [id, marker] of markers) {
-    if (!next.some((track) => track.id === id)) {
-      marker.remove()
-      markers.delete(id)
-    }
-  }
-  for (const track of next) {
-    let marker = markers.get(track.id)
-    const isSelected = selectedTrackId === track.id
-    if (!marker) {
-      const button = document.createElement("button")
-      button.className = "track-marker"
-      button.setAttribute("aria-label", markerName(track))
-      selectOnMap(button, { panel: "tracks", id: track.id })
-      const symbolHost = document.createElement("span")
-      symbolHost.className = "marker-symbol"
-      symbolHost.setAttribute("aria-hidden", "true")
-      const label = document.createElement("span")
-      label.className = "marker-label"
-      label.textContent = track.label
-      button.append(symbolHost, label)
-      syncTrackSymbol(button, track, isSelected)
-      syncTrackHeading(button, track)
-      marker = new Marker({ element: button, anchor: "center" }).setLngLat([track.longitude, track.latitude]).addTo(map)
-      markers.set(track.id, marker)
-    } else {
-      marker.setLngLat([track.longitude, track.latitude])
-      const el = marker.getElement()
-      el.setAttribute("aria-label", markerName(track))
-      const label = el.querySelector(".marker-label")
-      if (label) label.textContent = track.label
-      syncTrackSymbol(el, track, isSelected)
-      syncTrackHeading(el, track)
-    }
-    marker.getElement().classList.toggle("aged", !track.current)
-  }
-  if (!tracks.length && !points.length && !activeEmergencies.length) fitted = false
-  if ((tracks.length || points.length || activeEmergencies.length) && !fitted) {
-    fitted = true
-    fitTracks()
-  }
-}
-
-function emergencyKey(emergency: Emergency) {
-  return `${emergency.channel}:${emergency.uid}`
-}
-
-function renderEmergencies(next: readonly Emergency[]) {
-  activeEmergencies = next
-  const keys = new Set(next.map(emergencyKey))
-  for (const [key, marker] of emergencyMarkers) {
-    if (!keys.has(key)) {
-      marker.remove()
-      emergencyMarkers.delete(key)
-    }
-  }
-  for (const emergency of next) {
-    const key = emergencyKey(emergency)
-    let marker = emergencyMarkers.get(key)
-    const description = `Focus emergency ${emergency.emergencyType} from ${emergency.callsign} on ${emergency.channel}`
-    if (!marker) {
-      const button = document.createElement("button")
-      button.type = "button"
-      button.className = "emergency-marker"
-      button.setAttribute("aria-label", description)
-      const dot = document.createElement("span")
-      dot.className = "emergency-dot"
-      dot.setAttribute("aria-hidden", "true")
-      dot.textContent = "!"
-      const label = document.createElement("span")
-      label.className = "marker-label"
-      label.textContent = `${emergency.callsign} · ${emergency.emergencyType}`
-      button.append(dot, label)
-      const created = new Marker({ element: button, anchor: "center" })
-        .setLngLat([emergency.longitude, emergency.latitude]).addTo(map)
-      button.addEventListener("click", (event) => {
-        event.stopPropagation()
-        const { lat, lng } = created.getLngLat()
-        window.dispatchEvent(new CustomEvent("emergency-focused", {
-          detail: { key, latitude: lat, longitude: lng }
-        }))
-      })
-      emergencyMarkers.set(key, created)
-    } else {
-      marker.setLngLat([emergency.longitude, emergency.latitude])
-      const element = marker.getElement()
-      element.setAttribute("aria-label", description)
-      const label = element.querySelector(".marker-label")
-      if (label) label.textContent = `${emergency.callsign} · ${emergency.emergencyType}`
-    }
-  }
-}
+})
+window.addEventListener("beforeunload", () => {
+  unsubscribeViewport()
+  viewport.unmount()
+})
 
 const Draw = Command.make("map/Draw", {
   args: {
@@ -1190,168 +448,68 @@ const Draw = Command.make("map/Draw", {
   },
   mode: "switch"
 }, (value) => Effect.sync(() => {
-  requestedTiles = value.tiles
-  requestedBasemap = value.basemap
-  updateImagery()
-  renderPoints(value.points)
-  renderEmergencies(value.emergencies)
-  renderTracks(value.tracks)
-  setSelected(value.selection)
+  viewport.sync({
+    tiles: value.tiles,
+    basemap: value.basemap,
+    points: value.points,
+    emergencies: value.emergencies,
+    tracks: value.tracks,
+    selection: value.selection
+  })
   return Component.noop
 }))
 const FocusEmergency = Command.make("map/FocusEmergency", { args: Location.fields },
   ({ latitude, longitude }) => Effect.sync(() => {
-    map.easeTo({ center: [longitude, latitude], zoom: Math.max(map.getZoom(), 14), duration: 340 })
+    viewport.focusLocation(latitude, longitude, 14)
     return Component.noop
   }))
 const PreviewPoint = Command.make("map/PreviewPoint", { args: { draft: Schema.NullOr(Draft), placing: Schema.optional(Schema.Boolean) } },
   ({ draft, placing }) => Effect.sync(() => {
-    placingPoint = placing ?? false
-    renderDraft(draft)
+    viewport.sync({ draft, placingPoint: placing ?? false })
     return Component.noop
   }))
 const FocusCanvas = Command.make("map/FocusCanvas", { args: {} },
-  () => Effect.sync(() => { map.getCanvas().focus(); return Component.noop }))
+  () => Effect.sync(() => { viewport.focusCanvas(); return Component.noop }))
 const Focus = Command.make("map/Focus", { args: { selection: Schema.NullOr(Selection) } },
   ({ selection }) => Effect.sync(() => {
-    setSelected(selection)
-    const marker = selection?.panel === "tracks" ? markers.get(selection.id) : selection && pointMarkers.get(selection.id)
-    const vertices = selection?.panel === "objects"
-      ? points.find(({ uid }) => uid === selection.id)?.geometry?.vertices : undefined
-    if (vertices && vertices.length > 1) {
-      const bounds = new LngLatBounds()
-      for (const vertex of vertices) bounds.extend(mapPosition(vertex))
-      map.fitBounds(bounds, { padding: 70, maxZoom: 15, duration: 340 })
-    } else if (marker) {
-      map.easeTo({ center: marker.getLngLat(), duration: 340,
-        ...(selection?.panel === "objects" ? { zoom: Math.max(map.getZoom(), 12) } : {}) })
-    }
-    document.querySelector(".rail-content")?.scrollTo({ top: 0 })
+    viewport.focusSelection(selection)
     return Component.noop
   }))
 const Fit = Command.make("map/Fit", { args: {} },
-  () => Effect.sync(() => { fitTracks(); return Component.noop }))
-function isVectorBasemap(basemap: Basemap | null | undefined): boolean {
-  return basemap?.tileType === "vector" || basemap?.format === "pbf"
-}
-function clampMercatorLat(lat: number): number {
-  return Math.max(-85.051129, Math.min(85.051129, lat))
-}
-function updateBasemap() {
-  const key = requestedBasemap && JSON.stringify(requestedBasemap)
-  if (appliedBasemap === key) return
-  if (map.getLayer("basemap")) map.removeLayer("basemap")
-  if (map.getSource("basemap")) map.removeSource("basemap")
-  if (requestedBasemap) {
-    const [rawWest, rawSouth, rawEast, rawNorth] = requestedBasemap.bounds
-    const west = Math.max(-180, Math.min(180, rawWest))
-    const east = Math.max(-180, Math.min(180, rawEast))
-    const south = clampMercatorLat(rawSouth)
-    const north = clampMercatorLat(rawNorth)
-    if (!isVectorBasemap(requestedBasemap)) {
-      map.addSource("basemap", {
-        type: "raster", tileSize: 256,
-        // Same-origin path; new URL() would percent-encode the {z}/{x}/{y} placeholders.
-        tiles: [location.origin + requestedBasemap.tiles],
-        bounds: [west, south, east, north],
-        minzoom: requestedBasemap.minzoom, maxzoom: requestedBasemap.maxzoom,
-        attribution: requestedBasemap.attribution
-      })
-      map.addLayer({ id: "basemap", type: "raster", source: "basemap" },
-        map.getLayer("trails-line") ? "trails-line" : map.getLayer("objects-fill") ? "objects-fill" : undefined)
-    }
-    if (!framedBasemap && !tracks.length) {
-      framedBasemap = true
-      const center = requestedBasemap.center
-      if (center && center.length === 3 && center.every(Number.isFinite)) {
-        const clampedZoom = Math.min(Math.max(center[2], requestedBasemap.minzoom), requestedBasemap.maxzoom)
-        map.jumpTo({ center: [center[0], clampMercatorLat(center[1])], zoom: clampedZoom })
-      } else {
-        map.fitBounds([[west, south], [east, north]], { padding: 48, duration: 0 })
-      }
-    }
-  }
-  appliedBasemap = key
-}
-function updateImagery() {
-  if (!loaded) return
-  updateBasemap()
-  if (map.getLayer("basemap")) {
-    map.setLayoutProperty("basemap", "visibility", imagery ? "visible" : "none")
-  }
-  if (appliedTiles !== requestedTiles) {
-    if (appliedTiles) {
-      map.removeLayer("imagery")
-      map.removeSource("imagery")
-    }
-    if (requestedTiles) {
-      map.addSource("imagery", {
-        type: "raster", tileSize: 256, maxzoom: 17,
-        tiles: [requestedTiles], attribution: "Server-configured imagery"
-      })
-      map.addLayer({ id: "imagery", type: "raster", source: "imagery" },
-        map.getLayer("trails-line") ? "trails-line" : map.getLayer("objects-fill") ? "objects-fill" : undefined)
-    }
-    appliedTiles = requestedTiles
-  }
-  if (appliedTiles) map.setLayoutProperty("imagery", "visibility", imagery ? "visible" : "none")
-}
-map.on("load", () => { loaded = true; updateImagery(); installObjectLayers() })
+  () => Effect.sync(() => { viewport.fitAll(); return Component.noop }))
 const LayerStyle = Command.make("map/Imagery", { args: { enabled: Schema.Boolean } },
   ({ enabled }) => Effect.sync(() => {
-    imagery = enabled
-    updateImagery()
+    viewport.sync({ imagery: enabled })
     return Component.noop
   }))
 const SetMapVisibility = Command.make("workspace/SetMapVisibility", { args: { hidden: Schema.Boolean } },
   ({ hidden }) => Effect.sync(() => {
-    const container = document.getElementById("map")
-    if (container) {
-      container.setAttribute("aria-hidden", String(hidden))
-      if (hidden) container.setAttribute("inert", "")
-      else container.removeAttribute("inert")
-    }
-    if (!hidden) {
-      requestAnimationFrame(() => map.resize())
-    }
+    viewport.setHidden(hidden)
     return Component.noop
   }))
-
 const SetBigBoard = Command.make("workspace/SetBigBoard", { args: { enabled: Schema.Boolean } },
   ({ enabled }) => Effect.sync(() => {
-    const workspace = document.querySelector(".workspace")
-    workspace?.classList.toggle("big-board", enabled)
-    requestAnimationFrame(() => map.resize())
+    viewport.setBigBoard(enabled)
     return Component.noop
   }))
-
 const DrawRuler = Command.make("map/DrawRuler", {
   args: { points: Schema.Array(Location), active: Schema.Boolean }
 }, ({ points: nextPoints, active }) => Effect.sync(() => {
-  rulerMode = active
-  rulerCoords = nextPoints
-  drawRuler()
+  viewport.sync({ ruler: { points: nextPoints, active } })
   return Component.noop
 }))
-
 const DrawRings = Command.make("map/DrawRings", {
   args: { center: Schema.NullOr(Location), radii: Schema.Array(Schema.Number), placing: Schema.Boolean }
 }, ({ center, radii, placing }) => Effect.sync(() => {
-  ringsPlacingMode = placing
-  ringsCenterLoc = center
-  ringsRadiiList = radii
-  drawRings()
+  viewport.sync({ rings: { center, radii, placing } })
   return Component.noop
 }))
-
 const DrawTocAnchor = Command.make("map/DrawTocAnchor", {
   args: { anchor: Schema.NullOr(TocAnchorSchema), placing: Schema.Boolean }
 }, ({ anchor, placing }) => Effect.sync(() => {
-  tocAnchorPlacingMode = placing
-  renderTocAnchor(anchor)
+  viewport.sync({ tocAnchor: { anchor, placing } })
   return Component.noop
 }))
-
 const DrawGeofences = Command.make("map/DrawGeofences", {
   args: {
     rules: Schema.Array(GeofenceRule),
@@ -1359,24 +517,15 @@ const DrawGeofences = Command.make("map/DrawGeofences", {
     draftVertices: Schema.NullOr(Schema.Array(GeofenceVertex))
   }
 }, ({ rules, breachedRuleIds, draftVertices }) => Effect.sync(() => {
-  geofenceDraftActive = draftVertices !== null
-  geofenceRulesOverlay = rules
-  geofenceBreachedRuleIds = new Set(breachedRuleIds)
-  geofenceDraftVertices = draftVertices
-  drawGeofences()
+  viewport.sync({ geofences: { rules, breachedRuleIds, draftVertices } })
   return Component.noop
 }))
-
 const FocusGeofence = Command.make("map/FocusGeofence", {
   args: { vertices: Schema.Array(GeofenceVertex) }
 }, ({ vertices }) => Effect.sync(() => {
-  if (vertices.length === 0) return Component.noop
-  const bounds = new LngLatBounds()
-  for (const [lat, lon] of vertices) bounds.extend([lon, lat])
-  map.fitBounds(bounds, { padding: 72, maxZoom: 15, duration: 340 })
+  viewport.focusBounds(vertices, 72, 15)
   return Component.noop
 }))
-
 const DrawTrails = Command.make("map/DrawTrails", {
   args: {
     mode: Schema.Literals(["off", "live", "playback"]),
@@ -1389,18 +538,18 @@ const DrawTrails = Command.make("map/DrawTrails", {
   }
 }, ({ mode, query, channelFilter, affiliationFilter, freshnessFilter, liveTracks, playbackCursorMs }) => Effect.sync(() => {
   if (mode === "off") {
-    setTrailsFeatures([])
+    viewport.sync({ trails: [] })
     return Component.noop
   }
   if (mode === "playback") {
     const frame = computePlaybackFrame(rawPlaybackRecords, playbackCursorMs, {
       query, channelFilter, affiliationFilter, freshnessFilter
     })
-    setTrailsFeatures(frame.trails)
+    viewport.sync({ trails: frame.trails })
     return Component.noop
   }
   const filtered = filterLiveTrails(rawLiveTrails, query, channelFilter, affiliationFilter, freshnessFilter, liveTracks)
-  setTrailsFeatures(filtered)
+  viewport.sync({ trails: filtered })
   return Component.noop
 }))
 
@@ -1502,296 +651,10 @@ const Message = UiSchema.TaggedEnum({
   SucceededWithdrawPoint: { uid: Schema.String, name: Schema.String }, FailedWithdrawPoint: { reason: Schema.String },
   DismissedToast: {},
   SwitchedWorkspace: { workspace: Workspace },
-  AdminTick: {},
-  AdminSelectedSection: { section: AdminSection },
-  AdminRefreshRequested: {},
-  AdminLoaded: { snapshot: AdminSnapshot },
-  AdminAuditLoaded: { audit: AdminAuditPayload },
-  AdminLoadFailed: { reason: Schema.String, forbidden: Schema.Boolean },
-  AdminSearched: { query: Schema.String },
-  AdminSelectedItem: { id: Schema.NullOr(Schema.String) },
-  AdminOpenedDraft: { draft: AdminDraft },
-  AdminCancelledDraft: {},
-  AdminUpdatedRegisterName: { value: Schema.String },
-  AdminUpdatedRegisterCert: { value: Schema.String },
-  AdminSubmittedRegisterDevice: {},
-  AdminSucceededRegisterDevice: { id: Schema.String, name: Schema.String },
-  AdminRequestedDisableDevice: { id: Schema.String, label: Schema.String },
-  AdminEnabledDevice: { id: Schema.String, label: Schema.String },
-  AdminRequestedDisconnectSession: { sessionId: Schema.String, label: Schema.String, isSelf: Schema.Boolean },
-  AdminToggledBulkDevice: { id: Schema.String },
-  AdminToggledBulkSelectAll: { ids: Schema.Array(Schema.String) },
-  AdminClearedBulkSelection: {},
-  AdminChangedBulkChannel: { channel: Schema.String },
-  AdminChangedBulkAccess: { access: GrantMode },
-  AdminSubmittedBulkGrants: {},
-  AdminRequestedBulkDisableDevices: {},
-  AdminUpdatedChannelName: { value: Schema.String },
-  AdminSubmittedCreateChannel: {},
-  AdminSucceededCreateChannel: { name: Schema.String },
-  AdminChangedGrant: { channel: Schema.String, deviceId: Schema.String, deviceLabel: Schema.String, mode: GrantMode },
-  AdminChangedAddMemberDevice: { id: Schema.String },
-  AdminChangedAddMemberMode: { mode: ChannelMode },
-  AdminSubmittedAddMember: { channel: Schema.String },
-  AdminUpdatedEnrollmentName: { value: Schema.String },
-  AdminUpdatedEnrollmentUid: { value: Schema.String },
-  AdminUpdatedEnrollmentTtl: { seconds: Schema.Number },
-  AdminSubmittedCreateEnrollment: {},
-  AdminSucceededCreateEnrollment: { created: CreatedEnrollmentSecret },
-  AdminUpdatedTemplateName: { value: Schema.String },
-  AdminChangedTemplateChannel: { channel: Schema.String, mode: GrantMode },
-  AdminSubmittedCreateTemplate: {},
-  AdminRequestedDeleteTemplate: { name: Schema.String },
-  AdminUpdatedBatchLines: { value: Schema.String },
-  AdminUpdatedBatchTtl: { seconds: Schema.Number },
-  AdminUpdatedBatchTemplate: { name: Schema.String },
-  AdminSubmittedBatchEnrollment: {},
-  AdminSucceededBatchEnrollment: { result: BatchEnrollmentResult },
-  AdminDownloadedBatchManifest: { format: Schema.Literals(["json", "csv"]) },
-  AdminDismissedBatchResult: {},
-  AdminUpdatedPackageDraft: { field: Schema.Literals(["name", "host", "port", "enrollmentPort"]), value: Schema.String },
-  AdminSubmittedOnboardingPackage: {},
-  AdminOnboardingPackageDone: { ok: Schema.Boolean, name: Schema.String, error: Schema.optional(Schema.String) },
-  AdminCopiedSecret: { secret: Schema.String },
-  AdminCopySecretDone: { ok: Schema.Boolean },
-  AdminDismissedSecret: {},
-  AdminRequestedDisableEnrollment: { name: Schema.String },
-  AdminChangedMissionChannel: { channel: Schema.String },
-  AdminSubmittedMissionChannel: { name: Schema.String, channel: Schema.String },
-  AdminCopiedHash: { hash: Schema.String, label: Schema.String },
-  AdminCopyHashDone: { hash: Schema.String, label: Schema.String, ok: Schema.Boolean },
-  AdminUpdatedVideoDraft: { field: Schema.Literals(["uid", "alias", "url", "channel"]), value: Schema.String },
-  AdminToggledVideoDraftActive: { active: Schema.Boolean },
-  AdminSubmittedAddVideo: {},
-  AdminSucceededAddVideo: { uid: Schema.String, alias: Schema.String },
-  AdminToggledVideoActive: { uid: Schema.String, alias: Schema.String, active: Schema.Boolean },
-  AdminRequestedDeleteVideo: { uid: Schema.String, alias: Schema.String },
-  AdminExportedHistory: { format: Schema.Literals(["kml", "geojson"]) },
-  AdminExportHistoryDone: { format: Schema.Literals(["kml", "geojson"]), ok: Schema.Boolean, error: Schema.optional(Schema.String) },
-  AdminRequestedPruneHistory: {},
-  AdminExportedAudit: { format: Schema.Literals(["jsonl", "csv"]) },
-  AdminExportAuditDone: { format: Schema.Literals(["jsonl", "csv"]), ok: Schema.Boolean, error: Schema.optional(Schema.String) },
-  AdminChangedAuditFilter: { field: Schema.Literals(["event", "outcome", "actor"]), value: Schema.String },
-  AdminClearedAuditFilters: {},
-  AdminConfirmedAction: {},
-  AdminCancelledConfirm: {},
-  AdminMutationSucceeded: { toast: Schema.String },
-  AdminMutationFailed: { reason: Schema.String }
+  Admin: { message: AdminMessage }
 })
 const DismissToast = Command.make("workspace/DismissToast", { args: {}, mode: "switch" },
   () => Effect.sleep("5 seconds").pipe(Effect.as(Message.DismissedToast())))
-
-const LoadAdminData = Command.make("admin/Load", { args: { auditFilter: AuditFilter }, mode: "switch" }, ({ auditFilter }) =>
-  Effect.promise(() => fetchAdminSnapshot(auditFilter)).pipe(Effect.map((result) =>
-    result.ok
-      ? Message.AdminLoaded({ snapshot: result.data })
-      : Message.AdminLoadFailed({ reason: result.error, forbidden: result.status === 401 || result.status === 403 }))))
-
-const LoadAdminAudit = Command.make("admin/LoadAudit", { args: { auditFilter: AuditFilter }, mode: "switch" }, ({ auditFilter }) =>
-  Effect.promise(() => fetchAuditLog(auditFilter)).pipe(Effect.map((result) =>
-    result.ok
-      ? Message.AdminAuditLoaded({ audit: result.data })
-      : Message.AdminLoadFailed({ reason: result.error, forbidden: result.status === 401 || result.status === 403 }))))
-
-const UpdateMissionChannel = Command.make("admin/SetMissionChannel", {
-  args: { name: Schema.String, channel: Schema.String }
-}, ({ name, channel }) =>
-  Effect.promise(() => putMissionChannel(name, channel)).pipe(Effect.map((result) =>
-    result.ok
-      ? Message.AdminMutationSucceeded({ toast: `Bound mission ${name} to ${channel}.` })
-      : Message.AdminMutationFailed({ reason: result.error }))))
-
-const CopyAdminHash = Command.make("admin/CopyHash", {
-  args: { hash: Schema.String, label: Schema.String }
-}, ({ hash, label }) =>
-  Effect.promise(async () => {
-    try {
-      await navigator.clipboard.writeText(hash)
-      return Message.AdminCopyHashDone({ hash, label, ok: true })
-    } catch {
-      return Message.AdminCopyHashDone({ hash, label, ok: false })
-    }
-  }))
-
-const RegisterAdminDevice = Command.make("admin/RegisterDevice", {
-  args: { name: Schema.String, certificate: Schema.String }
-}, ({ name, certificate }) =>
-  Effect.promise(() => postRegisterDevice(name, certificate)).pipe(Effect.map((result) =>
-    result.ok
-      ? Message.AdminSucceededRegisterDevice({ id: result.data.id, name: result.data.name })
-      : Message.AdminMutationFailed({ reason: result.error }))))
-
-const UpdateDeviceStatus = Command.make("admin/DeviceStatus", {
-  args: { id: Schema.String, enabled: Schema.Boolean, label: Schema.String }
-}, ({ id, enabled, label }) =>
-  Effect.promise(() => postDeviceStatus(id, enabled)).pipe(Effect.map((result) =>
-    result.ok
-      ? Message.AdminMutationSucceeded({ toast: enabled ? `Enabled ${label}.` : `Disabled ${label}.` })
-      : Message.AdminMutationFailed({ reason: result.error }))))
-
-const CreateAdminChannel = Command.make("admin/CreateChannel", {
-  args: { name: Schema.String }
-}, ({ name }) =>
-  Effect.promise(() => postCreateChannel(name)).pipe(Effect.map((result) =>
-    result.ok
-      ? Message.AdminSucceededCreateChannel({ name })
-      : Message.AdminMutationFailed({ reason: result.error }))))
-
-const UpdateChannelGrant = Command.make("admin/SetGrant", {
-  args: { channel: Schema.String, deviceId: Schema.String, deviceLabel: Schema.String, mode: GrantMode }
-}, ({ channel, deviceId, deviceLabel, mode }) =>
-  Effect.promise(() => putChannelGrant(channel, deviceId, mode)).pipe(Effect.map((result) =>
-    result.ok
-      ? Message.AdminMutationSucceeded({
-        toast: mode === "none"
-          ? `Removed ${deviceLabel} from ${channel}.`
-          : `Updated ${deviceLabel} on ${channel} (${mode}).`
-      })
-      : Message.AdminMutationFailed({ reason: result.error }))))
-
-const CreateAdminEnrollment = Command.make("admin/CreateEnrollment", {
-  args: { name: Schema.String, uid: Schema.String, ttlSeconds: Schema.Number }
-}, ({ name, uid, ttlSeconds }) =>
-  Effect.promise(() => postCreateEnrollment(name, uid, ttlSeconds)).pipe(Effect.map((result) =>
-    result.ok
-      ? Message.AdminSucceededCreateEnrollment({ created: result.data })
-      : Message.AdminMutationFailed({ reason: result.error }))))
-
-const DisableAdminEnrollment = Command.make("admin/DisableEnrollment", {
-  args: { name: Schema.String }
-}, ({ name }) =>
-  Effect.promise(() => postDisableEnrollment(name)).pipe(Effect.map((result) =>
-    result.ok
-      ? Message.AdminMutationSucceeded({ toast: `Disabled enrollment grant ${name}.` })
-      : Message.AdminMutationFailed({ reason: result.error }))))
-
-const DisconnectAdminSession = Command.make("admin/DisconnectSession", {
-  args: { sessionId: Schema.String, label: Schema.String }
-}, ({ sessionId, label }) =>
-  Effect.promise(() => postDisconnectSession(sessionId)).pipe(Effect.map((result) =>
-    result.ok
-      ? Message.AdminMutationSucceeded({ toast: `Disconnected live session for ${label}.` })
-      : Message.AdminMutationFailed({ reason: result.error }))))
-
-const BulkGrantAdminDevices = Command.make("admin/BulkGrants", {
-  args: { deviceIds: Schema.Array(Schema.String), channel: Schema.String, access: GrantMode }
-}, ({ deviceIds, channel, access }) =>
-  Effect.promise(() => postBulkDeviceGrants(deviceIds, channel, access)).pipe(Effect.map((result) =>
-    result.ok
-      ? Message.AdminMutationSucceeded({
-        toast: access === "none"
-          ? `Removed ${channel} grant from ${result.data} ${result.data === 1 ? "device" : "devices"}.`
-          : `Granted ${channel} (${access}) to ${result.data} ${result.data === 1 ? "device" : "devices"}.`
-      })
-      : Message.AdminMutationFailed({ reason: result.error }))))
-
-const BulkStatusAdminDevices = Command.make("admin/BulkStatus", {
-  args: { deviceIds: Schema.Array(Schema.String), enabled: Schema.Boolean }
-}, ({ deviceIds, enabled }) =>
-  Effect.promise(() => postBulkDeviceStatus(deviceIds, enabled)).pipe(Effect.map((result) =>
-    result.ok
-      ? Message.AdminMutationSucceeded({
-        toast: `${enabled ? "Enabled" : "Disabled"} ${result.data} ${result.data === 1 ? "device" : "devices"}.`
-      })
-      : Message.AdminMutationFailed({ reason: result.error }))))
-
-const CreateAdminTemplate = Command.make("admin/CreateTemplate", {
-  args: { name: Schema.String, channels: Schema.Array(TemplateChannelSpec) }
-}, ({ name, channels }) =>
-  Effect.promise(() => postCreateTemplate(name, channels)).pipe(Effect.map((result) =>
-    result.ok
-      ? Message.AdminMutationSucceeded({ toast: `Saved channel template ${name}.` })
-      : Message.AdminMutationFailed({ reason: result.error }))))
-
-const DeleteAdminTemplate = Command.make("admin/DeleteTemplate", {
-  args: { name: Schema.String }
-}, ({ name }) =>
-  Effect.promise(() => deleteTemplate(name)).pipe(Effect.map((result) =>
-    result.ok
-      ? Message.AdminMutationSucceeded({ toast: `Deleted channel template ${name}.` })
-      : Message.AdminMutationFailed({ reason: result.error }))))
-
-const CreateBatchEnrollments = Command.make("admin/BatchEnrollment", {
-  args: {
-    grants: Schema.Array(Schema.Struct({
-      name: Schema.String,
-      uid: Schema.optional(Schema.String),
-      ttlSeconds: Schema.Number
-    })),
-    templateName: Schema.String
-  }
-}, ({ grants, templateName }) =>
-  Effect.promise(() => postBatchEnrollments(grants, templateName)).pipe(Effect.map((result) =>
-    result.ok
-      ? Message.AdminSucceededBatchEnrollment({ result: result.data })
-      : Message.AdminMutationFailed({ reason: result.error }))))
-
-const DownloadOnboardingZip = Command.make("admin/OnboardingZip", {
-  args: {
-    name: Schema.String,
-    host: Schema.String,
-    port: Schema.optional(Schema.Number),
-    enrollmentPort: Schema.optional(Schema.Number)
-  }
-}, ({ name, host, port, enrollmentPort }) =>
-  Effect.promise(() => downloadOnboardingPackage(name, host, port, enrollmentPort)).pipe(Effect.map((result) =>
-    result.ok
-      ? Message.AdminOnboardingPackageDone({ ok: true, name })
-      : Message.AdminOnboardingPackageDone({ ok: false, name, error: result.error }))))
-
-const ExportAdminAudit = Command.make("admin/ExportAudit", {
-  args: { format: Schema.Literals(["jsonl", "csv"]), auditFilter: AuditFilter }
-}, ({ format, auditFilter }) =>
-  Effect.promise(() => downloadAuditExport(format, auditFilter)).pipe(Effect.map((result) =>
-    result.ok
-      ? Message.AdminExportAuditDone({ format, ok: true })
-      : Message.AdminExportAuditDone({ format, ok: false, error: result.error }))))
-
-const PruneAdminHistory = Command.make("admin/PruneHistory", { args: {} }, () =>
-  Effect.promise(() => postPruneHistory()).pipe(Effect.map((result) =>
-    result.ok
-      ? Message.AdminMutationSucceeded({
-        toast: `Pruned ${result.data.prunedCount} expired ${result.data.prunedCount === 1 ? "record" : "records"} (${result.data.remainingCount} remaining).`
-      })
-      : Message.AdminMutationFailed({ reason: result.error }))))
-
-const SaveAdminVideo = Command.make("admin/SaveVideo", {
-  args: {
-    uid: Schema.String,
-    alias: Schema.String,
-    url: Schema.String,
-    channel: Schema.String,
-    active: Schema.Boolean
-  }
-}, ({ uid, alias, url, channel, active }) =>
-  Effect.promise(() => postVideoFeed(uid, alias, url, channel, active)).pipe(Effect.map((result) =>
-    result.ok
-      ? Message.AdminSucceededAddVideo({ uid: result.data.uid, alias: result.data.alias })
-      : Message.AdminMutationFailed({ reason: result.error }))))
-
-const ToggleAdminVideoActive = Command.make("admin/ToggleVideoActive", {
-  args: { uid: Schema.String, alias: Schema.String, active: Schema.Boolean }
-}, ({ uid, alias, active }) =>
-  Effect.promise(() => postVideoActive(uid, active)).pipe(Effect.map((result) =>
-    result.ok
-      ? Message.AdminMutationSucceeded({ toast: active ? `Activated ${alias}.` : `Deactivated ${alias}.` })
-      : Message.AdminMutationFailed({ reason: result.error }))))
-
-const DeleteAdminVideo = Command.make("admin/DeleteVideo", {
-  args: { uid: Schema.String, alias: Schema.String }
-}, ({ uid, alias }) =>
-  Effect.promise(() => deleteVideoFeed(uid)).pipe(Effect.map((result) =>
-    result.ok
-      ? Message.AdminMutationSucceeded({ toast: `Deleted video feed ${alias}.` })
-      : Message.AdminMutationFailed({ reason: result.error }))))
-
-const ExportAdminHistory = Command.make("admin/ExportHistory", {
-  args: { format: Schema.Literals(["kml", "geojson"]) }
-}, ({ format }) =>
-  Effect.promise(() => downloadHistoryExport(format)).pipe(Effect.map((result) =>
-    result.ok
-      ? Message.AdminExportHistoryDone({ format, ok: true })
-      : Message.AdminExportHistoryDone({ format, ok: false, error: result.error }))))
 
 const ExportMapHistory = Command.make("map/ExportHistory", {
   args: { format: Schema.Literals(["kml", "geojson"]), uid: Schema.optional(Schema.String) }
@@ -1800,18 +663,6 @@ const ExportMapHistory = Command.make("map/ExportHistory", {
     result.ok
       ? Message.SucceededHistoryExport({ format })
       : Message.FailedHistoryExport({ reason: result.error }))))
-
-const CopyAdminSecret = Command.make("admin/CopySecret", {
-  args: { secret: Schema.String }
-}, ({ secret }) =>
-  Effect.promise(async () => {
-    try {
-      await navigator.clipboard.writeText(secret)
-      return Message.AdminCopySecretDone({ ok: true })
-    } catch {
-      return Message.AdminCopySecretDone({ ok: false })
-    }
-  }))
 
 const CopyMgrs = Command.make("map/CopyMgrs", {
   args: { mgrs: Schema.String }
@@ -3695,6 +2546,7 @@ const Interface = Html.component({
       if (workspace === "admin" && !$.model.isAdmin) return $.model
       if (workspace === $.model.workspace) return $.model
       if (workspace === "admin") {
+        const entered = adminUpdate($.model.admin, AdminMessage.EnteredWorkspace())
         let update = $.evolve({
           workspace: "admin",
           menu: null,
@@ -3706,675 +2558,48 @@ const Interface = Html.component({
           tocAnchorPlacing: false,
           geofenceDraft: null,
           playbackPlaying: false,
-          admin: { ...$.model.admin, loading: true, error: "", errorSticky: false }
+          admin: entered.state
         }).run(SetMapVisibility.make({ hidden: true }))
           .run(DrawRuler.make({ points: [], active: false }))
           .run(DrawRings.make({ center: $.model.ringsCenter, radii: $.model.ringsRadii, placing: false }))
           .run(DrawTocAnchor.make({ anchor: $.model.tocAnchor, placing: false }))
           .run(DrawGeofences.make({ rules: $.model.geofenceRules, breachedRuleIds: breachedRuleIdsFrom($.model.geofenceBreaches), draftVertices: null }))
-          .run(LoadAdminData.make({ auditFilter: $.model.admin.auditFilter }))
+        for (const cmd of adminEffectCommands(entered.effects, (message) => Message.Admin({ message }))) {
+          update = update.run(cmd)
+        }
         if ($.model.bigBoard) update = update.run(SetBigBoard.make({ enabled: false }))
         return update
       }
+      const left = adminUpdate($.model.admin, AdminMessage.LeftWorkspace())
       return $.evolve({
         workspace: "map",
-        admin: {
-          ...$.model.admin,
-          createdSecret: null,
-          batchResult: null,
-          copiedSecret: false,
-          copiedHash: null,
-          confirm: null
-        }
+        admin: left.state
       }).run(SetMapVisibility.make({ hidden: false }))
     },
-    AdminTick: ($) => {
-      if ($.model.workspace !== "admin" || !$.model.isAdmin || $.model.admin.busy !== null) return $.model
-      if ($.model.admin.section === "audit") {
-        return $.evolve({ admin: { ...$.model.admin, loading: true } })
-          .run(LoadAdminAudit.make({ auditFilter: $.model.admin.auditFilter }))
+    Admin: ($, { message }) => {
+      if (message._tag === "Tick" && ($.model.workspace !== "admin" || !$.model.isAdmin)) {
+        return $.model
       }
-      return $.evolve({ admin: { ...$.model.admin, loading: true } })
-        .run(LoadAdminData.make({ auditFilter: $.model.admin.auditFilter }))
-    },
-    AdminSelectedSection: ($, { section }) => {
-      const admin = {
-        ...$.model.admin,
-        section,
-        query: "",
-        selectedId: null,
-        bulkDeviceIds: [],
-        draft: null,
-        confirm: null,
-        error: "",
-        errorSticky: false,
-        addMemberDeviceId: "",
-        addMemberMode: "both" as const,
-        missionChannelDraft: "",
-        createdSecret: null,
-        batchResult: null,
-        copiedSecret: false,
-        copiedHash: null,
-        loading: true
-      }
-      if (section === "audit" && $.model.admin.loadedAt !== null) {
-        return $.evolve({ admin }).run(LoadAdminAudit.make({ auditFilter: admin.auditFilter }))
-      }
-      return $.evolve({ admin }).run(LoadAdminData.make({ auditFilter: admin.auditFilter }))
-    },
-    AdminRefreshRequested: ($) => {
-      const next = $.evolve({
-        admin: { ...$.model.admin, loading: true, busy: "refreshing", error: "", errorSticky: false }
-      })
-      if ($.model.admin.section === "audit") {
-        return next.run(LoadAdminAudit.make({ auditFilter: $.model.admin.auditFilter }))
-      }
-      return next.run(LoadAdminData.make({ auditFilter: $.model.admin.auditFilter }))
-    },
-    AdminLoaded: ($, { snapshot }) => {
-      const prev = $.model.admin
-      const selectedStillExists = prev.selectedId !== null && (
-        (prev.section === "sessions" && snapshot.sessions.some((s) => s.sessionId === prev.selectedId)) ||
-        (prev.section === "devices" && snapshot.devices.some((d) => d.id === prev.selectedId)) ||
-        (prev.section === "channels" && snapshot.channels.some((c) => c.name === prev.selectedId)) ||
-        (prev.section === "enrollments" && snapshot.enrollments.some((e) => e.name === prev.selectedId)) ||
-        (prev.section === "missions" && snapshot.missions.some((m) => m.name === prev.selectedId)) ||
-        (prev.section === "packages" && snapshot.packages.some((p) => p.hash === prev.selectedId)) ||
-        (prev.section === "profiles" && snapshot.profiles.some((p) => p.identity === prev.selectedId)) ||
-        (prev.section === "plugins" && snapshot.plugins.some((p) => p.filename === prev.selectedId)) ||
-        (prev.section === "videos" && snapshot.videos.some((v) => v.uid === prev.selectedId)) ||
-        (prev.section === "audit" && snapshot.audit.entries.some((e) => String(e.seq) === prev.selectedId))
-      )
-      const validDeviceIds = new Set(snapshot.devices.map((d) => d.id))
-      const bulkDeviceIds = prev.bulkDeviceIds.filter((id) => validDeviceIds.has(id))
-      return $.evolve({
-        admin: {
-          ...prev,
-          loading: false,
-          loadedAt: Date.now(),
-          busy: prev.busy === "refreshing" ? null : prev.busy,
-          error: prev.errorSticky ? prev.error : "",
-          status: snapshot.status,
-          health: snapshot.health,
-          actor: snapshot.actor,
-          sessions: snapshot.sessions,
-          devices: snapshot.devices,
-          channels: snapshot.channels,
-          enrollments: snapshot.enrollments,
-          templates: snapshot.templates,
-          bulkDeviceIds,
-          missionsConfigured: snapshot.missionsConfigured,
-          missions: snapshot.missions,
-          packagesConfigured: snapshot.packagesConfigured,
-          packages: snapshot.packages,
-          profilesConfigured: snapshot.profilesConfigured,
-          profiles: snapshot.profiles,
-          pluginsConfigured: snapshot.pluginsConfigured,
-          plugins: snapshot.plugins,
-          videosConfigured: snapshot.videosConfigured,
-          videos: snapshot.videos,
-          history: snapshot.history,
-          auditEntries: snapshot.audit.entries,
-          auditTotalBuffered: snapshot.audit.totalBuffered,
-          auditCapacity: snapshot.audit.capacity,
-          selectedId: selectedStillExists ? prev.selectedId : null
-        }
-      })
-    },
-    AdminAuditLoaded: ($, { audit }) => {
-      const prev = $.model.admin
-      const selectedStillExists = prev.selectedId !== null
-        && prev.section === "audit"
-        && audit.entries.some((e) => String(e.seq) === prev.selectedId)
-      return $.evolve({
-        admin: {
-          ...prev,
-          loading: false,
-          busy: prev.busy === "refreshing" ? null : prev.busy,
-          error: prev.errorSticky ? prev.error : "",
-          auditEntries: audit.entries,
-          auditTotalBuffered: audit.totalBuffered,
-          auditCapacity: audit.capacity,
-          selectedId: prev.section === "audit" ? (selectedStillExists ? prev.selectedId : null) : prev.selectedId
-        }
-      })
-    },
-    AdminLoadFailed: ($, { reason, forbidden }) => {
-      if (forbidden) {
+      const result = adminUpdate($.model.admin, message)
+      if (result.revokedAdmin) {
         return $.evolve({
           workspace: "map",
           isAdmin: false,
           admin: initialAdminState
         }).run(SetMapVisibility.make({ hidden: false }))
       }
-      return $.evolve({
-        admin: {
-          ...$.model.admin,
-          loading: false,
-          busy: $.model.admin.busy === "refreshing" ? null : $.model.admin.busy,
-          error: reason,
-          errorSticky: false
-        }
+      let update = $.evolve({
+        admin: result.state,
+        ...(result.toast !== undefined ? { toast: result.toast } : {})
       })
-    },
-    AdminSearched: ($, { query }) => $.evolve({
-      admin: { ...$.model.admin, query }
-    }),
-    AdminSelectedItem: ($, { id }) => $.evolve({
-      admin: {
-        ...$.model.admin,
-        selectedId: id,
-        draft: null,
-        confirm: null,
-        error: "",
-        errorSticky: false,
-        addMemberDeviceId: "",
-        addMemberMode: "both",
-        missionChannelDraft: "",
-        createdSecret: null,
-        batchResult: null,
-        copiedSecret: false,
-        copiedHash: null
+      if (result.dismissToast) {
+        update = update.run(DismissToast.make({}))
       }
-    }),
-    AdminOpenedDraft: ($, { draft }) => $.evolve({
-      admin: {
-        ...$.model.admin,
-        draft,
-        confirm: null,
-        error: "",
-        errorSticky: false,
-        createdSecret: null,
-        batchResult: null,
-        copiedSecret: false
+      for (const cmd of adminEffectCommands(result.effects, (m) => Message.Admin({ message: m }))) {
+        update = update.run(cmd)
       }
-    }),
-    AdminCancelledDraft: ($) => $.evolve({
-      admin: { ...$.model.admin, draft: null, error: "", errorSticky: false }
-    }),
-    AdminUpdatedRegisterName: ($, { value }) => {
-      if ($.model.admin.draft?.kind !== "register-device") return $.model
-      return $.evolve({ admin: { ...$.model.admin, draft: { ...$.model.admin.draft, name: value } } })
-    },
-    AdminUpdatedRegisterCert: ($, { value }) => {
-      if ($.model.admin.draft?.kind !== "register-device") return $.model
-      return $.evolve({ admin: { ...$.model.admin, draft: { ...$.model.admin.draft, certificate: value } } })
-    },
-    AdminSubmittedRegisterDevice: ($) => {
-      const draft = $.model.admin.draft
-      if (draft?.kind !== "register-device" || $.model.admin.busy !== null) return $.model
-      const name = draft.name.trim()
-      if (!name || !draft.certificate.trim()) return $.model
-      return $.evolve({
-        toast: "",
-        admin: { ...$.model.admin, busy: "register-device", error: "", errorSticky: false }
-      }).run(RegisterAdminDevice.make({ name, certificate: draft.certificate }))
-    },
-    AdminSucceededRegisterDevice: ($, { id, name }) => $.evolve({
-      toast: `Registered local user ${name}.`,
-      admin: { ...$.model.admin, busy: null, draft: null, selectedId: id, error: "", errorSticky: false }
-    }).run(DismissToast.make({})).run(LoadAdminData.make({ auditFilter: $.model.admin.auditFilter })),
-    AdminRequestedDisableDevice: ($, { id, label }) => $.evolve({
-      admin: { ...$.model.admin, confirm: { kind: "disable-device", id, label }, error: "", errorSticky: false }
-    }),
-    AdminEnabledDevice: ($, { id, label }) => {
-      if ($.model.admin.busy !== null) return $.model
-      return $.evolve({
-        toast: "",
-        admin: { ...$.model.admin, busy: `device-status:${id}`, confirm: null, error: "", errorSticky: false }
-      }).run(UpdateDeviceStatus.make({ id, enabled: true, label }))
-    },
-    AdminRequestedDisconnectSession: ($, { sessionId, label, isSelf }) => $.evolve({
-      admin: {
-        ...$.model.admin,
-        confirm: { kind: "disconnect-session", sessionId, label, isSelf },
-        error: "",
-        errorSticky: false
-      }
-    }),
-    AdminToggledBulkDevice: ($, { id }) => {
-      const current = $.model.admin.bulkDeviceIds
-      const next = current.includes(id)
-        ? current.filter((x) => x !== id)
-        : [...current, id]
-      return $.evolve({
-        admin: { ...$.model.admin, bulkDeviceIds: next, confirm: null, error: "", errorSticky: false }
-      })
-    },
-    AdminToggledBulkSelectAll: ($, { ids }) => {
-      const currentSet = new Set($.model.admin.bulkDeviceIds)
-      const allSelected = ids.length > 0 && ids.every((id) => currentSet.has(id))
-      const next = allSelected
-        ? $.model.admin.bulkDeviceIds.filter((id) => !ids.includes(id))
-        : Array.from(new Set([...$.model.admin.bulkDeviceIds, ...ids]))
-      return $.evolve({
-        admin: { ...$.model.admin, bulkDeviceIds: next, confirm: null, error: "", errorSticky: false }
-      })
-    },
-    AdminClearedBulkSelection: ($) => $.evolve({
-      admin: { ...$.model.admin, bulkDeviceIds: [], confirm: null, error: "", errorSticky: false }
-    }),
-    AdminChangedBulkChannel: ($, { channel }) => $.evolve({
-      admin: { ...$.model.admin, bulkChannel: channel }
-    }),
-    AdminChangedBulkAccess: ($, { access }) => $.evolve({
-      admin: { ...$.model.admin, bulkAccess: access }
-    }),
-    AdminSubmittedBulkGrants: ($) => {
-      const { bulkDeviceIds, bulkChannel, bulkAccess, channels, busy } = $.model.admin
-      const targetChannel = bulkChannel || (channels[0]?.name ?? "")
-      if (busy !== null || bulkDeviceIds.length === 0 || !targetChannel) return $.model
-      return $.evolve({
-        toast: "",
-        admin: { ...$.model.admin, busy: "bulk-grants", confirm: null, error: "", errorSticky: false }
-      }).run(BulkGrantAdminDevices.make({
-        deviceIds: bulkDeviceIds,
-        channel: targetChannel,
-        access: bulkAccess
-      }))
-    },
-    AdminRequestedBulkDisableDevices: ($) => {
-      const { bulkDeviceIds, busy } = $.model.admin
-      if (busy !== null || bulkDeviceIds.length === 0) return $.model
-      return $.evolve({
-        admin: {
-          ...$.model.admin,
-          confirm: { kind: "bulk-disable-devices", deviceIds: bulkDeviceIds },
-          error: "",
-          errorSticky: false
-        }
-      })
-    },
-    AdminUpdatedChannelName: ($, { value }) => {
-      if ($.model.admin.draft?.kind !== "create-channel") return $.model
-      return $.evolve({ admin: { ...$.model.admin, draft: { ...$.model.admin.draft, name: value } } })
-    },
-    AdminSubmittedCreateChannel: ($) => {
-      const draft = $.model.admin.draft
-      if (draft?.kind !== "create-channel" || $.model.admin.busy !== null) return $.model
-      const name = draft.name.trim()
-      if (!name) return $.model
-      return $.evolve({
-        toast: "",
-        admin: { ...$.model.admin, busy: "create-channel", error: "", errorSticky: false }
-      }).run(CreateAdminChannel.make({ name }))
-    },
-    AdminSucceededCreateChannel: ($, { name }) => $.evolve({
-      toast: `Created channel ${name}.`,
-      admin: { ...$.model.admin, busy: null, draft: null, selectedId: name, error: "", errorSticky: false }
-    }).run(DismissToast.make({})).run(LoadAdminData.make({ auditFilter: $.model.admin.auditFilter })),
-    AdminChangedGrant: ($, { channel, deviceId, deviceLabel, mode }) => {
-      if ($.model.admin.busy !== null) return $.model
-      if (mode === "none") {
-        return $.evolve({
-          admin: {
-            ...$.model.admin,
-            confirm: { kind: "remove-grant", channel, deviceId, deviceLabel },
-            error: "",
-            errorSticky: false
-          }
-        })
-      }
-      return $.evolve({
-        toast: "",
-        admin: { ...$.model.admin, busy: `grant:${channel}:${deviceId}`, confirm: null, error: "", errorSticky: false }
-      }).run(UpdateChannelGrant.make({ channel, deviceId, deviceLabel, mode }))
-    },
-    AdminChangedAddMemberDevice: ($, { id }) => $.evolve({
-      admin: { ...$.model.admin, addMemberDeviceId: id }
-    }),
-    AdminChangedAddMemberMode: ($, { mode }) => $.evolve({
-      admin: { ...$.model.admin, addMemberMode: mode }
-    }),
-    AdminSubmittedAddMember: ($, { channel }) => {
-      const { addMemberDeviceId, addMemberMode, busy, devices } = $.model.admin
-      if (busy !== null || !addMemberDeviceId) return $.model
-      const device = devices.find((d) => d.id === addMemberDeviceId)
-      const deviceLabel = device?.name ?? addMemberDeviceId.slice(0, 8)
-      return $.evolve({
-        toast: "",
-        admin: { ...$.model.admin, busy: `grant:${channel}:${addMemberDeviceId}`, error: "", errorSticky: false }
-      }).run(UpdateChannelGrant.make({ channel, deviceId: addMemberDeviceId, deviceLabel, mode: addMemberMode }))
-    },
-    AdminUpdatedEnrollmentName: ($, { value }) => {
-      if ($.model.admin.draft?.kind !== "create-enrollment") return $.model
-      return $.evolve({ admin: { ...$.model.admin, draft: { ...$.model.admin.draft, name: value } } })
-    },
-    AdminUpdatedEnrollmentUid: ($, { value }) => {
-      if ($.model.admin.draft?.kind !== "create-enrollment") return $.model
-      return $.evolve({ admin: { ...$.model.admin, draft: { ...$.model.admin.draft, uid: value } } })
-    },
-    AdminUpdatedEnrollmentTtl: ($, { seconds }) => {
-      if ($.model.admin.draft?.kind !== "create-enrollment") return $.model
-      return $.evolve({ admin: { ...$.model.admin, draft: { ...$.model.admin.draft, ttlSeconds: seconds } } })
-    },
-    AdminSubmittedCreateEnrollment: ($) => {
-      const draft = $.model.admin.draft
-      if (draft?.kind !== "create-enrollment" || $.model.admin.busy !== null) return $.model
-      const name = draft.name.trim()
-      if (!name) return $.model
-      return $.evolve({
-        toast: "",
-        admin: { ...$.model.admin, busy: "create-enrollment", error: "", errorSticky: false }
-      }).run(CreateAdminEnrollment.make({ name, uid: draft.uid.trim(), ttlSeconds: draft.ttlSeconds }))
-    },
-    AdminSucceededCreateEnrollment: ($, { created }) => $.evolve({
-      toast: `Created enrollment grant ${created.name}.`,
-      admin: {
-        ...$.model.admin,
-        busy: null,
-        draft: null,
-        selectedId: created.name,
-        createdSecret: created,
-        copiedSecret: false,
-        error: "",
-        errorSticky: false
-      }
-    }).run(DismissToast.make({})).run(LoadAdminData.make({ auditFilter: $.model.admin.auditFilter })),
-    AdminUpdatedTemplateName: ($, { value }) => {
-      if ($.model.admin.draft?.kind !== "create-template") return $.model
-      return $.evolve({ admin: { ...$.model.admin, draft: { ...$.model.admin.draft, name: value } } })
-    },
-    AdminChangedTemplateChannel: ($, { channel, mode }) => {
-      if ($.model.admin.draft?.kind !== "create-template") return $.model
-      const filtered = $.model.admin.draft.channels.filter((c) => c.channel !== channel)
-      const nextChannels = mode === "none" ? filtered : [...filtered, { channel, access: mode }]
-      return $.evolve({
-        admin: { ...$.model.admin, draft: { ...$.model.admin.draft, channels: nextChannels } }
-      })
-    },
-    AdminSubmittedCreateTemplate: ($) => {
-      const draft = $.model.admin.draft
-      if (draft?.kind !== "create-template" || $.model.admin.busy !== null) return $.model
-      const name = draft.name.trim()
-      if (!name || draft.channels.length === 0) return $.model
-      return $.evolve({
-        toast: "",
-        admin: { ...$.model.admin, busy: "create-template", error: "", errorSticky: false }
-      }).run(CreateAdminTemplate.make({ name, channels: draft.channels }))
-    },
-    AdminRequestedDeleteTemplate: ($, { name }) => $.evolve({
-      admin: { ...$.model.admin, confirm: { kind: "delete-template", name }, error: "", errorSticky: false }
-    }),
-    AdminUpdatedBatchLines: ($, { value }) => {
-      if ($.model.admin.draft?.kind !== "batch-enrollment") return $.model
-      return $.evolve({ admin: { ...$.model.admin, draft: { ...$.model.admin.draft, lines: value } } })
-    },
-    AdminUpdatedBatchTtl: ($, { seconds }) => {
-      if ($.model.admin.draft?.kind !== "batch-enrollment") return $.model
-      return $.evolve({ admin: { ...$.model.admin, draft: { ...$.model.admin.draft, ttlSeconds: seconds } } })
-    },
-    AdminUpdatedBatchTemplate: ($, { name }) => {
-      if ($.model.admin.draft?.kind !== "batch-enrollment") return $.model
-      return $.evolve({ admin: { ...$.model.admin, draft: { ...$.model.admin.draft, templateName: name } } })
-    },
-    AdminSubmittedBatchEnrollment: ($) => {
-      const draft = $.model.admin.draft
-      if (draft?.kind !== "batch-enrollment" || $.model.admin.busy !== null) return $.model
-      const parsed = parseBatchEnrollmentLines(draft.lines, draft.ttlSeconds)
-      if (!parsed.ok) {
-        return $.evolve({
-          admin: { ...$.model.admin, error: parsed.error, errorSticky: true }
-        })
-      }
-      return $.evolve({
-        toast: "",
-        admin: { ...$.model.admin, busy: "batch-enrollment", error: "", errorSticky: false }
-      }).run(CreateBatchEnrollments.make({
-        grants: parsed.grants,
-        templateName: draft.templateName
-      }))
-    },
-    AdminSucceededBatchEnrollment: ($, { result }) => $.evolve({
-      toast: `Created ${result.grants.length} enrollment ${result.grants.length === 1 ? "grant" : "grants"}.`,
-      admin: {
-        ...$.model.admin,
-        busy: null,
-        draft: null,
-        selectedId: null,
-        createdSecret: null,
-        batchResult: result,
-        copiedSecret: false,
-        error: "",
-        errorSticky: false
-      }
-    }).run(DismissToast.make({})).run(LoadAdminData.make({ auditFilter: $.model.admin.auditFilter })),
-    AdminDownloadedBatchManifest: ($, { format }) => {
-      const result = $.model.admin.batchResult
-      if (!result) return $.model
-      downloadBatchManifest(result, format)
-      return $.evolve({
-        toast: `Downloaded ${format.toUpperCase()} enrollment manifest.`
-      }).run(DismissToast.make({}))
-    },
-    AdminDismissedBatchResult: ($) => $.evolve({
-      admin: { ...$.model.admin, batchResult: null, copiedSecret: false }
-    }),
-    AdminUpdatedPackageDraft: ($, { field, value }) => {
-      if ($.model.admin.draft?.kind !== "onboarding-package") return $.model
-      return $.evolve({ admin: { ...$.model.admin, draft: { ...$.model.admin.draft, [field]: value } } })
-    },
-    AdminSubmittedOnboardingPackage: ($) => {
-      const draft = $.model.admin.draft
-      if (draft?.kind !== "onboarding-package" || $.model.admin.busy !== null) return $.model
-      const name = draft.name.trim()
-      const host = draft.host.trim()
-      const port = draft.port.trim() ? Number(draft.port.trim()) : undefined
-      const enrollmentPort = draft.enrollmentPort.trim() ? Number(draft.enrollmentPort.trim()) : undefined
-      if (!name || !host) return $.model
-      if (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535)) {
-        return $.evolve({ admin: { ...$.model.admin, error: "CoT port must be 1–65535.", errorSticky: true } })
-      }
-      if (enrollmentPort !== undefined && (!Number.isInteger(enrollmentPort) || enrollmentPort < 1 || enrollmentPort > 65535)) {
-        return $.evolve({ admin: { ...$.model.admin, error: "Enrollment port must be 1–65535.", errorSticky: true } })
-      }
-      return $.evolve({
-        toast: "",
-        admin: { ...$.model.admin, busy: "onboarding-package", error: "", errorSticky: false }
-      }).run(DownloadOnboardingZip.make({ name, host, port, enrollmentPort }))
-    },
-    AdminOnboardingPackageDone: ($, { ok, name, error }) => {
-      if (ok) {
-        return $.evolve({
-          toast: `Downloaded ATAK onboarding package (${name}).`,
-          admin: { ...$.model.admin, busy: null, draft: null, error: "", errorSticky: false }
-        }).run(DismissToast.make({}))
-      }
-      return $.evolve({
-        admin: { ...$.model.admin, busy: null, error: error ?? "Onboarding package generation failed.", errorSticky: true }
-      })
-    },
-    AdminCopiedSecret: ($, { secret }) => $.evolve({
-      admin: { ...$.model.admin }
-    }).run(CopyAdminSecret.make({ secret })),
-    AdminCopySecretDone: ($, { ok }) => $.evolve({
-      toast: ok ? "Copied enrollment secret to clipboard." : "Clipboard unavailable. Copy the secret manually.",
-      admin: { ...$.model.admin, copiedSecret: ok }
-    }).run(DismissToast.make({})),
-    AdminDismissedSecret: ($) => $.evolve({
-      admin: { ...$.model.admin, createdSecret: null, copiedSecret: false }
-    }),
-    AdminRequestedDisableEnrollment: ($, { name }) => $.evolve({
-      admin: { ...$.model.admin, confirm: { kind: "disable-enrollment", name }, error: "", errorSticky: false }
-    }),
-    AdminChangedMissionChannel: ($, { channel }) => $.evolve({
-      admin: { ...$.model.admin, missionChannelDraft: channel, error: "", errorSticky: false }
-    }),
-    AdminSubmittedMissionChannel: ($, { name, channel }) => {
-      if ($.model.admin.busy !== null || !channel) return $.model
-      return $.evolve({
-        toast: "",
-        admin: { ...$.model.admin, busy: `mission-channel:${name}`, error: "", errorSticky: false }
-      }).run(UpdateMissionChannel.make({ name, channel }))
-    },
-    AdminCopiedHash: ($, { hash, label }) => $.evolve({
-      admin: { ...$.model.admin }
-    }).run(CopyAdminHash.make({ hash, label })),
-    AdminCopyHashDone: ($, { hash, label, ok }) => $.evolve({
-      toast: ok ? `Copied ${label} to clipboard.` : `Clipboard unavailable. Copy the ${label} manually.`,
-      admin: { ...$.model.admin, copiedHash: ok ? hash : null }
-    }).run(DismissToast.make({})),
-    AdminUpdatedVideoDraft: ($, { field, value }) => {
-      if ($.model.admin.draft?.kind !== "add-video") return $.model
-      return $.evolve({ admin: { ...$.model.admin, draft: { ...$.model.admin.draft, [field]: value } } })
-    },
-    AdminToggledVideoDraftActive: ($, { active }) => {
-      if ($.model.admin.draft?.kind !== "add-video") return $.model
-      return $.evolve({ admin: { ...$.model.admin, draft: { ...$.model.admin.draft, active } } })
-    },
-    AdminSubmittedAddVideo: ($) => {
-      const draft = $.model.admin.draft
-      if (draft?.kind !== "add-video" || $.model.admin.busy !== null) return $.model
-      const uid = draft.uid.trim()
-      const alias = draft.alias.trim()
-      const url = draft.url.trim()
-      const channel = draft.channel.trim()
-      if (!uid || !alias || !url || !channel) return $.model
-      return $.evolve({
-        toast: "",
-        admin: { ...$.model.admin, busy: "add-video", error: "", errorSticky: false }
-      }).run(SaveAdminVideo.make({ uid, alias, url, channel, active: draft.active }))
-    },
-    AdminSucceededAddVideo: ($, { uid, alias }) => $.evolve({
-      toast: `Saved video feed ${alias}.`,
-      admin: { ...$.model.admin, busy: null, draft: null, selectedId: uid, error: "", errorSticky: false }
-    }).run(DismissToast.make({})).run(LoadAdminData.make({ auditFilter: $.model.admin.auditFilter })),
-    AdminToggledVideoActive: ($, { uid, alias, active }) => {
-      if ($.model.admin.busy !== null) return $.model
-      return $.evolve({
-        toast: "",
-        admin: { ...$.model.admin, busy: `video-active:${uid}`, confirm: null, error: "", errorSticky: false }
-      }).run(ToggleAdminVideoActive.make({ uid, alias, active }))
-    },
-    AdminRequestedDeleteVideo: ($, { uid, alias }) => $.evolve({
-      admin: { ...$.model.admin, confirm: { kind: "delete-video", uid, alias }, error: "", errorSticky: false }
-    }),
-    AdminExportedHistory: ($, { format }) => {
-      if ($.model.admin.busy !== null) return $.model
-      return $.evolve({
-        toast: "",
-        admin: { ...$.model.admin, busy: `export-${format}`, error: "", errorSticky: false }
-      }).run(ExportAdminHistory.make({ format }))
-    },
-    AdminExportHistoryDone: ($, { format, ok, error }) => {
-      if (ok) {
-        return $.evolve({
-          toast: `Exported track history (${format === "kml" ? "KML" : "GeoJSON"}).`,
-          admin: { ...$.model.admin, busy: null, error: "", errorSticky: false }
-        }).run(DismissToast.make({}))
-      }
-      return $.evolve({
-        admin: { ...$.model.admin, busy: null, error: error ?? "Track history export failed.", errorSticky: true }
-      })
-    },
-    AdminRequestedPruneHistory: ($) => $.evolve({
-      admin: { ...$.model.admin, confirm: { kind: "prune-history" }, error: "", errorSticky: false }
-    }),
-    AdminExportedAudit: ($, { format }) => {
-      if ($.model.admin.busy !== null) return $.model
-      return $.evolve({
-        toast: "",
-        admin: { ...$.model.admin, busy: `export-audit-${format}`, error: "", errorSticky: false }
-      }).run(ExportAdminAudit.make({ format, auditFilter: $.model.admin.auditFilter }))
-    },
-    AdminExportAuditDone: ($, { format, ok, error }) => {
-      if (ok) {
-        return $.evolve({
-          toast: `Exported audit log (${format.toUpperCase()}).`,
-          admin: { ...$.model.admin, busy: null, error: "", errorSticky: false }
-        }).run(DismissToast.make({}))
-      }
-      return $.evolve({
-        admin: { ...$.model.admin, busy: null, error: error ?? "Audit log export failed.", errorSticky: true }
-      })
-    },
-    AdminChangedAuditFilter: ($, { field, value }) => {
-      const auditFilter = { ...$.model.admin.auditFilter, [field]: value }
-      return $.evolve({
-        admin: { ...$.model.admin, auditFilter, selectedId: null, loading: true, error: "", errorSticky: false }
-      }).run(LoadAdminAudit.make({ auditFilter }))
-    },
-    AdminClearedAuditFilters: ($) => {
-      const auditFilter = defaultAuditFilter
-      return $.evolve({
-        admin: { ...$.model.admin, auditFilter, query: "", selectedId: null, loading: true, error: "", errorSticky: false }
-      }).run(LoadAdminAudit.make({ auditFilter }))
-    },
-    AdminConfirmedAction: ($) => {
-      const confirm = $.model.admin.confirm
-      if (!confirm || $.model.admin.busy !== null) return $.model
-      if (confirm.kind === "disconnect-session") {
-        return $.evolve({
-          toast: "",
-          admin: { ...$.model.admin, busy: `disconnect-session:${confirm.sessionId}`, error: "", errorSticky: false }
-        }).run(DisconnectAdminSession.make({ sessionId: confirm.sessionId, label: confirm.label }))
-      }
-      if (confirm.kind === "disable-device") {
-        return $.evolve({
-          toast: "",
-          admin: { ...$.model.admin, busy: `device-status:${confirm.id}`, error: "", errorSticky: false }
-        }).run(UpdateDeviceStatus.make({ id: confirm.id, enabled: false, label: confirm.label }))
-      }
-      if (confirm.kind === "bulk-disable-devices") {
-        return $.evolve({
-          toast: "",
-          admin: { ...$.model.admin, busy: "bulk-status", error: "", errorSticky: false }
-        }).run(BulkStatusAdminDevices.make({ deviceIds: confirm.deviceIds, enabled: false }))
-      }
-      if (confirm.kind === "remove-grant") {
-        return $.evolve({
-          toast: "",
-          admin: { ...$.model.admin, busy: `grant:${confirm.channel}:${confirm.deviceId}`, error: "", errorSticky: false }
-        }).run(UpdateChannelGrant.make({
-          channel: confirm.channel,
-          deviceId: confirm.deviceId,
-          deviceLabel: confirm.deviceLabel,
-          mode: "none"
-        }))
-      }
-      if (confirm.kind === "delete-template") {
-        return $.evolve({
-          toast: "",
-          admin: { ...$.model.admin, busy: `delete-template:${confirm.name}`, error: "", errorSticky: false }
-        }).run(DeleteAdminTemplate.make({ name: confirm.name }))
-      }
-      if (confirm.kind === "prune-history") {
-        return $.evolve({
-          toast: "",
-          admin: { ...$.model.admin, busy: "prune-history", error: "", errorSticky: false }
-        }).run(PruneAdminHistory.make({}))
-      }
-      if (confirm.kind === "delete-video") {
-        return $.evolve({
-          toast: "",
-          admin: { ...$.model.admin, busy: `video-delete:${confirm.uid}`, error: "", errorSticky: false }
-        }).run(DeleteAdminVideo.make({ uid: confirm.uid, alias: confirm.alias }))
-      }
-      return $.evolve({
-        toast: "",
-        admin: { ...$.model.admin, busy: `disable-enrollment:${confirm.name}`, error: "", errorSticky: false }
-      }).run(DisableAdminEnrollment.make({ name: confirm.name }))
-    },
-    AdminCancelledConfirm: ($) => $.evolve({
-      admin: { ...$.model.admin, confirm: null }
-    }),
-    AdminMutationSucceeded: ($, { toast }) => $.evolve({
-      toast,
-      admin: {
-        ...$.model.admin,
-        busy: null,
-        draft: $.model.admin.draft?.kind === "create-template" ? null : $.model.admin.draft,
-        confirm: null,
-        bulkDeviceIds: [],
-        addMemberDeviceId: "",
-        missionChannelDraft: "",
-        error: "",
-        errorSticky: false
-      }
-    }).run(DismissToast.make({})).run(LoadAdminData.make({ auditFilter: $.model.admin.auditFilter })),
-    AdminMutationFailed: ($, { reason }) => $.evolve({
-      admin: { ...$.model.admin, busy: null, confirm: null, error: reason, errorSticky: true }
-    })
+      return update
+    }
   },
   subscriptions: () => [
     Subscription.make("feed", null, () => Stream.fromEventListener<CustomEvent<typeof Message.Type>>(window, "feed-message")
@@ -4383,7 +2608,7 @@ const Interface = Html.component({
       Stream.map(() => Message.ClockTick({ now: Date.now() }))
     )),
     Subscription.make("admin-refresh", null, () => Stream.tick("5 seconds").pipe(
-      Stream.map(() => Message.AdminTick())
+      Stream.map(() => Message.Admin({ message: AdminMessage.Tick() }))
     )),
     Subscription.make("trails-refresh", null, () => Stream.tick("10 seconds").pipe(
       Stream.map(() => Message.TrailsRefreshTick())
@@ -4520,69 +2745,7 @@ const Interface = Html.component({
         h,
         model.admin,
         { timestamp, pendingLabel, now: model.now },
-        {
-          selectSection: (section) => Message.AdminSelectedSection({ section }),
-          refresh: () => Message.AdminRefreshRequested(),
-          search: (query) => Message.AdminSearched({ query }),
-          selectItem: (id) => Message.AdminSelectedItem({ id }),
-          openDraft: (draft) => Message.AdminOpenedDraft({ draft }),
-          cancelDraft: () => Message.AdminCancelledDraft(),
-          requestDisconnectSession: (sessionId, label, isSelf) =>
-            Message.AdminRequestedDisconnectSession({ sessionId, label, isSelf }),
-          toggleBulkDevice: (id) => Message.AdminToggledBulkDevice({ id }),
-          toggleBulkSelectAll: (ids) => Message.AdminToggledBulkSelectAll({ ids }),
-          clearBulkSelection: () => Message.AdminClearedBulkSelection(),
-          changeBulkChannel: (channel) => Message.AdminChangedBulkChannel({ channel }),
-          changeBulkAccess: (access) => Message.AdminChangedBulkAccess({ access }),
-          submitBulkGrants: () => Message.AdminSubmittedBulkGrants(),
-          requestBulkDisableDevices: () => Message.AdminRequestedBulkDisableDevices(),
-          updateRegisterName: (value) => Message.AdminUpdatedRegisterName({ value }),
-          updateRegisterCert: (value) => Message.AdminUpdatedRegisterCert({ value }),
-          submitRegisterDevice: () => Message.AdminSubmittedRegisterDevice(),
-          requestDisableDevice: (id, label) => Message.AdminRequestedDisableDevice({ id, label }),
-          confirmAction: () => Message.AdminConfirmedAction(),
-          cancelConfirm: () => Message.AdminCancelledConfirm(),
-          enableDevice: (id, label) => Message.AdminEnabledDevice({ id, label }),
-          updateChannelName: (value) => Message.AdminUpdatedChannelName({ value }),
-          submitCreateChannel: () => Message.AdminSubmittedCreateChannel(),
-          changeGrant: (channel, deviceId, deviceLabel, mode) =>
-            Message.AdminChangedGrant({ channel, deviceId, deviceLabel, mode }),
-          changeAddMemberDevice: (id) => Message.AdminChangedAddMemberDevice({ id }),
-          changeAddMemberMode: (mode) => Message.AdminChangedAddMemberMode({ mode }),
-          submitAddMember: (channel) => Message.AdminSubmittedAddMember({ channel }),
-          updateEnrollmentName: (value) => Message.AdminUpdatedEnrollmentName({ value }),
-          updateEnrollmentUid: (value) => Message.AdminUpdatedEnrollmentUid({ value }),
-          updateEnrollmentTtl: (seconds) => Message.AdminUpdatedEnrollmentTtl({ seconds }),
-          submitCreateEnrollment: () => Message.AdminSubmittedCreateEnrollment(),
-          updateTemplateName: (value) => Message.AdminUpdatedTemplateName({ value }),
-          changeTemplateChannel: (channel, mode) => Message.AdminChangedTemplateChannel({ channel, mode }),
-          submitCreateTemplate: () => Message.AdminSubmittedCreateTemplate(),
-          requestDeleteTemplate: (name) => Message.AdminRequestedDeleteTemplate({ name }),
-          updateBatchLines: (value) => Message.AdminUpdatedBatchLines({ value }),
-          updateBatchTtl: (seconds) => Message.AdminUpdatedBatchTtl({ seconds }),
-          updateBatchTemplate: (name) => Message.AdminUpdatedBatchTemplate({ name }),
-          submitBatchEnrollment: () => Message.AdminSubmittedBatchEnrollment(),
-          downloadBatchManifest: (format) => Message.AdminDownloadedBatchManifest({ format }),
-          dismissBatchResult: () => Message.AdminDismissedBatchResult(),
-          updatePackageDraft: (field, value) => Message.AdminUpdatedPackageDraft({ field, value }),
-          submitOnboardingPackage: () => Message.AdminSubmittedOnboardingPackage(),
-          copySecret: (secret) => Message.AdminCopiedSecret({ secret }),
-          dismissSecret: () => Message.AdminDismissedSecret(),
-          requestDisableEnrollment: (name) => Message.AdminRequestedDisableEnrollment({ name }),
-          changeMissionChannel: (channel) => Message.AdminChangedMissionChannel({ channel }),
-          submitMissionChannel: (name, channel) => Message.AdminSubmittedMissionChannel({ name, channel }),
-          copyHash: (hash, label) => Message.AdminCopiedHash({ hash, label }),
-          updateVideoDraft: (field, value) => Message.AdminUpdatedVideoDraft({ field, value }),
-          toggleVideoDraftActive: (active) => Message.AdminToggledVideoDraftActive({ active }),
-          submitAddVideo: () => Message.AdminSubmittedAddVideo(),
-          toggleVideoActive: (uid, alias, active) => Message.AdminToggledVideoActive({ uid, alias, active }),
-          requestDeleteVideo: (uid, alias) => Message.AdminRequestedDeleteVideo({ uid, alias }),
-          exportHistory: (format) => Message.AdminExportedHistory({ format }),
-          requestPruneHistory: () => Message.AdminRequestedPruneHistory(),
-          exportAudit: (format) => Message.AdminExportedAudit({ format }),
-          changeAuditFilter: (field, value) => Message.AdminChangedAuditFilter({ field, value }),
-          clearAuditFilters: () => Message.AdminClearedAuditFilters()
-        }
+        (message) => Message.Admin({ message })
       ),
       !inAdmin && !inBigBoard && h.aside.class("workspace-rail", draft !== null && "draft-active").attr("aria-label", "Map items").children(
         !draft && h.nav.class("workspace-panels").attr("aria-label", "Browse map items").children(
