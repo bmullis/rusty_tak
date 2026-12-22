@@ -1,6 +1,6 @@
 # RT-45 · `MapHttpGate`, `SseHub`, and `browser_map` domain split
 
-Deliver Wave 2 of the architecture-deepening track by restructuring [`src/browser_map.rs`](../../src/browser_map.rs) and [`src/browser_map/admin.rs`](../../src/browser_map/admin.rs) around deep security and streaming seams: a structural `MapHttpGate` module that enforces mTLS admission, optional admin gating, automatic same-origin JSON CSRF protection on every mutating route, security headers, and strict request decoding; a dedicated `SseHub` module isolating the ~390-line SSE revocation and `ChangeNotifier` streaming loop; and focused domain submodules under `src/browser_map/`—with zero new Cargo dependencies.
+Deliver Wave 2 of the architecture-deepening track by restructuring `src/browser_map.rs` and `src/browser_map/admin.rs` into [`src/browser_map/mod.rs`](../../src/browser_map/mod.rs) and [`src/browser_map/admin/mod.rs`](../../src/browser_map/admin/mod.rs) around deep security and streaming seams: a structural `MapHttpGate` module that enforces mTLS admission, optional admin gating, automatic same-origin JSON CSRF protection on every mutating route, security headers, and strict request decoding; a dedicated `SseHub` module isolating the ~390-line SSE revocation and `ChangeNotifier` streaming loop; and focused domain submodules under `src/browser_map/`—with zero new Cargo dependencies.
 
 **Owner label** `ready-for-agent`
 **Blocked by** [RT-44](44-store-registry-event-sink-and-serve-config.md)
