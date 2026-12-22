@@ -449,9 +449,15 @@ def run_stage1_and_unconfigured_checks(scenario, channel):
         with page.expect_download() as dl_zip:
             pkg_region.get_by_role("button", name="Download ZIP").click()
         with zipfile.ZipFile(dl_zip.value.path(), "r") as zf:
-            names = set(zf.namelist())
-            assert {"MANIFEST/manifest.xml", "certs/truststore-ca.pem", "prefs/rusty-tak.pref"} <= names, names
-            assert b"tak.exercise.test:8089:ssl" in zf.read("prefs/rusty-tak.pref")
+            names = zf.namelist()
+            assert names == [
+                "MANIFEST/manifest.xml",
+                "rusty-tak-exercise-e2e/truststore-exercise-e2e.p12",
+                "rusty-tak-exercise-e2e/preference.pref",
+            ], names
+            pref_bytes = zf.read("rusty-tak-exercise-e2e/preference.pref")
+            assert b"tak.exercise.test:8089:ssl" in pref_bytes
+            assert b"8446" in pref_bytes
 
         # Delete template with inline confirmation
         page.get_by_role("button", name="Delete template platoon-e2e").click()

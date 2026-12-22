@@ -970,14 +970,34 @@ fn channel_templates_batch_enrollment_and_atak_onboarding_zip() {
         404
     );
 
-    // Generate ATAK onboarding ZIP in memory
+    // Post-enrollment profile check: GET returns 204 empty, non-GET returns 404 empty
+    let profile_get = enrollment.handle(Request {
+        method: "GET".into(),
+        target: "/Marti/api/tls/profile/enrollment?clientUid=UID-SQ-01".into(),
+        headers: Vec::new(),
+        body: Vec::new(),
+        verified_client_leaf: None,
+    });
+    assert_eq!(profile_get.status, 204);
+    assert!(profile_get.body.is_empty());
+    let profile_post = enrollment.handle(Request {
+        method: "POST".into(),
+        target: "/Marti/api/tls/profile/enrollment?clientUid=UID-SQ-01".into(),
+        headers: Vec::new(),
+        body: Vec::new(),
+        verified_client_leaf: None,
+    });
+    assert_eq!(profile_post.status, 404);
+    assert!(profile_post.body.is_empty());
+
+    // Generate ATAK onboarding ZIP in memory (omitting enrollmentPort to verify 8446 default)
     let (status, head, zip_bytes) = https_request(
         map_addr,
         admin_cfg.clone(),
         "POST",
         "/map/api/admin/enrollments/package",
         &ok_headers,
-        br#"{"name":"exercise-alpha","host":"tak.example.test","port":8089,"enrollmentPort":8443}"#,
+        br#"{"name":"exercise-alpha","host":"tak.example.test","port":8089}"#,
     );
     assert_eq!(status, 200);
     assert!(head.contains("Content-Type: application/zip"));
@@ -986,6 +1006,18 @@ fn channel_templates_batch_enrollment_and_atak_onboarding_zip() {
 
     let mut archive = ZipArchive::new(Cursor::new(zip_bytes)).unwrap();
     assert_eq!(archive.len(), 3);
+    let entry_names: Vec<String> = (0..archive.len())
+        .map(|i| archive.by_index(i).unwrap().name().unwrap().into_owned())
+        .collect();
+    assert_eq!(
+        entry_names,
+        vec![
+            "MANIFEST/manifest.xml",
+            "rusty-tak-exercise-alpha/truststore-exercise-alpha.p12",
+            "rusty-tak-exercise-alpha/preference.pref",
+        ]
+    );
+
     let mut manifest = String::new();
     archive
         .by_name("MANIFEST/manifest.xml")
@@ -993,29 +1025,128 @@ fn channel_templates_batch_enrollment_and_atak_onboarding_zip() {
         .read_to_string(&mut manifest)
         .unwrap();
     assert!(manifest.contains("MissionPackageManifest"));
-    assert!(manifest.contains("certs/truststore-ca.pem"));
-    assert!(manifest.contains("prefs/rusty-tak.pref"));
+    let p12_pos = manifest
+        .find("rusty-tak-exercise-alpha/truststore-exercise-alpha.p12")
+        .expect("manifest must list .p12 truststore");
+    let pref_pos = manifest
+        .find("rusty-tak-exercise-alpha/preference.pref")
+        .expect("manifest must list preference.pref");
+    assert!(
+        p12_pos < pref_pos,
+        "manifest must list .p12 truststore BEFORE preference.pref"
+    );
 
-    let mut ca_in_zip = String::new();
+    let mut p12_in_zip = Vec::new();
     archive
-        .by_name("certs/truststore-ca.pem")
+        .by_name("rusty-tak-exercise-alpha/truststore-exercise-alpha.p12")
         .unwrap()
-        .read_to_string(&mut ca_in_zip)
+        .read_to_end(&mut p12_in_zip)
         .unwrap();
-    assert_eq!(
-        ca_in_zip,
-        fs::read_to_string(fixture.dir.path().join("ca.pem")).unwrap()
+    // Verify PKCS#12 DER PFX v3 envelope, embedded CA cert DER, and required OIDs
+    assert_eq!(p12_in_zip[0], 0x30, "PKCS#12 must start with DER SEQUENCE");
+    assert!(
+        p12_in_zip.windows(3).any(|w| w == [0x02, 0x01, 0x03]),
+        "PKCS#12 must encode version 3"
+    );
+    let ca_der = fixture.root.der().as_ref();
+    assert!(
+        p12_in_zip.windows(ca_der.len()).any(|w| w == ca_der),
+        "PKCS#12 must contain exact CA certificate DER"
+    );
+    // OID 1.2.840.113549.1.9.20 (friendlyName)
+    let oid_friendly_name: &[u8] = &[
+        0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x14,
+    ];
+    // OID 2.16.840.1.113894.746875.1.1 (Oracle/Java trustedKeyUsage)
+    let oid_trusted_key_usage: &[u8] = &[
+        0x06, 0x0c, 0x60, 0x86, 0x48, 0x01, 0x86, 0xf9, 0x66, 0xad, 0xca, 0x7b, 0x01, 0x01,
+    ];
+    // OID 2.5.29.37.0 (anyExtendedKeyUsage)
+    let oid_any_eku: &[u8] = &[0x06, 0x04, 0x55, 0x1d, 0x25, 0x00];
+    // OID 2.16.840.1.101.3.4.2.1 (id-sha256)
+    let oid_sha256: &[u8] = &[
+        0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01,
+    ];
+    assert!(
+        p12_in_zip
+            .windows(oid_friendly_name.len())
+            .any(|w| w == oid_friendly_name)
+    );
+    assert!(
+        p12_in_zip
+            .windows(oid_trusted_key_usage.len())
+            .any(|w| w == oid_trusted_key_usage)
+    );
+    assert!(
+        p12_in_zip
+            .windows(oid_any_eku.len())
+            .any(|w| w == oid_any_eku)
+    );
+    assert!(
+        p12_in_zip
+            .windows(oid_sha256.len())
+            .any(|w| w == oid_sha256)
     );
 
     let mut pref = String::new();
     archive
-        .by_name("prefs/rusty-tak.pref")
+        .by_name("rusty-tak-exercise-alpha/preference.pref")
         .unwrap()
         .read_to_string(&mut pref)
         .unwrap();
     assert!(pref.contains("tak.example.test:8089:ssl"));
-    assert!(pref.contains("8443"));
+    assert!(pref.contains(
+        r#"<entry key="caLocation0" class="class java.lang.String">/storage/emulated/0/atak/cert/truststore-exercise-alpha.p12</entry>"#
+    ));
+    assert!(
+        pref.contains(
+            r#"<entry key="caPassword0" class="class java.lang.String">atakatak</entry>"#
+        )
+    );
+    assert!(pref.contains(
+        r#"<entry key="enrollForCertificateWithTrust0" class="class java.lang.Boolean">true</entry>"#
+    ));
+    assert!(
+        pref.contains(r#"<entry key="useAuth0" class="class java.lang.Boolean">false</entry>"#)
+    );
+    assert!(pref.contains(
+        r#"<entry key="caLocation" class="class java.lang.String">/storage/emulated/0/atak/cert/truststore-exercise-alpha.p12</entry>"#
+    ));
+    assert!(
+        pref.contains(r#"<entry key="caPassword" class="class java.lang.String">atakatak</entry>"#)
+    );
+    assert!(pref.contains(
+        r#"<entry key="enrollForCertificateWithTrust" class="class java.lang.Boolean">true</entry>"#
+    ));
+    assert!(
+        pref.contains(
+            r#"<entry key="enrollmentPort" class="class java.lang.Integer">8446</entry>"#
+        )
+    );
     assert!(!pref.contains(&secret1));
+
+    // Explicit enrollmentPort override still works
+    let (status, _, custom_zip_bytes) = https_request(
+        map_addr,
+        admin_cfg,
+        "POST",
+        "/map/api/admin/enrollments/package",
+        &ok_headers,
+        br#"{"name":"exercise-custom","host":"tak.example.test","port":8089,"enrollmentPort":9446}"#,
+    );
+    assert_eq!(status, 200);
+    let mut custom_archive = ZipArchive::new(Cursor::new(custom_zip_bytes)).unwrap();
+    let mut custom_pref = String::new();
+    custom_archive
+        .by_name("rusty-tak-exercise-custom/preference.pref")
+        .unwrap()
+        .read_to_string(&mut custom_pref)
+        .unwrap();
+    assert!(
+        custom_pref.contains(
+            r#"<entry key="enrollmentPort" class="class java.lang.Integer">9446</entry>"#
+        )
+    );
 }
 
 #[test]

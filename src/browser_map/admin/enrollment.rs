@@ -8,6 +8,10 @@ use crate::{
     channel, device, enrollment,
     https::Response,
 };
+use ring::{
+    digest, hmac,
+    rand::{SecureRandom, SystemRandom},
+};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
@@ -20,6 +24,10 @@ const MIN_ENROLLMENT_TTL_SECS: i64 = 60;
 const MAX_ENROLLMENT_TTL_SECS: i64 = 365 * 86_400;
 const DEFAULT_ENROLLMENT_TTL_SECS: i64 = 90 * 86_400;
 const MAX_BATCH_ENROLLMENTS: usize = 50;
+const ONBOARDING_TRUSTSTORE_PASSWORD: &str = "atakatak";
+const PKCS12_MAC_SALT_LEN: usize = 20;
+const PKCS12_MAC_ITERATIONS: u32 = 10_000;
+const DEFAULT_ENROLLMENT_PORT: u16 = 8446;
 
 fn valid_onboarding_host(host: &str) -> bool {
     if host.is_empty() || host.len() > 253 {
@@ -129,6 +137,248 @@ fn parse_enrollment_expiry(
     }
 }
 
+fn der_tlv(tag: u8, content: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(2 + 8 + content.len());
+    out.push(tag);
+    let len = content.len();
+    if len < 0x80 {
+        out.push(len as u8);
+    } else {
+        let bytes = len.to_be_bytes();
+        let first = bytes
+            .iter()
+            .position(|&b| b != 0)
+            .unwrap_or(bytes.len() - 1);
+        let len_bytes = &bytes[first..];
+        out.push(0x80 | (len_bytes.len() as u8));
+        out.extend_from_slice(len_bytes);
+    }
+    out.extend_from_slice(content);
+    out
+}
+
+fn der_sequence(items: &[&[u8]]) -> Vec<u8> {
+    let total: usize = items.iter().map(|item| item.len()).sum();
+    let mut body = Vec::with_capacity(total);
+    for item in items {
+        body.extend_from_slice(item);
+    }
+    der_tlv(0x30, &body)
+}
+
+fn der_set(items: &[&[u8]]) -> Vec<u8> {
+    let mut sorted: Vec<&[u8]> = items.to_vec();
+    sorted.sort_unstable();
+    let total: usize = sorted.iter().map(|item| item.len()).sum();
+    let mut body = Vec::with_capacity(total);
+    for item in sorted {
+        body.extend_from_slice(item);
+    }
+    der_tlv(0x31, &body)
+}
+
+fn der_integer_u64(value: u64) -> Vec<u8> {
+    let bytes = value.to_be_bytes();
+    let first = bytes
+        .iter()
+        .position(|&b| b != 0)
+        .unwrap_or(bytes.len() - 1);
+    let significant = &bytes[first..];
+    let mut content = Vec::with_capacity(significant.len() + 1);
+    if significant[0] & 0x80 != 0 {
+        content.push(0x00);
+    }
+    content.extend_from_slice(significant);
+    der_tlv(0x02, &content)
+}
+
+fn der_octet_string(bytes: &[u8]) -> Vec<u8> {
+    der_tlv(0x04, bytes)
+}
+
+fn der_null() -> Vec<u8> {
+    vec![0x05, 0x00]
+}
+
+fn der_oid(arcs: &[u32]) -> Vec<u8> {
+    debug_assert!(arcs.len() >= 2);
+    let mut content = Vec::with_capacity(arcs.len() * 2);
+    content.push((arcs[0] * 40 + arcs[1]) as u8);
+    for &arc in &arcs[2..] {
+        if arc < 0x80 {
+            content.push(arc as u8);
+        } else {
+            let mut encoded = [0u8; 5];
+            let mut count = 0;
+            let mut v = arc;
+            encoded[count] = (v & 0x7f) as u8;
+            count += 1;
+            v >>= 7;
+            while v > 0 {
+                encoded[count] = ((v & 0x7f) as u8) | 0x80;
+                count += 1;
+                v >>= 7;
+            }
+            for &b in encoded[..count].iter().rev() {
+                content.push(b);
+            }
+        }
+    }
+    der_tlv(0x06, &content)
+}
+
+fn der_bmp_string(value: &str) -> Vec<u8> {
+    let mut content = Vec::with_capacity(value.len() * 2);
+    for unit in value.encode_utf16() {
+        content.extend_from_slice(&unit.to_be_bytes());
+    }
+    der_tlv(0x1E, &content)
+}
+
+fn der_explicit(tag_num: u8, inner: &[u8]) -> Vec<u8> {
+    der_tlv(0xA0 | tag_num, inner)
+}
+
+/// RFC 7292 Appendix B.2 PKCS#12 KDF using SHA-256 (`u = 32`, `v = 64`).
+fn pkcs12_kdf_sha256(
+    id: u8,
+    password: &str,
+    salt: &[u8],
+    iterations: u32,
+    key_len: usize,
+) -> Vec<u8> {
+    const U: usize = 32;
+    const V: usize = 64;
+
+    let pass_bytes: Vec<u8> = if password.is_empty() {
+        Vec::new()
+    } else {
+        let mut buf = Vec::with_capacity((password.len() + 1) * 2);
+        for unit in password.encode_utf16() {
+            buf.extend_from_slice(&unit.to_be_bytes());
+        }
+        buf.extend_from_slice(&[0x00, 0x00]);
+        buf
+    };
+
+    let d = [id; V];
+    let repeat_to_blocks = |input: &[u8]| -> Vec<u8> {
+        if input.is_empty() {
+            return Vec::new();
+        }
+        let target_len = V * input.len().div_ceil(V);
+        (0..target_len).map(|i| input[i % input.len()]).collect()
+    };
+
+    let mut i_buf = repeat_to_blocks(salt);
+    i_buf.extend_from_slice(&repeat_to_blocks(&pass_bytes));
+
+    let mut out = Vec::with_capacity(key_len);
+    let c = key_len.div_ceil(U);
+    for block_idx in 0..c {
+        let mut ctx = digest::Context::new(&digest::SHA256);
+        ctx.update(&d);
+        ctx.update(&i_buf);
+        let mut a = ctx.finish();
+        for _ in 1..iterations {
+            a = digest::digest(&digest::SHA256, a.as_ref());
+        }
+        out.extend_from_slice(a.as_ref());
+
+        if block_idx + 1 < c {
+            let b: Vec<u8> = (0..V).map(|j| a.as_ref()[j % U]).collect();
+            for chunk in i_buf.chunks_exact_mut(V) {
+                let mut carry: u16 = 1;
+                for k in (0..V).rev() {
+                    let sum = u16::from(chunk[k]) + u16::from(b[k]) + carry;
+                    chunk[k] = sum as u8;
+                    carry = sum >> 8;
+                }
+            }
+        }
+    }
+    out.truncate(key_len);
+    out
+}
+
+/// Encode CA certificate(s) from `ca_pem` into an RFC 7292 PKCS#12 truststore
+/// recognized as `trustedCertEntry` by Java `keytool`, Android/ATAK
+/// `KeyStore.getInstance("PKCS12")`, and OpenSSL 3.
+fn encode_pkcs12_truststore(
+    ca_pem: &[u8],
+    friendly_name: &str,
+    password: &str,
+) -> io::Result<Vec<u8>> {
+    let certs = rustls_pemfile::certs(&mut Cursor::new(ca_pem)).collect::<io::Result<Vec<_>>>()?;
+    if certs.is_empty() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "CA PEM must contain at least one certificate",
+        ));
+    }
+
+    let oid_data = der_oid(&[1, 2, 840, 113_549, 1, 7, 1]);
+    let oid_cert_bag = der_oid(&[1, 2, 840, 113_549, 1, 12, 10, 1, 3]);
+    let oid_x509_cert = der_oid(&[1, 2, 840, 113_549, 1, 9, 22, 1]);
+    let oid_friendly_name = der_oid(&[1, 2, 840, 113_549, 1, 9, 20]);
+    let oid_trusted_key_usage = der_oid(&[2, 16, 840, 1, 113_894, 746_875, 1, 1]);
+    let oid_any_eku = der_oid(&[2, 5, 29, 37, 0]);
+    let oid_sha256 = der_oid(&[2, 16, 840, 1, 101, 3, 4, 2, 1]);
+
+    let trusted_key_usage_attr = der_sequence(&[&oid_trusted_key_usage, &der_set(&[&oid_any_eku])]);
+
+    let mut safe_bags = Vec::with_capacity(certs.len());
+    for (idx, cert) in certs.iter().enumerate() {
+        x509_parser::parse_x509_certificate(cert.as_ref()).map_err(|_| {
+            io::Error::new(io::ErrorKind::InvalidData, "invalid CA certificate DER")
+        })?;
+        let alias = if idx == 0 {
+            friendly_name.to_owned()
+        } else {
+            format!("{friendly_name}-{idx}")
+        };
+        let cert_bag = der_sequence(&[
+            &oid_x509_cert,
+            &der_explicit(0, &der_octet_string(cert.as_ref())),
+        ]);
+        let friendly_name_attr =
+            der_sequence(&[&oid_friendly_name, &der_set(&[&der_bmp_string(&alias)])]);
+        let bag_attrs = der_set(&[&friendly_name_attr, &trusted_key_usage_attr]);
+        let safe_bag = der_sequence(&[&oid_cert_bag, &der_explicit(0, &cert_bag), &bag_attrs]);
+        safe_bags.push(safe_bag);
+    }
+
+    let bag_refs: Vec<&[u8]> = safe_bags.iter().map(Vec::as_slice).collect();
+    let safe_contents = der_sequence(&bag_refs);
+    let safe_content_info = der_sequence(&[
+        &oid_data,
+        &der_explicit(0, &der_octet_string(&safe_contents)),
+    ]);
+    let authenticated_safe = der_sequence(&[&safe_content_info]);
+    let auth_safe = der_sequence(&[
+        &oid_data,
+        &der_explicit(0, &der_octet_string(&authenticated_safe)),
+    ]);
+
+    let mut salt = [0u8; PKCS12_MAC_SALT_LEN];
+    SystemRandom::new()
+        .fill(&mut salt)
+        .map_err(|_| io::Error::other("could not generate PKCS#12 MAC salt"))?;
+    let mac_key = pkcs12_kdf_sha256(3, password, &salt, PKCS12_MAC_ITERATIONS, 32);
+    let hmac_key = hmac::Key::new(hmac::HMAC_SHA256, &mac_key);
+    let mac_tag = hmac::sign(&hmac_key, &authenticated_safe);
+
+    let sha256_alg = der_sequence(&[&oid_sha256, &der_null()]);
+    let digest_info = der_sequence(&[&sha256_alg, &der_octet_string(mac_tag.as_ref())]);
+    let mac_data = der_sequence(&[
+        &digest_info,
+        &der_octet_string(&salt),
+        &der_integer_u64(u64::from(PKCS12_MAC_ITERATIONS)),
+    ]);
+
+    Ok(der_sequence(&[&der_integer_u64(3), &auth_safe, &mac_data]))
+}
+
 fn build_onboarding_zip(
     name: &str,
     host: &str,
@@ -136,8 +386,21 @@ fn build_onboarding_zip(
     enrollment_port: u16,
     ca_pem: &[u8],
 ) -> io::Result<Vec<u8>> {
+    let p12_bytes = encode_pkcs12_truststore(
+        ca_pem,
+        &format!("rusty-tak-{name}"),
+        ONBOARDING_TRUSTSTORE_PASSWORD,
+    )?;
     let escaped_name = xml_escape(name);
     let escaped_host = xml_escape(host);
+    let folder = format!("rusty-tak-{name}");
+    let truststore_file = format!("truststore-{name}.p12");
+    let truststore_zip_entry = format!("{folder}/{truststore_file}");
+    let pref_zip_entry = format!("{folder}/preference.pref");
+    let escaped_truststore_zip_entry = xml_escape(&truststore_zip_entry);
+    let escaped_pref_zip_entry = xml_escape(&pref_zip_entry);
+    let device_ca_location =
+        xml_escape(&format!("/storage/emulated/0/atak/cert/{truststore_file}"));
     let uid = format!("rusty-tak-onboarding-{}", device::identity(name.as_bytes()));
     let manifest = format!(
         concat!(
@@ -149,13 +412,15 @@ fn build_onboarding_zip(
             "    <Parameter name=\"onReceiveDelete\" value=\"true\"/>\n",
             "  </Configuration>\n",
             "  <Contents>\n",
-            "    <Content ignore=\"false\" zipEntry=\"certs/truststore-ca.pem\"/>\n",
-            "    <Content ignore=\"false\" zipEntry=\"prefs/rusty-tak.pref\"/>\n",
+            "    <Content ignore=\"false\" zipEntry=\"{truststore_entry}\"/>\n",
+            "    <Content ignore=\"false\" zipEntry=\"{pref_entry}\"/>\n",
             "  </Contents>\n",
             "</MissionPackageManifest>\n"
         ),
         uid = uid,
-        name = escaped_name
+        name = escaped_name,
+        truststore_entry = escaped_truststore_zip_entry,
+        pref_entry = escaped_pref_zip_entry
     );
     let pref = format!(
         concat!(
@@ -166,13 +431,16 @@ fn build_onboarding_zip(
             "    <entry key=\"description0\" class=\"class java.lang.String\">Rusty TAK ({name})</entry>\n",
             "    <entry key=\"enabled0\" class=\"class java.lang.Boolean\">true</entry>\n",
             "    <entry key=\"connectString0\" class=\"class java.lang.String\">{host}:{port}:ssl</entry>\n",
-            "    <entry key=\"caLocation0\" class=\"class java.lang.String\">cert/truststore-ca.pem</entry>\n",
+            "    <entry key=\"caLocation0\" class=\"class java.lang.String\">{ca_location}</entry>\n",
+            "    <entry key=\"caPassword0\" class=\"class java.lang.String\">{ca_password}</entry>\n",
             "    <entry key=\"enrollForCertificateWithTrust0\" class=\"class java.lang.Boolean\">true</entry>\n",
-            "    <entry key=\"useAuth0\" class=\"class java.lang.Boolean\">true</entry>\n",
+            "    <entry key=\"useAuth0\" class=\"class java.lang.Boolean\">false</entry>\n",
             "  </preference>\n",
             "  <preference version=\"1\" name=\"com.atakmap.app_preferences\">\n",
             "    <entry key=\"displayServerConnectionWidget\" class=\"class java.lang.Boolean\">true</entry>\n",
-            "    <entry key=\"caLocation\" class=\"class java.lang.String\">cert/truststore-ca.pem</entry>\n",
+            "    <entry key=\"caLocation\" class=\"class java.lang.String\">{ca_location}</entry>\n",
+            "    <entry key=\"caPassword\" class=\"class java.lang.String\">{ca_password}</entry>\n",
+            "    <entry key=\"enrollForCertificateWithTrust\" class=\"class java.lang.Boolean\">true</entry>\n",
             "    <entry key=\"enrollmentPort\" class=\"class java.lang.Integer\">{enrollment_port}</entry>\n",
             "  </preference>\n",
             "</preferences>\n"
@@ -180,6 +448,8 @@ fn build_onboarding_zip(
         name = escaped_name,
         host = escaped_host,
         port = port,
+        ca_location = device_ca_location,
+        ca_password = ONBOARDING_TRUSTSTORE_PASSWORD,
         enrollment_port = enrollment_port
     );
 
@@ -192,11 +462,11 @@ fn build_onboarding_zip(
             .map_err(io::Error::other)?;
         writer.write_all(manifest.as_bytes())?;
         writer
-            .start_file("certs/truststore-ca.pem", options)
+            .start_file(&truststore_zip_entry, options)
             .map_err(io::Error::other)?;
-        writer.write_all(ca_pem)?;
+        writer.write_all(&p12_bytes)?;
         writer
-            .start_file("prefs/rusty-tak.pref", options)
+            .start_file(&pref_zip_entry, options)
             .map_err(io::Error::other)?;
         writer.write_all(pref.as_bytes())?;
         writer.finish().map_err(io::Error::other)?;
@@ -667,7 +937,7 @@ pub(super) fn admin_generate_onboarding_package(
         Ok(p) => p,
         Err(resp) => return resp,
     };
-    let enrollment_port = match parse_port("enrollmentPort", 8443) {
+    let enrollment_port = match parse_port("enrollmentPort", DEFAULT_ENROLLMENT_PORT) {
         Ok(p) => p,
         Err(resp) => return resp,
     };
@@ -738,6 +1008,252 @@ pub(super) fn admin_disable_enrollment(
                 io::ErrorKind::PermissionDenied => error_response(409, &err.to_string()),
                 _ => error_response(503, "Device store is temporarily unavailable."),
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rcgen::{BasicConstraints, CertificateParams, IsCa, KeyPair, KeyUsagePurpose};
+
+    fn parse_der_tlv(input: &[u8]) -> (u8, &[u8], &[u8]) {
+        assert!(input.len() >= 2, "truncated DER TLV");
+        let tag = input[0];
+        let (len, header_len) = if input[1] < 0x80 {
+            (usize::from(input[1]), 2)
+        } else {
+            let count = usize::from(input[1] & 0x7f);
+            assert!(count > 0 && count <= std::mem::size_of::<usize>());
+            assert!(input.len() >= 2 + count);
+            let mut len = 0usize;
+            for &b in &input[2..2 + count] {
+                len = (len << 8) | usize::from(b);
+            }
+            (len, 2 + count)
+        };
+        assert!(
+            input.len() >= header_len + len,
+            "DER TLV length exceeds buffer"
+        );
+        (
+            tag,
+            &input[header_len..header_len + len],
+            &input[header_len + len..],
+        )
+    }
+
+    fn make_test_ca_pem() -> (String, Vec<u8>) {
+        let mut params = CertificateParams::default();
+        params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+        params.key_usages = vec![KeyUsagePurpose::KeyCertSign];
+        let key = KeyPair::generate().unwrap();
+        let cert = params.self_signed(&key).unwrap();
+        (cert.pem(), cert.der().to_vec())
+    }
+
+    #[test]
+    fn pkcs12_truststore_encodes_valid_rfc7292_structure_and_mac() {
+        let (ca_pem, ca_der) = make_test_ca_pem();
+        let p12 = encode_pkcs12_truststore(
+            ca_pem.as_bytes(),
+            "rusty-tak-unit",
+            ONBOARDING_TRUSTSTORE_PASSWORD,
+        )
+        .unwrap();
+
+        // PFX ::= SEQUENCE { version INTEGER(3), authSafe ContentInfo, macData MacData }
+        let (tag, pfx_body, rest) = parse_der_tlv(&p12);
+        assert_eq!(tag, 0x30);
+        assert!(rest.is_empty());
+
+        let (ver_tag, ver_val, rem) = parse_der_tlv(pfx_body);
+        assert_eq!((ver_tag, ver_val), (0x02, &[3u8][..]));
+
+        let (as_tag, auth_safe_body, rem) = parse_der_tlv(rem);
+        assert_eq!(as_tag, 0x30);
+        let (oid_tag, oid_val, as_rem) = parse_der_tlv(auth_safe_body);
+        assert_eq!(oid_tag, 0x06);
+        assert_eq!(oid_val, &der_oid(&[1, 2, 840, 113_549, 1, 7, 1])[2..]);
+        let (exp_tag, exp_val, as_rem) = parse_der_tlv(as_rem);
+        assert_eq!(exp_tag, 0xA0);
+        assert!(as_rem.is_empty());
+        let (os_tag, auth_safe_octets, os_rem) = parse_der_tlv(exp_val);
+        assert_eq!(os_tag, 0x04);
+        assert!(os_rem.is_empty());
+
+        // MacData ::= SEQUENCE { mac DigestInfo, macSalt OCTET STRING, iterations INTEGER }
+        let (md_tag, mac_data_body, rem) = parse_der_tlv(rem);
+        assert_eq!(md_tag, 0x30);
+        assert!(rem.is_empty());
+
+        let (di_tag, digest_info_body, md_rem) = parse_der_tlv(mac_data_body);
+        assert_eq!(di_tag, 0x30);
+        let (alg_tag, alg_body, di_rem) = parse_der_tlv(digest_info_body);
+        assert_eq!(alg_tag, 0x30);
+        let (alg_oid_tag, alg_oid_val, _) = parse_der_tlv(alg_body);
+        assert_eq!(alg_oid_tag, 0x06);
+        assert_eq!(
+            alg_oid_val,
+            &der_oid(&[2, 16, 840, 1, 101, 3, 4, 2, 1])[2..]
+        );
+        let (dig_tag, mac_digest, di_rem) = parse_der_tlv(di_rem);
+        assert_eq!(dig_tag, 0x04);
+        assert_eq!(mac_digest.len(), 32);
+        assert!(di_rem.is_empty());
+
+        let (salt_tag, salt, md_rem) = parse_der_tlv(md_rem);
+        assert_eq!(salt_tag, 0x04);
+        assert_eq!(salt.len(), PKCS12_MAC_SALT_LEN);
+        let (iter_tag, iter_val, md_rem) = parse_der_tlv(md_rem);
+        assert_eq!(iter_tag, 0x02);
+        assert_eq!(iter_val, &[0x27, 0x10]); // 10000
+        assert!(md_rem.is_empty());
+
+        // Independently recompute and verify HMAC-SHA256 MAC over authSafe content octets.
+        let mac_key = pkcs12_kdf_sha256(
+            3,
+            ONBOARDING_TRUSTSTORE_PASSWORD,
+            salt,
+            PKCS12_MAC_ITERATIONS,
+            32,
+        );
+        let hmac_key = hmac::Key::new(hmac::HMAC_SHA256, &mac_key);
+        assert!(hmac::verify(&hmac_key, auth_safe_octets, mac_digest).is_ok());
+
+        // Verify CA cert DER, friendlyName OID, trustedKeyUsage OID, and anyExtendedKeyUsage OID are embedded.
+        assert!(
+            auth_safe_octets
+                .windows(ca_der.len())
+                .any(|w| w == ca_der.as_slice())
+        );
+        let oid_friendly = der_oid(&[1, 2, 840, 113_549, 1, 9, 20]);
+        let oid_tku = der_oid(&[2, 16, 840, 1, 113_894, 746_875, 1, 1]);
+        let oid_any_eku = der_oid(&[2, 5, 29, 37, 0]);
+        assert!(
+            auth_safe_octets
+                .windows(oid_friendly.len())
+                .any(|w| w == oid_friendly.as_slice())
+        );
+        assert!(
+            auth_safe_octets
+                .windows(oid_tku.len())
+                .any(|w| w == oid_tku.as_slice())
+        );
+        assert!(
+            auth_safe_octets
+                .windows(oid_any_eku.len())
+                .any(|w| w == oid_any_eku.as_slice())
+        );
+    }
+
+    #[test]
+    fn pkcs12_truststore_rejects_empty_or_invalid_pem() {
+        let err =
+            encode_pkcs12_truststore(b"", "empty", ONBOARDING_TRUSTSTORE_PASSWORD).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        let err = encode_pkcs12_truststore(
+            b"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n",
+            "bad",
+            ONBOARDING_TRUSTSTORE_PASSWORD,
+        )
+        .unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn pkcs12_truststore_verified_by_keytool_and_openssl_when_available() {
+        let (ca_pem, _) = make_test_ca_pem();
+        let zip_bytes = build_onboarding_zip(
+            "verify-ca",
+            "tak.example.test",
+            8089,
+            8446,
+            ca_pem.as_bytes(),
+        )
+        .unwrap();
+        let mut archive = zip::ZipArchive::new(Cursor::new(zip_bytes)).unwrap();
+        let mut p12_bytes = Vec::new();
+        std::io::Read::read_to_end(
+            &mut archive
+                .by_name("rusty-tak-verify-ca/truststore-verify-ca.p12")
+                .unwrap(),
+            &mut p12_bytes,
+        )
+        .unwrap();
+
+        let dir = tempfile::tempdir().unwrap();
+        let p12_path = dir.path().join("truststore-verify-ca.p12");
+        std::fs::write(&p12_path, &p12_bytes).unwrap();
+
+        if let Ok(output) = std::process::Command::new("keytool")
+            .args(["-list", "-v", "-storetype", "PKCS12", "-keystore"])
+            .arg(&p12_path)
+            .args(["-storepass", ONBOARDING_TRUSTSTORE_PASSWORD])
+            .output()
+        {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(
+                output.status.success(),
+                "keytool failed: stdout={stdout}\nstderr={stderr}"
+            );
+            assert!(
+                stdout.contains("1 entry"),
+                "keytool must report 1 entry: {stdout}"
+            );
+            assert!(
+                stdout.contains("Entry type: trustedCertEntry"),
+                "keytool must report trustedCertEntry: {stdout}"
+            );
+            let bad_pw = std::process::Command::new("keytool")
+                .args(["-list", "-storetype", "PKCS12", "-keystore"])
+                .arg(&p12_path)
+                .args(["-storepass", "wrongpass"])
+                .output()
+                .unwrap();
+            assert!(
+                !bad_pw.status.success(),
+                "keytool must reject wrong password"
+            );
+        }
+
+        let openssl_bin =
+            if std::path::Path::new("/opt/homebrew/opt/openssl@3/bin/openssl").exists() {
+                "/opt/homebrew/opt/openssl@3/bin/openssl"
+            } else {
+                "openssl"
+            };
+        if let Ok(output) = std::process::Command::new(openssl_bin)
+            .args(["pkcs12", "-info", "-nokeys", "-in"])
+            .arg(&p12_path)
+            .args(["-passin", &format!("pass:{ONBOARDING_TRUSTSTORE_PASSWORD}")])
+            .output()
+        {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let combined = format!("{stdout}\n{stderr}");
+            assert!(output.status.success(), "openssl pkcs12 failed: {combined}");
+            assert!(
+                combined.contains("MAC verified OK")
+                    || combined.contains("MAC: sha256, Iteration 10000"),
+                "openssl must verify SHA-256 MAC: {combined}"
+            );
+            assert!(
+                combined.contains("Any Extended Key Usage")
+                    || combined.contains("2.16.840.1.113894.746875.1.1"),
+                "openssl must report Oracle trustedKeyUsage (Any Extended Key Usage): {combined}"
+            );
+            let bad_pw = std::process::Command::new(openssl_bin)
+                .args(["pkcs12", "-info", "-nokeys", "-in"])
+                .arg(&p12_path)
+                .args(["-passin", "pass:wrongpass"])
+                .output()
+                .unwrap();
+            assert!(
+                !bad_pw.status.success(),
+                "openssl must reject wrong password"
+            );
         }
     }
 }

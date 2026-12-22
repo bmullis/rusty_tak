@@ -2476,7 +2476,7 @@ function renderEnrollmentInspector<M>(
           .on("input", ({ value }) => actions.updatePackageDraft("enrollmentPort", value))
       ),
       h.p.class("admin-hint").children(
-        "Generates an in-memory ATAK onboarding ZIP (MANIFEST/manifest.xml, server CA PEM, and .pref) with zero client secrets."
+        "Generates an in-memory ATAK onboarding ZIP (MANIFEST/manifest.xml, PKCS#12 CA truststore (.p12), and preference.pref) with zero client secrets."
       ),
       h.div.class("inspector-actions").children(
         h.button.class("control", "primary", pending && "is-pending")
@@ -3390,7 +3390,7 @@ export function renderAdminWorkspace<M>(
               name: "exercise-ops",
               host: defaultHost,
               port: "8089",
-              enrollmentPort: "8443"
+              enrollmentPort: "8446"
             }))
             .children("Onboarding ZIP"),
           h.button.class("control", "primary").disabled(state.busy !== null)
