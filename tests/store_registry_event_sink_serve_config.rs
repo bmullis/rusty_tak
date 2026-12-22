@@ -327,6 +327,84 @@ fn event_sink_fans_out_mtls_udp_and_strictly_scoped_federation_peer() {
 }
 
 #[test]
+fn event_sink_federation_peer_fails_closed_without_matching_scope() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_root, issuer) = make_ca();
+
+    let devices_path = dir.path().join("devices.sqlite");
+    let devices = device::Store::init(&devices_path).unwrap();
+    create_channel(&devices_path, "ops");
+    create_channel(&devices_path, "secret");
+
+    let (peer_cert, _peer_key) = make_leaf(&issuer, false);
+    let peer_pem = dir.path().join("peer.pem");
+    fs::write(&peer_pem, peer_cert.pem()).unwrap();
+    let peer_id = devices.create(&peer_pem).unwrap();
+
+    grant_channel(&devices_path, "ops", &peer_id, "send");
+    grant_channel(&devices_path, "secret", &peer_id, "send");
+
+    let geofence_store =
+        Arc::new(geofence::Store::open_or_init(&dir.path().join("geofences.sqlite")).unwrap());
+    for (name, ch) in [("Ops Box", "ops"), ("Secret Box", "secret")] {
+        geofence_store
+            .create_rule(&RuleInput {
+                name: name.into(),
+                channel: ch.into(),
+                trigger_mode: TriggerMode::Enter,
+                affiliation: AffiliationFilter::All,
+                vertices: square_box(),
+                enabled: true,
+                broadcast_cot: false,
+            })
+            .unwrap();
+    }
+
+    let stores = StoreRegistry::from_devices(devices).with_geofences(Some(geofence_store.clone()));
+
+    // 1. Missing federation_scope (None) must fail closed and trigger zero breaches.
+    let unscoped_sink = EventSink::new(stores.clone());
+    let out_ev = fresh_cot("UID-UNSCOPED", "PEER-UNSCOPED", 34.5, -110.5);
+    let in_ev = fresh_cot("UID-UNSCOPED", "PEER-UNSCOPED", 35.05, -109.95);
+    unscoped_sink.observe_leaf(
+        EventSource::FederationPeer,
+        peer_cert.der().as_ref(),
+        out_ev.as_bytes(),
+    );
+    unscoped_sink.observe_leaf(
+        EventSource::FederationPeer,
+        peer_cert.der().as_ref(),
+        in_ev.as_bytes(),
+    );
+    unscoped_sink.observe_identity(EventSource::FederationPeer, &peer_id, out_ev.as_bytes());
+    unscoped_sink.observe_identity(EventSource::FederationPeer, &peer_id, in_ev.as_bytes());
+
+    // 2. Mismatched federation_scope (different peer_id) must also fail closed.
+    let mismatched_sink =
+        EventSink::new(stores).with_federation_scope(Some(("f".repeat(64), "ops".into())));
+    let mm_out = fresh_cot("UID-MISMATCH", "PEER-MISMATCH", 34.5, -110.5);
+    let mm_in = fresh_cot("UID-MISMATCH", "PEER-MISMATCH", 35.05, -109.95);
+    mismatched_sink.observe_leaf(
+        EventSource::FederationPeer,
+        peer_cert.der().as_ref(),
+        mm_out.as_bytes(),
+    );
+    mismatched_sink.observe_leaf(
+        EventSource::FederationPeer,
+        peer_cert.der().as_ref(),
+        mm_in.as_bytes(),
+    );
+
+    let breaches = geofence_store
+        .list_breaches_for_channels(&["ops".into(), "secret".into()], 100)
+        .unwrap();
+    assert!(
+        breaches.is_empty(),
+        "FederationPeer with missing or mismatched scope must fail closed: {breaches:?}"
+    );
+}
+
+#[test]
 fn serve_config_defaults_validation_and_end_to_end_event_sink_relay() {
     let dir = tempfile::tempdir().unwrap();
     let assets = create_assets(dir.path());

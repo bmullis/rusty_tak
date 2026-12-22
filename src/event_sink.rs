@@ -89,20 +89,21 @@ impl EventSink {
                 {
                     eprintln!("Track history recording failed");
                 }
-                self.evaluate_geofences(sender_id, event);
+                self.evaluate_geofences(source, sender_id, event);
                 if self.log_accepted {
                     println!("Accepted CoT event ({} bytes)", event.len());
                 }
             }
             EventSource::FederationPeer => {
                 // Pinned federation peers only trigger strictly channel-scoped
-                // geofence evaluation; unscoped local snapshots are never run.
-                self.evaluate_geofences(sender_id, event);
+                // geofence evaluation and fail closed unless federation_scope
+                // matches sender_id; unscoped local snapshots are never run.
+                self.evaluate_geofences(source, sender_id, event);
             }
         }
     }
 
-    fn evaluate_geofences(&self, sender_id: &str, event: &[u8]) {
+    fn evaluate_geofences(&self, source: EventSource, sender_id: &str, event: &[u8]) {
         let (Some(geofences), Some(devices)) = (self.stores.geofences(), self.stores.devices())
         else {
             return;
@@ -112,6 +113,9 @@ impl EventSink {
             .as_ref()
             .filter(|(peer_id, _)| peer_id == sender_id)
             .map(|(_, ch)| ch.as_str());
+        if source == EventSource::FederationPeer && channel_scope.is_none() {
+            return;
+        }
         match geofences.evaluate_identity(devices, sender_id, channel_scope, event, None) {
             Ok(breaches) if !breaches.is_empty() => {
                 if let Some(broadcaster) = &self.broadcaster {
