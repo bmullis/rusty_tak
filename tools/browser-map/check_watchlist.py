@@ -118,6 +118,7 @@ def run_watchlist_checks(harness: MapHarness, channel: str | None) -> None:
         page = browser.open_page("toc-viewer")
         expect(page.locator(".track-row")).to_have_count(5, timeout=6000)
         expect(page.locator(".track-marker")).to_have_count(5, timeout=6000)
+        wait_for_markers_settled(page)
         assert_no_overflow(page, "desktop initial")
 
         # 2. Verify heading indicators on moving markers and absence on stationary/plain markers
@@ -187,6 +188,8 @@ def run_watchlist_checks(harness: MapHarness, channel: str | None) -> None:
         expect(page.locator(".toc-anchor-marker")).to_have_count(1)
 
         # Verify zero zoom drift across tracks & TOC anchor at initial, high, and low zoom
+        page.get_by_role("button", name="Fit to map items").click()
+        wait_for_markers_settled(page)
         dx_initial = assert_watchlist_marker_geometry(page, "desktop Watchlist initial zoom")
         zoom_in = page.locator(".maplibregl-ctrl-zoom-in")
         zoom_out = page.locator(".maplibregl-ctrl-zoom-out")
