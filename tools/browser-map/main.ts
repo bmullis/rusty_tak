@@ -1077,7 +1077,8 @@ function renderPanelRailButton(
   kind: Panel,
   label: string,
   count: number,
-  active: boolean
+  active: boolean,
+  alert = false
 ) {
   return h.button
     .class("panel-rail-btn")
@@ -1090,7 +1091,7 @@ function renderPanelRailButton(
     .children(
       renderPanelIcon(h, kind),
       h.span.class("visually-hidden").children(label),
-      h.span.class("panel-count", count === 0 && "is-zero").attr("aria-hidden", "true").children(String(count))
+      count > 0 && h.span.class("panel-count", alert && "is-alert").attr("aria-hidden", "true").children(String(count))
     )
 }
 
@@ -2863,7 +2864,14 @@ const Interface = Html.component({
         !draft && h.nav.class("workspace-panels").attr("aria-label", "Browse map items").children(
           renderPanelRailButton(h, "tracks", "Tracks", sourceTracks.length, panel === "tracks"),
           renderPanelRailButton(h, "watchlist", "Watchlist", watchlistEntries.length, panel === "watchlist"),
-          renderPanelRailButton(h, "geofences", "Geofences", model.geofenceRules.length, panel === "geofences"),
+          renderPanelRailButton(
+            h,
+            "geofences",
+            "Geofences",
+            unackedGeofenceBreaches.length > 0 ? unackedGeofenceBreaches.length : model.geofenceRules.length,
+            panel === "geofences",
+            unackedGeofenceBreaches.length > 0
+          ),
           (sharing || panel === "points") && renderPanelRailButton(h, "points", "Shared points", sharedPoints.length, panel === "points"),
           (sharing?.objects || panel === "objects") && renderPanelRailButton(h, "objects", "Shared objects", objects.length, panel === "objects"),
           renderPanelRailButton(h, "chat", "Chat", model.chatMessages.length, panel === "chat"),

@@ -75,7 +75,7 @@ def assert_cop_marker_geometry(page: Any, label: str) -> float:
 
 
 def assert_icon_rail_layout(page: Any, label: str) -> None:
-    """Assert nav.workspace-panels has zero horizontal overflow and >=44x44px icon buttons."""
+    """Assert nav.workspace-panels has zero horizontal overflow, >=44x44px buttons, and >0-only corner pills."""
     nav = page.locator("nav.workspace-panels")
     nav_metrics = nav.evaluate(
         "el => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth })"
@@ -83,10 +83,18 @@ def assert_icon_rail_layout(page: Any, label: str) -> None:
     assert nav_metrics["scrollWidth"] <= nav_metrics["clientWidth"], (
         f"Horizontal overflow in nav.workspace-panels on {label}: {nav_metrics}"
     )
+    viewport = page.viewport_size
+    if viewport is not None and viewport["width"] > 760:
+        nav_box = nav.bounding_box()
+        assert nav_box is not None and abs(nav_box["width"] - 48.0) <= 1.0, (
+            f"Expected 48px desktop icon rail on {label}, got {nav_box}"
+        )
     buttons = nav.locator("button")
     count = buttons.count()
     assert count >= 5, f"Expected icon-rail buttons on {label}, found {count}"
     visible_count = 0
+    nonzero_pills = 0
+    zero_omitted = 0
     for idx in range(count):
         btn = buttons.nth(idx)
         if not btn.is_visible():
@@ -97,7 +105,34 @@ def assert_icon_rail_layout(page: Any, label: str) -> None:
         assert box is not None and box["width"] >= 44.0 and box["height"] >= 44.0, (
             f"{label} icon-rail button {btn_name!r} below 44x44px: {box}"
         )
+        title = btn.get_attribute("title") or ""
+        match = re.search(r"\((\d+)\)$", title)
+        assert match is not None, f"{label} icon-rail button {btn_name!r} missing count in title: {title!r}"
+        item_count = int(match.group(1))
+        pill = btn.locator(".panel-count")
+        if item_count > 0:
+            nonzero_pills += 1
+            assert pill.count() == 1 and pill.is_visible(), (
+                f"{label} icon-rail button {btn_name!r} expected visible .panel-count for count={item_count}"
+            )
+            assert pill.inner_text().strip() == str(item_count), (
+                f"{label} icon-rail button {btn_name!r} pill text mismatch: {pill.inner_text()!r} vs {item_count}"
+            )
+            pill_style = pill.evaluate(
+                "el => { const s = getComputedStyle(el); return { position: s.position, borderRadius: s.borderRadius }; }"
+            )
+            assert pill_style["position"] == "absolute" and pill_style["borderRadius"] == "999px", (
+                f"{label} icon-rail button {btn_name!r} expected corner pill style, got {pill_style}"
+            )
+        else:
+            zero_omitted += 1
+            assert pill.count() == 0, (
+                f"{label} icon-rail button {btn_name!r} must omit .panel-count when count=0"
+            )
     assert visible_count >= 5, f"Expected visible icon-rail buttons on {label}, found {visible_count}"
+    assert nonzero_pills >= 1 and zero_omitted >= 1, (
+        f"Expected both >0 pills and omitted 0 badges on {label}, got nonzero={nonzero_pills} zero={zero_omitted}"
+    )
 
 
 def run_cop_checks(harness: MapHarness, channel: str | None) -> None:
