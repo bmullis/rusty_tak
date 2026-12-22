@@ -4,14 +4,94 @@
 from __future__ import annotations
 
 import time
+from typing import Any
 
 from local_map import (
     HANDHELD_VIEWPORT,
     MapHarness,
+    assert_markers_positioned_absolutely,
     assert_min_target_height,
     assert_no_overflow,
     parse_scenario_args,
+    wait_for_markers_settled,
 )
+
+
+def assert_watchlist_marker_geometry(page: Any, label: str) -> float:
+    """Assert tracks & TOC anchor stay geographically locked without vertical flow stacking.
+
+    Returns the horizontal pixel distance between same-latitude BRAVO-STATIC and DELTA-RECON.
+    """
+    assert_markers_positioned_absolutely(page, label, min_count=6)
+
+    # BRAVO-STATIC (35.000, -110.000) and DELTA-RECON (35.000, -109.980) share exact latitude 35.000
+    # and are separated in DOM order by CHARLIE-PLAIN; their screen Y centers must match within 2px.
+    bravo_box = page.locator('.track-marker[aria-label*="BRAVO-STATIC"]').bounding_box()
+    delta_box = page.locator('.track-marker[aria-label*="DELTA-RECON"]').bounding_box()
+    anchor_box = page.locator(".toc-anchor-marker").bounding_box()
+    assert bravo_box is not None and delta_box is not None and anchor_box is not None, (
+        bravo_box, delta_box, anchor_box
+    )
+    bravo_cx = bravo_box["x"] + bravo_box["width"] / 2.0
+    bravo_cy = bravo_box["y"] + bravo_box["height"] / 2.0
+    delta_cx = delta_box["x"] + delta_box["width"] / 2.0
+    delta_cy = delta_box["y"] + delta_box["height"] / 2.0
+    anchor_cx = anchor_box["x"] + anchor_box["width"] / 2.0
+    anchor_cy = anchor_box["y"] + anchor_box["height"] / 2.0
+
+    assert abs(bravo_cy - delta_cy) <= 2.0, (
+        f"Same-latitude tracks BRAVO-STATIC ({bravo_cy:.2f}) and DELTA-RECON ({delta_cy:.2f}) "
+        f"diverged vertically on {label}"
+    )
+    # TOC Anchor was placed on BRAVO-STATIC (35.000, -110.000); centers must coincide within 2px.
+    assert abs(anchor_cx - bravo_cx) <= 2.0 and abs(anchor_cy - bravo_cy) <= 2.0, (
+        f"TOC Anchor ({anchor_cx:.2f}, {anchor_cy:.2f}) drifted from BRAVO-STATIC "
+        f"({bravo_cx:.2f}, {bravo_cy:.2f}) on {label}"
+    )
+
+    # Verify .marker-heading, .marker-symbol, and .marker-label stay centered on moving .track-marker
+    alpha = page.locator('.track-marker[aria-label*="ALPHA-MOVING"]')
+    alpha_box = alpha.bounding_box()
+    heading_box = alpha.locator(".marker-heading").bounding_box()
+    symbol_box = alpha.locator(".marker-symbol").bounding_box()
+    label_box = alpha.locator(".marker-label").bounding_box()
+    assert alpha_box and heading_box and symbol_box and label_box, (
+        alpha_box, heading_box, symbol_box, label_box
+    )
+    a_cx = alpha_box["x"] + alpha_box["width"] / 2.0
+    a_cy = alpha_box["y"] + alpha_box["height"] / 2.0
+    h_cx = heading_box["x"] + heading_box["width"] / 2.0
+    h_cy = heading_box["y"] + heading_box["height"] / 2.0
+    s_cx = symbol_box["x"] + symbol_box["width"] / 2.0
+    s_cy = symbol_box["y"] + symbol_box["height"] / 2.0
+    l_cx = label_box["x"] + label_box["width"] / 2.0
+    assert abs(h_cx - a_cx) <= 1.5 and abs(h_cy - a_cy) <= 1.5, (
+        f".marker-heading not centered on .track-marker on {label}: heading=({h_cx},{h_cy}) marker=({a_cx},{a_cy})"
+    )
+    assert abs(s_cx - a_cx) <= 1.5 and abs(s_cy - a_cy) <= 1.5, (
+        f".marker-symbol not centered on .track-marker on {label}: symbol=({s_cx},{s_cy}) marker=({a_cx},{a_cy})"
+    )
+    assert abs(l_cx - a_cx) <= 2.0 and label_box["y"] >= symbol_box["y"] + symbol_box["height"] - 1.0, (
+        f".marker-label misaligned on moving .track-marker on {label}: label={label_box} symbol={symbol_box}"
+    )
+
+    # Verify .toc-anchor-svg and .toc-anchor-label stay centered on .toc-anchor-marker
+    toc_svg_box = page.locator(".toc-anchor-marker .toc-anchor-svg").bounding_box()
+    toc_lbl_box = page.locator(".toc-anchor-marker .toc-anchor-label").bounding_box()
+    assert toc_svg_box and toc_lbl_box, (toc_svg_box, toc_lbl_box)
+    ts_cx = toc_svg_box["x"] + toc_svg_box["width"] / 2.0
+    ts_cy = toc_svg_box["y"] + toc_svg_box["height"] / 2.0
+    tl_cx = toc_lbl_box["x"] + toc_lbl_box["width"] / 2.0
+    assert abs(ts_cx - anchor_cx) <= 1.5 and abs(ts_cy - anchor_cy) <= 1.5, (
+        f".toc-anchor-svg not centered on .toc-anchor-marker on {label}"
+    )
+    assert abs(tl_cx - anchor_cx) <= 2.0, (
+        f".toc-anchor-label not horizontally centered on .toc-anchor-marker on {label}"
+    )
+
+    dx = delta_cx - bravo_cx
+    assert dx > 10.0, f"Expected DELTA-RECON east of BRAVO-STATIC on {label}: dx={dx:.2f}"
+    return dx
 
 
 def run_watchlist_checks(harness: MapHarness, channel: str | None) -> None:
@@ -105,6 +185,27 @@ def run_watchlist_checks(harness: MapHarness, channel: str | None) -> None:
         inspector.get_by_role("button", name="Set as TOC Anchor").click()
         expect(page.locator('#map[data-toc-anchor="true"]')).to_have_count(1)
         expect(page.locator(".toc-anchor-marker")).to_have_count(1)
+
+        # Verify zero zoom drift across tracks & TOC anchor at initial, high, and low zoom
+        dx_initial = assert_watchlist_marker_geometry(page, "desktop Watchlist initial zoom")
+        zoom_in = page.locator(".maplibregl-ctrl-zoom-in")
+        zoom_out = page.locator(".maplibregl-ctrl-zoom-out")
+        zoom_in.click()
+        wait_for_markers_settled(page)
+        dx_high = assert_watchlist_marker_geometry(page, "desktop Watchlist zoomed in")
+        assert dx_high > dx_initial * 1.4, (
+            f"Zoom-in did not scale horizontal track separation: initial={dx_initial:.2f} high={dx_high:.2f}"
+        )
+        zoom_out.click()
+        wait_for_markers_settled(page)
+        zoom_out.click()
+        wait_for_markers_settled(page)
+        dx_low = assert_watchlist_marker_geometry(page, "desktop Watchlist zoomed out")
+        assert dx_low < dx_initial * 0.7, (
+            f"Zoom-out did not shrink horizontal track separation: initial={dx_initial:.2f} low={dx_low:.2f}"
+        )
+        zoom_in.click()
+        wait_for_markers_settled(page)
 
         # 4. Open Watchlist tab and verify range/bearing, low-battery, overdue cues, and square corners
         watchlist_tab = page.locator(".workspace-panels button", has_text="Watchlist")

@@ -10,6 +10,7 @@ from local_map import (
     DESKTOP_VIEWPORT,
     HANDHELD_VIEWPORT,
     MapHarness,
+    assert_markers_positioned_absolutely,
     assert_min_target_height,
     assert_no_overflow,
     parse_scenario_args,
@@ -85,6 +86,7 @@ def run_configured_pass(harness: MapHarness, channel: str | None) -> None:
         expect(geo_panel.locator(".geofence-rule-card").filter(has_text="UI Draft Zone")).to_be_visible(timeout=5000)
         expect(page.locator("#map")).to_have_attribute("data-geofences-count", "1", timeout=5000)
         expect(page.locator(".geofence-label").filter(has_text="UI Draft Zone")).to_be_visible(timeout=5000)
+        assert_markers_positioned_absolutely(page, "desktop Geofences with label", min_count=2)
 
         # Toggle Disable -> Enable, then test inline-confirmed Delete on UI Draft Zone
         draft_card = geo_panel.locator(".geofence-rule-card").filter(has_text="UI Draft Zone")

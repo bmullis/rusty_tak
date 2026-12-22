@@ -2074,7 +2074,8 @@ time, .coordinates, .panel-count { font-variant-numeric: tabular-nums; }
 }
 
 /* Wave 3 — Tactical Watchlist & CoT Telemetry (RT-42) */
-.track-marker { position: relative; }
+/* MapLibre sets position: absolute on .maplibregl-marker (already a containing block);
+   never override with position: relative or markers stack in document flow and drift on zoom. */
 .marker-heading {
   position: absolute;
   inset: 0;
@@ -2090,7 +2091,6 @@ time, .coordinates, .panel-count { font-variant-numeric: tabular-nums; }
 .track-marker.has-heading .marker-label { top: 44px; }
 
 .toc-anchor-marker {
-  position: relative;
   display: grid;
   place-items: center;
   width: 36px;

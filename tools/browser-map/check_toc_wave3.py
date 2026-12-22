@@ -10,6 +10,7 @@ import time
 from local_map import (
     HANDHELD_VIEWPORT,
     MapHarness,
+    assert_markers_positioned_absolutely,
     assert_min_target_height,
     assert_no_overflow,
     cot_timestamp,
@@ -134,6 +135,7 @@ def run_wave3_checks(harness: MapHarness, channel: str | None) -> None:
             expect(page.locator('#map[data-rings-count="3"]')).to_have_count(1)
             expect(page.locator(".range-ring-label")).to_have_count(3)
             assert page.locator(".range-ring-label").all_inner_texts() == ["500 m", "1 km", "5 km"]
+            assert_markers_positioned_absolutely(page, "desktop Wave 3 with range ring labels", min_count=6)
 
             # Preset update
             rings_panel.get_by_role("button", name="1km / 2km / 5km", exact=True).click()

@@ -16,6 +16,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
+import time
 from typing import Any, Iterator, Sequence
 from xml.sax.saxutils import escape
 
@@ -70,6 +71,78 @@ def assert_min_target_height(locator: Any, label: str, *, min_height: float = 44
     assert box is not None and box["height"] >= min_height, (
         f"{label} height below {min_height:g}px: {box}"
     )
+
+
+def wait_for_markers_settled(page: Any, *, timeout_ms: int = 3000) -> None:
+    """Wait until MapLibre marker transforms stop changing (e.g. after fitBounds or zoom)."""
+    deadline = time.monotonic() + timeout_ms / 1000.0
+    prev: list[str] | None = None
+    while True:
+        current: list[str] = page.evaluate(
+            "() => Array.from(document.querySelectorAll('.maplibregl-marker'))"
+            ".map(el => el.style.transform || '')"
+        )
+        if prev is not None and current == prev and current:
+            return
+        if time.monotonic() >= deadline:
+            return
+        prev = current
+        page.wait_for_timeout(120)
+
+
+def assert_markers_positioned_absolutely(page: Any, label: str, *, min_count: int = 1) -> None:
+    """Assert every `.maplibregl-marker` keeps `position: absolute` with zero normal-flow offset
+    and matches MapLibre's computed `translate(x, y)` projection within 2px."""
+    wait_for_markers_settled(page)
+    markers: list[dict[str, Any]] = page.evaluate(
+        """() => {
+            const mapEl = document.getElementById("map");
+            if (!mapEl) throw new Error("#map element not found");
+            const mapRect = mapEl.getBoundingClientRect();
+            return Array.from(document.querySelectorAll(".maplibregl-marker")).map((el) => {
+                const style = getComputedStyle(el);
+                const rect = el.getBoundingClientRect();
+                const transform = el.style.transform || "";
+                const anchorMatch = transform.match(/translate\\((-?\\d+(?:\\.\\d+)?)%,\\s*(-?\\d+(?:\\.\\d+)?)%\\)/);
+                const pxMatch = transform.match(/translate\\((-?\\d+(?:\\.\\d+)?)px,\\s*(-?\\d+(?:\\.\\d+)?)px\\)/);
+                return {
+                    className: el.className,
+                    ariaLabel: el.getAttribute("aria-label") || "",
+                    position: style.position,
+                    offsetTop: el.offsetTop,
+                    offsetLeft: el.offsetLeft,
+                    relLeft: rect.left - mapRect.left,
+                    relTop: rect.top - mapRect.top,
+                    width: rect.width,
+                    height: rect.height,
+                    anchorPctX: anchorMatch ? Number(anchorMatch[1]) : 0,
+                    anchorPctY: anchorMatch ? Number(anchorMatch[2]) : 0,
+                    tx: pxMatch ? Number(pxMatch[1]) : null,
+                    ty: pxMatch ? Number(pxMatch[2]) : null,
+                };
+            });
+        }"""
+    )
+    assert len(markers) >= min_count, (
+        f"Expected at least {min_count} .maplibregl-marker elements on {label}, found {len(markers)}"
+    )
+    for m in markers:
+        assert m["position"] == "absolute", (
+            f"Marker on {label} overrode MapLibre position: absolute: {m}"
+        )
+        assert m["offsetTop"] == 0 and m["offsetLeft"] == 0, (
+            f"Marker on {label} accumulated non-zero flow offset (offsetTop/offsetLeft): {m}"
+        )
+        assert m["tx"] is not None and m["ty"] is not None, (
+            f"Marker on {label} missing MapLibre translate(x, y) transform: {m}"
+        )
+        if m["width"] > 0 and m["height"] > 0:
+            actual_x = m["relLeft"] + (-m["anchorPctX"] / 100.0) * m["width"]
+            actual_y = m["relTop"] + (-m["anchorPctY"] / 100.0) * m["height"]
+            assert abs(actual_x - m["tx"]) <= 2.0 and abs(actual_y - m["ty"]) <= 2.0, (
+                f"Marker bounding box drifted from MapLibre transform on {label}: "
+                f"actual=({actual_x:.2f}, {actual_y:.2f}) expected=({m['tx']:.2f}, {m['ty']:.2f}) marker={m}"
+            )
 
 
 def parse_scenario_args(

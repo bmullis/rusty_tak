@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 import time
 from typing import Any
@@ -10,10 +11,67 @@ from typing import Any
 from local_map import (
     HANDHELD_VIEWPORT,
     MapHarness,
+    assert_markers_positioned_absolutely,
     assert_min_target_height,
     assert_no_overflow,
     parse_scenario_args,
+    wait_for_markers_settled,
 )
+
+
+def mercator_y(lat_deg: float) -> float:
+    return math.log(math.tan(math.pi / 4.0 + math.radians(lat_deg) / 2.0))
+
+
+def assert_cop_marker_geometry(page: Any, label: str) -> float:
+    """Verify all markers keep MapLibre projection alignment with zero N*44px vertical flow drift.
+
+    Returns the vertical pixel span between BOGEY-1 (northmost) and CIV-SHIP (southmost).
+    """
+    assert_markers_positioned_absolutely(page, label, min_count=7)
+
+    # Co-located track ALPHA-INF (center anchor) and shared point RALLY-NORTH (bottom anchor) at (35.003, -109.992)
+    alpha_box = page.locator('.track-marker[aria-label*="ALPHA-INF"]').bounding_box()
+    rally_box = page.locator('.point-marker[aria-label*="RALLY-NORTH"]').bounding_box()
+    assert alpha_box is not None and rally_box is not None, (alpha_box, rally_box)
+    alpha_cx = alpha_box["x"] + alpha_box["width"] / 2.0
+    alpha_cy = alpha_box["y"] + alpha_box["height"] / 2.0
+    rally_cx = rally_box["x"] + rally_box["width"] / 2.0
+    rally_bottom = rally_box["y"] + rally_box["height"]
+    assert abs(alpha_cx - rally_cx) <= 2.0 and abs(alpha_cy - rally_bottom) <= 2.0, (
+        f"Co-located track ALPHA-INF ({alpha_cx:.2f}, {alpha_cy:.2f}) drifted from "
+        f"RALLY-NORTH ({rally_cx:.2f}, {rally_bottom:.2f}) on {label}"
+    )
+
+    # All 5 tracks must lie on exact Mercator latitude proportions (catches any N*44px stacking drift)
+    track_lats = {
+        "BOGEY-1": 35.020,
+        "BANDIT-UAV": 35.015,
+        "STALE-UNIT": 35.008,
+        "ALPHA-INF": 35.003,
+        "CIV-SHIP": 34.990,
+    }
+    centers_y: dict[str, float] = {}
+    for name in track_lats:
+        box = page.locator(f'.track-marker[aria-label*="{name}"]').bounding_box()
+        assert box is not None, f"Missing bounding box for {name} on {label}"
+        centers_y[name] = box["y"] + box["height"] / 2.0
+
+    y_north = centers_y["BOGEY-1"]
+    y_south = centers_y["CIV-SHIP"]
+    span = y_south - y_north
+    assert span > 20.0, f"Unexpectedly small north-south pixel span on {label}: {span:.2f}px"
+
+    m_north = mercator_y(track_lats["BOGEY-1"])
+    m_south = mercator_y(track_lats["CIV-SHIP"])
+    for name, lat in track_lats.items():
+        frac = (m_north - mercator_y(lat)) / (m_north - m_south)
+        expected_y = y_north + span * frac
+        assert abs(centers_y[name] - expected_y) <= 2.0, (
+            f"Track {name} screen Y drifted on {label}: actual={centers_y[name]:.2f} "
+            f"expected={expected_y:.2f} all_y={centers_y}"
+        )
+    return span
 
 
 def assert_icon_rail_layout(page: Any, label: str) -> None:
@@ -71,6 +129,27 @@ def run_cop_checks(harness: MapHarness, channel: str | None) -> None:
         assert_icon_rail_layout(page, "desktop COP")
         expect(page.locator(".rail-panel-title")).to_contain_text("Tracks")
         expect(page.locator(".rail-panel-title")).to_contain_text("5")
+
+        # 0. Regression: MapLibre marker positioning & zoom invariance (zero N*44px flow drift)
+        span_initial = assert_cop_marker_geometry(page, "desktop COP initial zoom")
+        zoom_in = page.locator(".maplibregl-ctrl-zoom-in")
+        zoom_out = page.locator(".maplibregl-ctrl-zoom-out")
+        zoom_in.click()
+        wait_for_markers_settled(page)
+        span_high = assert_cop_marker_geometry(page, "desktop COP zoomed in")
+        assert span_high > span_initial * 1.4, (
+            f"Zoom-in did not increase marker span: initial={span_initial:.2f} high={span_high:.2f}"
+        )
+        zoom_out.click()
+        wait_for_markers_settled(page)
+        zoom_out.click()
+        wait_for_markers_settled(page)
+        span_low = assert_cop_marker_geometry(page, "desktop COP zoomed out")
+        assert span_low < span_initial * 0.7, (
+            f"Zoom-out did not decrease marker span: initial={span_initial:.2f} low={span_low:.2f}"
+        )
+        zoom_in.click()
+        wait_for_markers_settled(page)
 
         # 1. Live Zulu DTG clock in header
         zulu = page.locator(".zulu-clock")
