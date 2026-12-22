@@ -761,6 +761,13 @@ impl Enrollment {
             .target
             .split_once('?')
             .unwrap_or((&request.target, ""));
+        if path == "/Marti/api/tls/profile/enrollment" {
+            return if request.method == "GET" {
+                Response::empty(204)
+            } else {
+                Response::empty(404)
+            };
+        }
         if request.method != "POST" || path != "/Marti/api/tls/signClient/v2" {
             return Response::empty(404);
         }

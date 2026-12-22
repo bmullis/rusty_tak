@@ -813,3 +813,48 @@ fn https_rejects_ambiguous_and_oversized_requests_and_mismatched_ca_key() {
         .is_err()
     );
 }
+
+#[test]
+fn enrollment_profile_endpoint_returns_204_for_get_and_404_for_other_methods() {
+    let fixture = Fixture::new();
+    let server = Server::start(&fixture);
+
+    // Immediately after signClient/v2 succeeds, ATAK 5.5.1.8 requests
+    // GET /Marti/api/tls/profile/enrollment?clientUid=<UID>.
+    for target in [
+        "/Marti/api/tls/profile/enrollment?clientUid=device-1",
+        "/Marti/api/tls/profile/enrollment",
+    ] {
+        for secret in [None, Some(fixture.secret.as_str())] {
+            let (status, headers, body) =
+                fixture.request(&server, target, "", secret, "application/zip");
+            assert_eq!(status, 204, "target={target}, headers={headers}");
+            assert!(
+                body.is_empty(),
+                "204 response body must be empty for {target}"
+            );
+        }
+    }
+
+    // Fail-closed: non-GET methods must return 404 with empty body.
+    for method in ["POST", "PUT", "DELETE", "HEAD"] {
+        let mut stream = fixture.connect(server.https, None);
+        write!(
+            stream,
+            "{method} /Marti/api/tls/profile/enrollment?clientUid=device-1 HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n"
+        )
+        .unwrap();
+        stream.flush().unwrap();
+        let mut output = Vec::new();
+        let result = stream.read_to_end(&mut output);
+        assert!(result.is_ok() || result.unwrap_err().kind() == std::io::ErrorKind::UnexpectedEof);
+        let output = String::from_utf8(output).unwrap();
+        let (headers, body) = output.split_once("\r\n\r\n").unwrap();
+        let status: u16 = headers.split_whitespace().nth(1).unwrap().parse().unwrap();
+        assert_eq!(status, 404, "method={method}, headers={headers}");
+        assert!(
+            body.is_empty(),
+            "404 response body must be empty for {method}"
+        );
+    }
+}

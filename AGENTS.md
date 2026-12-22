@@ -6,7 +6,7 @@ Use the [backlog](docs/backlog.md) as the local issue tracker. When completing a
 
 ## QA before PRs and merges
 
-After an `antigravity` review agent approves a worktree's changes, run live QA on the Android emulator or connected Pixel phone before opening or merging PRs targeting `main`.
+After an `antigravity` review agent approves a worktree's changes, run **on-device QA on a real connected Android device** before opening or merging PRs targeting `main`. Execute the flow **fresh from zero**: start a fresh Rusty TAK server, complete fresh ATAK onboarding and certificate enrollment using Rusty TAK's generated onboarding package, establish a live mTLS CoT connection, and verify the changed features end-to-end on the device. Synthetic E2E tests alone are never sufficient.
 
 | Work | Repository skill |
 | --- | --- |
