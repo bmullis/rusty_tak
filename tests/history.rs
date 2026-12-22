@@ -869,7 +869,7 @@ fn fail_closed_on_corrupted_store_at_startup_and_runtime_plus_admin_audit_ring()
     let devices = device::Store::open(&fixture.dir.path().join("devices.sqlite")).unwrap();
     let unconf_map = Arc::new(
         BrowserMap::open(
-            devices.clone(),
+            rusty_tak::store_registry::StoreRegistry::from_devices(devices.clone()),
             &fixture.dir.path().join("assets"),
             None,
             None,
@@ -952,10 +952,15 @@ fn fail_closed_on_corrupted_store_at_startup_and_runtime_plus_admin_audit_ring()
         .unwrap();
 
     let conf_map = Arc::new(
-        BrowserMap::open(devices, &fixture.dir.path().join("assets"), None, None)
-            .unwrap()
-            .with_monitor(Monitor::default())
-            .with_history(Some(hist_store)),
+        BrowserMap::open(
+            rusty_tak::store_registry::StoreRegistry::from_devices(devices)
+                .with_history(Some(hist_store)),
+            &fixture.dir.path().join("assets"),
+            None,
+            None,
+        )
+        .unwrap()
+        .with_monitor(Monitor::default()),
     );
     let (conf_listener, conf_tls) = https::bind(
         "127.0.0.1:0".parse().unwrap(),

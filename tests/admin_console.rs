@@ -129,19 +129,15 @@ impl Fixture {
         profiles: Option<profile::Store>,
         plugins: Option<plugin::Store>,
     ) -> SocketAddr {
-        let map = Arc::new(
-            BrowserMap::open(
-                self.store.clone(),
-                &self.dir.path().join("assets"),
-                None,
-                None,
-            )
-            .unwrap()
-            .with_monitor(monitor)
+        let stores = rusty_tak::store_registry::StoreRegistry::from_devices(self.store.clone())
             .with_missions(missions)
             .with_packages(packages)
             .with_profiles(profiles)
-            .with_plugins(plugins),
+            .with_plugins(plugins);
+        let map = Arc::new(
+            BrowserMap::open(stores, &self.dir.path().join("assets"), None, None)
+                .unwrap()
+                .with_monitor(monitor),
         );
         let (listener, tls) = https::bind(
             "127.0.0.1:0".parse().unwrap(),
@@ -372,14 +368,10 @@ fn core_operations_live_cot_revocation_and_enrollment_isolation() {
     let cot_monitor = monitor.clone();
     let cot_store = fixture.store.clone();
     let cot_thread = thread::spawn(move || {
-        let _ = server::serve_with_monitor(
-            cot_listener,
-            cot_tls,
-            Some(cot_store),
-            server::Limits::default(),
-            cot_stop,
-            cot_monitor,
-            |_, _| {},
+        let _ = server::serve(
+            server::ServeConfig::new(cot_listener, cot_tls, cot_stop)
+                .with_policy(Some(cot_store))
+                .with_monitor(cot_monitor),
         );
     });
 

@@ -961,14 +961,11 @@ fn monitoring_counts_managed_admission_denial() {
     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let stopping = stop.clone();
     let server = thread::spawn(move || {
-        rusty_tak::server::serve_with_monitor(
-            listener,
-            config,
-            Some(store),
-            Default::default(),
-            stopping,
-            monitoring,
-            |_, _| panic!("unauthorized event"),
+        rusty_tak::server::serve(
+            rusty_tak::server::ServeConfig::new(listener, config, stopping)
+                .with_policy(Some(store))
+                .with_monitor(monitoring)
+                .with_on_event(|_, _| panic!("unauthorized event")),
         )
     });
     wait_snapshot(&monitor, |s| s.ready);
@@ -1163,16 +1160,14 @@ impl BoundedServer {
         let monitor = rusty_tak::monitor::Monitor::default();
         let monitoring = monitor.clone();
         let worker = thread::spawn(move || {
-            rusty_tak::server::serve_with_monitor(
-                listener,
-                config,
-                policy,
-                limits,
-                stopping,
-                monitoring,
-                move |_, event| {
-                    send.send(event.to_vec()).unwrap();
-                },
+            rusty_tak::server::serve(
+                rusty_tak::server::ServeConfig::new(listener, config, stopping)
+                    .with_policy(policy)
+                    .with_limits(limits)
+                    .with_monitor(monitoring)
+                    .with_on_event(move |_, event| {
+                        send.send(event.to_vec()).unwrap();
+                    }),
             )
         });
         wait_snapshot(&monitor, |s| s.ready);

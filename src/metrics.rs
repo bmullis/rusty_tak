@@ -31,16 +31,7 @@ pub struct MetricsRegistry {
     pub sse_clients: Option<Arc<AtomicUsize>>,
     pub udp_ingest: Option<crate::udp_ingest::Telemetry>,
     pub federation: Option<crate::federation::Telemetry>,
-    pub devices: Option<crate::device::Store>,
-    pub points: Option<Arc<crate::shared_point::Points>>,
-    pub history: Option<crate::history::Store>,
-    pub videos: Option<crate::video::Store>,
-    pub emergencies: Option<Arc<crate::emergency::Store>>,
-    pub geofences: Option<Arc<crate::geofence::Store>>,
-    pub missions: Option<crate::mission::Missions>,
-    pub packages: Option<crate::package::Store>,
-    pub profiles: Option<crate::profile::Store>,
-    pub plugins: Option<crate::plugin::Store>,
+    pub stores: crate::store_registry::StoreRegistry,
 }
 
 impl MetricsRegistry {
@@ -62,88 +53,7 @@ impl MetricsRegistry {
             .map(crate::federation::Telemetry::snapshot)
             .unwrap_or_default();
 
-        let stores: [(&'static str, bool, u64); 10] = [
-            (
-                "devices",
-                self.devices.is_some(),
-                self.devices
-                    .as_ref()
-                    .and_then(|s| s.count().ok())
-                    .map_or(0, |n| u64::try_from(n).unwrap_or(0)),
-            ),
-            (
-                "points",
-                self.points.is_some(),
-                self.points
-                    .as_ref()
-                    .and_then(|s| s.active_count().ok())
-                    .map_or(0, |n| u64::try_from(n).unwrap_or(0)),
-            ),
-            (
-                "history",
-                self.history.is_some(),
-                self.history
-                    .as_ref()
-                    .and_then(|s| s.status().ok())
-                    .map_or(0, |s| s.record_count),
-            ),
-            (
-                "videos",
-                self.videos.is_some(),
-                self.videos
-                    .as_ref()
-                    .and_then(|s| s.status().ok())
-                    .map_or(0, |s| s.total),
-            ),
-            (
-                "emergencies",
-                self.emergencies.is_some(),
-                self.emergencies
-                    .as_ref()
-                    .and_then(|s| s.status().ok())
-                    .map_or(0, |(active, _)| active),
-            ),
-            (
-                "geofences",
-                self.geofences.is_some(),
-                self.geofences
-                    .as_ref()
-                    .and_then(|s| s.status().ok())
-                    .map_or(0, |s| s.rule_count),
-            ),
-            (
-                "missions",
-                self.missions.is_some(),
-                self.missions
-                    .as_ref()
-                    .and_then(|s| s.count().ok())
-                    .map_or(0, |n| u64::try_from(n).unwrap_or(0)),
-            ),
-            (
-                "packages",
-                self.packages.is_some(),
-                self.packages
-                    .as_ref()
-                    .and_then(|s| s.count().ok())
-                    .map_or(0, |n| u64::try_from(n).unwrap_or(0)),
-            ),
-            (
-                "profiles",
-                self.profiles.is_some(),
-                self.profiles
-                    .as_ref()
-                    .and_then(|s| s.count().ok())
-                    .map_or(0, |n| u64::try_from(n).unwrap_or(0)),
-            ),
-            (
-                "plugins",
-                self.plugins.is_some(),
-                self.plugins
-                    .as_ref()
-                    .and_then(|s| s.count().ok())
-                    .map_or(0, |n| u64::try_from(n).unwrap_or(0)),
-            ),
-        ];
+        let stores = self.stores.prometheus_metrics();
 
         let mut out = String::with_capacity(2048);
         let _ = writeln!(
@@ -307,11 +217,12 @@ impl MetricsRegistry {
             "# HELP rusty_tak_store_configured Whether each optional Rusty TAK store is configured (1 = configured, 0 = disabled)."
         );
         let _ = writeln!(out, "# TYPE rusty_tak_store_configured gauge");
-        for (name, configured, _) in stores {
+        for store in stores {
             let _ = writeln!(
                 out,
-                "rusty_tak_store_configured{{store=\"{name}\"}} {}",
-                u8::from(configured)
+                "rusty_tak_store_configured{{store=\"{}\"}} {}",
+                store.name,
+                u8::from(store.configured)
             );
         }
 
@@ -320,8 +231,12 @@ impl MetricsRegistry {
             "# HELP rusty_tak_store_items Current item count in each configured Rusty TAK store (0 when unconfigured)."
         );
         let _ = writeln!(out, "# TYPE rusty_tak_store_items gauge");
-        for (name, _, items) in stores {
-            let _ = writeln!(out, "rusty_tak_store_items{{store=\"{name}\"}} {items}");
+        for store in stores {
+            let _ = writeln!(
+                out,
+                "rusty_tak_store_items{{store=\"{}\"}} {}",
+                store.name, store.items
+            );
         }
 
         out

@@ -700,20 +700,13 @@ fn serve_with_udp_ingest_joins_udp_thread_cleanly_on_shutdown() {
     let stopping = stop.clone();
     let (tx, rx) = mpsc::channel();
     let handle = thread::spawn(move || {
-        rusty_tak::server::serve_with_udp_ingest(
-            listener,
-            config,
-            Some(store),
-            Default::default(),
-            stopping,
-            Default::default(),
-            None,
-            None,
-            Some(ingest),
-            |_, _| {},
-            move |id, event| {
-                let _ = tx.send((id.to_owned(), event.to_vec()));
-            },
+        rusty_tak::server::serve(
+            rusty_tak::server::ServeConfig::new(listener, config, stopping)
+                .with_policy(Some(store))
+                .with_udp_ingest(Some(ingest))
+                .with_on_udp_event(move |id, event| {
+                    let _ = tx.send((id.to_owned(), event.to_vec()));
+                }),
         )
     });
 

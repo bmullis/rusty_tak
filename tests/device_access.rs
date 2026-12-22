@@ -717,19 +717,17 @@ fn bounded_listener_joins_policy_sessions_on_shutdown() {
     let (send, received) = std::sync::mpsc::channel();
     let worker = thread::spawn(move || {
         rusty_tak::server::serve(
-            listener,
-            config,
-            Some(store),
-            rusty_tak::server::Limits {
-                connections: 2,
-                recipient_queue: 1,
-                frame_bytes: 128,
-                ..Default::default()
-            },
-            stopping,
-            move |_, event| {
-                send.send(event.to_vec()).unwrap();
-            },
+            rusty_tak::server::ServeConfig::new(listener, config, stopping)
+                .with_policy(Some(store))
+                .with_limits(rusty_tak::server::Limits {
+                    connections: 2,
+                    recipient_queue: 1,
+                    frame_bytes: 128,
+                    ..Default::default()
+                })
+                .with_on_event(move |_, event| {
+                    send.send(event.to_vec()).unwrap();
+                }),
         )
     });
     let socket = TcpStream::connect(address).unwrap();

@@ -166,14 +166,14 @@ impl Fixture {
     fn start_map(&self, videos: Option<video::Store>) -> SocketAddr {
         let map = Arc::new(
             BrowserMap::open(
-                self.devices.clone(),
+                rusty_tak::store_registry::StoreRegistry::from_devices(self.devices.clone())
+                    .with_videos(videos),
                 &self.dir.path().join("assets"),
                 None,
                 None,
             )
             .unwrap()
-            .with_monitor(Monitor::default())
-            .with_videos(videos),
+            .with_monitor(Monitor::default()),
         );
         let (listener, tls) = https::bind(
             "127.0.0.1:0".parse().unwrap(),
@@ -831,15 +831,14 @@ fn admin_console_videos_api_csrf_unknown_fields_audit_ring_and_unconfigured() {
 
     // Drive > 500 GET /map/api/admin/videos polls directly via BrowserMap::handle
     let map = BrowserMap::open(
-        fx.devices.clone(),
+        rusty_tak::store_registry::StoreRegistry::from_devices(fx.devices.clone()).with_videos(
+            Some(video::Store::open_existing(&fx.dir.path().join("videos.sqlite")).unwrap()),
+        ),
         &fx.dir.path().join("assets"),
         None,
         None,
     )
-    .unwrap()
-    .with_videos(Some(
-        video::Store::open_existing(&fx.dir.path().join("videos.sqlite")).unwrap(),
-    ));
+    .unwrap();
     for _ in 0..(audit::MAX_RING_ENTRIES + 20) {
         let resp = map.handle(Request {
             method: "GET".into(),
