@@ -1240,8 +1240,9 @@ mod tests {
                 "openssl must verify SHA-256 MAC: {combined}"
             );
             assert!(
-                combined.contains("Any Extended Key Usage"),
-                "openssl must report Any Extended Key Usage: {combined}"
+                combined.contains("Any Extended Key Usage")
+                    || combined.contains("2.16.840.1.113894.746875.1.1"),
+                "openssl must report Oracle trustedKeyUsage (Any Extended Key Usage): {combined}"
             );
             let bad_pw = std::process::Command::new(openssl_bin)
                 .args(["pkcs12", "-info", "-nokeys", "-in"])
