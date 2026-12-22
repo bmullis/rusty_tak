@@ -3,7 +3,11 @@
   "private": true,
   "license": "MIT OR Apache-2.0",
   "type": "module",
-  "scripts": {"build": "tsc --noEmit && vite build --base /map/"},
+  "scripts": {
+    "build": "tsc --noEmit && vite build --base /map/",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test '*.test.ts'"
+  },
   "dependencies": {
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82",
     "@mil-std-icons/core": "0.1.0",

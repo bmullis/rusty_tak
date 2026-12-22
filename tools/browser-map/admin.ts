@@ -1,7 +1,8 @@
+import { Command, Component, UiSchema } from "@effect/ui"
 import type { View } from "@effect/ui"
 import type { Html } from "@effect/ui/html"
-import { Schema } from "effect"
-import { formatRetentionSummary } from "./video_preview"
+import { Effect, Schema } from "effect"
+import { formatRetentionSummary } from "./video_preview.ts"
 
 export const AdminSection = Schema.Literals([
   "overview", "health", "sessions", "devices", "channels", "enrollments",
@@ -1367,66 +1368,1217 @@ export interface AdminFormatters<M> {
   readonly now: number
 }
 
-export interface AdminActions<M> {
-  readonly selectSection: (section: AdminSection) => M
-  readonly refresh: () => M
-  readonly search: (query: string) => M
-  readonly selectItem: (id: string | null) => M
-  readonly openDraft: (draft: AdminDraft) => M
-  readonly cancelDraft: () => M
-  readonly requestDisconnectSession: (sessionId: string, label: string, isSelf: boolean) => M
-  readonly toggleBulkDevice: (id: string) => M
-  readonly toggleBulkSelectAll: (ids: ReadonlyArray<string>) => M
-  readonly clearBulkSelection: () => M
-  readonly changeBulkChannel: (channel: string) => M
-  readonly changeBulkAccess: (access: GrantMode) => M
-  readonly submitBulkGrants: () => M
-  readonly requestBulkDisableDevices: () => M
-  readonly updateRegisterName: (value: string) => M
-  readonly updateRegisterCert: (value: string) => M
-  readonly submitRegisterDevice: () => M
-  readonly requestDisableDevice: (id: string, label: string) => M
-  readonly confirmAction: () => M
-  readonly cancelConfirm: () => M
-  readonly enableDevice: (id: string, label: string) => M
-  readonly updateChannelName: (value: string) => M
-  readonly submitCreateChannel: () => M
-  readonly changeGrant: (channel: string, deviceId: string, deviceLabel: string, mode: GrantMode) => M
-  readonly changeAddMemberDevice: (id: string) => M
-  readonly changeAddMemberMode: (mode: ChannelMode) => M
-  readonly submitAddMember: (channel: string) => M
-  readonly updateEnrollmentName: (value: string) => M
-  readonly updateEnrollmentUid: (value: string) => M
-  readonly updateEnrollmentTtl: (seconds: number) => M
-  readonly submitCreateEnrollment: () => M
-  readonly updateTemplateName: (value: string) => M
-  readonly changeTemplateChannel: (channel: string, mode: GrantMode) => M
-  readonly submitCreateTemplate: () => M
-  readonly requestDeleteTemplate: (name: string) => M
-  readonly updateBatchLines: (value: string) => M
-  readonly updateBatchTtl: (seconds: number) => M
-  readonly updateBatchTemplate: (name: string) => M
-  readonly submitBatchEnrollment: () => M
-  readonly downloadBatchManifest: (format: "json" | "csv") => M
-  readonly dismissBatchResult: () => M
-  readonly updatePackageDraft: (field: "name" | "host" | "port" | "enrollmentPort", value: string) => M
-  readonly submitOnboardingPackage: () => M
-  readonly copySecret: (secret: string) => M
-  readonly dismissSecret: () => M
-  readonly requestDisableEnrollment: (name: string) => M
-  readonly changeMissionChannel: (channel: string) => M
-  readonly submitMissionChannel: (name: string, channel: string) => M
-  readonly copyHash: (hash: string, label: string) => M
-  readonly updateVideoDraft: (field: "uid" | "alias" | "url" | "channel", value: string) => M
-  readonly toggleVideoDraftActive: (active: boolean) => M
-  readonly submitAddVideo: () => M
-  readonly toggleVideoActive: (uid: string, alias: string, active: boolean) => M
-  readonly requestDeleteVideo: (uid: string, alias: string) => M
-  readonly exportHistory: (format: "kml" | "geojson") => M
-  readonly requestPruneHistory: () => M
-  readonly exportAudit: (format: "jsonl" | "csv") => M
-  readonly changeAuditFilter: (field: "event" | "outcome" | "actor", value: string) => M
-  readonly clearAuditFilters: () => M
+export const AdminMessage = UiSchema.TaggedEnum({
+  EnteredWorkspace: {},
+  LeftWorkspace: {},
+  Tick: {},
+  SelectedSection: { section: AdminSection },
+  RefreshRequested: {},
+  Loaded: { snapshot: AdminSnapshot },
+  AuditLoaded: { audit: AdminAuditPayload },
+  LoadFailed: { reason: Schema.String, forbidden: Schema.Boolean },
+  Searched: { query: Schema.String },
+  SelectedItem: { id: Schema.NullOr(Schema.String) },
+  OpenedDraft: { draft: AdminDraft },
+  CancelledDraft: {},
+  UpdatedRegisterName: { value: Schema.String },
+  UpdatedRegisterCert: { value: Schema.String },
+  SubmittedRegisterDevice: {},
+  SucceededRegisterDevice: { id: Schema.String, name: Schema.String },
+  RequestedDisableDevice: { id: Schema.String, label: Schema.String },
+  EnabledDevice: { id: Schema.String, label: Schema.String },
+  RequestedDisconnectSession: { sessionId: Schema.String, label: Schema.String, isSelf: Schema.Boolean },
+  ToggledBulkDevice: { id: Schema.String },
+  ToggledBulkSelectAll: { ids: Schema.Array(Schema.String) },
+  ClearedBulkSelection: {},
+  ChangedBulkChannel: { channel: Schema.String },
+  ChangedBulkAccess: { access: GrantMode },
+  SubmittedBulkGrants: {},
+  RequestedBulkDisableDevices: {},
+  UpdatedChannelName: { value: Schema.String },
+  SubmittedCreateChannel: {},
+  SucceededCreateChannel: { name: Schema.String },
+  ChangedGrant: { channel: Schema.String, deviceId: Schema.String, deviceLabel: Schema.String, mode: GrantMode },
+  ChangedAddMemberDevice: { id: Schema.String },
+  ChangedAddMemberMode: { mode: ChannelMode },
+  SubmittedAddMember: { channel: Schema.String },
+  UpdatedEnrollmentName: { value: Schema.String },
+  UpdatedEnrollmentUid: { value: Schema.String },
+  UpdatedEnrollmentTtl: { seconds: Schema.Number },
+  SubmittedCreateEnrollment: {},
+  SucceededCreateEnrollment: { created: CreatedEnrollmentSecret },
+  UpdatedTemplateName: { value: Schema.String },
+  ChangedTemplateChannel: { channel: Schema.String, mode: GrantMode },
+  SubmittedCreateTemplate: {},
+  RequestedDeleteTemplate: { name: Schema.String },
+  UpdatedBatchLines: { value: Schema.String },
+  UpdatedBatchTtl: { seconds: Schema.Number },
+  UpdatedBatchTemplate: { name: Schema.String },
+  SubmittedBatchEnrollment: {},
+  SucceededBatchEnrollment: { result: BatchEnrollmentResult },
+  DownloadedBatchManifest: { format: Schema.Literals(["json", "csv"]) },
+  DismissedBatchResult: {},
+  UpdatedPackageDraft: { field: Schema.Literals(["name", "host", "port", "enrollmentPort"]), value: Schema.String },
+  SubmittedOnboardingPackage: {},
+  OnboardingPackageDone: { ok: Schema.Boolean, name: Schema.String, error: Schema.optional(Schema.String) },
+  CopiedSecret: { secret: Schema.String },
+  CopySecretDone: { ok: Schema.Boolean },
+  DismissedSecret: {},
+  RequestedDisableEnrollment: { name: Schema.String },
+  ChangedMissionChannel: { channel: Schema.String },
+  SubmittedMissionChannel: { name: Schema.String, channel: Schema.String },
+  CopiedHash: { hash: Schema.String, label: Schema.String },
+  CopyHashDone: { hash: Schema.String, label: Schema.String, ok: Schema.Boolean },
+  UpdatedVideoDraft: { field: Schema.Literals(["uid", "alias", "url", "channel"]), value: Schema.String },
+  ToggledVideoDraftActive: { active: Schema.Boolean },
+  SubmittedAddVideo: {},
+  SucceededAddVideo: { uid: Schema.String, alias: Schema.String },
+  ToggledVideoActive: { uid: Schema.String, alias: Schema.String, active: Schema.Boolean },
+  RequestedDeleteVideo: { uid: Schema.String, alias: Schema.String },
+  ExportedHistory: { format: Schema.Literals(["kml", "geojson"]) },
+  ExportHistoryDone: { format: Schema.Literals(["kml", "geojson"]), ok: Schema.Boolean, error: Schema.optional(Schema.String) },
+  RequestedPruneHistory: {},
+  ExportedAudit: { format: Schema.Literals(["jsonl", "csv"]) },
+  ExportAuditDone: { format: Schema.Literals(["jsonl", "csv"]), ok: Schema.Boolean, error: Schema.optional(Schema.String) },
+  ChangedAuditFilter: { field: Schema.Literals(["event", "outcome", "actor"]), value: Schema.String },
+  ClearedAuditFilters: {},
+  ConfirmedAction: {},
+  CancelledConfirm: {},
+  MutationSucceeded: { toast: Schema.String },
+  MutationFailed: { reason: Schema.String }
+})
+export type AdminMessage = typeof AdminMessage.Type
+
+export type AdminDispatch<M> = (message: AdminMessage) => M
+
+export type AdminEffect =
+  | { readonly kind: "load-snapshot"; readonly auditFilter: AuditFilter }
+  | { readonly kind: "load-audit"; readonly auditFilter: AuditFilter }
+  | { readonly kind: "register-device"; readonly name: string; readonly certificate: string }
+  | { readonly kind: "device-status"; readonly id: string; readonly enabled: boolean; readonly label: string }
+  | { readonly kind: "disconnect-session"; readonly sessionId: string; readonly label: string }
+  | { readonly kind: "bulk-grants"; readonly deviceIds: ReadonlyArray<string>; readonly channel: string; readonly access: GrantMode }
+  | { readonly kind: "bulk-status"; readonly deviceIds: ReadonlyArray<string>; readonly enabled: boolean }
+  | { readonly kind: "create-channel"; readonly name: string }
+  | { readonly kind: "set-grant"; readonly channel: string; readonly deviceId: string; readonly deviceLabel: string; readonly mode: GrantMode }
+  | { readonly kind: "create-enrollment"; readonly name: string; readonly uid: string; readonly ttlSeconds: number }
+  | { readonly kind: "disable-enrollment"; readonly name: string }
+  | { readonly kind: "create-template"; readonly name: string; readonly channels: ReadonlyArray<TemplateChannelSpec> }
+  | { readonly kind: "delete-template"; readonly name: string }
+  | {
+    readonly kind: "batch-enrollment"
+    readonly grants: ReadonlyArray<{ readonly name: string; readonly uid?: string; readonly ttlSeconds: number }>
+    readonly templateName: string
+  }
+  | { readonly kind: "download-batch-manifest"; readonly result: BatchEnrollmentResult; readonly format: "json" | "csv" }
+  | { readonly kind: "download-onboarding-zip"; readonly name: string; readonly host: string; readonly port?: number; readonly enrollmentPort?: number }
+  | { readonly kind: "copy-secret"; readonly secret: string }
+  | { readonly kind: "set-mission-channel"; readonly name: string; readonly channel: string }
+  | { readonly kind: "copy-hash"; readonly hash: string; readonly label: string }
+  | { readonly kind: "save-video"; readonly uid: string; readonly alias: string; readonly url: string; readonly channel: string; readonly active: boolean }
+  | { readonly kind: "toggle-video-active"; readonly uid: string; readonly alias: string; readonly active: boolean }
+  | { readonly kind: "delete-video"; readonly uid: string; readonly alias: string }
+  | { readonly kind: "export-history"; readonly format: "kml" | "geojson" }
+  | { readonly kind: "prune-history" }
+  | { readonly kind: "export-audit"; readonly format: "jsonl" | "csv"; readonly auditFilter: AuditFilter }
+
+export interface AdminUpdateOptions {
+  readonly now?: number
+}
+
+export interface AdminUpdateResult {
+  readonly state: AdminState
+  readonly effects: ReadonlyArray<AdminEffect>
+  readonly toast?: string
+  readonly dismissToast?: boolean
+  readonly revokedAdmin?: boolean
+}
+
+export function adminUpdate(
+  state: AdminState,
+  message: AdminMessage,
+  options?: AdminUpdateOptions
+): AdminUpdateResult {
+  const now = options?.now ?? Date.now()
+  switch (message._tag) {
+    case "EnteredWorkspace":
+      return {
+        state: { ...state, loading: true, error: "", errorSticky: false },
+        effects: [{ kind: "load-snapshot", auditFilter: state.auditFilter }]
+      }
+    case "LeftWorkspace":
+      return {
+        state: {
+          ...state,
+          createdSecret: null,
+          batchResult: null,
+          copiedSecret: false,
+          copiedHash: null,
+          confirm: null
+        },
+        effects: []
+      }
+    case "Tick":
+      if (state.busy !== null) return { state, effects: [] }
+      if (state.section === "audit") {
+        return {
+          state: { ...state, loading: true },
+          effects: [{ kind: "load-audit", auditFilter: state.auditFilter }]
+        }
+      }
+      return {
+        state: { ...state, loading: true },
+        effects: [{ kind: "load-snapshot", auditFilter: state.auditFilter }]
+      }
+    case "SelectedSection": {
+      const next: AdminState = {
+        ...state,
+        section: message.section,
+        query: "",
+        selectedId: null,
+        bulkDeviceIds: [],
+        draft: null,
+        confirm: null,
+        error: "",
+        errorSticky: false,
+        addMemberDeviceId: "",
+        addMemberMode: "both",
+        missionChannelDraft: "",
+        createdSecret: null,
+        batchResult: null,
+        copiedSecret: false,
+        copiedHash: null,
+        loading: true
+      }
+      if (message.section === "audit" && state.loadedAt !== null) {
+        return { state: next, effects: [{ kind: "load-audit", auditFilter: next.auditFilter }] }
+      }
+      return { state: next, effects: [{ kind: "load-snapshot", auditFilter: next.auditFilter }] }
+    }
+    case "RefreshRequested": {
+      const next: AdminState = { ...state, loading: true, busy: "refreshing", error: "", errorSticky: false }
+      if (state.section === "audit") {
+        return { state: next, effects: [{ kind: "load-audit", auditFilter: state.auditFilter }] }
+      }
+      return { state: next, effects: [{ kind: "load-snapshot", auditFilter: state.auditFilter }] }
+    }
+    case "Loaded": {
+      const snapshot = message.snapshot
+      const selectedStillExists = state.selectedId !== null && (
+        (state.section === "sessions" && snapshot.sessions.some((s) => s.sessionId === state.selectedId)) ||
+        (state.section === "devices" && snapshot.devices.some((d) => d.id === state.selectedId)) ||
+        (state.section === "channels" && snapshot.channels.some((c) => c.name === state.selectedId)) ||
+        (state.section === "enrollments" && snapshot.enrollments.some((e) => e.name === state.selectedId)) ||
+        (state.section === "missions" && snapshot.missions.some((m) => m.name === state.selectedId)) ||
+        (state.section === "packages" && snapshot.packages.some((p) => p.hash === state.selectedId)) ||
+        (state.section === "profiles" && snapshot.profiles.some((p) => p.identity === state.selectedId)) ||
+        (state.section === "plugins" && snapshot.plugins.some((p) => p.filename === state.selectedId)) ||
+        (state.section === "videos" && snapshot.videos.some((v) => v.uid === state.selectedId)) ||
+        (state.section === "audit" && snapshot.audit.entries.some((e) => String(e.seq) === state.selectedId))
+      )
+      const validDeviceIds = new Set(snapshot.devices.map((d) => d.id))
+      const bulkDeviceIds = state.bulkDeviceIds.filter((id) => validDeviceIds.has(id))
+      return {
+        state: {
+          ...state,
+          loading: false,
+          loadedAt: now,
+          busy: state.busy === "refreshing" ? null : state.busy,
+          error: state.errorSticky ? state.error : "",
+          status: snapshot.status,
+          health: snapshot.health,
+          actor: snapshot.actor,
+          sessions: snapshot.sessions,
+          devices: snapshot.devices,
+          channels: snapshot.channels,
+          enrollments: snapshot.enrollments,
+          templates: snapshot.templates,
+          bulkDeviceIds,
+          missionsConfigured: snapshot.missionsConfigured,
+          missions: snapshot.missions,
+          packagesConfigured: snapshot.packagesConfigured,
+          packages: snapshot.packages,
+          profilesConfigured: snapshot.profilesConfigured,
+          profiles: snapshot.profiles,
+          pluginsConfigured: snapshot.pluginsConfigured,
+          plugins: snapshot.plugins,
+          videosConfigured: snapshot.videosConfigured,
+          videos: snapshot.videos,
+          history: snapshot.history,
+          auditEntries: snapshot.audit.entries,
+          auditTotalBuffered: snapshot.audit.totalBuffered,
+          auditCapacity: snapshot.audit.capacity,
+          selectedId: selectedStillExists ? state.selectedId : null
+        },
+        effects: []
+      }
+    }
+    case "AuditLoaded": {
+      const audit = message.audit
+      const selectedStillExists = state.selectedId !== null
+        && state.section === "audit"
+        && audit.entries.some((e) => String(e.seq) === state.selectedId)
+      return {
+        state: {
+          ...state,
+          loading: false,
+          busy: state.busy === "refreshing" ? null : state.busy,
+          error: state.errorSticky ? state.error : "",
+          auditEntries: audit.entries,
+          auditTotalBuffered: audit.totalBuffered,
+          auditCapacity: audit.capacity,
+          selectedId: state.section === "audit" ? (selectedStillExists ? state.selectedId : null) : state.selectedId
+        },
+        effects: []
+      }
+    }
+    case "LoadFailed":
+      if (message.forbidden) {
+        return {
+          state: initialAdminState,
+          effects: [],
+          revokedAdmin: true
+        }
+      }
+      return {
+        state: {
+          ...state,
+          loading: false,
+          busy: state.busy === "refreshing" ? null : state.busy,
+          error: message.reason,
+          errorSticky: false
+        },
+        effects: []
+      }
+    case "Searched":
+      return { state: { ...state, query: message.query }, effects: [] }
+    case "SelectedItem":
+      return {
+        state: {
+          ...state,
+          selectedId: message.id,
+          draft: null,
+          confirm: null,
+          error: "",
+          errorSticky: false,
+          addMemberDeviceId: "",
+          addMemberMode: "both",
+          missionChannelDraft: "",
+          createdSecret: null,
+          batchResult: null,
+          copiedSecret: false,
+          copiedHash: null
+        },
+        effects: []
+      }
+    case "OpenedDraft":
+      return {
+        state: {
+          ...state,
+          draft: message.draft,
+          confirm: null,
+          error: "",
+          errorSticky: false,
+          createdSecret: null,
+          batchResult: null,
+          copiedSecret: false
+        },
+        effects: []
+      }
+    case "CancelledDraft":
+      return { state: { ...state, draft: null, error: "", errorSticky: false }, effects: [] }
+    case "UpdatedRegisterName":
+      if (state.draft?.kind !== "register-device") return { state, effects: [] }
+      return { state: { ...state, draft: { ...state.draft, name: message.value } }, effects: [] }
+    case "UpdatedRegisterCert":
+      if (state.draft?.kind !== "register-device") return { state, effects: [] }
+      return { state: { ...state, draft: { ...state.draft, certificate: message.value } }, effects: [] }
+    case "SubmittedRegisterDevice": {
+      const draft = state.draft
+      if (draft?.kind !== "register-device" || state.busy !== null) return { state, effects: [] }
+      const name = draft.name.trim()
+      if (!name || !draft.certificate.trim()) return { state, effects: [] }
+      return {
+        state: { ...state, busy: "register-device", error: "", errorSticky: false },
+        toast: "",
+        effects: [{ kind: "register-device", name, certificate: draft.certificate }]
+      }
+    }
+    case "SucceededRegisterDevice":
+      return {
+        state: { ...state, busy: null, draft: null, selectedId: message.id, error: "", errorSticky: false },
+        toast: `Registered local user ${message.name}.`,
+        dismissToast: true,
+        effects: [{ kind: "load-snapshot", auditFilter: state.auditFilter }]
+      }
+    case "RequestedDisableDevice":
+      return {
+        state: { ...state, confirm: { kind: "disable-device", id: message.id, label: message.label }, error: "", errorSticky: false },
+        effects: []
+      }
+    case "EnabledDevice":
+      if (state.busy !== null) return { state, effects: [] }
+      return {
+        state: { ...state, busy: `device-status:${message.id}`, confirm: null, error: "", errorSticky: false },
+        toast: "",
+        effects: [{ kind: "device-status", id: message.id, enabled: true, label: message.label }]
+      }
+    case "RequestedDisconnectSession":
+      return {
+        state: {
+          ...state,
+          confirm: { kind: "disconnect-session", sessionId: message.sessionId, label: message.label, isSelf: message.isSelf },
+          error: "",
+          errorSticky: false
+        },
+        effects: []
+      }
+    case "ToggledBulkDevice": {
+      const current = state.bulkDeviceIds
+      const next = current.includes(message.id)
+        ? current.filter((x) => x !== message.id)
+        : [...current, message.id]
+      return {
+        state: { ...state, bulkDeviceIds: next, confirm: null, error: "", errorSticky: false },
+        effects: []
+      }
+    }
+    case "ToggledBulkSelectAll": {
+      const currentSet = new Set(state.bulkDeviceIds)
+      const allSelected = message.ids.length > 0 && message.ids.every((id) => currentSet.has(id))
+      const next = allSelected
+        ? state.bulkDeviceIds.filter((id) => !message.ids.includes(id))
+        : Array.from(new Set([...state.bulkDeviceIds, ...message.ids]))
+      return {
+        state: { ...state, bulkDeviceIds: next, confirm: null, error: "", errorSticky: false },
+        effects: []
+      }
+    }
+    case "ClearedBulkSelection":
+      return {
+        state: { ...state, bulkDeviceIds: [], confirm: null, error: "", errorSticky: false },
+        effects: []
+      }
+    case "ChangedBulkChannel":
+      return { state: { ...state, bulkChannel: message.channel }, effects: [] }
+    case "ChangedBulkAccess":
+      return { state: { ...state, bulkAccess: message.access }, effects: [] }
+    case "SubmittedBulkGrants": {
+      const targetChannel = state.bulkChannel || (state.channels[0]?.name ?? "")
+      if (state.busy !== null || state.bulkDeviceIds.length === 0 || !targetChannel) return { state, effects: [] }
+      return {
+        state: { ...state, busy: "bulk-grants", confirm: null, error: "", errorSticky: false },
+        toast: "",
+        effects: [{
+          kind: "bulk-grants",
+          deviceIds: state.bulkDeviceIds,
+          channel: targetChannel,
+          access: state.bulkAccess
+        }]
+      }
+    }
+    case "RequestedBulkDisableDevices":
+      if (state.busy !== null || state.bulkDeviceIds.length === 0) return { state, effects: [] }
+      return {
+        state: {
+          ...state,
+          confirm: { kind: "bulk-disable-devices", deviceIds: state.bulkDeviceIds },
+          error: "",
+          errorSticky: false
+        },
+        effects: []
+      }
+    case "UpdatedChannelName":
+      if (state.draft?.kind !== "create-channel") return { state, effects: [] }
+      return { state: { ...state, draft: { ...state.draft, name: message.value } }, effects: [] }
+    case "SubmittedCreateChannel": {
+      const draft = state.draft
+      if (draft?.kind !== "create-channel" || state.busy !== null) return { state, effects: [] }
+      const name = draft.name.trim()
+      if (!name) return { state, effects: [] }
+      return {
+        state: { ...state, busy: "create-channel", error: "", errorSticky: false },
+        toast: "",
+        effects: [{ kind: "create-channel", name }]
+      }
+    }
+    case "SucceededCreateChannel":
+      return {
+        state: { ...state, busy: null, draft: null, selectedId: message.name, error: "", errorSticky: false },
+        toast: `Created channel ${message.name}.`,
+        dismissToast: true,
+        effects: [{ kind: "load-snapshot", auditFilter: state.auditFilter }]
+      }
+    case "ChangedGrant":
+      if (state.busy !== null) return { state, effects: [] }
+      if (message.mode === "none") {
+        return {
+          state: {
+            ...state,
+            confirm: {
+              kind: "remove-grant",
+              channel: message.channel,
+              deviceId: message.deviceId,
+              deviceLabel: message.deviceLabel
+            },
+            error: "",
+            errorSticky: false
+          },
+          effects: []
+        }
+      }
+      return {
+        state: { ...state, busy: `grant:${message.channel}:${message.deviceId}`, confirm: null, error: "", errorSticky: false },
+        toast: "",
+        effects: [{
+          kind: "set-grant",
+          channel: message.channel,
+          deviceId: message.deviceId,
+          deviceLabel: message.deviceLabel,
+          mode: message.mode
+        }]
+      }
+    case "ChangedAddMemberDevice":
+      return { state: { ...state, addMemberDeviceId: message.id }, effects: [] }
+    case "ChangedAddMemberMode":
+      return { state: { ...state, addMemberMode: message.mode }, effects: [] }
+    case "SubmittedAddMember": {
+      if (state.busy !== null || !state.addMemberDeviceId) return { state, effects: [] }
+      const device = state.devices.find((d) => d.id === state.addMemberDeviceId)
+      const deviceLabel = device?.name ?? state.addMemberDeviceId.slice(0, 8)
+      return {
+        state: { ...state, busy: `grant:${message.channel}:${state.addMemberDeviceId}`, error: "", errorSticky: false },
+        toast: "",
+        effects: [{
+          kind: "set-grant",
+          channel: message.channel,
+          deviceId: state.addMemberDeviceId,
+          deviceLabel,
+          mode: state.addMemberMode
+        }]
+      }
+    }
+    case "UpdatedEnrollmentName":
+      if (state.draft?.kind !== "create-enrollment") return { state, effects: [] }
+      return { state: { ...state, draft: { ...state.draft, name: message.value } }, effects: [] }
+    case "UpdatedEnrollmentUid":
+      if (state.draft?.kind !== "create-enrollment") return { state, effects: [] }
+      return { state: { ...state, draft: { ...state.draft, uid: message.value } }, effects: [] }
+    case "UpdatedEnrollmentTtl":
+      if (state.draft?.kind !== "create-enrollment") return { state, effects: [] }
+      return { state: { ...state, draft: { ...state.draft, ttlSeconds: message.seconds } }, effects: [] }
+    case "SubmittedCreateEnrollment": {
+      const draft = state.draft
+      if (draft?.kind !== "create-enrollment" || state.busy !== null) return { state, effects: [] }
+      const name = draft.name.trim()
+      if (!name) return { state, effects: [] }
+      return {
+        state: { ...state, busy: "create-enrollment", error: "", errorSticky: false },
+        toast: "",
+        effects: [{ kind: "create-enrollment", name, uid: draft.uid.trim(), ttlSeconds: draft.ttlSeconds }]
+      }
+    }
+    case "SucceededCreateEnrollment":
+      return {
+        state: {
+          ...state,
+          busy: null,
+          draft: null,
+          selectedId: message.created.name,
+          createdSecret: message.created,
+          copiedSecret: false,
+          error: "",
+          errorSticky: false
+        },
+        toast: `Created enrollment grant ${message.created.name}.`,
+        dismissToast: true,
+        effects: [{ kind: "load-snapshot", auditFilter: state.auditFilter }]
+      }
+    case "UpdatedTemplateName":
+      if (state.draft?.kind !== "create-template") return { state, effects: [] }
+      return { state: { ...state, draft: { ...state.draft, name: message.value } }, effects: [] }
+    case "ChangedTemplateChannel": {
+      if (state.draft?.kind !== "create-template") return { state, effects: [] }
+      const filtered = state.draft.channels.filter((c) => c.channel !== message.channel)
+      const nextChannels = message.mode === "none" ? filtered : [...filtered, { channel: message.channel, access: message.mode }]
+      return { state: { ...state, draft: { ...state.draft, channels: nextChannels } }, effects: [] }
+    }
+    case "SubmittedCreateTemplate": {
+      const draft = state.draft
+      if (draft?.kind !== "create-template" || state.busy !== null) return { state, effects: [] }
+      const name = draft.name.trim()
+      if (!name || draft.channels.length === 0) return { state, effects: [] }
+      return {
+        state: { ...state, busy: "create-template", error: "", errorSticky: false },
+        toast: "",
+        effects: [{ kind: "create-template", name, channels: draft.channels }]
+      }
+    }
+    case "RequestedDeleteTemplate":
+      return {
+        state: { ...state, confirm: { kind: "delete-template", name: message.name }, error: "", errorSticky: false },
+        effects: []
+      }
+    case "UpdatedBatchLines":
+      if (state.draft?.kind !== "batch-enrollment") return { state, effects: [] }
+      return { state: { ...state, draft: { ...state.draft, lines: message.value } }, effects: [] }
+    case "UpdatedBatchTtl":
+      if (state.draft?.kind !== "batch-enrollment") return { state, effects: [] }
+      return { state: { ...state, draft: { ...state.draft, ttlSeconds: message.seconds } }, effects: [] }
+    case "UpdatedBatchTemplate":
+      if (state.draft?.kind !== "batch-enrollment") return { state, effects: [] }
+      return { state: { ...state, draft: { ...state.draft, templateName: message.name } }, effects: [] }
+    case "SubmittedBatchEnrollment": {
+      const draft = state.draft
+      if (draft?.kind !== "batch-enrollment" || state.busy !== null) return { state, effects: [] }
+      const parsed = parseBatchEnrollmentLines(draft.lines, draft.ttlSeconds)
+      if (!parsed.ok) {
+        return {
+          state: { ...state, error: parsed.error, errorSticky: true },
+          effects: []
+        }
+      }
+      return {
+        state: { ...state, busy: "batch-enrollment", error: "", errorSticky: false },
+        toast: "",
+        effects: [{ kind: "batch-enrollment", grants: parsed.grants, templateName: draft.templateName }]
+      }
+    }
+    case "SucceededBatchEnrollment":
+      return {
+        state: {
+          ...state,
+          busy: null,
+          draft: null,
+          selectedId: null,
+          createdSecret: null,
+          batchResult: message.result,
+          copiedSecret: false,
+          error: "",
+          errorSticky: false
+        },
+        toast: `Created ${message.result.grants.length} enrollment ${message.result.grants.length === 1 ? "grant" : "grants"}.`,
+        dismissToast: true,
+        effects: [{ kind: "load-snapshot", auditFilter: state.auditFilter }]
+      }
+    case "DownloadedBatchManifest":
+      if (!state.batchResult) return { state, effects: [] }
+      return {
+        state,
+        toast: `Downloaded ${message.format.toUpperCase()} enrollment manifest.`,
+        dismissToast: true,
+        effects: [{ kind: "download-batch-manifest", result: state.batchResult, format: message.format }]
+      }
+    case "DismissedBatchResult":
+      return { state: { ...state, batchResult: null, copiedSecret: false }, effects: [] }
+    case "UpdatedPackageDraft":
+      if (state.draft?.kind !== "onboarding-package") return { state, effects: [] }
+      return { state: { ...state, draft: { ...state.draft, [message.field]: message.value } }, effects: [] }
+    case "SubmittedOnboardingPackage": {
+      const draft = state.draft
+      if (draft?.kind !== "onboarding-package" || state.busy !== null) return { state, effects: [] }
+      const name = draft.name.trim()
+      const host = draft.host.trim()
+      const port = draft.port.trim() ? Number(draft.port.trim()) : undefined
+      const enrollmentPort = draft.enrollmentPort.trim() ? Number(draft.enrollmentPort.trim()) : undefined
+      if (!name || !host) return { state, effects: [] }
+      if (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535)) {
+        return { state: { ...state, error: "CoT port must be 1–65535.", errorSticky: true }, effects: [] }
+      }
+      if (enrollmentPort !== undefined && (!Number.isInteger(enrollmentPort) || enrollmentPort < 1 || enrollmentPort > 65535)) {
+        return { state: { ...state, error: "Enrollment port must be 1–65535.", errorSticky: true }, effects: [] }
+      }
+      return {
+        state: { ...state, busy: "onboarding-package", error: "", errorSticky: false },
+        toast: "",
+        effects: [{
+          kind: "download-onboarding-zip",
+          name,
+          host,
+          ...(port !== undefined ? { port } : {}),
+          ...(enrollmentPort !== undefined ? { enrollmentPort } : {})
+        }]
+      }
+    }
+    case "OnboardingPackageDone":
+      if (message.ok) {
+        return {
+          state: { ...state, busy: null, draft: null, error: "", errorSticky: false },
+          toast: `Downloaded ATAK onboarding package (${message.name}).`,
+          dismissToast: true,
+          effects: []
+        }
+      }
+      return {
+        state: { ...state, busy: null, error: message.error ?? "Onboarding package generation failed.", errorSticky: true },
+        effects: []
+      }
+    case "CopiedSecret":
+      return { state, effects: [{ kind: "copy-secret", secret: message.secret }] }
+    case "CopySecretDone":
+      return {
+        state: { ...state, copiedSecret: message.ok },
+        toast: message.ok ? "Copied enrollment secret to clipboard." : "Clipboard unavailable. Copy the secret manually.",
+        dismissToast: true,
+        effects: []
+      }
+    case "DismissedSecret":
+      return { state: { ...state, createdSecret: null, copiedSecret: false }, effects: [] }
+    case "RequestedDisableEnrollment":
+      return {
+        state: { ...state, confirm: { kind: "disable-enrollment", name: message.name }, error: "", errorSticky: false },
+        effects: []
+      }
+    case "ChangedMissionChannel":
+      return { state: { ...state, missionChannelDraft: message.channel, error: "", errorSticky: false }, effects: [] }
+    case "SubmittedMissionChannel":
+      if (state.busy !== null || !message.channel) return { state, effects: [] }
+      return {
+        state: { ...state, busy: `mission-channel:${message.name}`, error: "", errorSticky: false },
+        toast: "",
+        effects: [{ kind: "set-mission-channel", name: message.name, channel: message.channel }]
+      }
+    case "CopiedHash":
+      return { state, effects: [{ kind: "copy-hash", hash: message.hash, label: message.label }] }
+    case "CopyHashDone":
+      return {
+        state: { ...state, copiedHash: message.ok ? message.hash : null },
+        toast: message.ok ? `Copied ${message.label} to clipboard.` : `Clipboard unavailable. Copy the ${message.label} manually.`,
+        dismissToast: true,
+        effects: []
+      }
+    case "UpdatedVideoDraft":
+      if (state.draft?.kind !== "add-video") return { state, effects: [] }
+      return { state: { ...state, draft: { ...state.draft, [message.field]: message.value } }, effects: [] }
+    case "ToggledVideoDraftActive":
+      if (state.draft?.kind !== "add-video") return { state, effects: [] }
+      return { state: { ...state, draft: { ...state.draft, active: message.active } }, effects: [] }
+    case "SubmittedAddVideo": {
+      const draft = state.draft
+      if (draft?.kind !== "add-video" || state.busy !== null) return { state, effects: [] }
+      const uid = draft.uid.trim()
+      const alias = draft.alias.trim()
+      const url = draft.url.trim()
+      const channel = draft.channel.trim()
+      if (!uid || !alias || !url || !channel) return { state, effects: [] }
+      return {
+        state: { ...state, busy: "add-video", error: "", errorSticky: false },
+        toast: "",
+        effects: [{ kind: "save-video", uid, alias, url, channel, active: draft.active }]
+      }
+    }
+    case "SucceededAddVideo":
+      return {
+        state: { ...state, busy: null, draft: null, selectedId: message.uid, error: "", errorSticky: false },
+        toast: `Saved video feed ${message.alias}.`,
+        dismissToast: true,
+        effects: [{ kind: "load-snapshot", auditFilter: state.auditFilter }]
+      }
+    case "ToggledVideoActive":
+      if (state.busy !== null) return { state, effects: [] }
+      return {
+        state: { ...state, busy: `video-active:${message.uid}`, confirm: null, error: "", errorSticky: false },
+        toast: "",
+        effects: [{ kind: "toggle-video-active", uid: message.uid, alias: message.alias, active: message.active }]
+      }
+    case "RequestedDeleteVideo":
+      return {
+        state: { ...state, confirm: { kind: "delete-video", uid: message.uid, alias: message.alias }, error: "", errorSticky: false },
+        effects: []
+      }
+    case "ExportedHistory":
+      if (state.busy !== null) return { state, effects: [] }
+      return {
+        state: { ...state, busy: `export-${message.format}`, error: "", errorSticky: false },
+        toast: "",
+        effects: [{ kind: "export-history", format: message.format }]
+      }
+    case "ExportHistoryDone":
+      if (message.ok) {
+        return {
+          state: { ...state, busy: null, error: "", errorSticky: false },
+          toast: `Exported track history (${message.format === "kml" ? "KML" : "GeoJSON"}).`,
+          dismissToast: true,
+          effects: []
+        }
+      }
+      return {
+        state: { ...state, busy: null, error: message.error ?? "Track history export failed.", errorSticky: true },
+        effects: []
+      }
+    case "RequestedPruneHistory":
+      return {
+        state: { ...state, confirm: { kind: "prune-history" }, error: "", errorSticky: false },
+        effects: []
+      }
+    case "ExportedAudit":
+      if (state.busy !== null) return { state, effects: [] }
+      return {
+        state: { ...state, busy: `export-audit-${message.format}`, error: "", errorSticky: false },
+        toast: "",
+        effects: [{ kind: "export-audit", format: message.format, auditFilter: state.auditFilter }]
+      }
+    case "ExportAuditDone":
+      if (message.ok) {
+        return {
+          state: { ...state, busy: null, error: "", errorSticky: false },
+          toast: `Exported audit log (${message.format.toUpperCase()}).`,
+          dismissToast: true,
+          effects: []
+        }
+      }
+      return {
+        state: { ...state, busy: null, error: message.error ?? "Audit log export failed.", errorSticky: true },
+        effects: []
+      }
+    case "ChangedAuditFilter": {
+      const auditFilter: AuditFilter = { ...state.auditFilter, [message.field]: message.value }
+      return {
+        state: { ...state, auditFilter, selectedId: null, loading: true, error: "", errorSticky: false },
+        effects: [{ kind: "load-audit", auditFilter }]
+      }
+    }
+    case "ClearedAuditFilters": {
+      const auditFilter = defaultAuditFilter
+      return {
+        state: { ...state, auditFilter, query: "", selectedId: null, loading: true, error: "", errorSticky: false },
+        effects: [{ kind: "load-audit", auditFilter }]
+      }
+    }
+    case "ConfirmedAction": {
+      const confirm = state.confirm
+      if (!confirm || state.busy !== null) return { state, effects: [] }
+      if (confirm.kind === "disconnect-session") {
+        return {
+          state: { ...state, busy: `disconnect-session:${confirm.sessionId}`, error: "", errorSticky: false },
+          toast: "",
+          effects: [{ kind: "disconnect-session", sessionId: confirm.sessionId, label: confirm.label }]
+        }
+      }
+      if (confirm.kind === "disable-device") {
+        return {
+          state: { ...state, busy: `device-status:${confirm.id}`, error: "", errorSticky: false },
+          toast: "",
+          effects: [{ kind: "device-status", id: confirm.id, enabled: false, label: confirm.label }]
+        }
+      }
+      if (confirm.kind === "bulk-disable-devices") {
+        return {
+          state: { ...state, busy: "bulk-status", error: "", errorSticky: false },
+          toast: "",
+          effects: [{ kind: "bulk-status", deviceIds: confirm.deviceIds, enabled: false }]
+        }
+      }
+      if (confirm.kind === "remove-grant") {
+        return {
+          state: { ...state, busy: `grant:${confirm.channel}:${confirm.deviceId}`, error: "", errorSticky: false },
+          toast: "",
+          effects: [{
+            kind: "set-grant",
+            channel: confirm.channel,
+            deviceId: confirm.deviceId,
+            deviceLabel: confirm.deviceLabel,
+            mode: "none"
+          }]
+        }
+      }
+      if (confirm.kind === "delete-template") {
+        return {
+          state: { ...state, busy: `delete-template:${confirm.name}`, error: "", errorSticky: false },
+          toast: "",
+          effects: [{ kind: "delete-template", name: confirm.name }]
+        }
+      }
+      if (confirm.kind === "prune-history") {
+        return {
+          state: { ...state, busy: "prune-history", error: "", errorSticky: false },
+          toast: "",
+          effects: [{ kind: "prune-history" }]
+        }
+      }
+      if (confirm.kind === "delete-video") {
+        return {
+          state: { ...state, busy: `video-delete:${confirm.uid}`, error: "", errorSticky: false },
+          toast: "",
+          effects: [{ kind: "delete-video", uid: confirm.uid, alias: confirm.alias }]
+        }
+      }
+      return {
+        state: { ...state, busy: `disable-enrollment:${confirm.name}`, error: "", errorSticky: false },
+        toast: "",
+        effects: [{ kind: "disable-enrollment", name: confirm.name }]
+      }
+    }
+    case "CancelledConfirm":
+      return { state: { ...state, confirm: null }, effects: [] }
+    case "MutationSucceeded":
+      return {
+        state: {
+          ...state,
+          busy: null,
+          draft: state.draft?.kind === "create-template" ? null : state.draft,
+          confirm: null,
+          bulkDeviceIds: [],
+          addMemberDeviceId: "",
+          missionChannelDraft: "",
+          error: "",
+          errorSticky: false
+        },
+        toast: message.toast,
+        dismissToast: true,
+        effects: [{ kind: "load-snapshot", auditFilter: state.auditFilter }]
+      }
+    case "MutationFailed":
+      return {
+        state: { ...state, busy: null, confirm: null, error: message.reason, errorSticky: true },
+        effects: []
+      }
+  }
+}
+
+const LoadAdminDataCmd = Command.make("admin/Load", { args: { auditFilter: AuditFilter }, mode: "switch" }, ({ auditFilter }) =>
+  Effect.promise(() => fetchAdminSnapshot(auditFilter)).pipe(Effect.map((result) =>
+    result.ok
+      ? AdminMessage.Loaded({ snapshot: result.data })
+      : AdminMessage.LoadFailed({ reason: result.error, forbidden: result.status === 401 || result.status === 403 }))))
+
+const LoadAdminAuditCmd = Command.make("admin/LoadAudit", { args: { auditFilter: AuditFilter }, mode: "switch" }, ({ auditFilter }) =>
+  Effect.promise(() => fetchAuditLog(auditFilter)).pipe(Effect.map((result) =>
+    result.ok
+      ? AdminMessage.AuditLoaded({ audit: result.data })
+      : AdminMessage.LoadFailed({ reason: result.error, forbidden: result.status === 401 || result.status === 403 }))))
+
+const UpdateMissionChannelCmd = Command.make("admin/SetMissionChannel", {
+  args: { name: Schema.String, channel: Schema.String }
+}, ({ name, channel }) =>
+  Effect.promise(() => putMissionChannel(name, channel)).pipe(Effect.map((result) =>
+    result.ok
+      ? AdminMessage.MutationSucceeded({ toast: `Bound mission ${name} to ${channel}.` })
+      : AdminMessage.MutationFailed({ reason: result.error }))))
+
+const CopyAdminHashCmd = Command.make("admin/CopyHash", {
+  args: { hash: Schema.String, label: Schema.String }
+}, ({ hash, label }) =>
+  Effect.promise(async () => {
+    try {
+      await navigator.clipboard.writeText(hash)
+      return AdminMessage.CopyHashDone({ hash, label, ok: true })
+    } catch {
+      return AdminMessage.CopyHashDone({ hash, label, ok: false })
+    }
+  }))
+
+const RegisterAdminDeviceCmd = Command.make("admin/RegisterDevice", {
+  args: { name: Schema.String, certificate: Schema.String }
+}, ({ name, certificate }) =>
+  Effect.promise(() => postRegisterDevice(name, certificate)).pipe(Effect.map((result) =>
+    result.ok
+      ? AdminMessage.SucceededRegisterDevice({ id: result.data.id, name: result.data.name })
+      : AdminMessage.MutationFailed({ reason: result.error }))))
+
+const UpdateDeviceStatusCmd = Command.make("admin/DeviceStatus", {
+  args: { id: Schema.String, enabled: Schema.Boolean, label: Schema.String }
+}, ({ id, enabled, label }) =>
+  Effect.promise(() => postDeviceStatus(id, enabled)).pipe(Effect.map((result) =>
+    result.ok
+      ? AdminMessage.MutationSucceeded({ toast: enabled ? `Enabled ${label}.` : `Disabled ${label}.` })
+      : AdminMessage.MutationFailed({ reason: result.error }))))
+
+const CreateAdminChannelCmd = Command.make("admin/CreateChannel", {
+  args: { name: Schema.String }
+}, ({ name }) =>
+  Effect.promise(() => postCreateChannel(name)).pipe(Effect.map((result) =>
+    result.ok
+      ? AdminMessage.SucceededCreateChannel({ name })
+      : AdminMessage.MutationFailed({ reason: result.error }))))
+
+const UpdateChannelGrantCmd = Command.make("admin/SetGrant", {
+  args: { channel: Schema.String, deviceId: Schema.String, deviceLabel: Schema.String, mode: GrantMode }
+}, ({ channel, deviceId, deviceLabel, mode }) =>
+  Effect.promise(() => putChannelGrant(channel, deviceId, mode)).pipe(Effect.map((result) =>
+    result.ok
+      ? AdminMessage.MutationSucceeded({
+        toast: mode === "none"
+          ? `Removed ${deviceLabel} from ${channel}.`
+          : `Updated ${deviceLabel} on ${channel} (${mode}).`
+      })
+      : AdminMessage.MutationFailed({ reason: result.error }))))
+
+const CreateAdminEnrollmentCmd = Command.make("admin/CreateEnrollment", {
+  args: { name: Schema.String, uid: Schema.String, ttlSeconds: Schema.Number }
+}, ({ name, uid, ttlSeconds }) =>
+  Effect.promise(() => postCreateEnrollment(name, uid, ttlSeconds)).pipe(Effect.map((result) =>
+    result.ok
+      ? AdminMessage.SucceededCreateEnrollment({ created: result.data })
+      : AdminMessage.MutationFailed({ reason: result.error }))))
+
+const DisableAdminEnrollmentCmd = Command.make("admin/DisableEnrollment", {
+  args: { name: Schema.String }
+}, ({ name }) =>
+  Effect.promise(() => postDisableEnrollment(name)).pipe(Effect.map((result) =>
+    result.ok
+      ? AdminMessage.MutationSucceeded({ toast: `Disabled enrollment grant ${name}.` })
+      : AdminMessage.MutationFailed({ reason: result.error }))))
+
+const DisconnectAdminSessionCmd = Command.make("admin/DisconnectSession", {
+  args: { sessionId: Schema.String, label: Schema.String }
+}, ({ sessionId, label }) =>
+  Effect.promise(() => postDisconnectSession(sessionId)).pipe(Effect.map((result) =>
+    result.ok
+      ? AdminMessage.MutationSucceeded({ toast: `Disconnected live session for ${label}.` })
+      : AdminMessage.MutationFailed({ reason: result.error }))))
+
+const BulkGrantAdminDevicesCmd = Command.make("admin/BulkGrants", {
+  args: { deviceIds: Schema.Array(Schema.String), channel: Schema.String, access: GrantMode }
+}, ({ deviceIds, channel, access }) =>
+  Effect.promise(() => postBulkDeviceGrants(deviceIds, channel, access)).pipe(Effect.map((result) =>
+    result.ok
+      ? AdminMessage.MutationSucceeded({
+        toast: access === "none"
+          ? `Removed ${channel} grant from ${result.data} ${result.data === 1 ? "device" : "devices"}.`
+          : `Granted ${channel} (${access}) to ${result.data} ${result.data === 1 ? "device" : "devices"}.`
+      })
+      : AdminMessage.MutationFailed({ reason: result.error }))))
+
+const BulkStatusAdminDevicesCmd = Command.make("admin/BulkStatus", {
+  args: { deviceIds: Schema.Array(Schema.String), enabled: Schema.Boolean }
+}, ({ deviceIds, enabled }) =>
+  Effect.promise(() => postBulkDeviceStatus(deviceIds, enabled)).pipe(Effect.map((result) =>
+    result.ok
+      ? AdminMessage.MutationSucceeded({
+        toast: `${enabled ? "Enabled" : "Disabled"} ${result.data} ${result.data === 1 ? "device" : "devices"}.`
+      })
+      : AdminMessage.MutationFailed({ reason: result.error }))))
+
+const CreateAdminTemplateCmd = Command.make("admin/CreateTemplate", {
+  args: { name: Schema.String, channels: Schema.Array(TemplateChannelSpec) }
+}, ({ name, channels }) =>
+  Effect.promise(() => postCreateTemplate(name, channels)).pipe(Effect.map((result) =>
+    result.ok
+      ? AdminMessage.MutationSucceeded({ toast: `Saved channel template ${name}.` })
+      : AdminMessage.MutationFailed({ reason: result.error }))))
+
+const DeleteAdminTemplateCmd = Command.make("admin/DeleteTemplate", {
+  args: { name: Schema.String }
+}, ({ name }) =>
+  Effect.promise(() => deleteTemplate(name)).pipe(Effect.map((result) =>
+    result.ok
+      ? AdminMessage.MutationSucceeded({ toast: `Deleted channel template ${name}.` })
+      : AdminMessage.MutationFailed({ reason: result.error }))))
+
+const CreateBatchEnrollmentsCmd = Command.make("admin/BatchEnrollment", {
+  args: {
+    grants: Schema.Array(Schema.Struct({
+      name: Schema.String,
+      uid: Schema.optional(Schema.String),
+      ttlSeconds: Schema.Number
+    })),
+    templateName: Schema.String
+  }
+}, ({ grants, templateName }) =>
+  Effect.promise(() => postBatchEnrollments(grants, templateName)).pipe(Effect.map((result) =>
+    result.ok
+      ? AdminMessage.SucceededBatchEnrollment({ result: result.data })
+      : AdminMessage.MutationFailed({ reason: result.error }))))
+
+const DownloadBatchManifestCmd = Command.make("admin/DownloadBatchManifest", {
+  args: { result: BatchEnrollmentResult, format: Schema.Literals(["json", "csv"]) }
+}, ({ result, format }) => Effect.sync(() => {
+  downloadBatchManifest(result, format)
+  return Component.noop
+}))
+
+const DownloadOnboardingZipCmd = Command.make("admin/OnboardingZip", {
+  args: {
+    name: Schema.String,
+    host: Schema.String,
+    port: Schema.optional(Schema.Number),
+    enrollmentPort: Schema.optional(Schema.Number)
+  }
+}, ({ name, host, port, enrollmentPort }) =>
+  Effect.promise(() => downloadOnboardingPackage(name, host, port, enrollmentPort)).pipe(Effect.map((result) =>
+    result.ok
+      ? AdminMessage.OnboardingPackageDone({ ok: true, name })
+      : AdminMessage.OnboardingPackageDone({ ok: false, name, error: result.error }))))
+
+const ExportAdminAuditCmd = Command.make("admin/ExportAudit", {
+  args: { format: Schema.Literals(["jsonl", "csv"]), auditFilter: AuditFilter }
+}, ({ format, auditFilter }) =>
+  Effect.promise(() => downloadAuditExport(format, auditFilter)).pipe(Effect.map((result) =>
+    result.ok
+      ? AdminMessage.ExportAuditDone({ format, ok: true })
+      : AdminMessage.ExportAuditDone({ format, ok: false, error: result.error }))))
+
+const PruneAdminHistoryCmd = Command.make("admin/PruneHistory", { args: {} }, () =>
+  Effect.promise(() => postPruneHistory()).pipe(Effect.map((result) =>
+    result.ok
+      ? AdminMessage.MutationSucceeded({
+        toast: `Pruned ${result.data.prunedCount} expired ${result.data.prunedCount === 1 ? "record" : "records"} (${result.data.remainingCount} remaining).`
+      })
+      : AdminMessage.MutationFailed({ reason: result.error }))))
+
+const SaveAdminVideoCmd = Command.make("admin/SaveVideo", {
+  args: {
+    uid: Schema.String,
+    alias: Schema.String,
+    url: Schema.String,
+    channel: Schema.String,
+    active: Schema.Boolean
+  }
+}, ({ uid, alias, url, channel, active }) =>
+  Effect.promise(() => postVideoFeed(uid, alias, url, channel, active)).pipe(Effect.map((result) =>
+    result.ok
+      ? AdminMessage.SucceededAddVideo({ uid: result.data.uid, alias: result.data.alias })
+      : AdminMessage.MutationFailed({ reason: result.error }))))
+
+const ToggleAdminVideoActiveCmd = Command.make("admin/ToggleVideoActive", {
+  args: { uid: Schema.String, alias: Schema.String, active: Schema.Boolean }
+}, ({ uid, alias, active }) =>
+  Effect.promise(() => postVideoActive(uid, active)).pipe(Effect.map((result) =>
+    result.ok
+      ? AdminMessage.MutationSucceeded({ toast: active ? `Activated ${alias}.` : `Deactivated ${alias}.` })
+      : AdminMessage.MutationFailed({ reason: result.error }))))
+
+const DeleteAdminVideoCmd = Command.make("admin/DeleteVideo", {
+  args: { uid: Schema.String, alias: Schema.String }
+}, ({ uid, alias }) =>
+  Effect.promise(() => deleteVideoFeed(uid)).pipe(Effect.map((result) =>
+    result.ok
+      ? AdminMessage.MutationSucceeded({ toast: `Deleted video feed ${alias}.` })
+      : AdminMessage.MutationFailed({ reason: result.error }))))
+
+const ExportAdminHistoryCmd = Command.make("admin/ExportHistory", {
+  args: { format: Schema.Literals(["kml", "geojson"]) }
+}, ({ format }) =>
+  Effect.promise(() => downloadHistoryExport(format)).pipe(Effect.map((result) =>
+    result.ok
+      ? AdminMessage.ExportHistoryDone({ format, ok: true })
+      : AdminMessage.ExportHistoryDone({ format, ok: false, error: result.error }))))
+
+const CopyAdminSecretCmd = Command.make("admin/CopySecret", {
+  args: { secret: Schema.String }
+}, ({ secret }) =>
+  Effect.promise(async () => {
+    try {
+      await navigator.clipboard.writeText(secret)
+      return AdminMessage.CopySecretDone({ ok: true })
+    } catch {
+      return AdminMessage.CopySecretDone({ ok: false })
+    }
+  }))
+
+export function adminEffectCommands<M>(
+  effects: ReadonlyArray<AdminEffect>,
+  dispatch: AdminDispatch<M>
+): Array<Command.Command<M | Component.Noop>> {
+  const out: Array<Command.Command<M | Component.Noop>> = []
+  for (const eff of effects) {
+    switch (eff.kind) {
+      case "load-snapshot":
+        out.push(Command.map(LoadAdminDataCmd.make({ auditFilter: eff.auditFilter }), dispatch))
+        break
+      case "load-audit":
+        out.push(Command.map(LoadAdminAuditCmd.make({ auditFilter: eff.auditFilter }), dispatch))
+        break
+      case "register-device":
+        out.push(Command.map(RegisterAdminDeviceCmd.make({ name: eff.name, certificate: eff.certificate }), dispatch))
+        break
+      case "device-status":
+        out.push(Command.map(UpdateDeviceStatusCmd.make({ id: eff.id, enabled: eff.enabled, label: eff.label }), dispatch))
+        break
+      case "disconnect-session":
+        out.push(Command.map(DisconnectAdminSessionCmd.make({ sessionId: eff.sessionId, label: eff.label }), dispatch))
+        break
+      case "bulk-grants":
+        out.push(Command.map(BulkGrantAdminDevicesCmd.make({ deviceIds: eff.deviceIds, channel: eff.channel, access: eff.access }), dispatch))
+        break
+      case "bulk-status":
+        out.push(Command.map(BulkStatusAdminDevicesCmd.make({ deviceIds: eff.deviceIds, enabled: eff.enabled }), dispatch))
+        break
+      case "create-channel":
+        out.push(Command.map(CreateAdminChannelCmd.make({ name: eff.name }), dispatch))
+        break
+      case "set-grant":
+        out.push(Command.map(UpdateChannelGrantCmd.make({
+          channel: eff.channel,
+          deviceId: eff.deviceId,
+          deviceLabel: eff.deviceLabel,
+          mode: eff.mode
+        }), dispatch))
+        break
+      case "create-enrollment":
+        out.push(Command.map(CreateAdminEnrollmentCmd.make({
+          name: eff.name,
+          uid: eff.uid,
+          ttlSeconds: eff.ttlSeconds
+        }), dispatch))
+        break
+      case "disable-enrollment":
+        out.push(Command.map(DisableAdminEnrollmentCmd.make({ name: eff.name }), dispatch))
+        break
+      case "create-template":
+        out.push(Command.map(CreateAdminTemplateCmd.make({ name: eff.name, channels: eff.channels }), dispatch))
+        break
+      case "delete-template":
+        out.push(Command.map(DeleteAdminTemplateCmd.make({ name: eff.name }), dispatch))
+        break
+      case "batch-enrollment":
+        out.push(Command.map(CreateBatchEnrollmentsCmd.make({
+          grants: eff.grants,
+          templateName: eff.templateName
+        }), dispatch))
+        break
+      case "download-batch-manifest":
+        out.push(DownloadBatchManifestCmd.make({ result: eff.result, format: eff.format }))
+        break
+      case "download-onboarding-zip":
+        out.push(Command.map(DownloadOnboardingZipCmd.make({
+          name: eff.name,
+          host: eff.host,
+          ...(eff.port !== undefined ? { port: eff.port } : {}),
+          ...(eff.enrollmentPort !== undefined ? { enrollmentPort: eff.enrollmentPort } : {})
+        }), dispatch))
+        break
+      case "copy-secret":
+        out.push(Command.map(CopyAdminSecretCmd.make({ secret: eff.secret }), dispatch))
+        break
+      case "set-mission-channel":
+        out.push(Command.map(UpdateMissionChannelCmd.make({ name: eff.name, channel: eff.channel }), dispatch))
+        break
+      case "copy-hash":
+        out.push(Command.map(CopyAdminHashCmd.make({ hash: eff.hash, label: eff.label }), dispatch))
+        break
+      case "save-video":
+        out.push(Command.map(SaveAdminVideoCmd.make({
+          uid: eff.uid,
+          alias: eff.alias,
+          url: eff.url,
+          channel: eff.channel,
+          active: eff.active
+        }), dispatch))
+        break
+      case "toggle-video-active":
+        out.push(Command.map(ToggleAdminVideoActiveCmd.make({
+          uid: eff.uid,
+          alias: eff.alias,
+          active: eff.active
+        }), dispatch))
+        break
+      case "delete-video":
+        out.push(Command.map(DeleteAdminVideoCmd.make({ uid: eff.uid, alias: eff.alias }), dispatch))
+        break
+      case "export-history":
+        out.push(Command.map(ExportAdminHistoryCmd.make({ format: eff.format }), dispatch))
+        break
+      case "prune-history":
+        out.push(Command.map(PruneAdminHistoryCmd.make({}), dispatch))
+        break
+      case "export-audit":
+        out.push(Command.map(ExportAdminAuditCmd.make({ format: eff.format, auditFilter: eff.auditFilter }), dispatch))
+        break
+    }
+  }
+  return out
 }
 
 function formatDurationMs(connectedIso: string, nowMs: number): string {
@@ -1510,7 +2662,7 @@ function renderOverview<M>(
   h: Html.H<M>,
   state: AdminState,
   fmt: AdminFormatters<M>,
-  actions: AdminActions<M>
+  dispatch: AdminDispatch<M>
 ) {
   const status = state.status
   const refreshing = state.busy === "refreshing" || (state.loading && !status)
@@ -1526,7 +2678,7 @@ function renderOverview<M>(
       null,
       h.button.class("control", refreshing && "is-pending").disabled(refreshing)
         .attr("aria-busy", `${refreshing}`)
-        .on("click", actions.refresh())
+        .on("click", dispatch(AdminMessage.RefreshRequested()))
         .children(...(refreshing ? fmt.pendingLabel(h, "Refreshing…") : ["Refresh"]))
     ),
     state.error && h.p.class("action-error").attr("role", "alert").children(state.error),
@@ -1580,7 +2732,7 @@ function renderOverview<M>(
             h.div.class("expiry-radar-tile").children(
               h.div.class("expiry-radar-head").children(
                 h.strong("Device certificates"),
-                h.button.class("control", "quiet").on("click", actions.selectSection("devices")).children("Review")
+                h.button.class("control", "quiet").on("click", dispatch(AdminMessage.SelectedSection({ section: "devices" }))).children("Review")
               ),
               h.div.class("expiry-radar-counts").children(
                 statusPill(h, status.expiryRadar.devices.expired > 0 ? "danger" : "neutral", `Expired: ${status.expiryRadar.devices.expired}`),
@@ -1593,7 +2745,7 @@ function renderOverview<M>(
             h.div.class("expiry-radar-tile").children(
               h.div.class("expiry-radar-head").children(
                 h.strong("Enrollment scopes"),
-                h.button.class("control", "quiet").on("click", actions.selectSection("enrollments")).children("Review")
+                h.button.class("control", "quiet").on("click", dispatch(AdminMessage.SelectedSection({ section: "enrollments" }))).children("Review")
               ),
               h.div.class("expiry-radar-counts").children(
                 statusPill(h, status.expiryRadar.enrollments.expired > 0 ? "danger" : "neutral", `Expired: ${status.expiryRadar.enrollments.expired}`),
@@ -1607,22 +2759,22 @@ function renderOverview<M>(
         h.section.class("admin-card").attr("aria-label", "Policy inventory").children(
           h.h2("Policy inventory"),
           h.div.class("admin-inventory-grid").children(
-            h.button.class("inventory-tile").on("click", actions.selectSection("sessions")).children(
+            h.button.class("inventory-tile").on("click", dispatch(AdminMessage.SelectedSection({ section: "sessions" }))).children(
               h.span.class("inventory-label").children("Live sessions"),
               h.strong.class("metric-value").children(String(state.sessions.length)),
               h.small("Active authenticated mTLS CoT streams")
             ),
-            h.button.class("inventory-tile").on("click", actions.selectSection("devices")).children(
+            h.button.class("inventory-tile").on("click", dispatch(AdminMessage.SelectedSection({ section: "devices" }))).children(
               h.span.class("inventory-label").children("Devices"),
               h.strong.class("metric-value").children(String(status.counts.devices.total)),
               h.small(`${status.counts.devices.enabled} enabled · ${status.counts.devices.disabled} disabled · ${status.counts.devices.admins} admin`)
             ),
-            h.button.class("inventory-tile").on("click", actions.selectSection("channels")).children(
+            h.button.class("inventory-tile").on("click", dispatch(AdminMessage.SelectedSection({ section: "channels" }))).children(
               h.span.class("inventory-label").children("Channels"),
               h.strong.class("metric-value").children(String(status.counts.channels.total)),
               h.small(`${status.counts.channels.memberships} channel grants`)
             ),
-            h.button.class("inventory-tile").on("click", actions.selectSection("enrollments")).children(
+            h.button.class("inventory-tile").on("click", dispatch(AdminMessage.SelectedSection({ section: "enrollments" }))).children(
               h.span.class("inventory-label").children("Enrollment grants"),
               h.strong.class("metric-value").children(String(status.counts.enrollments.total)),
               h.small(`${status.counts.enrollments.active} active · ${status.counts.enrollments.disabled} disabled · ${status.counts.enrollments.expired} expired`)
@@ -1632,41 +2784,41 @@ function renderOverview<M>(
         h.section.class("admin-card").attr("aria-label", "Content and audit").children(
           h.h2("Content & audit"),
           h.div.class("admin-inventory-grid").children(
-            h.button.class("inventory-tile").on("click", actions.selectSection("missions")).children(
+            h.button.class("inventory-tile").on("click", dispatch(AdminMessage.SelectedSection({ section: "missions" }))).children(
               h.span.class("inventory-label").children("Missions"),
               h.strong.class("metric-value").children(status.counts.missions.configured ? String(status.counts.missions.total) : "—"),
               h.small(status.counts.missions.configured ? "Configured mission store" : "Not configured on this server")
             ),
-            h.button.class("inventory-tile").on("click", actions.selectSection("packages")).children(
+            h.button.class("inventory-tile").on("click", dispatch(AdminMessage.SelectedSection({ section: "packages" }))).children(
               h.span.class("inventory-label").children("Data packages"),
               h.strong.class("metric-value").children(status.counts.packages.configured ? String(status.counts.packages.total) : "—"),
               h.small(status.counts.packages.configured ? "Uploaded ZIP archives" : "Not configured on this server")
             ),
-            h.button.class("inventory-tile").on("click", actions.selectSection("profiles")).children(
+            h.button.class("inventory-tile").on("click", dispatch(AdminMessage.SelectedSection({ section: "profiles" }))).children(
               h.span.class("inventory-label").children("Device profiles"),
               h.strong.class("metric-value").children(status.counts.profiles.configured ? String(status.counts.profiles.total) : "—"),
               h.small(status.counts.profiles.configured ? "Assigned profile archives" : "Not configured on this server")
             ),
-            h.button.class("inventory-tile").on("click", actions.selectSection("plugins")).children(
+            h.button.class("inventory-tile").on("click", dispatch(AdminMessage.SelectedSection({ section: "plugins" }))).children(
               h.span.class("inventory-label").children("ATAK plugins"),
               h.strong.class("metric-value").children(status.counts.plugins.configured ? String(status.counts.plugins.total) : "—"),
               h.small(status.counts.plugins.configured ? "Published catalog packages" : "Not configured on this server")
             ),
-            h.button.class("inventory-tile").on("click", actions.selectSection("videos")).children(
+            h.button.class("inventory-tile").on("click", dispatch(AdminMessage.SelectedSection({ section: "videos" }))).children(
               h.span.class("inventory-label").children("Video feeds"),
               h.strong.class("metric-value").children(status.counts.videos.configured ? String(status.counts.videos.total) : "—"),
               h.small(status.counts.videos.configured
                 ? `${status.counts.videos.active} active · ${status.counts.videos.total - status.counts.videos.active} inactive`
                 : "Not configured on this server")
             ),
-            h.button.class("inventory-tile").on("click", actions.selectSection("history")).children(
+            h.button.class("inventory-tile").on("click", dispatch(AdminMessage.SelectedSection({ section: "history" }))).children(
               h.span.class("inventory-label").children("Track history"),
               h.strong.class("metric-value").children(status.counts.history.configured ? String(status.counts.history.total) : "—"),
               h.small(status.counts.history.configured
                 ? `${status.counts.history.tracks} ${status.counts.history.tracks === 1 ? "track" : "tracks"} · ${status.counts.history.retentionHours ?? 168}h retention`
                 : "Not configured on this server")
             ),
-            h.button.class("inventory-tile").on("click", actions.selectSection("audit")).children(
+            h.button.class("inventory-tile").on("click", dispatch(AdminMessage.SelectedSection({ section: "audit" }))).children(
               h.span.class("inventory-label").children("Audit log"),
               h.strong.class("metric-value").children(String(state.auditTotalBuffered)),
               h.small(`Buffered audit_v1 events (max ${state.auditCapacity})`)
@@ -1681,7 +2833,7 @@ function renderHealthSection<M>(
   h: Html.H<M>,
   state: AdminState,
   fmt: AdminFormatters<M>,
-  actions: AdminActions<M>
+  dispatch: AdminDispatch<M>
 ) {
   const health = state.health
   const fed = health.federation
@@ -1773,7 +2925,7 @@ function renderHealthSection<M>(
       null,
       h.button.class("control", refreshing && "is-pending").disabled(refreshing)
         .attr("aria-busy", `${refreshing}`)
-        .on("click", actions.refresh())
+        .on("click", dispatch(AdminMessage.RefreshRequested()))
         .children(...(refreshing ? fmt.pendingLabel(h, "Refreshing…") : ["Refresh"]))
     ),
     state.error && h.p.class("action-error").attr("role", "alert").children(state.error),
@@ -1894,7 +3046,7 @@ function renderSessionInspector<M>(
   h: Html.H<M>,
   state: AdminState,
   fmt: AdminFormatters<M>,
-  actions: AdminActions<M>
+  dispatch: AdminDispatch<M>
 ) {
   const session = state.selectedId ? state.sessions.find((s) => s.sessionId === state.selectedId) : null
   if (!session) {
@@ -1909,7 +3061,7 @@ function renderSessionInspector<M>(
   return h.section.class("inspector", "admin-inspector").attr("aria-label", `Session ${label}`).children(
     h.div.class("inspector-heading").children(
       h.h2(label),
-      h.button.class("control", "quiet").on("click", actions.selectItem(null)).children("Close")
+      h.button.class("control", "quiet").on("click", dispatch(AdminMessage.SelectedItem({ id: null }))).children("Close")
     ),
     h.div.class("pill-row").children(
       statusPill(h, "live", "Connected"),
@@ -1963,14 +3115,14 @@ function renderSessionInspector<M>(
             h.button.class("control", "danger", busy && "is-pending")
               .disabled(state.busy !== null).attr("aria-busy", `${busy}`)
               .attr("aria-label", busy ? `Disconnecting ${label}` : `Confirm disconnect ${label}`)
-              .on("click", actions.confirmAction())
+              .on("click", dispatch(AdminMessage.ConfirmedAction()))
               .children(...(busy ? fmt.pendingLabel(h, "Disconnecting…") : ["Disconnect session"])),
-            h.button.class("control").disabled(busy).on("click", actions.cancelConfirm()).children("Cancel")
+            h.button.class("control").disabled(busy).on("click", dispatch(AdminMessage.CancelledConfirm())).children("Cancel")
           )
         )
         : h.button.class("control", "danger").disabled(state.busy !== null)
           .attr("aria-label", `Disconnect ${label}`)
-          .on("click", actions.requestDisconnectSession(session.sessionId, label, session.isSelf))
+          .on("click", dispatch(AdminMessage.RequestedDisconnectSession({ sessionId: session.sessionId, label, isSelf: session.isSelf })))
           .children("Disconnect session")
     )
   )
@@ -1980,7 +3132,7 @@ function renderDeviceInspector<M>(
   h: Html.H<M>,
   state: AdminState,
   fmt: AdminFormatters<M>,
-  actions: AdminActions<M>
+  dispatch: AdminDispatch<M>
 ) {
   if (state.draft?.kind === "register-device") {
     const draft = state.draft
@@ -1990,29 +3142,29 @@ function renderDeviceInspector<M>(
       .attr("aria-busy", `${pending}`).children(
       h.div.class("inspector-heading").children(
         h.h2("Register local user"),
-        h.button.class("control", "quiet").disabled(pending).on("click", actions.cancelDraft()).children("Close")
+        h.button.class("control", "quiet").disabled(pending).on("click", dispatch(AdminMessage.CancelledDraft())).children("Close")
       ),
       h.label.children(
         "User name",
         h.input.class("field").attr("type", "text").attr("maxlength", "64")
           .attr("placeholder", "e.g. dispatch-east")
           .value(draft.name).disabled(pending)
-          .on("input", ({ value }) => actions.updateRegisterName(value))
+          .on("input", ({ value }) => dispatch(AdminMessage.UpdatedRegisterName({ value })))
       ),
       h.label.children(
         "Client certificate (PEM)",
         h.textarea.class("field", "pem-field").attr("rows", "8")
           .attr("placeholder", "-----BEGIN CERTIFICATE-----\n...")
           .value(draft.certificate).disabled(pending)
-          .on("input", ({ value }) => actions.updateRegisterCert(value))
+          .on("input", ({ value }) => dispatch(AdminMessage.UpdatedRegisterCert({ value })))
       ),
       h.p.class("admin-hint").children("New local users are created with standard access. Admin roles are managed only via the local CLI."),
       h.div.class("inspector-actions").children(
         h.button.class("control", "primary", pending && "is-pending")
           .disabled(!canSubmit).attr("aria-busy", `${pending}`)
-          .on("click", actions.submitRegisterDevice())
+          .on("click", dispatch(AdminMessage.SubmittedRegisterDevice()))
           .children(...(pending ? fmt.pendingLabel(h, "Registering…") : ["Register user"])),
-        h.button.class("control").disabled(pending).on("click", actions.cancelDraft()).children("Cancel")
+        h.button.class("control").disabled(pending).on("click", dispatch(AdminMessage.CancelledDraft())).children("Cancel")
       )
     )
   }
@@ -2033,7 +3185,7 @@ function renderDeviceInspector<M>(
   return h.section.class("inspector", "admin-inspector").attr("aria-label", `Device ${label}`).children(
     h.div.class("inspector-heading").children(
       h.h2(label),
-      h.button.class("control", "quiet").on("click", actions.selectItem(null)).children("Close")
+      h.button.class("control", "quiet").on("click", dispatch(AdminMessage.SelectedItem({ id: null }))).children("Close")
     ),
     h.div.class("pill-row").children(
       statusPill(h, device.enabled ? "live" : "danger", device.enabled ? "Enabled" : "Disabled"),
@@ -2083,7 +3235,7 @@ function renderDeviceInspector<M>(
                   h.select.class("field", "grant-select")
                     .attr("aria-label", `${ch.name} grant for ${label}`)
                     .disabled(state.busy !== null || (!device.enabled && currentMode === "none"))
-                    .on("change", ({ value }) => actions.changeGrant(ch.name, device.id, label, value as GrantMode))
+                    .on("change", ({ value }) => dispatch(AdminMessage.ChangedGrant({ channel: ch.name, deviceId: device.id, deviceLabel: label, mode: value as GrantMode })))
                     .children(
                       h.option.attr("value", "none").selected(currentMode === "none").children("None"),
                       h.option.attr("value", "receive").selected(currentMode === "receive").disabled(!device.enabled).children("IN (Receive)"),
@@ -2097,9 +3249,9 @@ function renderDeviceInspector<M>(
                   h.div.class("inspector-actions").children(
                     h.button.class("control", "danger", grantBusy && "is-pending")
                       .disabled(state.busy !== null).attr("aria-busy", `${grantBusy}`)
-                      .on("click", actions.confirmAction())
+                      .on("click", dispatch(AdminMessage.ConfirmedAction()))
                       .children(...(grantBusy ? fmt.pendingLabel(h, "Removing…") : ["Remove access"])),
-                    h.button.class("control").disabled(grantBusy).on("click", actions.cancelConfirm()).children("Cancel")
+                    h.button.class("control").disabled(grantBusy).on("click", dispatch(AdminMessage.CancelledConfirm())).children("Cancel")
                   )
                 )
               )
@@ -2118,19 +3270,19 @@ function renderDeviceInspector<M>(
                 h.button.class("control", "danger", statusBusy && "is-pending")
                   .disabled(state.busy !== null).attr("aria-busy", `${statusBusy}`)
                   .attr("aria-label", statusBusy ? `Disabling ${label}` : `Confirm disable ${label}`)
-                  .on("click", actions.confirmAction())
+                  .on("click", dispatch(AdminMessage.ConfirmedAction()))
                   .children(...(statusBusy ? fmt.pendingLabel(h, "Disabling…") : ["Disable device"])),
-                h.button.class("control").disabled(statusBusy).on("click", actions.cancelConfirm()).children("Cancel")
+                h.button.class("control").disabled(statusBusy).on("click", dispatch(AdminMessage.CancelledConfirm())).children("Cancel")
               )
             )
             : h.button.class("control", "danger").disabled(state.busy !== null)
               .attr("aria-label", `Disable ${label}`)
-              .on("click", actions.requestDisableDevice(device.id, label))
+              .on("click", dispatch(AdminMessage.RequestedDisableDevice({ id: device.id, label })))
               .children("Disable device"))
           : h.button.class("control", "primary", statusBusy && "is-pending")
             .disabled(state.busy !== null).attr("aria-busy", `${statusBusy}`)
             .attr("aria-label", statusBusy ? `Enabling ${label}` : `Enable ${label}`)
-            .on("click", actions.enableDevice(device.id, label))
+            .on("click", dispatch(AdminMessage.EnabledDevice({ id: device.id, label })))
             .children(...(statusBusy ? fmt.pendingLabel(h, "Enabling…") : ["Enable device"]))
     )
   )
@@ -2140,7 +3292,7 @@ function renderChannelInspector<M>(
   h: Html.H<M>,
   state: AdminState,
   fmt: AdminFormatters<M>,
-  actions: AdminActions<M>
+  dispatch: AdminDispatch<M>
 ) {
   if (state.draft?.kind === "create-channel") {
     const draft = state.draft
@@ -2150,22 +3302,22 @@ function renderChannelInspector<M>(
       .attr("aria-busy", `${pending}`).children(
       h.div.class("inspector-heading").children(
         h.h2("Create channel"),
-        h.button.class("control", "quiet").disabled(pending).on("click", actions.cancelDraft()).children("Close")
+        h.button.class("control", "quiet").disabled(pending).on("click", dispatch(AdminMessage.CancelledDraft())).children("Close")
       ),
       h.label.children(
         "Channel name",
         h.input.class("field").attr("type", "text").attr("maxlength", "64")
           .attr("placeholder", "e.g. ops-north")
           .value(draft.name).disabled(pending)
-          .on("input", ({ value }) => actions.updateChannelName(value))
+          .on("input", ({ value }) => dispatch(AdminMessage.UpdatedChannelName({ value })))
       ),
       h.p.class("admin-hint").children("1–64 ASCII letters, digits, dots, underscores, or hyphens."),
       h.div.class("inspector-actions").children(
         h.button.class("control", "primary", pending && "is-pending")
           .disabled(!canSubmit).attr("aria-busy", `${pending}`)
-          .on("click", actions.submitCreateChannel())
+          .on("click", dispatch(AdminMessage.SubmittedCreateChannel()))
           .children(...(pending ? fmt.pendingLabel(h, "Creating…") : ["Create channel"])),
-        h.button.class("control").disabled(pending).on("click", actions.cancelDraft()).children("Cancel")
+        h.button.class("control").disabled(pending).on("click", dispatch(AdminMessage.CancelledDraft())).children("Cancel")
       )
     )
   }
@@ -2184,7 +3336,7 @@ function renderChannelInspector<M>(
   return h.section.class("inspector", "admin-inspector").attr("aria-label", `Channel ${channel.name}`).children(
     h.div.class("inspector-heading").children(
       h.h2(channel.name),
-      h.button.class("control", "quiet").on("click", actions.selectItem(null)).children("Close")
+      h.button.class("control", "quiet").on("click", dispatch(AdminMessage.SelectedItem({ id: null }))).children("Close")
     ),
     h.dl.class("inspector-facts").children(
       h.div(h.dt("Members"), h.dd.class("coordinates").children(String(channel.memberCount))),
@@ -2213,7 +3365,7 @@ function renderChannelInspector<M>(
                 h.select.class("field", "grant-select")
                   .attr("aria-label", `Mode for ${label} on ${channel.name}`)
                   .disabled(state.busy !== null || isDirectory)
-                  .on("change", ({ value }) => actions.changeGrant(channel.name, member.id, label, value as GrantMode))
+                  .on("change", ({ value }) => dispatch(AdminMessage.ChangedGrant({ channel: channel.name, deviceId: member.id, deviceLabel: label, mode: value as GrantMode })))
                   .children(
                     h.option.attr("value", "none").selected(false).children("None (Remove)"),
                     h.option.attr("value", "receive").selected(member.mode === "receive").disabled(!member.enabled).children("IN (Receive)"),
@@ -2227,9 +3379,9 @@ function renderChannelInspector<M>(
                 h.div.class("inspector-actions").children(
                   h.button.class("control", "danger", grantBusy && "is-pending")
                     .disabled(state.busy !== null).attr("aria-busy", `${grantBusy}`)
-                    .on("click", actions.confirmAction())
+                    .on("click", dispatch(AdminMessage.ConfirmedAction()))
                     .children(...(grantBusy ? fmt.pendingLabel(h, "Removing…") : ["Remove access"])),
-                  h.button.class("control").disabled(grantBusy).on("click", actions.cancelConfirm()).children("Cancel")
+                  h.button.class("control").disabled(grantBusy).on("click", dispatch(AdminMessage.CancelledConfirm())).children("Cancel")
                 )
               )
             )
@@ -2244,7 +3396,7 @@ function renderChannelInspector<M>(
           h.label.children(
             "Device",
             h.select.class("field").disabled(state.busy !== null)
-              .on("change", ({ value }) => actions.changeAddMemberDevice(value))
+              .on("change", ({ value }) => dispatch(AdminMessage.ChangedAddMemberDevice({ id: value })))
               .children(
                 h.option.attr("value", "").selected(!state.addMemberDeviceId).children("Select an enabled device"),
                 ...candidates.map((d) => h.option.attr("value", d.id).selected(state.addMemberDeviceId === d.id)
@@ -2254,7 +3406,7 @@ function renderChannelInspector<M>(
           h.label.children(
             "Access mode",
             h.select.class("field").disabled(state.busy !== null)
-              .on("change", ({ value }) => actions.changeAddMemberMode(value as ChannelMode))
+              .on("change", ({ value }) => dispatch(AdminMessage.ChangedAddMemberMode({ mode: value as ChannelMode })))
               .children(
                 h.option.attr("value", "both").selected(state.addMemberMode === "both").children("IN+OUT (Both)"),
                 h.option.attr("value", "receive").selected(state.addMemberMode === "receive").children("IN (Receive)"),
@@ -2264,7 +3416,7 @@ function renderChannelInspector<M>(
           h.button.class("control", "primary", addBusy && "is-pending")
             .disabled(state.busy !== null || !state.addMemberDeviceId)
             .attr("aria-busy", `${addBusy}`)
-            .on("click", actions.submitAddMember(channel.name))
+            .on("click", dispatch(AdminMessage.SubmittedAddMember({ channel: channel.name })))
             .children(...(addBusy ? fmt.pendingLabel(h, "Granting…") : ["Grant access"]))
         )
     )
@@ -2275,22 +3427,22 @@ function renderEnrollmentInspector<M>(
   h: Html.H<M>,
   state: AdminState,
   fmt: AdminFormatters<M>,
-  actions: AdminActions<M>
+  dispatch: AdminDispatch<M>
 ) {
   if (state.batchResult) {
     const batch = state.batchResult
     return h.section.class("inspector", "admin-inspector", "secret-reveal").attr("aria-label", "Batch enrollment secrets").children(
       h.div.class("inspector-heading").children(
         h.h2(`Batch secrets (${batch.grants.length})`),
-        h.button.class("control", "quiet").on("click", actions.dismissBatchResult()).children("Done")
+        h.button.class("control", "quiet").on("click", dispatch(AdminMessage.DismissedBatchResult())).children("Done")
       ),
       h.p.class("secret-warning").children(
         "Download or copy these one-time secrets now. Rusty TAK stores only salted PBKDF2 hashes and will never display them again."
       ),
       batch.templateName && h.p.class("admin-hint").children(`Applied template: ${batch.templateName}`),
       h.div.class("inspector-actions").children(
-        h.button.class("control", "primary").on("click", actions.downloadBatchManifest("json")).children("Download JSON"),
-        h.button.class("control").on("click", actions.downloadBatchManifest("csv")).children("Download CSV")
+        h.button.class("control", "primary").on("click", dispatch(AdminMessage.DownloadedBatchManifest({ format: "json" }))).children("Download JSON"),
+        h.button.class("control").on("click", dispatch(AdminMessage.DownloadedBatchManifest({ format: "csv" }))).children("Download CSV")
       ),
       h.div.class("batch-secret-list").children(
         ...batch.grants.map((g) =>
@@ -2300,12 +3452,12 @@ function renderEnrollmentInspector<M>(
               h.span.class("coordinates").children(g.uid)
             ),
             h.code.class("coordinates", "secret-value").children(g.secret),
-            h.button.class("control", "quiet").on("click", actions.copySecret(g.secret)).children("Copy secret")
+            h.button.class("control", "quiet").on("click", dispatch(AdminMessage.CopiedSecret({ secret: g.secret }))).children("Copy secret")
           )
         )
       ),
       h.div.class("inspector-actions").children(
-        h.button.class("control").on("click", actions.dismissBatchResult()).children("Done")
+        h.button.class("control").on("click", dispatch(AdminMessage.DismissedBatchResult())).children("Done")
       )
     )
   }
@@ -2315,7 +3467,7 @@ function renderEnrollmentInspector<M>(
     return h.section.class("inspector", "admin-inspector", "secret-reveal").attr("aria-label", "One-time enrollment secret").children(
       h.div.class("inspector-heading").children(
         h.h2("One-time enrollment secret"),
-        h.button.class("control", "quiet").on("click", actions.dismissSecret()).children("Done")
+        h.button.class("control", "quiet").on("click", dispatch(AdminMessage.DismissedSecret())).children("Done")
       ),
       h.p.class("secret-warning").children(
         "Copy this secret now. Rusty TAK stores only a hash and will not show it again after you close this panel."
@@ -2329,9 +3481,9 @@ function renderEnrollmentInspector<M>(
         h.code.class("coordinates", "secret-value").children(secret.secret)
       ),
       h.div.class("inspector-actions").children(
-        h.button.class("control", "primary").on("click", actions.copySecret(secret.secret))
+        h.button.class("control", "primary").on("click", dispatch(AdminMessage.CopiedSecret({ secret: secret.secret })))
           .children(state.copiedSecret ? "Copied secret" : "Copy secret"),
-        h.button.class("control").on("click", actions.dismissSecret()).children("Done")
+        h.button.class("control").on("click", dispatch(AdminMessage.DismissedSecret())).children("Done")
       )
     )
   }
@@ -2345,14 +3497,14 @@ function renderEnrollmentInspector<M>(
       .attr("aria-busy", `${pending}`).children(
       h.div.class("inspector-heading").children(
         h.h2("Create channel template"),
-        h.button.class("control", "quiet").disabled(pending).on("click", actions.cancelDraft()).children("Close")
+        h.button.class("control", "quiet").disabled(pending).on("click", dispatch(AdminMessage.CancelledDraft())).children("Close")
       ),
       h.label.children(
         "Template name",
         h.input.class("field").attr("type", "text").attr("maxlength", "64")
           .attr("placeholder", "e.g. platoon-alpha")
           .value(draft.name).disabled(pending)
-          .on("input", ({ value }) => actions.updateTemplateName(value))
+          .on("input", ({ value }) => dispatch(AdminMessage.UpdatedTemplateName({ value })))
       ),
       h.div.class("admin-subsection").children(
         h.h3("Assigned channels"),
@@ -2367,7 +3519,7 @@ function renderEnrollmentInspector<M>(
                   h.select.class("field", "grant-select")
                     .attr("aria-label", `Template access for ${ch.name}`)
                     .disabled(pending)
-                    .on("change", ({ value }) => actions.changeTemplateChannel(ch.name, value as GrantMode))
+                    .on("change", ({ value }) => dispatch(AdminMessage.ChangedTemplateChannel({ channel: ch.name, mode: value as GrantMode })))
                     .children(
                       h.option.attr("value", "none").selected(current === "none").children("Not included"),
                       h.option.attr("value", "receive").selected(current === "receive").children("IN (Receive)"),
@@ -2382,9 +3534,9 @@ function renderEnrollmentInspector<M>(
       h.div.class("inspector-actions").children(
         h.button.class("control", "primary", pending && "is-pending")
           .disabled(!canSubmit).attr("aria-busy", `${pending}`)
-          .on("click", actions.submitCreateTemplate())
+          .on("click", dispatch(AdminMessage.SubmittedCreateTemplate()))
           .children(...(pending ? fmt.pendingLabel(h, "Saving…") : ["Save template"])),
-        h.button.class("control").disabled(pending).on("click", actions.cancelDraft()).children("Cancel")
+        h.button.class("control").disabled(pending).on("click", dispatch(AdminMessage.CancelledDraft())).children("Cancel")
       )
     )
   }
@@ -2397,19 +3549,19 @@ function renderEnrollmentInspector<M>(
       .attr("aria-busy", `${pending}`).children(
       h.div.class("inspector-heading").children(
         h.h2("Batch enrollment"),
-        h.button.class("control", "quiet").disabled(pending).on("click", actions.cancelDraft()).children("Close")
+        h.button.class("control", "quiet").disabled(pending).on("click", dispatch(AdminMessage.CancelledDraft())).children("Close")
       ),
       h.label.children(
         "Grants (one per line: name or name,uid)",
         h.textarea.class("field", "batch-lines-field").attr("rows", "6")
           .attr("placeholder", "alpha-01\nalpha-02,ATAK-ALPHA-02")
           .value(draft.lines).disabled(pending)
-          .on("input", ({ value }) => actions.updateBatchLines(value))
+          .on("input", ({ value }) => dispatch(AdminMessage.UpdatedBatchLines({ value })))
       ),
       h.label.children(
         "Channel template (optional)",
         h.select.class("field").disabled(pending)
-          .on("change", ({ value }) => actions.updateBatchTemplate(value))
+          .on("change", ({ value }) => dispatch(AdminMessage.UpdatedBatchTemplate({ name: value })))
           .children(
             h.option.attr("value", "").selected(!draft.templateName).children("No template"),
             ...state.templates.map((tpl) =>
@@ -2420,7 +3572,7 @@ function renderEnrollmentInspector<M>(
       h.label.children(
         "Expires after",
         h.select.class("field").disabled(pending)
-          .on("change", ({ value }) => actions.updateBatchTtl(Number(value)))
+          .on("change", ({ value }) => dispatch(AdminMessage.UpdatedBatchTtl({ seconds: Number(value) })))
           .children(
             ...ENROLLMENT_TTLS.map(([seconds, label]) =>
               h.option.attr("value", String(seconds)).selected(draft.ttlSeconds === seconds).children(label))
@@ -2432,9 +3584,9 @@ function renderEnrollmentInspector<M>(
       h.div.class("inspector-actions").children(
         h.button.class("control", "primary", pending && "is-pending")
           .disabled(!canSubmit).attr("aria-busy", `${pending}`)
-          .on("click", actions.submitBatchEnrollment())
+          .on("click", dispatch(AdminMessage.SubmittedBatchEnrollment()))
           .children(...(pending ? fmt.pendingLabel(h, "Creating batch…") : ["Create batch"])),
-        h.button.class("control").disabled(pending).on("click", actions.cancelDraft()).children("Cancel")
+        h.button.class("control").disabled(pending).on("click", dispatch(AdminMessage.CancelledDraft())).children("Cancel")
       )
     )
   }
@@ -2447,33 +3599,33 @@ function renderEnrollmentInspector<M>(
       .attr("aria-busy", `${pending}`).children(
       h.div.class("inspector-heading").children(
         h.h2("ATAK onboarding ZIP"),
-        h.button.class("control", "quiet").disabled(pending).on("click", actions.cancelDraft()).children("Close")
+        h.button.class("control", "quiet").disabled(pending).on("click", dispatch(AdminMessage.CancelledDraft())).children("Close")
       ),
       h.label.children(
         "Package name",
         h.input.class("field").attr("type", "text").attr("maxlength", "64")
           .attr("placeholder", "e.g. exercise-ops")
           .value(draft.name).disabled(pending)
-          .on("input", ({ value }) => actions.updatePackageDraft("name", value))
+          .on("input", ({ value }) => dispatch(AdminMessage.UpdatedPackageDraft({ field: "name", value })))
       ),
       h.label.children(
         "Server host / IP",
         h.input.class("field").attr("type", "text").attr("maxlength", "253")
           .attr("placeholder", "e.g. tak.exercise.local")
           .value(draft.host).disabled(pending)
-          .on("input", ({ value }) => actions.updatePackageDraft("host", value))
+          .on("input", ({ value }) => dispatch(AdminMessage.UpdatedPackageDraft({ field: "host", value })))
       ),
       h.label.children(
         "CoT mTLS port",
         h.input.class("field").attr("type", "number").attr("min", "1").attr("max", "65535")
           .value(draft.port).disabled(pending)
-          .on("input", ({ value }) => actions.updatePackageDraft("port", value))
+          .on("input", ({ value }) => dispatch(AdminMessage.UpdatedPackageDraft({ field: "port", value })))
       ),
       h.label.children(
         "Enrollment HTTPS port",
         h.input.class("field").attr("type", "number").attr("min", "1").attr("max", "65535")
           .value(draft.enrollmentPort).disabled(pending)
-          .on("input", ({ value }) => actions.updatePackageDraft("enrollmentPort", value))
+          .on("input", ({ value }) => dispatch(AdminMessage.UpdatedPackageDraft({ field: "enrollmentPort", value })))
       ),
       h.p.class("admin-hint").children(
         "Generates an in-memory ATAK onboarding ZIP (MANIFEST/manifest.xml, PKCS#12 CA truststore (.p12), and preference.pref) with zero client secrets."
@@ -2481,9 +3633,9 @@ function renderEnrollmentInspector<M>(
       h.div.class("inspector-actions").children(
         h.button.class("control", "primary", pending && "is-pending")
           .disabled(!canSubmit).attr("aria-busy", `${pending}`)
-          .on("click", actions.submitOnboardingPackage())
+          .on("click", dispatch(AdminMessage.SubmittedOnboardingPackage()))
           .children(...(pending ? fmt.pendingLabel(h, "Building ZIP…") : ["Download ZIP"])),
-        h.button.class("control").disabled(pending).on("click", actions.cancelDraft()).children("Cancel")
+        h.button.class("control").disabled(pending).on("click", dispatch(AdminMessage.CancelledDraft())).children("Cancel")
       )
     )
   }
@@ -2496,26 +3648,26 @@ function renderEnrollmentInspector<M>(
       .attr("aria-busy", `${pending}`).children(
       h.div.class("inspector-heading").children(
         h.h2("Create enrollment grant"),
-        h.button.class("control", "quiet").disabled(pending).on("click", actions.cancelDraft()).children("Close")
+        h.button.class("control", "quiet").disabled(pending).on("click", dispatch(AdminMessage.CancelledDraft())).children("Close")
       ),
       h.label.children(
         "Grant name",
         h.input.class("field").attr("type", "text").attr("maxlength", "128")
           .attr("placeholder", "e.g. field-kit-01")
           .value(draft.name).disabled(pending)
-          .on("input", ({ value }) => actions.updateEnrollmentName(value))
+          .on("input", ({ value }) => dispatch(AdminMessage.UpdatedEnrollmentName({ value })))
       ),
       h.label.children(
         "Client UID (optional)",
         h.input.class("field").attr("type", "text").attr("maxlength", "128")
           .attr("placeholder", "Defaults to grant name")
           .value(draft.uid).disabled(pending)
-          .on("input", ({ value }) => actions.updateEnrollmentUid(value))
+          .on("input", ({ value }) => dispatch(AdminMessage.UpdatedEnrollmentUid({ value })))
       ),
       h.label.children(
         "Expires after",
         h.select.class("field").disabled(pending)
-          .on("change", ({ value }) => actions.updateEnrollmentTtl(Number(value)))
+          .on("change", ({ value }) => dispatch(AdminMessage.UpdatedEnrollmentTtl({ seconds: Number(value) })))
           .children(
             ...ENROLLMENT_TTLS.map(([seconds, label]) =>
               h.option.attr("value", String(seconds)).selected(draft.ttlSeconds === seconds).children(label))
@@ -2525,9 +3677,9 @@ function renderEnrollmentInspector<M>(
       h.div.class("inspector-actions").children(
         h.button.class("control", "primary", pending && "is-pending")
           .disabled(!canSubmit).attr("aria-busy", `${pending}`)
-          .on("click", actions.submitCreateEnrollment())
+          .on("click", dispatch(AdminMessage.SubmittedCreateEnrollment()))
           .children(...(pending ? fmt.pendingLabel(h, "Creating…") : ["Create grant"])),
-        h.button.class("control").disabled(pending).on("click", actions.cancelDraft()).children("Cancel")
+        h.button.class("control").disabled(pending).on("click", dispatch(AdminMessage.CancelledDraft())).children("Cancel")
       )
     )
   }
@@ -2547,7 +3699,7 @@ function renderEnrollmentInspector<M>(
   return h.section.class("inspector", "admin-inspector").attr("aria-label", `Enrollment grant ${grant.name}`).children(
     h.div.class("inspector-heading").children(
       h.h2(grant.name),
-      h.button.class("control", "quiet").on("click", actions.selectItem(null)).children("Close")
+      h.button.class("control", "quiet").on("click", dispatch(AdminMessage.SelectedItem({ id: null }))).children("Close")
     ),
     h.div.class("pill-row").children(
       statusPill(h, tone, stateLabel),
@@ -2577,14 +3729,14 @@ function renderEnrollmentInspector<M>(
           h.button.class("control", "danger", busy && "is-pending")
             .disabled(state.busy !== null).attr("aria-busy", `${busy}`)
             .attr("aria-label", busy ? `Disabling ${grant.name}` : `Confirm disable ${grant.name}`)
-            .on("click", actions.confirmAction())
+            .on("click", dispatch(AdminMessage.ConfirmedAction()))
             .children(...(busy ? fmt.pendingLabel(h, "Disabling…") : ["Disable grant"])),
-          h.button.class("control").disabled(busy).on("click", actions.cancelConfirm()).children("Cancel")
+          h.button.class("control").disabled(busy).on("click", dispatch(AdminMessage.CancelledConfirm())).children("Cancel")
         )
       )
       : h.button.class("control", "danger").disabled(state.busy !== null)
         .attr("aria-label", `Disable enrollment grant ${grant.name}`)
-        .on("click", actions.requestDisableEnrollment(grant.name))
+        .on("click", dispatch(AdminMessage.RequestedDisableEnrollment({ name: grant.name })))
         .children("Disable grant"))
   )
 }
@@ -2603,7 +3755,7 @@ function renderMissionInspector<M>(
   h: Html.H<M>,
   state: AdminState,
   fmt: AdminFormatters<M>,
-  actions: AdminActions<M>
+  dispatch: AdminDispatch<M>
 ) {
   if (!state.missionsConfigured) {
     return h.section.class("admin-inspector-empty").attr("aria-label", "Mission inspector").children(
@@ -2624,7 +3776,7 @@ function renderMissionInspector<M>(
   return h.section.class("inspector", "admin-inspector").attr("aria-label", `Mission ${mission.name}`).children(
     h.div.class("inspector-heading").children(
       h.h2(mission.name),
-      h.button.class("control", "quiet").on("click", actions.selectItem(null)).children("Close")
+      h.button.class("control", "quiet").on("click", dispatch(AdminMessage.SelectedItem({ id: null }))).children("Close")
     ),
     h.div.class("pill-row").children(
       statusPill(h, "brand", mission.channel),
@@ -2648,7 +3800,7 @@ function renderMissionInspector<M>(
           "Channel",
           h.select.class("field").attr("aria-label", `Channel for mission ${mission.name}`)
             .disabled(state.busy !== null)
-            .on("change", ({ value }) => actions.changeMissionChannel(value))
+            .on("change", ({ value }) => dispatch(AdminMessage.ChangedMissionChannel({ channel: value })))
             .children(
               ...channelNames.map((ch) => h.option.attr("value", ch).selected(selectedChannel === ch).children(ch))
             )
@@ -2656,7 +3808,7 @@ function renderMissionInspector<M>(
         h.button.class("control", "primary", busy && "is-pending")
           .disabled(state.busy !== null || !changed)
           .attr("aria-busy", `${busy}`)
-          .on("click", actions.submitMissionChannel(mission.name, selectedChannel))
+          .on("click", dispatch(AdminMessage.SubmittedMissionChannel({ name: mission.name, channel: selectedChannel })))
           .children(...(busy ? fmt.pendingLabel(h, "Binding…") : ["Bind channel"]))
       )
     ),
@@ -2707,7 +3859,7 @@ function renderPackageInspector<M>(
   h: Html.H<M>,
   state: AdminState,
   fmt: AdminFormatters<M>,
-  actions: AdminActions<M>
+  dispatch: AdminDispatch<M>
 ) {
   if (!state.packagesConfigured) {
     return h.section.class("admin-inspector-empty").attr("aria-label", "Data package inspector").children(
@@ -2724,7 +3876,7 @@ function renderPackageInspector<M>(
   return h.section.class("inspector", "admin-inspector").attr("aria-label", `Data package ${pkg.filename}`).children(
     h.div.class("inspector-heading").children(
       h.h2(pkg.filename),
-      h.button.class("control", "quiet").on("click", actions.selectItem(null)).children("Close")
+      h.button.class("control", "quiet").on("click", dispatch(AdminMessage.SelectedItem({ id: null }))).children("Close")
     ),
     h.div.class("pill-row").children(
       statusPill(h, "brand", pkg.channel),
@@ -2747,7 +3899,7 @@ function renderPackageInspector<M>(
     ),
     h.div.class("inspector-actions").children(
       h.button.class("control", "primary")
-        .on("click", actions.copyHash(pkg.hash, "package SHA-256 hash"))
+        .on("click", dispatch(AdminMessage.CopiedHash({ hash: pkg.hash, label: "package SHA-256 hash" })))
         .children(copied ? "Copied hash" : "Copy hash")
     )
   )
@@ -2756,7 +3908,7 @@ function renderPackageInspector<M>(
 function renderProfileInspector<M>(
   h: Html.H<M>,
   state: AdminState,
-  actions: AdminActions<M>
+  dispatch: AdminDispatch<M>
 ) {
   if (!state.profilesConfigured) {
     return h.section.class("admin-inspector-empty").attr("aria-label", "Profile inspector").children(
@@ -2773,7 +3925,7 @@ function renderProfileInspector<M>(
   return h.section.class("inspector", "admin-inspector").attr("aria-label", `Device profile ${profile.name}`).children(
     h.div.class("inspector-heading").children(
       h.h2(profile.name),
-      h.button.class("control", "quiet").on("click", actions.selectItem(null)).children("Close")
+      h.button.class("control", "quiet").on("click", dispatch(AdminMessage.SelectedItem({ id: null }))).children("Close")
     ),
     h.div.class("pill-row").children(
       statusPill(h, profile.deviceEnabled ? "live" : "danger", profile.deviceEnabled ? "Device enabled" : "Device disabled"),
@@ -2794,7 +3946,7 @@ function renderProfileInspector<M>(
     ),
     profile.sha256 && h.div.class("inspector-actions").children(
       h.button.class("control", "primary")
-        .on("click", actions.copyHash(profile.sha256, "profile SHA-256 hash"))
+        .on("click", dispatch(AdminMessage.CopiedHash({ hash: profile.sha256, label: "profile SHA-256 hash" })))
         .children(copied ? "Copied hash" : "Copy hash")
     ),
     h.div.class("admin-subsection").children(
@@ -2811,7 +3963,7 @@ function renderProfileInspector<M>(
 function renderPluginInspector<M>(
   h: Html.H<M>,
   state: AdminState,
-  actions: AdminActions<M>
+  dispatch: AdminDispatch<M>
 ) {
   if (!state.pluginsConfigured) {
     return h.section.class("admin-inspector-empty").attr("aria-label", "Plugin inspector").children(
@@ -2828,7 +3980,7 @@ function renderPluginInspector<M>(
   return h.section.class("inspector", "admin-inspector").attr("aria-label", `Plugin ${plugin.name}`).children(
     h.div.class("inspector-heading").children(
       h.h2(plugin.name),
-      h.button.class("control", "quiet").on("click", actions.selectItem(null)).children("Close")
+      h.button.class("control", "quiet").on("click", dispatch(AdminMessage.SelectedItem({ id: null }))).children("Close")
     ),
     h.div.class("pill-row").children(
       statusPill(h, "brand", plugin.channel),
@@ -2851,7 +4003,7 @@ function renderPluginInspector<M>(
     ),
     h.div.class("inspector-actions").children(
       h.button.class("control", "primary")
-        .on("click", actions.copyHash(plugin.hash, "plugin SHA-256 hash"))
+        .on("click", dispatch(AdminMessage.CopiedHash({ hash: plugin.hash, label: "plugin SHA-256 hash" })))
         .children(copied ? "Copied hash" : "Copy hash")
     )
   )
@@ -2861,7 +4013,7 @@ function renderVideoInspector<M>(
   h: Html.H<M>,
   state: AdminState,
   fmt: AdminFormatters<M>,
-  actions: AdminActions<M>
+  dispatch: AdminDispatch<M>
 ) {
   if (!state.videosConfigured) {
     return h.section.class("admin-inspector-empty").attr("aria-label", "Video feed inspector").children(
@@ -2882,34 +4034,34 @@ function renderVideoInspector<M>(
       .attr("aria-busy", `${pending}`).children(
       h.div.class("inspector-heading").children(
         h.h2("Add video feed"),
-        h.button.class("control", "quiet").disabled(pending).on("click", actions.cancelDraft()).children("Close")
+        h.button.class("control", "quiet").disabled(pending).on("click", dispatch(AdminMessage.CancelledDraft())).children("Close")
       ),
       h.label.children(
         "Feed UID",
         h.input.class("field").attr("type", "text").attr("maxlength", "128")
           .attr("placeholder", "e.g. cam-north-01")
           .value(draft.uid).disabled(pending)
-          .on("input", ({ value }) => actions.updateVideoDraft("uid", value))
+          .on("input", ({ value }) => dispatch(AdminMessage.UpdatedVideoDraft({ field: "uid", value })))
       ),
       h.label.children(
         "Alias",
         h.input.class("field").attr("type", "text").attr("maxlength", "128")
           .attr("placeholder", "e.g. North Gate RTSP")
           .value(draft.alias).disabled(pending)
-          .on("input", ({ value }) => actions.updateVideoDraft("alias", value))
+          .on("input", ({ value }) => dispatch(AdminMessage.UpdatedVideoDraft({ field: "alias", value })))
       ),
       h.label.children(
         "Stream URL",
         h.input.class("field").attr("type", "url").attr("maxlength", "1024")
           .attr("placeholder", "rtsp://10.10.0.50:8554/live/north")
           .value(draft.url).disabled(pending)
-          .on("input", ({ value }) => actions.updateVideoDraft("url", value))
+          .on("input", ({ value }) => dispatch(AdminMessage.UpdatedVideoDraft({ field: "url", value })))
       ),
       channelNames.length > 0
         ? h.label.children(
           "Channel",
           h.select.class("field").disabled(pending)
-            .on("change", ({ value }) => actions.updateVideoDraft("channel", value))
+            .on("change", ({ value }) => dispatch(AdminMessage.UpdatedVideoDraft({ field: "channel", value })))
             .children(
               h.option.attr("value", "").selected(!draft.channel).children("Select a channel"),
               ...channelNames.map((ch) =>
@@ -2921,11 +4073,11 @@ function renderVideoInspector<M>(
           h.input.class("field").attr("type", "text").attr("maxlength", "64")
             .attr("placeholder", "e.g. ops")
             .value(draft.channel).disabled(pending)
-            .on("input", ({ value }) => actions.updateVideoDraft("channel", value))
+            .on("input", ({ value }) => dispatch(AdminMessage.UpdatedVideoDraft({ field: "channel", value })))
         ),
       h.label.class("admin-checkbox").children(
         h.input.attr("type", "checkbox").checked(draft.active).disabled(pending)
-          .on("change", () => actions.toggleVideoDraftActive(!draft.active)),
+          .on("change", () => dispatch(AdminMessage.ToggledVideoDraftActive({ active: !draft.active }))),
         h.span("Active (discoverable via /Marti/vcm)")
       ),
       h.p.class("admin-hint").children(
@@ -2934,9 +4086,9 @@ function renderVideoInspector<M>(
       h.div.class("inspector-actions").children(
         h.button.class("control", "primary", pending && "is-pending")
           .disabled(!canSubmit).attr("aria-busy", `${pending}`)
-          .on("click", actions.submitAddVideo())
+          .on("click", dispatch(AdminMessage.SubmittedAddVideo()))
           .children(...(pending ? fmt.pendingLabel(h, "Saving…") : ["Save feed"])),
-        h.button.class("control").disabled(pending).on("click", actions.cancelDraft()).children("Cancel")
+        h.button.class("control").disabled(pending).on("click", dispatch(AdminMessage.CancelledDraft())).children("Cancel")
       )
     )
   }
@@ -2955,7 +4107,7 @@ function renderVideoInspector<M>(
   return h.section.class("inspector", "admin-inspector").attr("aria-label", `Video feed ${feed.alias}`).children(
     h.div.class("inspector-heading").children(
       h.h2(feed.alias),
-      h.button.class("control", "quiet").on("click", actions.selectItem(null)).children("Close")
+      h.button.class("control", "quiet").on("click", dispatch(AdminMessage.SelectedItem({ id: null }))).children("Close")
     ),
     h.div.class("pill-row").children(
       statusPill(h, feed.active ? "live" : "warn", feed.active ? "Active" : "Inactive"),
@@ -2987,7 +4139,7 @@ function renderVideoInspector<M>(
         h.button.class("control", feed.active ? "quiet" : "primary", toggleBusy && "is-pending")
           .disabled(state.busy !== null).attr("aria-busy", `${toggleBusy}`)
           .attr("aria-label", feed.active ? `Deactivate ${feed.alias}` : `Activate ${feed.alias}`)
-          .on("click", actions.toggleVideoActive(feed.uid, feed.alias, !feed.active))
+          .on("click", dispatch(AdminMessage.ToggledVideoActive({ uid: feed.uid, alias: feed.alias, active: !feed.active })))
           .children(...(toggleBusy
             ? fmt.pendingLabel(h, feed.active ? "Deactivating…" : "Activating…")
             : [feed.active ? "Deactivate feed" : "Activate feed"]))
@@ -2999,15 +4151,15 @@ function renderVideoInspector<M>(
             h.button.class("control", "danger", deleteBusy && "is-pending")
               .disabled(state.busy !== null).attr("aria-busy", `${deleteBusy}`)
               .attr("aria-label", deleteBusy ? `Deleting ${feed.alias}` : `Confirm delete ${feed.alias}`)
-              .on("click", actions.confirmAction())
+              .on("click", dispatch(AdminMessage.ConfirmedAction()))
               .children(...(deleteBusy ? fmt.pendingLabel(h, "Deleting…") : ["Delete feed"])),
-            h.button.class("control").disabled(deleteBusy).on("click", actions.cancelConfirm()).children("Cancel")
+            h.button.class("control").disabled(deleteBusy).on("click", dispatch(AdminMessage.CancelledConfirm())).children("Cancel")
           )
         )
         : h.div.class("inspector-actions").children(
           h.button.class("control", "danger").disabled(state.busy !== null)
             .attr("aria-label", `Delete ${feed.alias}`)
-            .on("click", actions.requestDeleteVideo(feed.uid, feed.alias))
+            .on("click", dispatch(AdminMessage.RequestedDeleteVideo({ uid: feed.uid, alias: feed.alias })))
             .children("Delete feed")
         )
     )
@@ -3018,7 +4170,7 @@ function renderAuditInspector<M>(
   h: Html.H<M>,
   state: AdminState,
   fmt: AdminFormatters<M>,
-  actions: AdminActions<M>
+  dispatch: AdminDispatch<M>
 ) {
   const entry = state.selectedId ? state.auditEntries.find((e) => String(e.seq) === state.selectedId) : null
   if (!entry) {
@@ -3030,7 +4182,7 @@ function renderAuditInspector<M>(
   return h.section.class("inspector", "admin-inspector").attr("aria-label", `Audit event #${entry.seq}`).children(
     h.div.class("inspector-heading").children(
       h.h2(entry.event),
-      h.button.class("control", "quiet").on("click", actions.selectItem(null)).children("Close")
+      h.button.class("control", "quiet").on("click", dispatch(AdminMessage.SelectedItem({ id: null }))).children("Close")
     ),
     h.div.class("pill-row").children(
       statusPill(h, auditOutcomeTone(entry.outcome), entry.outcome),
@@ -3066,7 +4218,7 @@ export function renderAdminWorkspace<M>(
   h: Html.H<M>,
   state: AdminState,
   fmt: AdminFormatters<M>,
-  actions: AdminActions<M>
+  dispatch: AdminDispatch<M>
 ) {
   const q = state.query.trim().toLowerCase()
   const filteredSessions = state.sessions.filter((s) =>
@@ -3147,11 +4299,11 @@ export function renderAdminWorkspace<M>(
   let inspectorContent: View.Input<M> = null
 
   if (state.section === "overview") {
-    mainContent = renderOverview(h, state, fmt, actions)
+    mainContent = renderOverview(h, state, fmt, dispatch)
   } else if (state.section === "health") {
-    mainContent = renderHealthSection(h, state, fmt, actions)
+    mainContent = renderHealthSection(h, state, fmt, dispatch)
   } else if (state.section === "sessions") {
-    inspectorContent = renderSessionInspector(h, state, fmt, actions)
+    inspectorContent = renderSessionInspector(h, state, fmt, dispatch)
     mainContent = h.section.class("admin-main").attr("aria-label", "Live sessions").children(
       sectionHeader(
         h,
@@ -3159,7 +4311,7 @@ export function renderAdminWorkspace<M>(
         "Live authenticated mTLS CoT sessions and targeted force-disconnect",
         null,
         h.button.class("control", "quiet").disabled(state.busy !== null)
-          .on("click", actions.refresh()).children("Refresh")
+          .on("click", dispatch(AdminMessage.RefreshRequested())).children("Refresh")
       ),
       state.error && h.p.class("action-error").attr("role", "alert").children(state.error),
       h.div.class("admin-search").children(
@@ -3167,7 +4319,7 @@ export function renderAdminWorkspace<M>(
           .attr("placeholder", "Search sessions by callsign, device, ID, encoding, or channel")
           .attr("aria-label", "Search sessions")
           .value(state.query)
-          .on("input", ({ value }) => actions.search(value))
+          .on("input", ({ value }) => dispatch(AdminMessage.Searched({ query: value })))
       ),
       h.div.class("item-list", "admin-list").children(
         filteredSessions.length === 0
@@ -3179,7 +4331,7 @@ export function renderAdminWorkspace<M>(
           const duration = formatDurationMs(session.connectedAt, fmt.now)
           return h.button.class("item-row", "admin-row", "session-row")
             .attr("aria-pressed", `${state.selectedId === session.sessionId}`)
-            .on("click", actions.selectItem(session.sessionId))
+            .on("click", dispatch(AdminMessage.SelectedItem({ id: session.sessionId })))
             .children(
               h.span.class("admin-row-main").children(
                 h.span.class("admin-row-title").children(
@@ -3199,7 +4351,7 @@ export function renderAdminWorkspace<M>(
       )
     )
   } else if (state.section === "devices") {
-    inspectorContent = renderDeviceInspector(h, state, fmt, actions)
+    inspectorContent = renderDeviceInspector(h, state, fmt, dispatch)
     const selectedSet = new Set(state.bulkDeviceIds)
     const visibleIds = filteredDevices.map((d) => d.id)
     const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedSet.has(id))
@@ -3214,10 +4366,10 @@ export function renderAdminWorkspace<M>(
         "Devices",
         "Authorized client certificates, expiry status, and bulk channel/access management",
         h.button.class("control", "primary").disabled(state.busy !== null)
-          .on("click", actions.openDraft({ kind: "register-device", name: "", certificate: "" }))
+          .on("click", dispatch(AdminMessage.OpenedDraft({ draft: { kind: "register-device", name: "", certificate: "" } })))
           .children(h.span.class("control-symbol").attr("aria-hidden", "true").children("+"), "Register local user"),
         h.button.class("control", "quiet").disabled(state.busy !== null)
-          .on("click", actions.refresh()).children("Refresh")
+          .on("click", dispatch(AdminMessage.RefreshRequested())).children("Refresh")
       ),
       state.error && h.p.class("action-error").attr("role", "alert").children(state.error),
       h.div.class("bulk-select-all-row").children(
@@ -3226,13 +4378,13 @@ export function renderAdminWorkspace<M>(
             .attr("placeholder", "Search devices by name, fingerprint, or channel")
             .attr("aria-label", "Search devices")
             .value(state.query)
-            .on("input", ({ value }) => actions.search(value))
+            .on("input", ({ value }) => dispatch(AdminMessage.Searched({ query: value })))
         ),
         visibleIds.length > 0 && h.label.class("bulk-select-all-label").children(
           h.input.attr("type", "checkbox")
             .attr("aria-label", "Select all visible devices")
             .checked(allVisibleSelected)
-            .on("change", () => actions.toggleBulkSelectAll(visibleIds)),
+            .on("change", () => dispatch(AdminMessage.ToggledBulkSelectAll({ ids: visibleIds }))),
           h.span(allVisibleSelected ? "Deselect visible" : "Select visible")
         )
       ),
@@ -3240,13 +4392,13 @@ export function renderAdminWorkspace<M>(
         h.div.class("bulk-toolbar-summary").children(
           h.span(`${bulkCount} ${bulkCount === 1 ? "device" : "devices"} selected`),
           h.button.class("control", "quiet").disabled(bulkBusy)
-            .on("click", actions.clearBulkSelection()).children("Clear")
+            .on("click", dispatch(AdminMessage.ClearedBulkSelection())).children("Clear")
         ),
         h.div.class("bulk-toolbar-controls").children(
           state.channels.length > 0 && h.select.class("field", "bulk-select")
             .attr("aria-label", "Bulk channel")
             .disabled(state.busy !== null)
-            .on("change", ({ value }) => actions.changeBulkChannel(value))
+            .on("change", ({ value }) => dispatch(AdminMessage.ChangedBulkChannel({ channel: value })))
             .children(
               ...state.channels.map((ch) =>
                 h.option.attr("value", ch.name).selected(bulkChannelValue === ch.name).children(ch.name))
@@ -3254,7 +4406,7 @@ export function renderAdminWorkspace<M>(
           state.channels.length > 0 && h.select.class("field", "bulk-select")
             .attr("aria-label", "Bulk access mode")
             .disabled(state.busy !== null)
-            .on("change", ({ value }) => actions.changeBulkAccess(value as GrantMode))
+            .on("change", ({ value }) => dispatch(AdminMessage.ChangedBulkAccess({ access: value as GrantMode })))
             .children(
               h.option.attr("value", "both").selected(state.bulkAccess === "both").children("IN+OUT (Both)"),
               h.option.attr("value", "receive").selected(state.bulkAccess === "receive").children("IN (Receive)"),
@@ -3264,7 +4416,7 @@ export function renderAdminWorkspace<M>(
           state.channels.length > 0 && h.button.class("control", "primary", state.busy === "bulk-grants" && "is-pending")
             .disabled(state.busy !== null || !bulkChannelValue)
             .attr("aria-busy", `${state.busy === "bulk-grants"}`)
-            .on("click", actions.submitBulkGrants())
+            .on("click", dispatch(AdminMessage.SubmittedBulkGrants()))
             .children(...(state.busy === "bulk-grants" ? fmt.pendingLabel(h, "Applying…") : ["Apply grant"])),
           bulkIncludesSelf
             ? h.span.class("admin-hint").children("Deselect your current admin certificate to bulk disable.")
@@ -3275,14 +4427,14 @@ export function renderAdminWorkspace<M>(
                   h.button.class("control", "danger", state.busy === "bulk-status" && "is-pending")
                     .disabled(state.busy !== null).attr("aria-busy", `${state.busy === "bulk-status"}`)
                     .attr("aria-label", "Confirm bulk disable selected devices")
-                    .on("click", actions.confirmAction())
+                    .on("click", dispatch(AdminMessage.ConfirmedAction()))
                     .children(...(state.busy === "bulk-status" ? fmt.pendingLabel(h, "Disabling…") : ["Confirm disable"])),
                   h.button.class("control").disabled(state.busy === "bulk-status")
-                    .on("click", actions.cancelConfirm()).children("Cancel")
+                    .on("click", dispatch(AdminMessage.CancelledConfirm())).children("Cancel")
                 )
               )
               : h.button.class("control", "danger").disabled(state.busy !== null)
-                .on("click", actions.requestBulkDisableDevices())
+                .on("click", dispatch(AdminMessage.RequestedBulkDisableDevices()))
                 .children("Disable selected")
         )
       ),
@@ -3302,11 +4454,11 @@ export function renderAdminWorkspace<M>(
                 .attr("aria-label", `Select ${deviceDisplayName(device)} for bulk action`)
                 .checked(checked)
                 .disabled(state.busy !== null)
-                .on("change", () => actions.toggleBulkDevice(device.id))
+                .on("change", () => dispatch(AdminMessage.ToggledBulkDevice({ id: device.id })))
             ),
             h.button.class("item-row", "admin-row")
               .attr("aria-pressed", `${state.selectedId === device.id && state.draft === null}`)
-              .on("click", actions.selectItem(device.id))
+              .on("click", dispatch(AdminMessage.SelectedItem({ id: device.id })))
               .children(
                 h.span.class("admin-row-main").children(
                   h.span.class("admin-row-title").children(
@@ -3327,17 +4479,17 @@ export function renderAdminWorkspace<M>(
       )
     )
   } else if (state.section === "channels") {
-    inspectorContent = renderChannelInspector(h, state, fmt, actions)
+    inspectorContent = renderChannelInspector(h, state, fmt, dispatch)
     mainContent = h.section.class("admin-main").attr("aria-label", "Channels").children(
       sectionHeader(
         h,
         "Channels",
         "Directional CoT and map routing groups",
         h.button.class("control", "primary").disabled(state.busy !== null)
-          .on("click", actions.openDraft({ kind: "create-channel", name: "" }))
+          .on("click", dispatch(AdminMessage.OpenedDraft({ draft: { kind: "create-channel", name: "" } })))
           .children(h.span.class("control-symbol").attr("aria-hidden", "true").children("+"), "Create channel"),
         h.button.class("control", "quiet").disabled(state.busy !== null)
-          .on("click", actions.refresh()).children("Refresh")
+          .on("click", dispatch(AdminMessage.RefreshRequested())).children("Refresh")
       ),
       state.error && h.p.class("action-error").attr("role", "alert").children(state.error),
       h.div.class("admin-search").children(
@@ -3345,7 +4497,7 @@ export function renderAdminWorkspace<M>(
           .attr("placeholder", "Search channels")
           .attr("aria-label", "Search channels")
           .value(state.query)
-          .on("input", ({ value }) => actions.search(value))
+          .on("input", ({ value }) => dispatch(AdminMessage.Searched({ query: value })))
       ),
       h.div.class("item-list", "admin-list").children(
         filteredChannels.length === 0
@@ -3354,7 +4506,7 @@ export function renderAdminWorkspace<M>(
         ...filteredChannels.map((channel) =>
           h.button.class("item-row", "admin-row")
             .attr("aria-pressed", `${state.selectedId === channel.name && state.draft === null}`)
-            .on("click", actions.selectItem(channel.name))
+            .on("click", dispatch(AdminMessage.SelectedItem({ id: channel.name })))
             .children(
               h.span.class("admin-row-main").children(
                 h.strong(channel.name),
@@ -3368,7 +4520,7 @@ export function renderAdminWorkspace<M>(
       )
     )
   } else if (state.section === "enrollments") {
-    inspectorContent = renderEnrollmentInspector(h, state, fmt, actions)
+    inspectorContent = renderEnrollmentInspector(h, state, fmt, dispatch)
     const defaultHost = typeof window !== "undefined" ? (window.location.hostname || "localhost") : "localhost"
     mainContent = h.section.class("admin-main").attr("aria-label", "Enrollment grants").children(
       sectionHeader(
@@ -3377,35 +4529,35 @@ export function renderAdminWorkspace<M>(
         "Scoped client certificate grants, channel templates, batch onboarding, and ATAK ZIP packages",
         h.div.class("admin-header-actions").children(
           h.button.class("control").disabled(state.busy !== null)
-            .on("click", actions.openDraft({
+            .on("click", dispatch(AdminMessage.OpenedDraft({ draft: {
               kind: "batch-enrollment",
               lines: "",
               ttlSeconds: 30 * 86400,
               templateName: state.templates[0]?.name ?? ""
-            }))
+            } })))
             .children("Batch enroll"),
           h.button.class("control").disabled(state.busy !== null || !state.status?.onboardingPackageConfigured)
-            .on("click", actions.openDraft({
+            .on("click", dispatch(AdminMessage.OpenedDraft({ draft: {
               kind: "onboarding-package",
               name: "exercise-ops",
               host: defaultHost,
               port: "8089",
               enrollmentPort: "8446"
-            }))
+            } })))
             .children("Onboarding ZIP"),
           h.button.class("control", "primary").disabled(state.busy !== null)
-            .on("click", actions.openDraft({ kind: "create-enrollment", name: "", uid: "", ttlSeconds: 90 * 86400 }))
+            .on("click", dispatch(AdminMessage.OpenedDraft({ draft: { kind: "create-enrollment", name: "", uid: "", ttlSeconds: 90 * 86400 } })))
             .children(h.span.class("control-symbol").attr("aria-hidden", "true").children("+"), "Create enrollment grant")
         ),
         h.button.class("control", "quiet").disabled(state.busy !== null)
-          .on("click", actions.refresh()).children("Refresh")
+          .on("click", dispatch(AdminMessage.RefreshRequested())).children("Refresh")
       ),
       state.error && h.p.class("action-error").attr("role", "alert").children(state.error),
       h.section.class("template-card").attr("aria-label", "Channel templates").children(
         h.div.class("template-card-head").children(
           h.h2(`Channel templates (${state.templates.length})`),
           h.button.class("control").disabled(state.busy !== null || state.channels.length === 0)
-            .on("click", actions.openDraft({ kind: "create-template", name: "", channels: [] }))
+            .on("click", dispatch(AdminMessage.OpenedDraft({ draft: { kind: "create-template", name: "", channels: [] } })))
             .children(h.span.class("control-symbol").attr("aria-hidden", "true").children("+"), "New template")
         ),
         state.templates.length === 0
@@ -3426,14 +4578,14 @@ export function renderAdminWorkspace<M>(
                     h.button.class("control", "danger", deleteBusy && "is-pending")
                       .disabled(state.busy !== null).attr("aria-busy", `${deleteBusy}`)
                       .attr("aria-label", `Confirm delete template ${tpl.name}`)
-                      .on("click", actions.confirmAction())
+                      .on("click", dispatch(AdminMessage.ConfirmedAction()))
                       .children(...(deleteBusy ? fmt.pendingLabel(h, "Deleting…") : ["Confirm delete"])),
                     h.button.class("control").disabled(deleteBusy)
-                      .on("click", actions.cancelConfirm()).children("Cancel")
+                      .on("click", dispatch(AdminMessage.CancelledConfirm())).children("Cancel")
                   )
                   : h.button.class("control", "quiet").disabled(state.busy !== null)
                     .attr("aria-label", `Delete template ${tpl.name}`)
-                    .on("click", actions.requestDeleteTemplate(tpl.name))
+                    .on("click", dispatch(AdminMessage.RequestedDeleteTemplate({ name: tpl.name })))
                     .children("Delete")
               )
             })
@@ -3444,7 +4596,7 @@ export function renderAdminWorkspace<M>(
           .attr("placeholder", "Search enrollment grants by name or UID")
           .attr("aria-label", "Search enrollment grants")
           .value(state.query)
-          .on("input", ({ value }) => actions.search(value))
+          .on("input", ({ value }) => dispatch(AdminMessage.Searched({ query: value })))
       ),
       h.div.class("item-list", "admin-list").children(
         filteredEnrollments.length === 0
@@ -3455,7 +4607,7 @@ export function renderAdminWorkspace<M>(
           const statusLabel = !grant.enabled ? "Disabled" : grant.expired ? "Expired" : "Active"
           return h.button.class("item-row", "admin-row")
             .attr("aria-pressed", `${state.selectedId === grant.name && state.draft === null && state.createdSecret === null && state.batchResult === null}`)
-            .on("click", actions.selectItem(grant.name))
+            .on("click", dispatch(AdminMessage.SelectedItem({ id: grant.name })))
             .children(
               h.span.class("admin-row-main").children(
                 h.span.class("admin-row-title").children(
@@ -3479,7 +4631,7 @@ export function renderAdminWorkspace<M>(
       )
     )
   } else if (state.section === "missions") {
-    inspectorContent = renderMissionInspector(h, state, fmt, actions)
+    inspectorContent = renderMissionInspector(h, state, fmt, dispatch)
     mainContent = h.section.class("admin-main").attr("aria-label", "Missions").children(
       sectionHeader(
         h,
@@ -3487,7 +4639,7 @@ export function renderAdminWorkspace<M>(
         "Certificate-bound mission workspaces, channel bindings, and sync contents",
         null,
         h.button.class("control", "quiet").disabled(state.busy !== null)
-          .on("click", actions.refresh()).children("Refresh")
+          .on("click", dispatch(AdminMessage.RefreshRequested())).children("Refresh")
       ),
       state.error && h.p.class("action-error").attr("role", "alert").children(state.error),
       !state.missionsConfigured
@@ -3502,7 +4654,7 @@ export function renderAdminWorkspace<M>(
               .attr("placeholder", "Search missions by name, channel, description, or creator")
               .attr("aria-label", "Search missions")
               .value(state.query)
-              .on("input", ({ value }) => actions.search(value))
+              .on("input", ({ value }) => dispatch(AdminMessage.Searched({ query: value })))
           ),
           h.div.class("item-list", "admin-list").children(
             filteredMissions.length === 0
@@ -3511,7 +4663,7 @@ export function renderAdminWorkspace<M>(
             ...filteredMissions.map((mission) =>
               h.button.class("item-row", "admin-row")
                 .attr("aria-pressed", `${state.selectedId === mission.name}`)
-                .on("click", actions.selectItem(mission.name))
+                .on("click", dispatch(AdminMessage.SelectedItem({ id: mission.name })))
                 .children(
                   h.span.class("admin-row-main").children(
                     h.span.class("admin-row-title").children(
@@ -3531,7 +4683,7 @@ export function renderAdminWorkspace<M>(
         )
     )
   } else if (state.section === "packages") {
-    inspectorContent = renderPackageInspector(h, state, fmt, actions)
+    inspectorContent = renderPackageInspector(h, state, fmt, dispatch)
     mainContent = h.section.class("admin-main").attr("aria-label", "Data packages").children(
       sectionHeader(
         h,
@@ -3539,7 +4691,7 @@ export function renderAdminWorkspace<M>(
         "Uploaded mission and team ZIP archives scoped by channel",
         null,
         h.button.class("control", "quiet").disabled(state.busy !== null)
-          .on("click", actions.refresh()).children("Refresh")
+          .on("click", dispatch(AdminMessage.RefreshRequested())).children("Refresh")
       ),
       state.error && h.p.class("action-error").attr("role", "alert").children(state.error),
       !state.packagesConfigured
@@ -3554,7 +4706,7 @@ export function renderAdminWorkspace<M>(
               .attr("placeholder", "Search packages by filename, SHA-256 hash, channel, or uploader")
               .attr("aria-label", "Search data packages")
               .value(state.query)
-              .on("input", ({ value }) => actions.search(value))
+              .on("input", ({ value }) => dispatch(AdminMessage.Searched({ query: value })))
           ),
           h.div.class("item-list", "admin-list").children(
             filteredPackages.length === 0
@@ -3563,7 +4715,7 @@ export function renderAdminWorkspace<M>(
             ...filteredPackages.map((pkg) =>
               h.button.class("item-row", "admin-row")
                 .attr("aria-pressed", `${state.selectedId === pkg.hash}`)
-                .on("click", actions.selectItem(pkg.hash))
+                .on("click", dispatch(AdminMessage.SelectedItem({ id: pkg.hash })))
                 .children(
                   h.span.class("admin-row-main").children(
                     h.span.class("admin-row-title").children(
@@ -3583,7 +4735,7 @@ export function renderAdminWorkspace<M>(
         )
     )
   } else if (state.section === "profiles") {
-    inspectorContent = renderProfileInspector(h, state, actions)
+    inspectorContent = renderProfileInspector(h, state, dispatch)
     mainContent = h.section.class("admin-main").attr("aria-label", "Device profiles").children(
       sectionHeader(
         h,
@@ -3591,7 +4743,7 @@ export function renderAdminWorkspace<M>(
         "Operator-assigned opaque TAK configuration archives",
         null,
         h.button.class("control", "quiet").disabled(state.busy !== null)
-          .on("click", actions.refresh()).children("Refresh")
+          .on("click", dispatch(AdminMessage.RefreshRequested())).children("Refresh")
       ),
       state.error && h.p.class("action-error").attr("role", "alert").children(state.error),
       !state.profilesConfigured
@@ -3606,7 +4758,7 @@ export function renderAdminWorkspace<M>(
               .attr("placeholder", "Search profiles by name, device, channel, or included file")
               .attr("aria-label", "Search device profiles")
               .value(state.query)
-              .on("input", ({ value }) => actions.search(value))
+              .on("input", ({ value }) => dispatch(AdminMessage.Searched({ query: value })))
           ),
           h.div.class("item-list", "admin-list").children(
             filteredProfiles.length === 0
@@ -3615,7 +4767,7 @@ export function renderAdminWorkspace<M>(
             ...filteredProfiles.map((profile) =>
               h.button.class("item-row", "admin-row")
                 .attr("aria-pressed", `${state.selectedId === profile.identity}`)
-                .on("click", actions.selectItem(profile.identity))
+                .on("click", dispatch(AdminMessage.SelectedItem({ id: profile.identity })))
                 .children(
                   h.span.class("admin-row-main").children(
                     h.span.class("admin-row-title").children(
@@ -3635,7 +4787,7 @@ export function renderAdminWorkspace<M>(
         )
     )
   } else if (state.section === "plugins") {
-    inspectorContent = renderPluginInspector(h, state, actions)
+    inspectorContent = renderPluginInspector(h, state, dispatch)
     mainContent = h.section.class("admin-main").attr("aria-label", "ATAK plugins").children(
       sectionHeader(
         h,
@@ -3643,7 +4795,7 @@ export function renderAdminWorkspace<M>(
         "Locally provisioned ATAK plugin catalog packages",
         null,
         h.button.class("control", "quiet").disabled(state.busy !== null)
-          .on("click", actions.refresh()).children("Refresh")
+          .on("click", dispatch(AdminMessage.RefreshRequested())).children("Refresh")
       ),
       state.error && h.p.class("action-error").attr("role", "alert").children(state.error),
       !state.pluginsConfigured
@@ -3658,7 +4810,7 @@ export function renderAdminWorkspace<M>(
               .attr("placeholder", "Search plugins by name, package ID, version, channel, or hash")
               .attr("aria-label", "Search plugins")
               .value(state.query)
-              .on("input", ({ value }) => actions.search(value))
+              .on("input", ({ value }) => dispatch(AdminMessage.Searched({ query: value })))
           ),
           h.div.class("item-list", "admin-list").children(
             filteredPlugins.length === 0
@@ -3667,7 +4819,7 @@ export function renderAdminWorkspace<M>(
             ...filteredPlugins.map((plugin) =>
               h.button.class("item-row", "admin-row")
                 .attr("aria-pressed", `${state.selectedId === plugin.filename}`)
-                .on("click", actions.selectItem(plugin.filename))
+                .on("click", dispatch(AdminMessage.SelectedItem({ id: plugin.filename })))
                 .children(
                   h.span.class("admin-row-main").children(
                     h.span.class("admin-row-title").children(
@@ -3687,7 +4839,7 @@ export function renderAdminWorkspace<M>(
         )
     )
   } else if (state.section === "videos") {
-    inspectorContent = renderVideoInspector(h, state, fmt, actions)
+    inspectorContent = renderVideoInspector(h, state, fmt, dispatch)
     const defaultChannel = state.channels.length === 1 ? state.channels[0].name : ""
     mainContent = h.section.class("admin-main").attr("aria-label", "Video feeds").children(
       sectionHeader(
@@ -3696,18 +4848,18 @@ export function renderAdminWorkspace<M>(
         "Channel-scoped live video endpoints served via /Marti/vcm",
         state.videosConfigured
           ? h.button.class("control", "primary").disabled(state.busy !== null)
-            .on("click", actions.openDraft({
+            .on("click", dispatch(AdminMessage.OpenedDraft({ draft: {
               kind: "add-video",
               uid: "",
               alias: "",
               url: "",
               channel: defaultChannel,
               active: true
-            }))
+            } })))
             .children(h.span.class("control-symbol").attr("aria-hidden", "true").children("+"), "Add feed")
           : null,
         h.button.class("control", "quiet").disabled(state.busy !== null)
-          .on("click", actions.refresh()).children("Refresh")
+          .on("click", dispatch(AdminMessage.RefreshRequested())).children("Refresh")
       ),
       state.error && h.p.class("action-error").attr("role", "alert").children(state.error),
       !state.videosConfigured
@@ -3722,7 +4874,7 @@ export function renderAdminWorkspace<M>(
               .attr("placeholder", "Search video feeds by alias, UID, URL, protocol, or channel")
               .attr("aria-label", "Search video feeds")
               .value(state.query)
-              .on("input", ({ value }) => actions.search(value))
+              .on("input", ({ value }) => dispatch(AdminMessage.Searched({ query: value })))
           ),
           h.div.class("item-list", "admin-list").children(
             filteredVideos.length === 0
@@ -3731,7 +4883,7 @@ export function renderAdminWorkspace<M>(
             ...filteredVideos.map((feed) =>
               h.button.class("item-row", "admin-row")
                 .attr("aria-pressed", `${state.selectedId === feed.uid && state.draft === null}`)
-                .on("click", actions.selectItem(feed.uid))
+                .on("click", dispatch(AdminMessage.SelectedItem({ id: feed.uid })))
                 .children(
                   h.span.class("admin-row-main").children(
                     h.span.class("admin-row-title").children(
@@ -3766,7 +4918,7 @@ export function renderAdminWorkspace<M>(
           : "Persisted CoT track history and KML/GeoJSON export",
         null,
         h.button.class("control", "quiet").disabled(state.busy !== null)
-          .on("click", actions.refresh()).children("Refresh")
+          .on("click", dispatch(AdminMessage.RefreshRequested())).children("Refresh")
       ),
       state.error && h.p.class("action-error").attr("role", "alert").children(state.error),
       !hist.configured
@@ -3813,12 +4965,12 @@ export function renderAdminWorkspace<M>(
               h.button.class("control", "primary", exportingKml && "is-pending")
                 .disabled(state.busy !== null)
                 .attr("aria-busy", `${exportingKml}`)
-                .on("click", actions.exportHistory("kml"))
+                .on("click", dispatch(AdminMessage.ExportedHistory({ format: "kml" })))
                 .children(...(exportingKml ? fmt.pendingLabel(h, "Exporting KML…") : ["Export KML"])),
               h.button.class("control", exportingGeoJson && "is-pending")
                 .disabled(state.busy !== null)
                 .attr("aria-busy", `${exportingGeoJson}`)
-                .on("click", actions.exportHistory("geojson"))
+                .on("click", dispatch(AdminMessage.ExportedHistory({ format: "geojson" })))
                 .children(...(exportingGeoJson ? fmt.pendingLabel(h, "Exporting GeoJSON…") : ["Export GeoJSON"]))
             )
           ),
@@ -3835,23 +4987,23 @@ export function renderAdminWorkspace<M>(
                     .disabled(state.busy !== null)
                     .attr("aria-busy", `${pruning}`)
                     .attr("aria-label", "Confirm prune expired history")
-                    .on("click", actions.confirmAction())
+                    .on("click", dispatch(AdminMessage.ConfirmedAction()))
                     .children(...(pruning ? fmt.pendingLabel(h, "Pruning…") : ["Confirm prune"])),
                   h.button.class("control").disabled(pruning)
-                    .on("click", actions.cancelConfirm()).children("Cancel")
+                    .on("click", dispatch(AdminMessage.CancelledConfirm())).children("Cancel")
                 )
               )
               : h.div.class("inspector-actions").children(
                 h.button.class("control", "danger")
                   .disabled(state.busy !== null)
-                  .on("click", actions.requestPruneHistory())
+                  .on("click", dispatch(AdminMessage.RequestedPruneHistory()))
                   .children("Prune expired")
               )
           )
         )
     )
   } else {
-    inspectorContent = renderAuditInspector(h, state, fmt, actions)
+    inspectorContent = renderAuditInspector(h, state, fmt, dispatch)
     const eventOptions = Array.from(new Set([
       "operator_access",
       "operator_request",
@@ -3921,36 +5073,36 @@ export function renderAdminWorkspace<M>(
           h.button.class("control", exportingJsonl && "is-pending")
             .disabled(state.busy !== null)
             .attr("aria-busy", `${exportingJsonl}`)
-            .on("click", actions.exportAudit("jsonl"))
+            .on("click", dispatch(AdminMessage.ExportedAudit({ format: "jsonl" })))
             .children(...(exportingJsonl ? fmt.pendingLabel(h, "Exporting…") : ["Export JSONL"])),
           h.button.class("control", exportingCsv && "is-pending")
             .disabled(state.busy !== null)
             .attr("aria-busy", `${exportingCsv}`)
-            .on("click", actions.exportAudit("csv"))
+            .on("click", dispatch(AdminMessage.ExportedAudit({ format: "csv" })))
             .children(...(exportingCsv ? fmt.pendingLabel(h, "Exporting…") : ["Export CSV"]))
         ),
         h.button.class("control", "quiet").disabled(state.busy !== null)
-          .on("click", actions.refresh()).children("Refresh")
+          .on("click", dispatch(AdminMessage.RefreshRequested())).children("Refresh")
       ),
       state.error && h.p.class("action-error").attr("role", "alert").children(state.error),
       h.div.class("audit-filters").children(
         h.select.class("field", "audit-filter-select")
           .attr("aria-label", "Filter by event")
-          .on("change", ({ value }) => actions.changeAuditFilter("event", value))
+          .on("change", ({ value }) => dispatch(AdminMessage.ChangedAuditFilter({ field: "event", value })))
           .children(
             h.option.attr("value", "").selected(!state.auditFilter.event).children("All events"),
             ...eventOptions.map((ev) => h.option.attr("value", ev).selected(state.auditFilter.event === ev).children(ev))
           ),
         h.select.class("field", "audit-filter-select")
           .attr("aria-label", "Filter by outcome")
-          .on("change", ({ value }) => actions.changeAuditFilter("outcome", value))
+          .on("change", ({ value }) => dispatch(AdminMessage.ChangedAuditFilter({ field: "outcome", value })))
           .children(
             h.option.attr("value", "").selected(!state.auditFilter.outcome).children("All outcomes"),
             ...outcomeOptions.map((oc) => h.option.attr("value", oc).selected(state.auditFilter.outcome === oc).children(oc))
           ),
         h.select.class("field", "audit-filter-select")
           .attr("aria-label", "Filter by actor")
-          .on("change", ({ value }) => actions.changeAuditFilter("actor", value))
+          .on("change", ({ value }) => dispatch(AdminMessage.ChangedAuditFilter({ field: "actor", value })))
           .children(
             h.option.attr("value", "").selected(!state.auditFilter.actor).children("All actors"),
             h.option.attr("value", "peer").selected(state.auditFilter.actor === "peer").children("peer"),
@@ -3961,8 +5113,8 @@ export function renderAdminWorkspace<M>(
           .attr("placeholder", "Search identity, session, event…")
           .attr("aria-label", "Search audit log")
           .value(state.query)
-          .on("input", ({ value }) => actions.search(value)),
-        hasFilter && h.button.class("control", "quiet").on("click", actions.clearAuditFilters()).children("Clear")
+          .on("input", ({ value }) => dispatch(AdminMessage.Searched({ query: value }))),
+        hasFilter && h.button.class("control", "quiet").on("click", dispatch(AdminMessage.ClearedAuditFilters())).children("Clear")
       ),
       h.div.class("item-list", "admin-list").children(
         filteredAudit.length === 0
@@ -3974,7 +5126,7 @@ export function renderAdminWorkspace<M>(
           const sessionSummary = entry.session !== "none" ? `session ${shortFingerprint(entry.session)}` : null
           return h.button.class("item-row", "admin-row", "audit-row")
             .attr("aria-pressed", `${state.selectedId === String(entry.seq)}`)
-            .on("click", actions.selectItem(String(entry.seq)))
+            .on("click", dispatch(AdminMessage.SelectedItem({ id: String(entry.seq) })))
             .children(
               h.span.class("admin-row-main").children(
                 h.span.class("admin-row-title").children(
@@ -4001,7 +5153,7 @@ export function renderAdminWorkspace<M>(
   const renderNavButton = (item: NavItem) =>
     h.button.class("admin-nav-item")
       .attr("aria-current", state.section === item.id ? "page" : "false")
-      .on("click", actions.selectSection(item.id))
+      .on("click", dispatch(AdminMessage.SelectedSection({ section: item.id })))
       .children(
         h.span(item.label),
         item.count !== undefined && h.span.class("panel-count").attr("aria-hidden", "true").children(String(item.count))
