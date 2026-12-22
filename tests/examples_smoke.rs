@@ -160,18 +160,15 @@ fn run_round_trip(tak_v1: bool, uid: &str, callsign: &str, lat: &str, lon: &str)
         ..Default::default()
     };
     let server_thread = thread::spawn(move || {
-        server::serve_with_monitor(
-            tcp_listener,
-            tls_config,
-            None,
-            limits,
-            server_stop,
-            server_monitor,
-            move |_, event| {
-                if let Ok(text) = std::str::from_utf8(event) {
-                    server_observed.lock().unwrap().push(text.to_owned());
-                }
-            },
+        server::serve(
+            server::ServeConfig::new(tcp_listener, tls_config, server_stop)
+                .with_limits(limits)
+                .with_monitor(server_monitor)
+                .with_on_event(move |_, event| {
+                    if let Ok(text) = std::str::from_utf8(event) {
+                        server_observed.lock().unwrap().push(text.to_owned());
+                    }
+                }),
         )
         .unwrap();
     });

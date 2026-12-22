@@ -145,13 +145,13 @@ impl Fixture {
         );
         let map = Arc::new(
             BrowserMap::open(
-                self.store.clone(),
+                rusty_tak::store_registry::StoreRegistry::from_devices(self.store.clone())
+                    .with_points(Some(points.clone())),
                 &self.dir.path().join("assets"),
                 None,
                 Some(&self.dir.path().join("basemap")),
             )
-            .unwrap()
-            .with_points(Some(points.clone())),
+            .unwrap(),
         );
         let (listener, tls) = https::bind(
             "127.0.0.1:0".parse().unwrap(),

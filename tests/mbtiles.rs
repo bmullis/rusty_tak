@@ -169,13 +169,12 @@ impl Fixture {
     fn start_map(&self, mbtiles: Option<Arc<MbTiles>>) -> SocketAddr {
         let map = Arc::new(
             BrowserMap::open(
-                self.store.clone(),
+                rusty_tak::store_registry::StoreRegistry::from_devices(self.store.clone())
+                    .with_mbtiles(mbtiles),
                 &self.dir.path().join("assets"),
                 None,
                 None,
             )
-            .unwrap()
-            .with_mbtiles(mbtiles)
             .unwrap(),
         );
         let (listener, tls) = https::bind(

@@ -106,16 +106,11 @@ impl Fixture {
         let policy = self.store.clone();
         let stopping = stop.clone();
         let worker = thread::spawn(move || {
-            rusty_tak::server::serve_with_federation(
-                listener,
-                config,
-                Some(policy),
-                Default::default(),
-                stopping,
-                Default::default(),
-                federation,
-                Some(points),
-                |_, _| {},
+            rusty_tak::server::serve(
+                rusty_tak::server::ServeConfig::new(listener, config, stopping)
+                    .with_policy(Some(policy))
+                    .with_federation(federation)
+                    .with_points(Some(points)),
             )
         });
         Server {

@@ -147,7 +147,7 @@ impl Fixture {
         let ca_pem = fs::read(self.dir.path().join("ca.pem")).unwrap();
         let map = Arc::new(
             BrowserMap::open(
-                self.store.clone(),
+                rusty_tak::store_registry::StoreRegistry::from_devices(self.store.clone()),
                 &self.dir.path().join("assets"),
                 None,
                 None,
@@ -260,20 +260,11 @@ fn live_sessions_list_and_force_disconnect_preserves_cert_and_allows_reconnect()
     let cot_sessions = sessions.clone();
     let cot_store = fixture.store.clone();
     let cot_thread = thread::spawn(move || {
-        let _ = server::serve_with_sessions(
-            cot_listener,
-            cot_tls,
-            Some(cot_store),
-            server::Limits::default(),
-            cot_stop,
-            cot_monitor,
-            None,
-            None,
-            None,
-            None,
-            Some(cot_sessions),
-            |_, _| {},
-            |_, _| {},
+        let _ = server::serve(
+            server::ServeConfig::new(cot_listener, cot_tls, cot_stop)
+                .with_policy(Some(cot_store))
+                .with_monitor(cot_monitor)
+                .with_sessions(Some(cot_sessions)),
         );
     });
 

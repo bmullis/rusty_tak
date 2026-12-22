@@ -544,7 +544,7 @@ fn format_sse_frame(event: &str, json_payload: &str) -> Vec<u8> {
 }
 
 pub struct BrowserMap {
-    devices: Store,
+    stores: crate::store_registry::StoreRegistry,
     assets: HashMap<String, (&'static str, Vec<u8>)>,
     tracks: Mutex<BTreeMap<(String, String), Arc<Publication>>>,
     chat: Mutex<VecDeque<ChatRecord>>,
@@ -553,20 +553,10 @@ pub struct BrowserMap {
     sse_clients: Arc<AtomicUsize>,
     tiles: Option<String>,
     basemap: Option<Basemap>,
-    mbtiles: Option<Arc<crate::mbtiles::MbTiles>>,
-    points: Option<Arc<crate::shared_point::Points>>,
     monitor: Monitor,
     sessions: crate::relay::SessionRegistry,
     broadcaster: crate::relay::Broadcaster,
     ca_pem: Option<Vec<u8>>,
-    missions: Option<crate::mission::Missions>,
-    packages: Option<crate::package::Store>,
-    profiles: Option<crate::profile::Store>,
-    plugins: Option<crate::plugin::Store>,
-    history: Option<crate::history::Store>,
-    videos: Option<crate::video::Store>,
-    emergencies: Option<Arc<crate::emergency::Store>>,
-    geofences: Option<Arc<crate::geofence::Store>>,
     udp_ingest_telemetry: Option<crate::udp_ingest::Telemetry>,
     federation_telemetry: Option<crate::federation::Telemetry>,
     csp: String,
@@ -574,14 +564,21 @@ pub struct BrowserMap {
 
 impl BrowserMap {
     pub fn open(
-        devices: Store,
+        stores: crate::store_registry::StoreRegistry,
         build: &Path,
         tiles: Option<&str>,
         basemap: Option<&Path>,
     ) -> io::Result<Self> {
-        if tiles.is_some() && basemap.is_some() {
+        if stores.devices().is_none() {
+            return Err(io::Error::other("browser map requires --device-store"));
+        }
+        if usize::from(tiles.is_some())
+            + usize::from(basemap.is_some())
+            + usize::from(stores.mbtiles().is_some())
+            > 1
+        {
             return Err(io::Error::other(
-                "choose either --map-tiles or --map-basemap",
+                "choose at most one of --map-tiles, --map-basemap, or --map-mbtiles",
             ));
         }
         let basemap = basemap.map(Basemap::open).transpose()?;
@@ -630,7 +627,7 @@ impl BrowserMap {
             return Err(io::Error::other("browser map build is missing JS or CSS"));
         }
         Ok(Self {
-            devices,
+            stores,
             assets,
             tracks: Mutex::default(),
             chat: Mutex::new(VecDeque::with_capacity(MAX_CHAT_MESSAGES)),
@@ -639,44 +636,20 @@ impl BrowserMap {
             sse_clients: Arc::new(AtomicUsize::new(0)),
             tiles: tiles.map(str::to_owned),
             basemap,
-            mbtiles: None,
-            points: None,
             monitor: Monitor::default(),
             sessions: crate::relay::SessionRegistry::default(),
             broadcaster: crate::relay::Broadcaster::default(),
             ca_pem: None,
-            missions: None,
-            packages: None,
-            profiles: None,
-            plugins: None,
-            history: None,
-            videos: None,
-            emergencies: None,
-            geofences: None,
             udp_ingest_telemetry: None,
             federation_telemetry: None,
             csp,
         })
     }
 
-    /// Serve authenticated offline `.mbtiles` tiles over `/map/tiles/{z}/{x}/{y}`.
-    pub fn with_mbtiles(
-        mut self,
-        mbtiles: Option<Arc<crate::mbtiles::MbTiles>>,
-    ) -> io::Result<Self> {
-        if mbtiles.is_some() && (self.tiles.is_some() || self.basemap.is_some()) {
-            return Err(io::Error::other(
-                "choose at most one of --map-tiles, --map-basemap, or --map-mbtiles",
-            ));
-        }
-        self.mbtiles = mbtiles;
-        Ok(self)
-    }
-
-    /// Let admitted browsers create and withdraw single-channel shared points.
-    pub fn with_points(mut self, points: Option<Arc<crate::shared_point::Points>>) -> Self {
-        self.points = points;
-        self
+    pub(super) fn devices(&self) -> &Store {
+        self.stores
+            .devices()
+            .expect("BrowserMap requires a configured device store")
     }
 
     /// Wire the server's live process monitor so the admin overview reflects real traffic.
@@ -701,56 +674,6 @@ impl BrowserMap {
     /// Provide the server CA PEM certificate for in-memory ATAK onboarding ZIP packages.
     pub fn with_ca_pem(mut self, ca_pem: Vec<u8>) -> Self {
         self.ca_pem = Some(ca_pem);
-        self
-    }
-
-    /// Wire optional mission storage for Stage 2 operator administration.
-    pub fn with_missions(mut self, missions: Option<crate::mission::Missions>) -> Self {
-        self.missions = missions;
-        self
-    }
-
-    /// Wire optional data package storage for Stage 2 operator inspection.
-    pub fn with_packages(mut self, packages: Option<crate::package::Store>) -> Self {
-        self.packages = packages;
-        self
-    }
-
-    /// Wire optional device profile storage for Stage 2 operator inspection.
-    pub fn with_profiles(mut self, profiles: Option<crate::profile::Store>) -> Self {
-        self.profiles = profiles;
-        self
-    }
-
-    /// Wire optional ATAK plugin catalog storage for Stage 2 operator inspection.
-    pub fn with_plugins(mut self, plugins: Option<crate::plugin::Store>) -> Self {
-        self.plugins = plugins;
-        self
-    }
-
-    /// Wire optional persisted CoT track history storage for `/map/api/history` and Admin Console.
-    pub fn with_history(mut self, history: Option<crate::history::Store>) -> Self {
-        self.history = history;
-        self
-    }
-
-    /// Wire optional video feed catalog storage for Admin Console management.
-    pub fn with_videos(mut self, videos: Option<crate::video::Store>) -> Self {
-        self.videos = videos;
-        self
-    }
-
-    /// Wire optional persistent active emergency alert storage for `/map/api/tracks`
-    /// and `/map/api/emergencies`.
-    pub fn with_emergencies(mut self, emergencies: Option<Arc<crate::emergency::Store>>) -> Self {
-        self.emergencies = emergencies;
-        self
-    }
-
-    /// Wire optional SQLite WAL geofence rules and breach history storage for
-    /// `/map/api/geofences*`, SSE push, and Admin Health.
-    pub fn with_geofences(mut self, geofences: Option<Arc<crate::geofence::Store>>) -> Self {
-        self.geofences = geofences;
         self
     }
 
@@ -809,7 +732,7 @@ impl BrowserMap {
     /// sessions and the loopback UDP ingest bridge).
     pub fn observe_identity(&self, sender: &str, event: &[u8]) -> io::Result<()> {
         if let Some(track) = Track::parse(event) {
-            let channels = self.devices.publication_channels(sender)?;
+            let channels = self.devices().publication_channels(sender)?;
             if channels.is_empty() {
                 return Ok(());
             }
@@ -845,7 +768,7 @@ impl BrowserMap {
             return Ok(());
         }
         if let Some(inbound) = parse_inbound_chat(event, sender) {
-            let channels = self.devices.publication_channels(sender)?;
+            let channels = self.devices().publication_channels(sender)?;
             if channels.is_empty() {
                 return Ok(());
             }
@@ -860,7 +783,7 @@ impl BrowserMap {
             self.notify_change();
             return Ok(());
         }
-        if self.emergencies.is_some() && crate::emergency::parse_cot(event).is_some() {
+        if self.stores.emergencies().is_some() && crate::emergency::parse_cot(event).is_some() {
             self.notify_change();
         }
         Ok(())
@@ -904,7 +827,7 @@ impl BrowserMap {
         if self.stop.load(Ordering::Acquire) {
             return HandlerOutput::Buffered(self.with_security_headers(Response::empty(503)));
         }
-        let recipient = match request.authorized_device(&self.devices) {
+        let recipient = match request.authorized_device(self.devices()) {
             Ok(id) => id,
             Err(err) => {
                 let status = if request.verified_client_leaf.is_none() {
@@ -938,8 +861,8 @@ impl BrowserMap {
             )));
         }
         let guard = SseClientGuard(Arc::clone(&self.sse_clients));
-        let directory_refresh_interval = match self.devices.directory_config() {
-            Some(config) => match crate::directory::has_lease(&self.devices, &recipient) {
+        let directory_refresh_interval = match self.devices().directory_config() {
+            Some(config) => match crate::directory::has_lease(self.devices(), &recipient) {
                 Ok(true) => match crate::directory::refresh_interval(config) {
                     Ok(interval) => interval,
                     Err(_) => {
@@ -1029,7 +952,7 @@ impl BrowserMap {
                     );
                     return;
                 }
-                if let Err(err) = map.devices.authorize(&recipient) {
+                if let Err(err) = map.devices().authorize(&recipient) {
                     let outcome = if err.kind() == io::ErrorKind::PermissionDenied {
                         "revoked"
                     } else {
@@ -1099,7 +1022,7 @@ impl BrowserMap {
                         break;
                     }
 
-                    if let Err(err) = map.devices.authorize(&recipient) {
+                    if let Err(err) = map.devices().authorize(&recipient) {
                         let outcome = if err.kind() == io::ErrorKind::PermissionDenied {
                             "revoked"
                         } else {
@@ -1118,7 +1041,7 @@ impl BrowserMap {
                         (directory_refresh_interval, next_dir_refresh)
                         && Instant::now() >= deadline
                     {
-                        if let Err(err) = map.devices.admit(&recipient) {
+                        if let Err(err) = map.devices().admit(&recipient) {
                             let outcome = if err.kind() == io::ErrorKind::PermissionDenied {
                                 "revoked"
                             } else {
@@ -1180,7 +1103,7 @@ impl BrowserMap {
                         let next_geofences = next_geo_val.map(|v| v.to_string());
 
                         if next_tracks != last_tracks {
-                            if let Err(err) = map.devices.authorize(&recipient) {
+                            if let Err(err) = map.devices().authorize(&recipient) {
                                 let outcome = if err.kind() == io::ErrorKind::PermissionDenied {
                                     "revoked"
                                 } else {
@@ -1209,7 +1132,7 @@ impl BrowserMap {
                         }
 
                         if next_chat != last_chat {
-                            if let Err(err) = map.devices.authorize(&recipient) {
+                            if let Err(err) = map.devices().authorize(&recipient) {
                                 let outcome = if err.kind() == io::ErrorKind::PermissionDenied {
                                     "revoked"
                                 } else {
@@ -1238,7 +1161,7 @@ impl BrowserMap {
                         }
 
                         if next_geofences != last_geofences {
-                            if let Err(err) = map.devices.authorize(&recipient) {
+                            if let Err(err) = map.devices().authorize(&recipient) {
                                 let outcome = if err.kind() == io::ErrorKind::PermissionDenied {
                                     "revoked"
                                 } else {
@@ -1270,7 +1193,7 @@ impl BrowserMap {
                     }
 
                     if last_write.elapsed() >= SSE_KEEPALIVE_INTERVAL {
-                        if let Err(err) = map.devices.authorize(&recipient) {
+                        if let Err(err) = map.devices().authorize(&recipient) {
                             let outcome = if err.kind() == io::ErrorKind::PermissionDenied {
                                 "revoked"
                             } else {
@@ -1310,7 +1233,7 @@ impl BrowserMap {
         let geofence_api =
             target == "/map/api/geofences" || target.starts_with("/map/api/geofences/");
         let point_write = request.method == "POST"
-            && self.points.is_some()
+            && self.stores.points().is_some()
             && ["/map/api/points", "/map/api/objects"].iter().any(|path| {
                 target == *path
                     || target
@@ -1333,7 +1256,7 @@ impl BrowserMap {
             return Response::empty(405);
         }
         let html = matches!(target, "/map" | "/map/");
-        let recipient = match request.authorized_device(&self.devices) {
+        let recipient = match request.authorized_device(self.devices()) {
             Ok(id) => id,
             Err(err) => {
                 let (status, message) = if request.verified_client_leaf.is_none() {
@@ -1411,13 +1334,13 @@ impl BrowserMap {
             };
         }
         if target == "/map/tiles/metadata.json" {
-            return match &self.mbtiles {
+            return match self.stores.mbtiles() {
                 Some(mbtiles) => admin::json_response(200, mbtiles.metadata_json()),
                 None => Response::empty(404),
             };
         }
         if target.starts_with("/map/tiles/") {
-            let Some(mbtiles) = &self.mbtiles else {
+            let Some(mbtiles) = self.stores.mbtiles() else {
                 return Response::empty(404);
             };
             let (z, x, y) = match crate::mbtiles::MbTiles::parse_tile_target(target) {
@@ -1479,7 +1402,7 @@ impl BrowserMap {
 
 impl BrowserMap {
     fn viewer_receive_channels(&self, recipient: &str) -> io::Result<Vec<String>> {
-        let viewer_grants = self.devices.viewer_grants(recipient)?;
+        let viewer_grants = self.devices().viewer_grants(recipient)?;
         let mut receive_channels: Vec<String> = viewer_grants
             .grants
             .into_iter()
@@ -1490,7 +1413,7 @@ impl BrowserMap {
     }
 
     fn build_tracks_snapshot(&self, recipient: &str) -> Result<Value, u16> {
-        let Ok(is_admin) = self.devices.is_admin(recipient) else {
+        let Ok(is_admin) = self.devices().is_admin(recipient) else {
             return Err(503);
         };
         let Ok(receive_channels) = self.viewer_receive_channels(recipient) else {
@@ -1508,7 +1431,7 @@ impl BrowserMap {
             .iter()
             .map(|((sender, _), _)| sender.as_str())
             .collect::<HashSet<_>>();
-        let Ok(current) = self.devices.map_publishers(recipient, &publishers) else {
+        let Ok(current) = self.devices().map_publishers(recipient, &publishers) else {
             return Err(503);
         };
         // Last reports keep the publication's original channels: they are
@@ -1537,7 +1460,7 @@ impl BrowserMap {
                 ))
             })
             .collect();
-        let emergencies = if let Some(store) = &self.emergencies {
+        let emergencies = if let Some(store) = self.stores.emergencies() {
             match store.list_active_for_channels(&receive_channels) {
                 Ok((_, active)) => active
                     .iter()
@@ -1555,7 +1478,7 @@ impl BrowserMap {
             .basemap
             .as_ref()
             .map(|b| b.client.clone())
-            .or_else(|| self.mbtiles.as_ref().map(|m| m.metadata_json()));
+            .or_else(|| self.stores.mbtiles().map(|m| m.metadata_json()));
         let mut body = json!({
             "tracks": tracks,
             "channels": receive_channels,
@@ -1564,11 +1487,11 @@ impl BrowserMap {
             "basemap": basemap,
             "sharing": null,
             "isAdmin": is_admin,
-            "historyConfigured": self.history.is_some(),
-            "videoConfigured": self.videos.is_some(),
-            "geofenceConfigured": self.geofences.is_some(),
+            "historyConfigured": self.stores.history().is_some(),
+            "videoConfigured": self.stores.videos().is_some(),
+            "geofenceConfigured": self.stores.geofences().is_some(),
         });
-        if let Some(points) = &self.points {
+        if let Some(points) = self.stores.points() {
             match points.view(recipient) {
                 Ok(view) => body["sharing"] = view,
                 Err(_) => return Err(503),
@@ -1578,7 +1501,7 @@ impl BrowserMap {
     }
 
     fn build_chat_snapshot(&self, recipient: &str) -> Result<Value, u16> {
-        let Ok(viewer_grants) = self.devices.viewer_grants(recipient) else {
+        let Ok(viewer_grants) = self.devices().viewer_grants(recipient) else {
             return Err(503);
         };
         let receive_set: BTreeSet<String> = viewer_grants
@@ -1673,7 +1596,7 @@ impl BrowserMap {
             );
         }
         let callsign = match fields.get("callsign") {
-            None | Some(Value::Null) => match self.devices.local_user_name(sender) {
+            None | Some(Value::Null) => match self.devices().local_user_name(sender) {
                 Ok(Some(name)) => name,
                 Ok(None) => format!("TOC-{}", &sender[..sender.len().min(8)]),
                 Err(_) => {
@@ -1705,7 +1628,7 @@ impl BrowserMap {
             }
         };
 
-        let send_allowed = match self.devices.channel_grant(sender, channel) {
+        let send_allowed = match self.devices().channel_grant(sender, channel) {
             Ok((send, _)) => send,
             Err(_) => {
                 crate::audit::record("browser_chat", "unavailable", Some(sender), None);
@@ -1734,7 +1657,7 @@ impl BrowserMap {
             source: "browser",
         });
         self.broadcaster
-            .publish_channel(&self.devices, channel, Arc::new(cot_xml));
+            .publish_channel(self.devices(), channel, Arc::new(cot_xml));
         self.notify_change();
         crate::audit::record("browser_chat", "sent", Some(sender), None);
 
@@ -1754,7 +1677,7 @@ impl BrowserMap {
 
     /// Authenticated, channel-scoped active video feed listing (`GET /map/api/videos`).
     fn handle_videos(&self, recipient: &str) -> Response {
-        let Some(store) = &self.videos else {
+        let Some(store) = self.stores.videos() else {
             return admin::json_response(
                 200,
                 json!({
@@ -1788,7 +1711,7 @@ impl BrowserMap {
     }
 
     fn all_defined_channels(&self) -> io::Result<Vec<String>> {
-        let db = self.devices.connect(false)?;
+        let db = self.devices().connect(false)?;
         let mut stmt = db
             .prepare("SELECT name FROM channels ORDER BY name ASC")
             .map_err(io::Error::other)?;
@@ -1803,10 +1726,10 @@ impl BrowserMap {
     }
 
     fn geofence_channel_context(&self, actor: &str) -> Result<GeofenceChannelContext, u16> {
-        let Ok(is_admin) = self.devices.is_admin(actor) else {
+        let Ok(is_admin) = self.devices().is_admin(actor) else {
             return Err(503);
         };
-        let Ok(viewer_grants) = self.devices.viewer_grants(actor) else {
+        let Ok(viewer_grants) = self.devices().viewer_grants(actor) else {
             return Err(503);
         };
         let mut receive_channels: Vec<String> = viewer_grants
@@ -1833,19 +1756,19 @@ impl BrowserMap {
     }
 
     fn can_manage_geofence_channel(&self, actor: &str, channel: &str) -> Result<bool, u16> {
-        match self.devices.is_admin(actor) {
+        match self.devices().is_admin(actor) {
             Ok(true) => return Ok(true),
             Ok(false) => {}
             Err(_) => return Err(503),
         }
-        match self.devices.channel_grant(actor, channel) {
+        match self.devices().channel_grant(actor, channel) {
             Ok((send, _)) => Ok(send),
             Err(_) => Err(503),
         }
     }
 
     fn build_geofences_sse_snapshot(&self, recipient: &str) -> Result<Option<Value>, u16> {
-        let Some(store) = &self.geofences else {
+        let Some(store) = self.stores.geofences() else {
             return Ok(None);
         };
         let GeofenceChannelContext {
@@ -1940,7 +1863,7 @@ impl BrowserMap {
     }
 
     fn handle_get_geofences(&self, actor: &str) -> Response {
-        let Some(store) = &self.geofences else {
+        let Some(store) = self.stores.geofences() else {
             return admin::json_response(
                 200,
                 json!({
@@ -1989,7 +1912,7 @@ impl BrowserMap {
             crate::audit::record("geofence_rule", "csrf_rejected", Some(actor), Some(actor));
             return admin::error_response(403, "Cross-origin request refused.");
         }
-        let Some(store) = &self.geofences else {
+        let Some(store) = self.stores.geofences() else {
             return admin::json_response(
                 404,
                 json!({
@@ -2054,7 +1977,7 @@ impl BrowserMap {
             crate::audit::record("geofence_rule", "csrf_rejected", Some(actor), Some(actor));
             return admin::error_response(403, "Cross-origin request refused.");
         }
-        let Some(store) = &self.geofences else {
+        let Some(store) = self.stores.geofences() else {
             return admin::json_response(
                 404,
                 json!({
@@ -2133,7 +2056,7 @@ impl BrowserMap {
             crate::audit::record("geofence_rule", "csrf_rejected", Some(actor), Some(actor));
             return admin::error_response(403, "Cross-origin request refused.");
         }
-        let Some(store) = &self.geofences else {
+        let Some(store) = self.stores.geofences() else {
             return admin::json_response(
                 404,
                 json!({
@@ -2231,7 +2154,7 @@ impl BrowserMap {
             crate::audit::record("geofence_rule", "csrf_rejected", Some(actor), Some(actor));
             return admin::error_response(403, "Cross-origin request refused.");
         }
-        let Some(store) = &self.geofences else {
+        let Some(store) = self.stores.geofences() else {
             return admin::json_response(
                 404,
                 json!({
@@ -2293,7 +2216,7 @@ impl BrowserMap {
     }
 
     fn handle_get_geofence_breaches(&self, actor: &str) -> Response {
-        let Some(store) = &self.geofences else {
+        let Some(store) = self.stores.geofences() else {
             return admin::json_response(
                 200,
                 json!({
@@ -2342,7 +2265,7 @@ impl BrowserMap {
             crate::audit::record("geofence_ack", "csrf_rejected", Some(actor), Some(actor));
             return admin::error_response(403, "Cross-origin request refused.");
         }
-        let Some(store) = &self.geofences else {
+        let Some(store) = self.stores.geofences() else {
             return admin::json_response(
                 404,
                 json!({
@@ -2404,7 +2327,7 @@ impl BrowserMap {
 
     /// Authenticated, channel-scoped active emergencies listing (`GET /map/api/emergencies`).
     fn handle_emergencies(&self, recipient: &str) -> Response {
-        let Some(store) = &self.emergencies else {
+        let Some(store) = self.stores.emergencies() else {
             return admin::json_response(
                 404,
                 json!({
@@ -2440,7 +2363,7 @@ impl BrowserMap {
 
     /// Authenticated, channel-scoped historical track export (`GET /map/api/history`).
     fn handle_history(&self, request: &Request, recipient: &str) -> Response {
-        let Some(history) = &self.history else {
+        let Some(history) = self.stores.history() else {
             return admin::json_response(
                 404,
                 json!({
@@ -2516,7 +2439,7 @@ impl BrowserMap {
             },
         };
 
-        let Ok(viewer_grants) = self.devices.viewer_grants(recipient) else {
+        let Ok(viewer_grants) = self.devices().viewer_grants(recipient) else {
             return admin::error_response(
                 503,
                 "Rusty TAK authorization is temporarily unavailable.",
@@ -2626,8 +2549,8 @@ impl BrowserMap {
             return json_response(403, json!({ "error": "Cross-origin request refused." }));
         }
         let points = self
-            .points
-            .as_ref()
+            .stores
+            .points()
             .expect("shared map routes need a store");
         let path = if object {
             "/map/api/objects"

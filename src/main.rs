@@ -455,6 +455,17 @@ fn run() -> Result<(), String> {
         .as_ref()
         .map(rusty_tak::federation::Federation::telemetry);
     let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let mut stores = rusty_tak::store_registry::StoreRegistry::default()
+        .with_devices(policy.clone())
+        .with_points(points)
+        .with_missions(missions)
+        .with_packages(packages.as_ref().map(|(store, _, _)| store.clone()))
+        .with_profiles(profiles)
+        .with_plugins(plugins)
+        .with_history(history)
+        .with_videos(videos)
+        .with_emergencies(emergencies)
+        .with_geofences(geofences);
     let browser_map = match (options.get("--map-bind"), options.get("--map-assets")) {
         (None, None)
             if !options.contains_key("--map-tiles")
@@ -478,9 +489,9 @@ fn run() -> Result<(), String> {
                     "choose at most one of --map-tiles, --map-basemap, or --map-mbtiles".into(),
                 );
             }
-            let devices = policy
-                .clone()
-                .ok_or("browser map requires --device-store")?;
+            if policy.is_none() {
+                return Err("browser map requires --device-store".into());
+            }
             let mbtiles = options
                 .get("--map-mbtiles")
                 .map(|path| {
@@ -488,27 +499,18 @@ fn run() -> Result<(), String> {
                 })
                 .transpose()
                 .map_err(|e| e.to_string())?;
+            stores = stores.with_mbtiles(mbtiles);
             let map = rusty_tak::browser_map::BrowserMap::open(
-                devices,
+                stores.clone(),
                 Path::new(assets),
                 options.get("--map-tiles").map(String::as_str),
                 options.get("--map-basemap").map(Path::new),
             )
-            .and_then(|map| map.with_mbtiles(mbtiles))
             .map_err(|e| e.to_string())?
-            .with_points(points.clone())
             .with_monitor(monitor.clone())
             .with_sessions(sessions.clone())
             .with_broadcaster(broadcaster.clone())
             .with_ca_pem(ca_pem_bytes)
-            .with_missions(missions.clone())
-            .with_packages(packages.as_ref().map(|(store, _, _)| store.clone()))
-            .with_profiles(profiles.clone())
-            .with_plugins(plugins.clone())
-            .with_history(history.clone())
-            .with_videos(videos.clone())
-            .with_emergencies(emergencies.clone())
-            .with_geofences(geofences.clone())
             .with_udp_ingest_telemetry(udp_ingest_telemetry.clone())
             .with_federation_telemetry(federation_telemetry.clone())
             .with_stop(stop.clone());
@@ -608,7 +610,7 @@ fn run() -> Result<(), String> {
         configuration.extend(origin.as_bytes());
         configuration.extend(options["--package-store"].as_bytes());
     }
-    if missions.is_some() {
+    if stores.missions().is_some() {
         configuration.extend(b"missions:enabled");
     }
     configuration.extend(if policy.is_some() {
@@ -701,19 +703,10 @@ fn run() -> Result<(), String> {
         sse_clients: browser_map.as_ref().map(|(_, _, map)| map.sse_clients()),
         udp_ingest: udp_ingest_telemetry,
         federation: federation_telemetry,
-        devices: policy.clone(),
-        points: points.clone(),
-        history: history.clone(),
-        videos: videos.clone(),
-        emergencies: emergencies.clone(),
-        geofences: geofences.clone(),
-        missions: missions.clone(),
-        packages: packages.as_ref().map(|(store, _, _)| store.clone()),
-        profiles: profiles.clone(),
-        plugins: plugins.clone(),
+        stores: stores.clone(),
     };
-    let mission_events = missions.clone();
     if let Some((listener, config, enrollment)) = https {
+        let https_stores = stores.clone();
         let devices = policy.clone().expect("HTTPS requires device policy");
         println!(
             "HTTPS listening on {}",
@@ -723,7 +716,7 @@ fn run() -> Result<(), String> {
             if rusty_tak::https::serve(listener, config, move |request| {
                 let path = request.target.split('?').next().unwrap_or(&request.target);
                 if path == "/Marti/vcm" || path.starts_with("/Marti/vcm/") {
-                    return match &videos {
+                    return match https_stores.videos() {
                         Some(store) => store.route(&devices, &request),
                         None => rusty_tak::https::Response::empty(404),
                     };
@@ -732,7 +725,7 @@ fn run() -> Result<(), String> {
                     || path.starts_with("/Marti/api/missions/")
                     || path.starts_with("/Marti/api/cot/xml/")
                 {
-                    return match &missions {
+                    return match https_stores.missions() {
                         Some(missions) => missions.handle(request),
                         None => rusty_tak::https::Response::empty(404),
                     };
@@ -741,7 +734,7 @@ fn run() -> Result<(), String> {
                     path,
                     "/Marti/api/device/profile/connection" | "/api/connection"
                 ) {
-                    return match &profiles {
+                    return match https_stores.profiles() {
                         Some(profiles) => {
                             let response = profiles.handle(
                                 &devices,
@@ -764,7 +757,7 @@ fn run() -> Result<(), String> {
                     };
                 }
                 if path == "/api/packages" || path.starts_with("/api/packages/") {
-                    return match &plugins {
+                    return match https_stores.plugins() {
                         Some(store) => store.route(&devices, &request),
                         None => rusty_tak::https::Response::empty(404),
                     };
@@ -844,144 +837,31 @@ fn run() -> Result<(), String> {
         }
         None => None,
     };
-    let udp_mission_events = mission_events.clone();
-    let udp_map_events = map_events.clone();
-    let peer_map_events = map_events.clone();
-    let history_events = history.clone().zip(policy.clone());
-    let udp_history_events = history.zip(policy.clone());
-    let geofence_events = geofences.clone().zip(policy.clone());
-    let udp_geofence_events = geofences.clone().zip(policy.clone());
-    let peer_geofence_events = geofences.zip(policy.clone());
     let federation_scope = federation.as_ref().map(|_| {
         (
             options["--federation-peer"].clone(),
             options["--federation-channel"].clone(),
         )
     });
-    let udp_federation_scope = federation_scope.clone();
-    let peer_federation_scope = federation_scope.clone();
-    let cot_broadcaster = broadcaster.clone();
-    let udp_cot_broadcaster = broadcaster.clone();
-    let peer_cot_broadcaster = broadcaster.clone();
+    let event_sink = rusty_tak::event_sink::EventSink::new(stores.clone())
+        .with_map(map_events)
+        .with_broadcaster(Some(broadcaster.clone()))
+        .with_federation_scope(federation_scope)
+        .with_accepted_logging(true);
 
-    fn evaluate_geofences(
-        geofences: &rusty_tak::geofence::Store,
-        devices: &rusty_tak::device::Store,
-        broadcaster: &rusty_tak::relay::Broadcaster,
-        map: Option<&std::sync::Arc<rusty_tak::browser_map::BrowserMap>>,
-        federation_scope: Option<&(String, String)>,
-        sender_id: &str,
-        event: &[u8],
-    ) {
-        let channel_scope = federation_scope
-            .filter(|(peer_id, _)| peer_id == sender_id)
-            .map(|(_, ch)| ch.as_str());
-        match geofences.evaluate_identity(devices, sender_id, channel_scope, event, None) {
-            Ok(breaches) if !breaches.is_empty() => {
-                for triggered in &breaches {
-                    if triggered.broadcast_cot {
-                        let cot = rusty_tak::geofence::build_alert_cot(&triggered.breach);
-                        broadcaster.publish_channel(
-                            devices,
-                            &triggered.breach.channel,
-                            std::sync::Arc::new(cot),
-                        );
-                    }
-                }
-                if let Some(map) = map {
-                    map.notify_change();
-                }
-            }
-            Ok(_) => {}
-            Err(_) => eprintln!("Geofence evaluation failed"),
-        }
-    }
-
-    let serve_result = rusty_tak::server::serve_with_peer_events(
-        listener,
-        config,
-        policy,
-        rusty_tak::server::Limits {
-            tak_v1,
-            ..Default::default()
-        },
-        stop,
-        monitor,
-        federation,
-        points,
-        udp_ingest,
-        emergencies,
-        Some(sessions),
-        Some(broadcaster),
-        move |leaf, event| {
-            if let Some(missions) = &mission_events
-                && missions.observe(leaf, event).is_err()
-            {
-                eprintln!("Mission event snapshot failed");
-            }
-            if let Some(map) = &map_events {
-                let _ = map.observe(leaf, event);
-            }
-            if let Some((history, devices)) = &history_events
-                && history.observe(devices, leaf, event).is_err()
-            {
-                eprintln!("Track history recording failed");
-            }
-            if let Some((geofences, devices)) = &geofence_events {
-                let sender_id = rusty_tak::device::identity(leaf);
-                evaluate_geofences(
-                    geofences,
-                    devices,
-                    &cot_broadcaster,
-                    map_events.as_ref(),
-                    federation_scope.as_ref(),
-                    &sender_id,
-                    event,
-                );
-            }
-            println!("Accepted CoT event ({} bytes)", event.len());
-        },
-        move |identity, event| {
-            if let Some(missions) = &udp_mission_events
-                && missions.observe_identity(identity, event).is_err()
-            {
-                eprintln!("Mission event snapshot failed");
-            }
-            if let Some(map) = &udp_map_events {
-                let _ = map.observe_identity(identity, event);
-            }
-            if let Some((history, devices)) = &udp_history_events
-                && history.observe_identity(devices, identity, event).is_err()
-            {
-                eprintln!("Track history recording failed");
-            }
-            if let Some((geofences, devices)) = &udp_geofence_events {
-                evaluate_geofences(
-                    geofences,
-                    devices,
-                    &udp_cot_broadcaster,
-                    udp_map_events.as_ref(),
-                    udp_federation_scope.as_ref(),
-                    identity,
-                    event,
-                );
-            }
-            println!("Accepted CoT event ({} bytes)", event.len());
-        },
-        move |leaf, event| {
-            if let Some((geofences, devices)) = &peer_geofence_events {
-                let sender_id = rusty_tak::device::identity(leaf);
-                evaluate_geofences(
-                    geofences,
-                    devices,
-                    &peer_cot_broadcaster,
-                    peer_map_events.as_ref(),
-                    peer_federation_scope.as_ref(),
-                    &sender_id,
-                    event,
-                );
-            }
-        },
+    let serve_result = rusty_tak::server::serve(
+        rusty_tak::server::ServeConfig::new(listener, config, stop)
+            .with_stores(&stores)
+            .with_limits(rusty_tak::server::Limits {
+                tak_v1,
+                ..Default::default()
+            })
+            .with_monitor(monitor)
+            .with_federation(federation)
+            .with_udp_ingest(udp_ingest)
+            .with_sessions(Some(sessions))
+            .with_broadcaster(Some(broadcaster))
+            .with_event_sink(event_sink),
     )
     .map_err(|e| e.to_string());
     if let Some(map) = &map_shutdown {

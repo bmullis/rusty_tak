@@ -13,10 +13,7 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
-    ffi::OsString,
-    fs,
     io::{self, Cursor, Write},
-    path::Path,
 };
 use time::OffsetDateTime;
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
@@ -416,33 +413,6 @@ pub(super) fn video_feed_json(feed: crate::video::Feed) -> Value {
     })
 }
 
-/// Sum on-disk sizes of a SQLite database file and any adjacent `-wal` / `-shm` files
-/// without ever returning host filesystem paths.
-fn sqlite_disk_bytes(path: &Path) -> Option<u64> {
-    let main_len = fs::metadata(path).ok()?.len();
-    let mut total = main_len;
-    for suffix in ["-wal", "-shm"] {
-        let mut sidecar = OsString::from(path.as_os_str());
-        sidecar.push(suffix);
-        if let Ok(meta) = fs::metadata(Path::new(&sidecar)) {
-            total = total.saturating_add(meta.len());
-        }
-    }
-    Some(total)
-}
-
-fn unconfigured_store_health() -> Value {
-    json!({
-        "configured": false,
-        "sizeBytes": Value::Null,
-        "itemCount": Value::Null,
-        "activeCount": Value::Null,
-        "retentionHours": Value::Null,
-        "maxAgeSecs": Value::Null,
-        "sharedStore": Value::Null,
-    })
-}
-
 pub(super) fn same_origin_json(request: &Request) -> bool {
     let same_origin = request
         .header("host")
@@ -457,7 +427,7 @@ pub(super) fn same_origin_json(request: &Request) -> bool {
 
 impl BrowserMap {
     pub(super) fn handle_admin(&self, request: &Request, target: &str, actor: &str) -> Response {
-        match self.devices.is_admin(actor) {
+        match self.devices().is_admin(actor) {
             Ok(true) => {}
             Ok(false) => {
                 crate::audit::record("operator_access", "forbidden", Some(actor), Some(actor));
@@ -703,7 +673,7 @@ impl BrowserMap {
     }
 
     fn admin_status(&self, actor: &str) -> Response {
-        let Ok(mut db) = self.devices.connect(false) else {
+        let Ok(mut db) = self.devices().connect(false) else {
             return error_response(503, "Device store is temporarily unavailable.");
         };
         let status_summary = (|| -> rusqlite::Result<(Value, Value)> {
@@ -818,77 +788,14 @@ impl BrowserMap {
         let Ok((mut counts, expiry_radar)) = status_summary else {
             return error_response(503, "Device store is temporarily unavailable.");
         };
-        let optional_count = |result: Option<io::Result<i64>>| -> Result<Value, Response> {
-            match result {
-                None => Ok(json!({ "configured": false, "total": 0 })),
-                Some(Ok(total)) => Ok(json!({ "configured": true, "total": total })),
-                Some(Err(_)) => Err(error_response(
-                    503,
-                    "Optional store is temporarily unavailable.",
-                )),
+        match self.stores.status_counts() {
+            Ok(optional_counts) => optional_counts.insert_into(&mut counts),
+            Err(err) => {
+                if let Some(event) = err.audit_event {
+                    crate::audit::record(event, "unavailable", None, Some(actor));
+                }
+                return error_response(503, err.message);
             }
-        };
-        let missions_count = match optional_count(self.missions.as_ref().map(|m| m.count())) {
-            Ok(v) => v,
-            Err(resp) => return resp,
-        };
-        let packages_count = match optional_count(self.packages.as_ref().map(|p| p.count())) {
-            Ok(v) => v,
-            Err(resp) => return resp,
-        };
-        let profiles_count = match optional_count(self.profiles.as_ref().map(|p| p.count())) {
-            Ok(v) => v,
-            Err(resp) => return resp,
-        };
-        let plugins_count = match optional_count(self.plugins.as_ref().map(|p| p.count())) {
-            Ok(v) => v,
-            Err(resp) => return resp,
-        };
-        let history_count = match &self.history {
-            None => json!({
-                "configured": false,
-                "total": 0,
-                "tracks": 0,
-                "retentionHours": Value::Null,
-            }),
-            Some(store) => match store.status() {
-                Ok(summary) => json!({
-                    "configured": true,
-                    "total": summary.record_count,
-                    "tracks": summary.track_count,
-                    "retentionHours": summary.retention_hours,
-                }),
-                Err(_) => {
-                    crate::audit::record("history_store", "unavailable", None, Some(actor));
-                    return error_response(503, "Track history store is temporarily unavailable.");
-                }
-            },
-        };
-        let videos_count = match &self.videos {
-            None => json!({
-                "configured": false,
-                "total": 0,
-                "active": 0,
-            }),
-            Some(store) => match store.status() {
-                Ok(summary) => json!({
-                    "configured": true,
-                    "total": summary.total,
-                    "active": summary.active,
-                }),
-                Err(_) => {
-                    crate::audit::record("video_store", "unavailable", None, Some(actor));
-                    return error_response(503, "Video feed store is temporarily unavailable.");
-                }
-            },
-        };
-        if let Some(obj) = counts.as_object_mut() {
-            obj.insert("missions".into(), missions_count);
-            obj.insert("packages".into(), packages_count);
-            obj.insert("profiles".into(), profiles_count);
-            obj.insert("plugins".into(), plugins_count);
-            obj.insert("videos".into(), videos_count);
-            obj.insert("history".into(), history_count);
         }
         let snap = self.monitor.snapshot();
         crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
@@ -917,179 +824,14 @@ impl BrowserMap {
     }
 
     fn admin_health(&self, actor: &str) -> Response {
-        let Ok(db) = self.devices.connect(false) else {
-            return error_response(503, "Device store is temporarily unavailable.");
-        };
-        let device_counts = (|| -> rusqlite::Result<(i64, i64)> {
-            let total: i64 = db.query_row("SELECT COUNT(*) FROM devices", [], |r| r.get(0))?;
-            let enabled: i64 =
-                db.query_row("SELECT COUNT(*) FROM devices WHERE enabled = 1", [], |r| {
-                    r.get(0)
-                })?;
-            Ok((total, enabled))
-        })();
-        let Ok((total_devices, enabled_devices)) = device_counts else {
-            return error_response(503, "Device store is temporarily unavailable.");
-        };
-        let devices_health = json!({
-            "configured": true,
-            "sizeBytes": sqlite_disk_bytes(self.devices.path()),
-            "itemCount": total_devices,
-            "activeCount": enabled_devices,
-            "retentionHours": Value::Null,
-            "maxAgeSecs": Value::Null,
-            "sharedStore": Value::Null,
-        });
-
-        let history_health = match &self.history {
-            None => unconfigured_store_health(),
-            Some(store) => match store.status() {
-                Ok(summary) => json!({
-                    "configured": true,
-                    "sizeBytes": sqlite_disk_bytes(store.path()),
-                    "itemCount": summary.record_count,
-                    "activeCount": summary.track_count,
-                    "retentionHours": summary.retention_hours,
-                    "maxAgeSecs": Value::Null,
-                    "sharedStore": Value::Null,
-                }),
-                Err(_) => {
-                    crate::audit::record("history_store", "unavailable", None, Some(actor));
-                    return error_response(503, "Track history store is temporarily unavailable.");
+        let stores_health = match self.stores.health_summary() {
+            Ok(summary) => summary.json(),
+            Err(err) => {
+                if let Some(event) = err.audit_event {
+                    crate::audit::record(event, "unavailable", None, Some(actor));
                 }
-            },
-        };
-
-        let videos_health = match &self.videos {
-            None => unconfigured_store_health(),
-            Some(store) => match store.status() {
-                Ok(summary) => json!({
-                    "configured": true,
-                    "sizeBytes": sqlite_disk_bytes(store.path()),
-                    "itemCount": summary.total,
-                    "activeCount": summary.active,
-                    "retentionHours": Value::Null,
-                    "maxAgeSecs": Value::Null,
-                    "sharedStore": Value::Null,
-                }),
-                Err(_) => {
-                    crate::audit::record("video_store", "unavailable", None, Some(actor));
-                    return error_response(503, "Video feed store is temporarily unavailable.");
-                }
-            },
-        };
-
-        let emergencies_health = match &self.emergencies {
-            None => unconfigured_store_health(),
-            Some(store) => match store.status() {
-                Ok((active_count, max_age_secs)) => json!({
-                    "configured": true,
-                    "sizeBytes": sqlite_disk_bytes(store.path()),
-                    "itemCount": active_count,
-                    "activeCount": active_count,
-                    "retentionHours": Value::Null,
-                    "maxAgeSecs": max_age_secs,
-                    "sharedStore": Value::Null,
-                }),
-                Err(_) => {
-                    crate::audit::record("emergency_store", "unavailable", None, Some(actor));
-                    return error_response(
-                        503,
-                        "Emergency alert store is temporarily unavailable.",
-                    );
-                }
-            },
-        };
-
-        let geofences_health = match &self.geofences {
-            None => unconfigured_store_health(),
-            Some(store) => match store.status() {
-                Ok(summary) => json!({
-                    "configured": true,
-                    "sizeBytes": sqlite_disk_bytes(store.path()),
-                    "itemCount": summary.rule_count,
-                    "activeCount": summary.breach_count,
-                    "retentionHours": Value::Null,
-                    "maxAgeSecs": Value::Null,
-                    "sharedStore": Value::Null,
-                }),
-                Err(_) => {
-                    crate::audit::record("geofence_store", "unavailable", None, Some(actor));
-                    return error_response(503, "Geofence store is temporarily unavailable.");
-                }
-            },
-        };
-
-        let missions_health = match &self.missions {
-            None => unconfigured_store_health(),
-            Some(store) => match store.count() {
-                Ok(total) => json!({
-                    "configured": true,
-                    "sizeBytes": Value::Null,
-                    "itemCount": total,
-                    "activeCount": Value::Null,
-                    "retentionHours": Value::Null,
-                    "maxAgeSecs": Value::Null,
-                    "sharedStore": "devices",
-                }),
-                Err(_) => {
-                    return error_response(503, "Mission store is temporarily unavailable.");
-                }
-            },
-        };
-
-        let packages_health = match &self.packages {
-            None => unconfigured_store_health(),
-            Some(store) => match store.count() {
-                Ok(total) => json!({
-                    "configured": true,
-                    "sizeBytes": sqlite_disk_bytes(store.path()),
-                    "itemCount": total,
-                    "activeCount": Value::Null,
-                    "retentionHours": Value::Null,
-                    "maxAgeSecs": Value::Null,
-                    "sharedStore": Value::Null,
-                }),
-                Err(_) => {
-                    return error_response(503, "Data package store is temporarily unavailable.");
-                }
-            },
-        };
-
-        let profiles_health = match &self.profiles {
-            None => unconfigured_store_health(),
-            Some(store) => match store.count() {
-                Ok(total) => json!({
-                    "configured": true,
-                    "sizeBytes": sqlite_disk_bytes(store.path()),
-                    "itemCount": total,
-                    "activeCount": Value::Null,
-                    "retentionHours": Value::Null,
-                    "maxAgeSecs": Value::Null,
-                    "sharedStore": Value::Null,
-                }),
-                Err(_) => {
-                    return error_response(503, "Device profile store is temporarily unavailable.");
-                }
-            },
-        };
-
-        let plugins_health = match &self.plugins {
-            None => unconfigured_store_health(),
-            Some(store) => match store.count() {
-                Ok(total) => json!({
-                    "configured": true,
-                    "sizeBytes": sqlite_disk_bytes(store.path()),
-                    "itemCount": total,
-                    "activeCount": Value::Null,
-                    "retentionHours": Value::Null,
-                    "maxAgeSecs": Value::Null,
-                    "sharedStore": Value::Null,
-                }),
-                Err(_) => {
-                    return error_response(503, "Plugin store is temporarily unavailable.");
-                }
-            },
+                return error_response(503, err.message);
+            }
         };
 
         let fed_snap = self
@@ -1140,23 +882,13 @@ impl BrowserMap {
                 "ready": snap.ready,
                 "federation": federation_health,
                 "udpIngest": udp_health,
-                "stores": {
-                    "devices": devices_health,
-                    "history": history_health,
-                    "videos": videos_health,
-                    "emergencies": emergencies_health,
-                    "geofences": geofences_health,
-                    "missions": missions_health,
-                    "packages": packages_health,
-                    "profiles": profiles_health,
-                    "plugins": plugins_health,
-                },
+                "stores": stores_health,
             }),
         )
     }
 
     fn admin_list_sessions(&self, actor: &str) -> Response {
-        let Ok(db) = self.devices.connect(false) else {
+        let Ok(db) = self.devices().connect(false) else {
             return error_response(503, "Device store is temporarily unavailable.");
         };
         struct SessionDeviceMeta {
@@ -1264,7 +996,7 @@ impl BrowserMap {
     }
 
     fn admin_list_devices(&self, actor: &str) -> Response {
-        let Ok(db) = self.devices.connect(false) else {
+        let Ok(db) = self.devices().connect(false) else {
             return error_response(503, "Device store is temporarily unavailable.");
         };
         let result = (|| -> rusqlite::Result<Vec<Value>> {
@@ -1395,7 +1127,7 @@ impl BrowserMap {
         let Some(certificate) = fields.get("certificate").and_then(Value::as_str) else {
             return error_response(400, "Provide a PEM certificate.");
         };
-        match self.devices.register_local_user(name, certificate) {
+        match self.devices().register_local_user(name, certificate) {
             Ok(id) => {
                 let now = OffsetDateTime::now_utc().unix_timestamp();
                 let expires_at = rustls_pemfile::certs(&mut Cursor::new(certificate))
@@ -1439,7 +1171,7 @@ impl BrowserMap {
         let Some(enabled) = fields.get("enabled").and_then(Value::as_bool) else {
             return error_response(400, "Provide boolean enabled.");
         };
-        match self.devices.set_enabled_guarded(id, enabled, Some(actor)) {
+        match self.devices().set_enabled_guarded(id, enabled, Some(actor)) {
             Ok(()) => {
                 self.notify_change();
                 crate::audit::record(
@@ -1490,7 +1222,7 @@ impl BrowserMap {
             return error_response(400, "access must be send, receive, both, or none.");
         }
         let channel_hash = device::identity(channel_name.as_bytes());
-        match channel::bulk_set(&self.devices, channel_name, &device_ids, access) {
+        match channel::bulk_set(self.devices(), channel_name, &device_ids, access) {
             Ok((outcome, updated)) => {
                 self.notify_change();
                 crate::audit::record(
@@ -1539,7 +1271,7 @@ impl BrowserMap {
             return error_response(400, "Provide boolean enabled.");
         };
         match self
-            .devices
+            .devices()
             .bulk_set_enabled_guarded(&device_ids, enabled, Some(actor))
         {
             Ok(updated) => {
@@ -1577,7 +1309,7 @@ impl BrowserMap {
     }
 
     fn admin_list_channels(&self, actor: &str) -> Response {
-        let Ok(db) = self.devices.connect(false) else {
+        let Ok(db) = self.devices().connect(false) else {
             return error_response(503, "Device store is temporarily unavailable.");
         };
         let result = (|| -> rusqlite::Result<Vec<Value>> {
@@ -1667,7 +1399,7 @@ impl BrowserMap {
         let Some(name) = fields.get("name").and_then(Value::as_str).map(str::trim) else {
             return error_response(400, "Provide a channel name.");
         };
-        match channel::create(&self.devices, name) {
+        match channel::create(self.devices(), name) {
             Ok(true) => {
                 crate::audit::record(
                     "operator_channel_create",
@@ -1720,7 +1452,7 @@ impl BrowserMap {
                 "Provide a channel mode (send, receive, both, or none).",
             );
         };
-        match channel::set(&self.devices, name, id, mode) {
+        match channel::set(self.devices(), name, id, mode) {
             Ok(outcome) => {
                 self.notify_change();
                 crate::audit::record("operator_channel_grant", outcome, Some(id), Some(actor));
@@ -1739,7 +1471,7 @@ impl BrowserMap {
     }
 
     fn admin_list_enrollments(&self, actor: &str) -> Response {
-        let Ok(db) = self.devices.connect(false) else {
+        let Ok(db) = self.devices().connect(false) else {
             return error_response(503, "Device store is temporarily unavailable.");
         };
         let result = (|| -> rusqlite::Result<Vec<Value>> {
@@ -1870,7 +1602,7 @@ impl BrowserMap {
         let Ok(secret) = enrollment::generate_secret() else {
             return error_response(500, "Could not generate enrollment secret.");
         };
-        match enrollment::create_local_grant(&self.devices, name, uid, &secret, expires) {
+        match enrollment::create_local_grant(self.devices(), name, uid, &secret, expires) {
             Ok(()) => {
                 crate::audit::record(
                     "operator_enrollment_grant",
@@ -1909,7 +1641,7 @@ impl BrowserMap {
     }
 
     fn admin_list_enrollment_templates(&self, actor: &str) -> Response {
-        match enrollment::list_templates(&self.devices) {
+        match enrollment::list_templates(self.devices()) {
             Ok(templates) => {
                 let items: Vec<Value> = templates
                     .into_iter()
@@ -1951,7 +1683,7 @@ impl BrowserMap {
             Ok(specs) => specs,
             Err(resp) => return resp,
         };
-        match enrollment::create_template(&self.devices, name, &channels) {
+        match enrollment::create_template(self.devices(), name, &channels) {
             Ok(tpl) => {
                 crate::audit::record(
                     "operator_enrollment_template",
@@ -2009,7 +1741,7 @@ impl BrowserMap {
             return resp;
         }
         let hash = device::identity(name.as_bytes());
-        match enrollment::delete_template(&self.devices, &name) {
+        match enrollment::delete_template(self.devices(), &name) {
             Ok(()) => {
                 crate::audit::record(
                     "operator_enrollment_template",
@@ -2107,7 +1839,7 @@ impl BrowserMap {
             });
         }
         match enrollment::create_batch_grants(
-            &self.devices,
+            self.devices(),
             &inputs,
             template_name,
             &explicit_channels,
@@ -2245,7 +1977,7 @@ impl BrowserMap {
         {
             return resp;
         }
-        match enrollment::disable_scope(&self.devices, name, Some(actor)) {
+        match enrollment::disable_scope(self.devices(), name, Some(actor)) {
             Ok(()) => {
                 crate::audit::record(
                     "operator_enrollment_disable",
@@ -2273,11 +2005,11 @@ impl BrowserMap {
     }
 
     fn admin_list_missions(&self, actor: &str) -> Response {
-        if self.missions.is_none() {
+        if self.stores.missions().is_none() {
             crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
             return json_response(200, json!({ "configured": false, "missions": [] }));
         }
-        let Ok(db) = self.devices.connect(false) else {
+        let Ok(db) = self.devices().connect(false) else {
             return error_response(503, "Device store is temporarily unavailable.");
         };
         let result = (|| -> rusqlite::Result<Vec<Value>> {
@@ -2511,7 +2243,7 @@ impl BrowserMap {
         if let Err(err) = channel::validate_name(channel) {
             return error_response(400, &err.to_string());
         }
-        let Some(missions) = &self.missions else {
+        let Some(missions) = self.stores.missions() else {
             return error_response(409, "Missions are not configured on this server.");
         };
         match missions.set_channel(&name, channel) {
@@ -2548,7 +2280,7 @@ impl BrowserMap {
     }
 
     fn admin_list_packages(&self, actor: &str) -> Response {
-        let Some(store) = &self.packages else {
+        let Some(store) = self.stores.packages() else {
             crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
             return json_response(200, json!({ "configured": false, "packages": [] }));
         };
@@ -2556,7 +2288,7 @@ impl BrowserMap {
             return error_response(503, "Data package store is temporarily unavailable.");
         };
         let names = self
-            .devices
+            .devices()
             .connect(false)
             .ok()
             .and_then(|db| local_user_names(&db).ok())
@@ -2585,14 +2317,14 @@ impl BrowserMap {
     }
 
     fn admin_list_profiles(&self, actor: &str) -> Response {
-        let Some(store) = &self.profiles else {
+        let Some(store) = self.stores.profiles() else {
             crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
             return json_response(200, json!({ "configured": false, "profiles": [] }));
         };
         let Ok(list) = store.list() else {
             return error_response(503, "Device profile store is temporarily unavailable.");
         };
-        let Ok(db) = self.devices.connect(false) else {
+        let Ok(db) = self.devices().connect(false) else {
             return error_response(503, "Device store is temporarily unavailable.");
         };
         struct ProfileDeviceMeta {
@@ -2658,7 +2390,7 @@ impl BrowserMap {
     }
 
     fn admin_list_plugins(&self, actor: &str) -> Response {
-        let Some(store) = &self.plugins else {
+        let Some(store) = self.stores.plugins() else {
             crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
             return json_response(200, json!({ "configured": false, "plugins": [] }));
         };
@@ -2691,7 +2423,7 @@ impl BrowserMap {
     }
 
     fn admin_list_videos(&self, actor: &str) -> Response {
-        let Some(store) = &self.videos else {
+        let Some(store) = self.stores.videos() else {
             crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
             return json_response(200, json!({ "configured": false, "feeds": [] }));
         };
@@ -2731,7 +2463,7 @@ impl BrowserMap {
             Some(Value::Bool(b)) => *b,
             Some(_) => return error_response(400, "active must be a boolean."),
         };
-        let Some(store) = &self.videos else {
+        let Some(store) = self.stores.videos() else {
             crate::audit::record("operator_video_upsert", "rejected", None, Some(actor));
             return error_response(409, "Video feed catalog is not configured on this server.");
         };
@@ -2778,7 +2510,7 @@ impl BrowserMap {
         let Some(active) = fields.get("active").and_then(Value::as_bool) else {
             return error_response(400, "Provide boolean active.");
         };
-        let Some(store) = &self.videos else {
+        let Some(store) = self.stores.videos() else {
             crate::audit::record("operator_video_active", "rejected", None, Some(actor));
             return error_response(409, "Video feed catalog is not configured on this server.");
         };
@@ -2822,7 +2554,7 @@ impl BrowserMap {
         {
             return resp;
         }
-        let Some(store) = &self.videos else {
+        let Some(store) = self.stores.videos() else {
             crate::audit::record("operator_video_delete", "rejected", None, Some(actor));
             return error_response(409, "Video feed catalog is not configured on this server.");
         };
@@ -2859,7 +2591,7 @@ impl BrowserMap {
     }
 
     fn admin_history(&self, actor: &str) -> Response {
-        let Some(store) = &self.history else {
+        let Some(store) = self.stores.history() else {
             crate::audit::record_stderr_only("operator_read", "allowed", None, Some(actor));
             return json_response(
                 200,
@@ -2923,7 +2655,7 @@ impl BrowserMap {
                 }
             },
         };
-        let Some(store) = &self.history else {
+        let Some(store) = self.stores.history() else {
             crate::audit::record("operator_history_prune", "rejected", None, Some(actor));
             return error_response(409, "Track history is not configured on this server.");
         };
