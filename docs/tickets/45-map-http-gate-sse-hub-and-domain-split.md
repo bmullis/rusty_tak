@@ -1,0 +1,15 @@
+# RT-45 · `MapHttpGate`, `SseHub`, and `browser_map` domain split
+
+Deliver Wave 2 of the architecture-deepening track by restructuring [`src/browser_map.rs`](../../src/browser_map.rs) and [`src/browser_map/admin.rs`](../../src/browser_map/admin.rs) around deep security and streaming seams: a structural `MapHttpGate` module that enforces mTLS admission, optional admin gating, automatic same-origin JSON CSRF protection on every mutating route, security headers, and strict request decoding; a dedicated `SseHub` module isolating the ~390-line SSE revocation and `ChangeNotifier` streaming loop; and focused domain submodules under `src/browser_map/`—with zero new Cargo dependencies.
+
+**Owner label** `ready-for-agent`
+**Blocked by** [RT-44](44-store-registry-event-sink-and-serve-config.md)
+**External prerequisite** None for automated verification; live Pixel 9 ATAK-CIV `5.5.1.8` QA is owned by the coordinator.
+
+## Acceptance
+
+- [ ] Convert `src/browser_map.rs` into a `src/browser_map/` module tree (`mod.rs` plus focused domain submodules) with a structural `MapHttpGate` module at the HTTP request seam so every `/map/*` and `/map/api/*` route automatically receives mTLS peer admission, optional admin-role enforcement, `Content-Security-Policy` and `Cache-Control: no-store` response headers (preserving `Cache-Control: private, max-age=300` on `.mbtiles` tiles), and strict JSON/query decoding with unknown-field rejection.
+- [ ] Enforce same-origin `Origin` + `Content-Type: application/json` CSRF checks structurally inside `MapHttpGate` for all mutating routes (`POST`, `PUT`, `PATCH`, `DELETE`), removing every opt-in per-handler `same_origin_json` call and eliminating the duplicate inline CSRF check in `write_point` so CSRF protection has single-point locality.
+- [ ] Extract a dedicated `SseHub` module under `src/browser_map/` owning `ChangeNotifier`, `MAX_SSE_CLIENTS` RAII slot accounting, keepalive ticks, per-viewer `receive` (`OUT`) channel filtering, immediate post-revocation teardown, clean `SIGTERM` drain, and sanitized `audit_v1` `sse_stream` records behind a small interface (`notify_change`, `shutdown`, `active_clients`, `handle_stream`).
+- [ ] Split map and admin route handlers into focused domain submodules under `src/browser_map/` (for example tracks/points/geometry, chat/geofences/videos/history/tiles, and admin devices/channels/enrollments/content/health) while preserving every existing HTTP route path, status code, JSON schema, `{ configured: false }` fallback, and sanitized `audit_v1` event contract.
+- [ ] Add focused unit tests directly at the `MapHttpGate` and `SseHub` seams (covering automatic mutating-route CSRF rejection, unauthenticated/non-admin denial, security headers, strict unknown-field rejection, and SSE revocation/shutdown), add zero new Cargo dependencies, and pass `cargo fmt --all --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked`, and existing Playwright browser-map checks (`check_isolation.py`, `check_admin_console.py`, `check_sse.py`, `check_geofences.py`).
