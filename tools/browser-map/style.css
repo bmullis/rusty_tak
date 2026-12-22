@@ -822,14 +822,22 @@ time, .coordinates, .panel-count { font-variant-numeric: tabular-nums; }
 .marker-symbol { display: grid; place-items: center; width: 28px; height: 28px; filter: drop-shadow(0 1px 4px #000b); }
 .cot-symbol, .cot-symbol-svg { display: block; flex-shrink: 0; }
 .cot-symbol-svg.is-stale { opacity: 0.78; filter: saturate(0.75); }
-.cot-symbol-svg.is-selected { filter: drop-shadow(0 0 3px var(--accent-hover)); }
+.cot-symbol-svg.is-selected {
+  filter: drop-shadow(0 0 2px var(--accent-hover)) drop-shadow(0 0 5px var(--accent));
+}
+.cot-symbol-svg.is-stale.is-selected {
+  filter: saturate(0.75) drop-shadow(0 0 2px var(--accent-hover)) drop-shadow(0 0 5px var(--accent));
+}
 .marker-label {
   position: absolute; top: 38px; left: 50%; transform: translateX(-50%); white-space: nowrap; pointer-events: none;
   padding: 3px 5px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--map-label);
   color: var(--text); font: 600 11px/1.2 var(--sans);
 }
 .track-marker.aged .marker-label { color: var(--warning); border-style: dashed; border-color: var(--warning); }
-.track-marker[aria-pressed="true"] .marker-label { border-color: var(--accent-hover); }
+.track-marker[aria-pressed="true"] .marker-label {
+  border-color: var(--accent-hover);
+  box-shadow: 0 0 0 1px var(--accent);
+}
 .track-marker[aria-pressed="true"] { z-index: 2; }
 .big-board .marker-label { font-size: 12px; padding: 3px 6px; }
 .point-pin {

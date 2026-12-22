@@ -443,23 +443,6 @@ function buildSvgFromMilStdAst(
     svg.setAttribute("aria-label", meta.description)
   }
 
-  if (meta.selected) {
-    const inset = 3
-    const ring = doc.createElementNS(SVG_NS, "rect")
-    setAttrs(ring, {
-      x: String(viewBox.minX + inset),
-      y: String(viewBox.minY + inset),
-      width: String(Math.max(1, viewBox.width - inset * 2)),
-      height: String(Math.max(1, viewBox.height - inset * 2)),
-      fill: "none",
-      stroke: "#dedee4",
-      "stroke-width": "5",
-      "stroke-opacity": "0.9",
-      "data-layer": "selection-ring"
-    })
-    svg.appendChild(ring)
-  }
-
   if (ast.children) {
     for (const child of ast.children) {
       if (!meta.decorative && child.kind === "element" && child.tag === "title") {

@@ -338,7 +338,7 @@ describe("cot_symbol classification & pluggable renderer", () => {
     assert.ok(cls.includes("is-stale") && cls.includes("cot-stale"), cls)
     assert.ok(cls.includes("is-selected") && cls.includes("cot-selected"), cls)
 
-    // Decorative mode must omit <title>, while stale/selected add dashed frame, stale badge, and selection ring
+    // Decorative mode must omit <title>, while stale adds dashed frame + stale badge and selection relies on CSS without a bounding-box rect
     assert.equal(findElements(staleSelected, (el) => el.tagName === "title").length, 0)
     const dashedFrames = findElements(
       staleSelected,
@@ -346,8 +346,20 @@ describe("cot_symbol classification & pluggable renderer", () => {
         Boolean(el.getAttribute("stroke-dasharray"))
     )
     assert.ok(dashedFrames.length >= 1)
-    assert.equal(findElements(staleSelected, (el) => el.getAttribute("data-layer") === "selection-ring").length, 1)
+    assert.equal(findElements(staleSelected, (el) => el.getAttribute("data-layer") === "selection-ring").length, 0)
     assert.equal(findElements(staleSelected, (el) => el.getAttribute("data-layer") === "stale-badge").length, 1)
+
+    // Selected MIL-STD-2525 diamond sets .is-selected on root <svg> without injecting a square selection-ring <rect>
+    const selectedHostile = milStdCotSymbolRenderer.render("a-h-G-U-C", {
+      document: doc,
+      selected: true
+    }) as unknown as FakeElement
+    const hostileCls = selectedHostile.getAttribute("class") ?? ""
+    assert.ok(hostileCls.includes("is-selected"), hostileCls)
+    assert.equal(
+      findElements(selectedHostile, (el) => el.getAttribute("data-layer") === "selection-ring").length,
+      0
+    )
   })
 
   it("falls back gracefully to the built-in renderer for unknown, malformed, or unmapped CoT types", () => {
