@@ -136,8 +136,12 @@ def run_configured_pass(harness: MapHarness, channel: str | None) -> None:
         expect(banner).to_contain_text("ENTER")
         expect(banner).to_contain_text("BANDIT-ALPHA")
 
+        geo_rail_btn = page.locator('.workspace-panels button[data-panel="geofences"]')
+        expect(geo_rail_btn.locator(".panel-count.is-alert")).to_have_text("1", timeout=4000)
+
         # Secret viewer MUST NOT see ops rule or ops breach
         secret_page.get_by_role("button", name=re.compile(r"^Geofences")).click()
+        expect(secret_page.locator('.workspace-panels button[data-panel="geofences"] .panel-count')).to_have_count(0)
         expect(secret_page.locator(".geofence-breach-banner")).to_have_count(0)
         expect(secret_page.get_by_role("region", name="Geofences")).to_contain_text("No geofence rules on authorized channels")
         expect(secret_page.get_by_role("region", name="Geofences")).to_contain_text("No geofence breaches recorded")
@@ -154,9 +158,11 @@ def run_configured_pass(harness: MapHarness, channel: str | None) -> None:
         assert_min_target_height(ack_btn, "handheld Acknowledge button")
         assert_no_overflow(page, "handheld configured Geofences with active breach")
 
-        # Acknowledge breach -> banner clears, history marks Acknowledged
+        # Acknowledge breach -> banner clears, history marks Acknowledged, alert pill clears
         ack_btn.click()
         expect(banner).to_have_count(0, timeout=4000)
+        expect(geo_rail_btn.locator(".panel-count.is-alert")).to_have_count(0, timeout=4000)
+        expect(geo_rail_btn.locator(".panel-count")).to_have_text("1", timeout=4000)
         expect(history_card).to_contain_text("Acknowledged", timeout=4000)
         expect(page.locator(".toast")).to_contain_text("Acknowledged North Perimeter breach", timeout=4000)
 
