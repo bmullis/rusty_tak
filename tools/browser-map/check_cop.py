@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 import time
+from typing import Any
 
 from local_map import (
     HANDHELD_VIEWPORT,
@@ -13,6 +14,32 @@ from local_map import (
     assert_no_overflow,
     parse_scenario_args,
 )
+
+
+def assert_icon_rail_layout(page: Any, label: str) -> None:
+    """Assert nav.workspace-panels has zero horizontal overflow and >=44x44px icon buttons."""
+    nav = page.locator("nav.workspace-panels")
+    nav_metrics = nav.evaluate(
+        "el => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth })"
+    )
+    assert nav_metrics["scrollWidth"] <= nav_metrics["clientWidth"], (
+        f"Horizontal overflow in nav.workspace-panels on {label}: {nav_metrics}"
+    )
+    buttons = nav.locator("button")
+    count = buttons.count()
+    assert count >= 5, f"Expected icon-rail buttons on {label}, found {count}"
+    visible_count = 0
+    for idx in range(count):
+        btn = buttons.nth(idx)
+        if not btn.is_visible():
+            continue
+        visible_count += 1
+        box = btn.bounding_box()
+        btn_name = btn.get_attribute("aria-label") or btn.inner_text().strip()
+        assert box is not None and box["width"] >= 44.0 and box["height"] >= 44.0, (
+            f"{label} icon-rail button {btn_name!r} below 44x44px: {box}"
+        )
+    assert visible_count >= 5, f"Expected visible icon-rail buttons on {label}, found {visible_count}"
 
 
 def run_cop_checks(harness: MapHarness, channel: str | None) -> None:
@@ -41,6 +68,9 @@ def run_cop_checks(harness: MapHarness, channel: str | None) -> None:
         expect(page.locator(".track-row")).to_have_count(5, timeout=6000)
         expect(page.locator(".track-marker")).to_have_count(5, timeout=6000)
         assert_no_overflow(page, "desktop initial COP")
+        assert_icon_rail_layout(page, "desktop COP")
+        expect(page.locator(".rail-panel-title")).to_contain_text("Tracks")
+        expect(page.locator(".rail-panel-title")).to_contain_text("5")
 
         # 1. Live Zulu DTG clock in header
         zulu = page.locator(".zulu-clock")
@@ -127,6 +157,8 @@ def run_cop_checks(harness: MapHarness, channel: str | None) -> None:
 
         # Shared point inspector MGRS
         page.get_by_role("button", name="Shared points").click()
+        expect(page.locator(".rail-panel-title")).to_contain_text("Shared points")
+        expect(page.locator(".rail-panel-title")).to_contain_text("1")
         page.locator(".point-row", has_text="RALLY-NORTH").click()
         point_inspector = page.get_by_role("region", name="Selected shared point")
         expect(point_inspector).to_be_visible()
@@ -192,6 +224,7 @@ def run_cop_checks(harness: MapHarness, channel: str | None) -> None:
         expect(page.locator(".zulu-clock")).to_be_visible()
         expect(page.locator(".mgrs-hud-button")).to_be_visible()
         assert_no_overflow(page, "handheld COP")
+        assert_icon_rail_layout(page, "handheld COP")
 
         for btn_name in ("Ruler", "Big Board", "Layers"):
             assert_min_target_height(page.get_by_role("button", name=btn_name, exact=True), f"handheld {btn_name}")
