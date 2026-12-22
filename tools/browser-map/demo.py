@@ -9,7 +9,6 @@ from http.client import HTTPSConnection, HTTPException
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from math import cos, sin, tau
-import os
 from pathlib import Path
 import re
 import secrets
@@ -23,7 +22,7 @@ from threading import Event, Thread
 from xml.sax.saxutils import escape
 import time
 
-from local_map import LocalMap, stream_sse_response
+from local_map import LocalMap, cot_timestamp, stream_sse_response
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -53,10 +52,6 @@ def openssl_command():
             if result.stdout.startswith("OpenSSL "):
                 return path
     raise RuntimeError("Install OpenSSL 3 or pass --openssl /path/to/openssl.")
-
-
-def cot_timestamp(when):
-    return when.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def marker(uid, label, latitude, longitude, *, ttl):

@@ -1,102 +1,26 @@
 #!/usr/bin/env python3
-"""End-to-end Playwright Chrome verification for RT-42 Tactical Watchlist & CoT Telemetry."""
+"""End-to-end Playwright verification for RT-42 Tactical Watchlist & CoT Telemetry."""
 
-import argparse
-from datetime import datetime, timedelta, timezone
-from http.client import HTTPSConnection
-import json
-import os
-from pathlib import Path
-import socket
-from tempfile import TemporaryDirectory
+from __future__ import annotations
+
 import time
 
-from demo import cot_timestamp
-from local_map import LocalMap
+from local_map import (
+    HANDHELD_VIEWPORT,
+    MapHarness,
+    assert_min_target_height,
+    assert_no_overflow,
+    parse_scenario_args,
+)
 
 
-def publish_track(
-    scenario,
-    alias,
-    label,
-    *,
-    uid,
-    cot_type,
-    lat,
-    lon,
-    speed=None,
-    course=None,
-    battery=None,
-    stale_seconds=300,
-):
-    now = datetime.now(timezone.utc)
-    stale = now + timedelta(seconds=stale_seconds)
-    now_z = cot_timestamp(now)
-    stale_z = cot_timestamp(stale)
-    detail_parts = [f'<contact callsign="{label}"/>']
-    if speed is not None or course is not None:
-        attrs = []
-        if speed is not None:
-            attrs.append(f'speed="{speed}"')
-        if course is not None:
-            attrs.append(f'course="{course}"')
-        detail_parts.append(f'<track {" ".join(attrs)}/>')
-    if battery is not None:
-        detail_parts.append(f'<status battery="{battery}"/>')
-    detail_xml = "".join(detail_parts)
-    xml = (
-        f'<event version="2.0" uid="{uid}" type="{cot_type}" time="{now_z}" '
-        f'start="{now_z}" stale="{stale_z}" how="m-g">'
-        f'<point lat="{lat}" lon="{lon}" hae="0" ce="10" le="10"/>'
-        f'<detail>{detail_xml}</detail></event>'
-    ).encode()
-    ping = (
-        f'<event version="2.0" uid="{uid}-ping" type="t-x-c-t" time="{now_z}" '
-        f'start="{now_z}" stale="{stale_z}" how="m-g">'
-        f'<point lat="0" lon="0" hae="0" ce="0" le="0"/><detail/></event>'
-    ).encode()
-    with socket.create_connection(("127.0.0.1", scenario.cot_port), timeout=5) as raw:
-        with scenario.client(alias).wrap_socket(raw, server_hostname="localhost") as tls:
-            tls.sendall(xml + ping)
-            echo = bytearray()
-            while ping not in echo:
-                part = tls.recv(8192)
-                assert part, "disconnected before heartbeat echo"
-                echo.extend(part)
-
-
-def map_get(scenario, alias, path):
-    conn = HTTPSConnection("localhost", scenario.map_port, context=scenario.client(alias), timeout=5)
-    try:
-        conn.request("GET", path, headers={"Host": f"localhost:{scenario.map_port}"})
-        resp = conn.getresponse()
-        return resp.status, resp.read()
-    finally:
-        conn.close()
-
-
-def check_no_overflow(page, label):
-    overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
-    assert overflow <= 1, f"Horizontal overflow on {label}: {overflow}px"
-
-
-def assert_min_target_height(locator, label):
-    box = locator.bounding_box()
-    assert box and box["height"] >= 44, f"{label} height below 44px: {box}"
-
-
-def run_watchlist_checks(scenario, channel):
-    from playwright.sync_api import expect, sync_playwright
-
-    os.environ["NODE_EXTRA_CA_CERTS"] = str(scenario.dir / "ca.pem")
-    origin = f"https://localhost:{scenario.map_port}"
-    url = origin + "/map/"
+def run_watchlist_checks(harness: MapHarness, channel: str | None) -> None:
+    from playwright.sync_api import expect
 
     # 1. Verify /map/api/tracks exposes telemetry fields and enforces channel isolation
-    status, raw = map_get(scenario, "toc-viewer", "/map/api/tracks")
-    assert status == 200, status
-    snapshot = json.loads(raw)
-    by_uid = {t["uid"]: t for t in snapshot["tracks"]}
+    resp = harness.get("toc-viewer", "/map/api/tracks")
+    assert resp.status == 200, resp.status
+    by_uid = {t["uid"]: t for t in resp.json()["tracks"]}
     assert "wl-secret" not in by_uid
     assert by_uid["wl-alpha"]["speedMps"] == 12.5
     assert by_uid["wl-alpha"]["courseDeg"] == 90.0
@@ -110,27 +34,11 @@ def run_watchlist_checks(scenario, channel):
     assert by_uid["wl-delta"]["batteryPct"] == 20
     assert by_uid["wl-echo"]["current"] is False
 
-    console_errors = []
-    page_errors = []
-
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(channel=channel)
-        ctx = browser.new_context(
-            viewport={"width": 1280, "height": 800},
-            client_certificates=[{
-                "origin": origin,
-                "certPath": str(scenario.dir / "toc-viewer.pem"),
-                "keyPath": str(scenario.dir / "toc-viewer.key"),
-            }],
-        )
-        page = ctx.new_page()
-        page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
-        page.on("pageerror", lambda err: page_errors.append(str(err)))
-
-        assert page.goto(url).status == 200
+    with harness.browser_session(channel=channel) as browser:
+        page = browser.open_page("toc-viewer")
         expect(page.locator(".track-row")).to_have_count(5, timeout=6000)
         expect(page.locator(".track-marker")).to_have_count(5, timeout=6000)
-        check_no_overflow(page, "desktop initial")
+        assert_no_overflow(page, "desktop initial")
 
         # 2. Verify heading indicators on moving markers and absence on stationary/plain markers
         alpha_marker = page.locator('.track-marker[aria-label*="ALPHA-MOVING"]')
@@ -139,24 +47,22 @@ def run_watchlist_checks(scenario, channel):
         delta_marker = page.locator('.track-marker[aria-label*="DELTA-RECON"]')
 
         expect(alpha_marker.locator('svg.heading-indicator-svg[data-course-deg="90"]')).to_have_count(1)
-        expect(alpha_marker.locator('svg.heading-indicator-svg g')).to_have_attribute("transform", "rotate(90 22 22)")
+        expect(alpha_marker.locator("svg.heading-indicator-svg g")).to_have_attribute("transform", "rotate(90 22 22)")
         expect(delta_marker.locator('svg.heading-indicator-svg[data-course-deg="270"]')).to_have_count(1)
         # Speed 0.2 <= 0.25 m/s must NOT show heading arrow
         expect(bravo_marker.locator("svg.heading-indicator-svg")).to_have_count(0)
         expect(charlie_marker.locator("svg.heading-indicator-svg")).to_have_count(0)
 
         # Dynamic heading lifecycle: stopping ALPHA-MOVING removes heading indicator cleanly
-        publish_track(
-            scenario, "ops-sender", "ALPHA-MOVING",
-            uid="wl-alpha", cot_type="a-f-G-U-C-I", lat=35.010, lon=-110.000,
-            speed="0.0", course="90.0", battery="15",
+        harness.publish_track(
+            "ops-sender", "ALPHA-MOVING", uid="wl-alpha", cot_type="a-f-G-U-C-I",
+            lat=35.010, lon=-110.000, speed="0.0", course="90.0", battery="15", stale_seconds=300,
         )
         expect(alpha_marker.locator("svg.heading-indicator-svg")).to_have_count(0, timeout=3000)
         # Resuming movement restores heading indicator cleanly
-        publish_track(
-            scenario, "ops-sender", "ALPHA-MOVING",
-            uid="wl-alpha", cot_type="a-f-G-U-C-I", lat=35.010, lon=-110.000,
-            speed="12.5", course="90.0", battery="15",
+        harness.publish_track(
+            "ops-sender", "ALPHA-MOVING", uid="wl-alpha", cot_type="a-f-G-U-C-I",
+            lat=35.010, lon=-110.000, speed="12.5", course="90.0", battery="15", stale_seconds=300,
         )
         expect(alpha_marker.locator('svg.heading-indicator-svg[data-course-deg="90"]')).to_have_count(1, timeout=3000)
 
@@ -235,7 +141,7 @@ def run_watchlist_checks(scenario, channel):
         expect(echo_item).to_be_visible()
         expect(echo_item).to_have_attribute("data-stale", "true")
         expect(echo_item.locator(".telemetry-badge.overdue")).to_contain_text("OVERDUE")
-        check_no_overflow(page, "desktop Watchlist")
+        assert_no_overflow(page, "desktop Watchlist")
 
         # 5. TOC Anchor controls: invalid validation, Lat/Lon input, Set on Map (mutually exclusive + Esc), Clear
         coord_input = anchor_card.get_by_label("TOC Anchor coordinates")
@@ -283,7 +189,7 @@ def run_watchlist_checks(scenario, channel):
         expect(page.locator('#map[data-toc-anchor="true"]')).to_have_count(0)
         expect(alpha_item).to_contain_text("Set TOC Anchor for range & bearing")
 
-        # Re-apply known anchor via MGRS string ("12S WD 91234 73500") or decimal for handheld check
+        # Re-apply known anchor for handheld check
         coord_input.fill("35.000, -110.000")
         set_btn.click()
         expect(alpha_item.locator('[data-watchlist-metric="range-bearing"]')).to_contain_text("1.11 km")
@@ -299,9 +205,9 @@ def run_watchlist_checks(scenario, channel):
         expect(watchlist_tab.locator(".panel-count")).to_have_text("2")
 
         # 8. Handheld viewport (390x844): targets >= 44px, 0 horizontal overflow
-        page.set_viewport_size({"width": 390, "height": 844})
+        page.set_viewport_size(HANDHELD_VIEWPORT)
         expect(watchlist_panel).to_be_visible()
-        check_no_overflow(page, "handheld Watchlist")
+        assert_no_overflow(page, "handheld Watchlist")
         assert_min_target_height(watchlist_tab, "handheld Watchlist tab")
         assert_min_target_height(anchor_card.get_by_role("button", name="Set on Map"), "handheld Set on Map")
         assert_min_target_height(alpha_item.locator(".watchlist-unpin-btn"), "handheld Watchlist Unpin")
@@ -309,86 +215,60 @@ def run_watchlist_checks(scenario, channel):
         # Check handheld Track Inspector telemetry with 0 overflow
         alpha_item.locator(".watchlist-select-btn").click()
         expect(page.get_by_role("region", name="Selected track")).to_be_visible()
-        check_no_overflow(page, "handheld Track Inspector")
+        assert_no_overflow(page, "handheld Track Inspector")
         watchlist_tab.click()
 
         # 9. Channel revocation immediately drops pinned DELTA-RECON from Watchlist & map
-        scenario.grant("toc-viewer", "recon", "none")
+        harness.grant("toc-viewer", "recon", "none")
         expect(watchlist_panel.locator('.watchlist-item[data-watchlist-uid="wl-delta"]')).to_have_count(0, timeout=4000)
         expect(watchlist_tab.locator(".panel-count")).to_have_text("1", timeout=4000)
         expect(page.locator('.track-marker[aria-label*="DELTA-RECON"]')).to_have_count(0, timeout=4000)
         expect(watchlist_panel.locator('.watchlist-item[data-watchlist-uid="wl-alpha"]')).to_have_count(1)
 
-        ctx.close()
-        browser.close()
 
-    assert not console_errors, f"Browser console errors: {console_errors}"
-    assert not page_errors, f"Browser page errors: {page_errors}"
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("binary", type=lambda path: Path(path).resolve())
-    parser.add_argument("--openssl", default="openssl")
-    parser.add_argument("--browser-channel", default="chrome")
-    args = parser.parse_args()
-    assets = Path(__file__).resolve().parent / "dist"
-    if not (assets / "index.html").is_file():
-        parser.error("build the browser map first with pnpm build")
-    if not args.binary.is_file():
-        parser.error("build the server first with cargo build --locked")
-
-    with TemporaryDirectory(prefix="rusty-tak-watchlist-e2e-") as path:
-        scenario = LocalMap(Path(path), args.binary, args.openssl, assets)
-        scenario.setup()
-        for ch in ("ops", "recon", "secret"):
-            scenario.operator("channel", "create", "--name", ch)
+def main() -> None:
+    args, assets = parse_scenario_args(__doc__)
+    with MapHarness.workspace(args.binary, openssl=args.openssl, assets=assets, prefix="rusty-tak-watchlist-e2e-") as harness:
+        harness.setup()
+        harness.create_channels("ops", "recon", "secret")
         for alias in ("toc-viewer", "ops-sender", "recon-sender", "secret-sender"):
-            scenario.device(alias)
-        scenario.grant("toc-viewer", "ops", "both")
-        scenario.grant("toc-viewer", "recon", "receive")
-        scenario.grant("ops-sender", "ops", "send")
-        scenario.grant("recon-sender", "recon", "send")
-        scenario.grant("secret-sender", "secret", "send")
+            harness.device(alias)
+        harness.grant("toc-viewer", "ops", "both")
+        harness.grant("toc-viewer", "recon", "receive")
+        harness.grant("ops-sender", "ops", "send")
+        harness.grant("recon-sender", "recon", "send")
+        harness.grant("secret-sender", "secret", "send")
 
-        scenario.start()
-        try:
-            publish_track(
-                scenario, "ops-sender", "ALPHA-MOVING",
-                uid="wl-alpha", cot_type="a-f-G-U-C-I", lat=35.010, lon=-110.000,
-                speed="12.5", course="90.0", battery="15",
+        with harness.running():
+            harness.publish_track(
+                "ops-sender", "ALPHA-MOVING", uid="wl-alpha", cot_type="a-f-G-U-C-I",
+                lat=35.010, lon=-110.000, speed="12.5", course="90.0", battery="15", stale_seconds=300,
             )
-            publish_track(
-                scenario, "ops-sender", "BRAVO-STATIC",
-                uid="wl-bravo", cot_type="a-f-G-U-C", lat=35.000, lon=-110.000,
-                speed="0.2", course="180.0", battery="82",
+            harness.publish_track(
+                "ops-sender", "BRAVO-STATIC", uid="wl-bravo", cot_type="a-f-G-U-C",
+                lat=35.000, lon=-110.000, speed="0.2", course="180.0", battery="82", stale_seconds=300,
             )
-            publish_track(
-                scenario, "ops-sender", "CHARLIE-PLAIN",
-                uid="wl-charlie", cot_type="a-h-A-M-F-Q", lat=35.020, lon=-109.985,
+            harness.publish_track(
+                "ops-sender", "CHARLIE-PLAIN", uid="wl-charlie", cot_type="a-h-A-M-F-Q",
+                lat=35.020, lon=-109.985, stale_seconds=300,
             )
-            publish_track(
-                scenario, "recon-sender", "DELTA-RECON",
-                uid="wl-delta", cot_type="a-n-S", lat=35.000, lon=-109.980,
-                speed="6.0", course="270.0", battery="20",
+            harness.publish_track(
+                "recon-sender", "DELTA-RECON", uid="wl-delta", cot_type="a-n-S",
+                lat=35.000, lon=-109.980, speed="6.0", course="270.0", battery="20", stale_seconds=300,
             )
-            publish_track(
-                scenario, "ops-sender", "ECHO-STALE",
-                uid="wl-echo", cot_type="a-u-G", lat=35.005, lon=-110.010,
-                speed="3.0", course="45.0", battery="65", stale_seconds=2,
+            harness.publish_track(
+                "ops-sender", "ECHO-STALE", uid="wl-echo", cot_type="a-u-G",
+                lat=35.005, lon=-110.010, speed="3.0", course="45.0", battery="65", stale_seconds=2,
             )
-            publish_track(
-                scenario, "secret-sender", "SECRET-GHOST",
-                uid="wl-secret", cot_type="a-h-G", lat=35.015, lon=-109.970,
-                speed="15.0", course="180.0", battery="5",
+            harness.publish_track(
+                "secret-sender", "SECRET-GHOST", uid="wl-secret", cot_type="a-h-G",
+                lat=35.015, lon=-109.970, speed="15.0", course="180.0", battery="5", stale_seconds=300,
             )
 
             # Wait for ECHO-STALE to lapse past its 2-second CoT stale window
             time.sleep(2.6)
-            run_watchlist_checks(scenario, args.browser_channel)
+            run_watchlist_checks(harness, args.browser_channel)
             print("RT-42 Watchlist & Telemetry E2E: heading indicators, Inspector telemetry & low-battery badge, TOC anchor controls, Watchlist range/bearing & overdue cues, channel revocation removal, and desktop+handheld responsive checks passed (0 console errors).")
-        finally:
-            scenario.stop()
 
 
 if __name__ == "__main__":

@@ -1,24 +1,29 @@
 #!/usr/bin/env python3
-"""End-to-end Playwright Chrome verification for the Operator Admin Console (Stages 1 & 2)."""
+"""End-to-end Playwright verification for the Operator Admin Console (Stages 1 & 2)."""
 
-import argparse
+from __future__ import annotations
+
 from datetime import datetime, timedelta, timezone
 import hashlib
-import http.client
 import io
 import json
-import os
 from pathlib import Path
 import re
-import socket
-from tempfile import TemporaryDirectory
+import ssl
 import zipfile
 
-from demo import cot_timestamp
-from local_map import LocalMap
+from local_map import (
+    DESKTOP_VIEWPORT,
+    HANDHELD_VIEWPORT,
+    MapHarness,
+    assert_min_target_height,
+    assert_no_overflow,
+    cot_timestamp,
+    parse_scenario_args,
+)
 
 
-def build_zip_bytes(entries):
+def build_zip_bytes(entries: list[tuple[str, bytes]]) -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_STORED) as zf:
         for name, data in entries:
@@ -26,75 +31,7 @@ def build_zip_bytes(entries):
     return buf.getvalue()
 
 
-def https_call(scenario, alias, method, target, headers=None, body=b""):
-    conn = http.client.HTTPSConnection(
-        "localhost",
-        scenario.https_port,
-        context=scenario.client(alias),
-        timeout=5,
-    )
-    try:
-        conn.request(method, target, body=body, headers={"Host": "localhost", **(headers or {})})
-        resp = conn.getresponse()
-        return resp.status, resp.read()
-    finally:
-        conn.close()
-
-
-def publish(scenario, alias, label, *, uid="admin-console-track", cot_type="a-f-G"):
-    now = datetime.now(timezone.utc)
-    stale = now + timedelta(seconds=120)
-    now_z = cot_timestamp(now)
-    stale_z = cot_timestamp(stale)
-    xml = (
-        f'<event version="2.0" uid="{uid}" type="{cot_type}" time="{now_z}" '
-        f'start="{now_z}" stale="{stale_z}" how="m-g">'
-        f'<point lat="35.002" lon="-109.994" hae="0" ce="0" le="0"/>'
-        f'<detail><contact callsign="{label}"/></detail></event>'
-    ).encode()
-    ping = xml.replace(f'type="{cot_type}"'.encode(), b'type="t-x-c-t"')
-    with socket.create_connection(("127.0.0.1", scenario.cot_port), timeout=5) as raw:
-        with scenario.client(alias).wrap_socket(raw, server_hostname="localhost") as tls:
-            tls.sendall(xml + ping)
-            echo = bytearray()
-            while ping not in echo:
-                part = tls.recv(8192)
-                assert part, "disconnected before heartbeat echo"
-                echo.extend(part)
-
-
-def publish_emergency(scenario, alias, uid, *, callsign="ALPHA &lt;911&gt;", emergency_type="911 Alert", cancel=False):
-    now = datetime.now(timezone.utc)
-    stale = now + timedelta(seconds=600)
-    now_z = cot_timestamp(now)
-    stale_z = cot_timestamp(stale)
-    detail = (
-        '<emergency cancel="true"/>'
-        if cancel
-        else f'<contact callsign="{callsign}"/><emergency type="{emergency_type}">{callsign}</emergency>'
-    )
-    xml = (
-        f'<event version="2.0" uid="{uid}" type="b-a-o-tbl" time="{now_z}" '
-        f'start="{now_z}" stale="{stale_z}" how="m-g">'
-        f'<point lat="35.015" lon="-109.985" hae="0" ce="10" le="10"/>'
-        f'<detail>{detail}</detail></event>'
-    ).encode()
-    ping = (
-        f'<event version="2.0" uid="{uid}-ping" type="t-x-c-t" time="{now_z}" '
-        f'start="{now_z}" stale="{stale_z}" how="m-g">'
-        f'<point lat="0" lon="0" hae="0" ce="0" le="0"/><detail/></event>'
-    ).encode()
-    with socket.create_connection(("127.0.0.1", scenario.cot_port), timeout=5) as raw:
-        with scenario.client(alias).wrap_socket(raw, server_hostname="localhost") as tls:
-            tls.sendall(xml + ping)
-            echo = bytearray()
-            while ping not in echo:
-                part = tls.recv(8192)
-                assert part, "disconnected before heartbeat echo"
-                echo.extend(part)
-
-
-def open_live_session(scenario, alias, callsign):
+def open_live_session(harness: MapHarness, alias: str, callsign: str) -> ssl.SSLSocket:
     now = datetime.now(timezone.utc)
     stale = now + timedelta(seconds=120)
     now_z = cot_timestamp(now)
@@ -105,57 +42,22 @@ def open_live_session(scenario, alias, callsign):
         f'<point lat="35.004" lon="-109.991" hae="0" ce="0" le="0"/>'
         f'<detail><contact callsign="{callsign}"/></detail></event>'
     ).encode()
-    ping = xml.replace(b'type="a-f-G"', b'type="t-x-c-t"')
-    raw = socket.create_connection(("127.0.0.1", scenario.cot_port), timeout=5)
-    tls = scenario.client(alias).wrap_socket(raw, server_hostname="localhost")
-    tls.settimeout(3.0)
-    tls.sendall(xml + ping)
-    echo = bytearray()
-    while ping not in echo:
-        part = tls.recv(8192)
-        assert part, "disconnected before heartbeat echo"
-        echo.extend(part)
+    tls = harness.connect_cot(alias, timeout=3.0)
+    tls.sendall(xml)
+    harness.heartbeat_drain(tls, ping_uid=f"live-sess-{callsign}-ping")
     return tls
 
 
-def check_no_overflow(page, label):
-    overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
-    assert overflow <= 1, f"Horizontal overflow on {label}: {overflow}px"
-
-
-def run_stage1_and_unconfigured_checks(scenario, channel):
-    from playwright.sync_api import expect, sync_playwright
-
-    os.environ["NODE_EXTRA_CA_CERTS"] = str(scenario.dir / "ca.pem")
-    origin = f"https://localhost:{scenario.map_port}"
-    url = origin + "/map/"
+def run_stage1_and_unconfigured_checks(harness: MapHarness, channel: str | None) -> None:
+    from playwright.sync_api import expect
 
     # Prepare a fresh client certificate PEM to register via the Admin UI
-    scenario.device("dispatch-01", registered=False)
-    dispatch_pem = (scenario.dir / "dispatch-01.pem").read_text()
+    harness.device("dispatch-01", registered=False)
+    dispatch_pem = (harness.dir / "dispatch-01.pem").read_text()
 
-    console_errors = []
-    page_errors = []
-
-    def attach_error_listeners(page, tag):
-        page.on("console", lambda msg: console_errors.append(f"[{tag}] {msg.text}") if msg.type == "error" else None)
-        page.on("pageerror", lambda err: page_errors.append(f"[{tag}] {err}"))
-
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(channel=channel)
-
+    with harness.browser_session(channel=channel) as browser:
         # 1. Non-admin browser context: NO Admin tab and 403 on every admin route
-        viewer_ctx = browser.new_context(
-            viewport={"width": 1280, "height": 800},
-            client_certificates=[{
-                "origin": origin,
-                "certPath": str(scenario.dir / "viewer.pem"),
-                "keyPath": str(scenario.dir / "viewer.key"),
-            }],
-        )
-        viewer = viewer_ctx.new_page()
-        attach_error_listeners(viewer, "viewer")
-        assert viewer.goto(url).status == 200
+        viewer = browser.open_page("viewer")
         expect(viewer.get_by_role("heading", name="Live map")).to_be_visible()
         expect(viewer.get_by_role("button", name="Admin", exact=True)).to_have_count(0)
         expect(viewer.get_by_role("button", name="Select FIELD-ONE on map")).to_be_visible()
@@ -164,41 +66,30 @@ def run_stage1_and_unconfigured_checks(scenario, channel):
             "missions", "packages", "profiles", "plugins", "videos", "history", "audit",
             "audit/export?format=jsonl",
         ):
-            resp = viewer_ctx.request.get(
-                origin + f"/map/api/admin/{endpoint}",
+            resp = viewer.context.request.get(
+                browser.origin + f"/map/api/admin/{endpoint}",
                 headers={"Connection": "close"},
             )
             assert resp.status == 403, f"expected 403 for non-admin on {endpoint}, got {resp.status}"
         # When history is unconfigured, /map/api/history returns 404 with configured:false and no Export button
         expect(viewer.get_by_role("button", name="Export")).to_have_count(0)
-        unconfigured_history = viewer_ctx.request.get(
-            origin + "/map/api/history",
+        unconfigured_history = viewer.context.request.get(
+            browser.origin + "/map/api/history",
             headers={"Connection": "close"},
         )
         assert unconfigured_history.status == 404, unconfigured_history.status
         assert unconfigured_history.json()["configured"] is False
         expect(viewer.locator(".emergency-banner")).to_have_count(0)
-        unconfigured_emergencies = viewer_ctx.request.get(
-            origin + "/map/api/emergencies",
+        unconfigured_emergencies = viewer.context.request.get(
+            browser.origin + "/map/api/emergencies",
             headers={"Connection": "close"},
         )
         assert unconfigured_emergencies.status == 404, unconfigured_emergencies.status
         assert unconfigured_emergencies.json() == {"configured": False, "emergencies": []}
-        viewer_ctx.close()
+        browser.close_page(viewer)
 
         # 2. Admin browser context at desktop viewport (1280x800)
-        admin_ctx = browser.new_context(
-            viewport={"width": 1280, "height": 800},
-            accept_downloads=True,
-            client_certificates=[{
-                "origin": origin,
-                "certPath": str(scenario.dir / "admin-op.pem"),
-                "keyPath": str(scenario.dir / "admin-op.key"),
-            }],
-        )
-        page = admin_ctx.new_page()
-        attach_error_listeners(page, "admin")
-        assert page.goto(url).status == 200
+        page = browser.open_page("admin-op", accept_downloads=True, tag="admin")
 
         # Sees Map | Admin tabs and live track on Map
         map_tab = page.get_by_role("button", name="Map", exact=True)
@@ -217,12 +108,11 @@ def run_stage1_and_unconfigured_checks(scenario, channel):
         expect(page.get_by_text("Enrollment scopes")).to_be_visible()
         expect(page.get_by_text("Policy inventory")).to_be_visible()
         expect(page.get_by_role("heading", name="Content & audit")).to_be_visible()
-        check_no_overflow(page, "desktop overview")
+        assert_no_overflow(page, "desktop overview")
 
         # Verify square corners & >= 44px controls
         expect(admin_tab).to_have_css("border-radius", "0px")
-        admin_box = admin_tab.bounding_box()
-        assert admin_box and admin_box["height"] >= 44, admin_box
+        assert_min_target_height(admin_tab, "desktop Admin tab")
 
         # Switch back to Map -> map canvas/track preserved, then return to Admin
         map_tab.click()
@@ -243,7 +133,7 @@ def run_stage1_and_unconfigured_checks(scenario, channel):
         ):
             nav.get_by_role("button", name=section).click()
             expect(page.locator(".admin-unconfigured")).to_contain_text(expected_text)
-            check_no_overflow(page, f"desktop unconfigured {section}")
+            assert_no_overflow(page, f"desktop unconfigured {section}")
 
         # Audit Log works even with unconfigured optional stores and captures the viewer 403
         nav.get_by_role("button", name="Audit Log").click()
@@ -264,10 +154,10 @@ def run_stage1_and_unconfigured_checks(scenario, channel):
         csv_text = Path(dl_csv.value.path()).read_text()
         assert csv_text.startswith("seq,timestamp_ms,timestamp,event,outcome,actor,identity,session")
         assert "forbidden" in csv_text
-        check_no_overflow(page, "desktop unconfigured audit")
+        assert_no_overflow(page, "desktop unconfigured audit")
 
-        # Live Sessions: connect field-unit, verify listed with callsign/encoding, force-disconnect cleanly without disabling cert
-        live_tls = open_live_session(scenario, "field-unit", "SESSION-LIVE-1")
+        # Live Sessions: connect field-unit, verify listed with callsign/encoding, force-disconnect cleanly
+        live_tls = open_live_session(harness, "field-unit", "SESSION-LIVE-1")
         try:
             nav.get_by_role("button", name="Sessions").click()
             expect(page.get_by_role("heading", name="Sessions", exact=True)).to_be_visible()
@@ -283,14 +173,14 @@ def run_stage1_and_unconfigured_checks(scenario, channel):
             session_inspector.get_by_role("button", name="Confirm disconnect SESSION-LIVE-1").click()
             expect(page.locator(".toast")).to_contain_text("Disconnected live session for SESSION-LIVE-1.")
             expect(page.locator(".session-row", has_text="SESSION-LIVE-1")).to_have_count(0, timeout=5000)
-            check_no_overflow(page, "desktop sessions")
+            assert_no_overflow(page, "desktop sessions")
         finally:
             try:
                 live_tls.close()
             except OSError:
                 pass
         # Re-publishing proves field-unit certificate was NOT disabled by force-disconnect
-        publish(scenario, "field-unit", "FIELD-AFTER-KICK", uid="after-kick-track")
+        harness.publish_track("field-unit", "FIELD-AFTER-KICK", uid="after-kick-track")
 
         # Channels: create a new channel "recon"
         nav.get_by_role("button", name="Channels").click()
@@ -344,7 +234,7 @@ def run_stage1_and_unconfigured_checks(scenario, channel):
         page.locator(".admin-row", has_text="You").click()
         expect(page.get_by_text("Your current admin certificate cannot be disabled from this session.")).to_be_visible()
 
-        # Bulk device operations: multi-select dispatch-01 + admin-op -> UI self-disable guard + API 409 rollback, then bulk grant on dispatch-01
+        # Bulk device operations: multi-select dispatch-01 + admin-op -> UI self-disable guard + API 409 rollback
         page.get_by_label("Select dispatch-01 for bulk action").check()
         admin_check = page.locator(".device-select-row", has_text="You").locator('input[type="checkbox"]')
         admin_check.check()
@@ -352,16 +242,15 @@ def run_stage1_and_unconfigured_checks(scenario, channel):
         expect(bulk_bar).to_be_visible()
         expect(bulk_bar).to_contain_text("2 devices selected")
         expect(bulk_bar).to_contain_text("Deselect your current admin certificate to bulk disable.")
-        # Also verify backend API refuses 409 on self-disable bulk-status without affecting browser console
-        self_bulk_resp = admin_ctx.request.post(
-            origin + "/map/api/admin/devices/bulk-status",
+        self_bulk_resp = page.context.request.post(
+            browser.origin + "/map/api/admin/devices/bulk-status",
             headers={
-                "Origin": origin,
+                "Origin": browser.origin,
                 "Content-Type": "application/json",
                 "Connection": "close",
             },
             data=json.dumps({
-                "deviceIds": [scenario.identities["admin-op"]],
+                "deviceIds": [harness.identities["admin-op"]],
                 "enabled": False,
             }),
         )
@@ -371,16 +260,16 @@ def run_stage1_and_unconfigured_checks(scenario, channel):
         bulk_bar.get_by_label("Bulk access mode").select_option("receive")
         bulk_bar.get_by_role("button", name="Apply grant").click()
         expect(page.locator(".toast")).to_contain_text("Granted recon (receive) to 1 device.")
-        check_no_overflow(page, "desktop devices")
+        assert_no_overflow(page, "desktop devices")
 
-        # Add dispatch-01 to recon from Channels Inspector (after removing bulk grant on recon first via Channels)
+        # Update dispatch-01 on recon from Channels Inspector
         nav.get_by_role("button", name="Channels").click()
         page.locator(".admin-row", has_text="recon").click()
         channel_inspector = page.get_by_role("region", name="Channel recon")
         expect(channel_inspector).to_contain_text("dispatch-01")
         channel_inspector.get_by_label("Mode for dispatch-01 on recon").select_option("both")
         expect(page.locator(".toast")).to_contain_text("Updated dispatch-01 on recon (both).")
-        check_no_overflow(page, "desktop channels")
+        assert_no_overflow(page, "desktop channels")
 
         # Enrollment: create grant -> verify one-time secret reveal -> dismiss -> disable with confirmation
         nav.get_by_role("button", name="Enrollment").click()
@@ -463,70 +352,68 @@ def run_stage1_and_unconfigured_checks(scenario, channel):
         page.get_by_role("button", name="Delete template platoon-e2e").click()
         page.get_by_role("button", name="Confirm delete template platoon-e2e").click()
         expect(page.locator(".toast")).to_contain_text("Deleted channel template platoon-e2e.")
-        check_no_overflow(page, "desktop enrollments")
+        assert_no_overflow(page, "desktop enrollments")
 
         # 3. Handheld viewport (390x844): verify clean responsive stacking & 0 horizontal overflow
-        page.set_viewport_size({"width": 390, "height": 844})
-        for section in ("Overview", "Sessions", "Devices", "Channels", "Enrollment", "Missions", "Packages", "Profiles", "Plugins", "Video Feeds", "History", "Audit Log"):
+        page.set_viewport_size(HANDHELD_VIEWPORT)
+        for section in (
+            "Overview", "Sessions", "Devices", "Channels", "Enrollment",
+            "Missions", "Packages", "Profiles", "Plugins", "Video Feeds", "History", "Audit Log",
+        ):
             nav_btn = nav.get_by_role("button", name=section)
             nav_btn.click()
-            box = nav_btn.bounding_box()
-            assert box and box["height"] >= 44, (section, box)
-            check_no_overflow(page, f"handheld unconfigured {section}")
+            assert_min_target_height(nav_btn, f"handheld nav {section}")
+            assert_no_overflow(page, f"handheld unconfigured {section}")
 
         # Open a device inspector at handheld size and confirm 0 horizontal overflow
         nav.get_by_role("button", name="Devices").click()
         page.locator(".admin-row", has_text="dispatch-01").click()
         expect(page.get_by_role("region", name="Device dispatch-01")).to_be_visible()
-        check_no_overflow(page, "handheld device inspector")
+        assert_no_overflow(page, "handheld device inspector")
 
         # Return to Map at handheld size
         map_tab.click()
         expect(page.get_by_role("button", name="Select FIELD-ONE on map")).to_be_visible()
-        check_no_overflow(page, "handheld map")
-
-        admin_ctx.close()
-        browser.close()
-
-    assert not console_errors, f"Browser console errors (stage 1 / unconfigured): {console_errors}"
-    assert not page_errors, f"Browser page errors (stage 1 / unconfigured): {page_errors}"
+        assert_no_overflow(page, "handheld map")
 
 
-def seed_stage2_stores(scenario):
-    # Initialize optional stores before starting with --https-bind + all 4 stores
-    scenario.operator("mission", "init")
-    scenario.operator("mission", "bind", "--id", scenario.identities["field-unit"], "--uid", "UID-FIELD-01", "--username", "field-unit")
-    scenario.command(scenario.binary, "package", "init", "--store", "packages.sqlite")
-    scenario.command(scenario.binary, "profile", "init", "--store", "profiles.sqlite")
-    scenario.command(scenario.binary, "plugin", "init", "--store", "plugins.sqlite")
+def seed_stage2_stores(harness: MapHarness) -> dict[str, str]:
+    harness.operator("mission", "init")
+    harness.operator(
+        "mission", "bind",
+        "--id", harness.identities["field-unit"],
+        "--uid", "UID-FIELD-01",
+        "--username", "field-unit",
+    )
+    harness.cli("package", "init", "--store", "packages.sqlite")
+    harness.cli("profile", "init", "--store", "profiles.sqlite")
+    harness.cli("plugin", "init", "--store", "plugins.sqlite")
 
-    # Seed profile archive (valid ZIP with manifest + prefs)
     prof_zip = build_zip_bytes([
         ("manifest/manifest.xml", b"<MissionPackageManifest/>"),
         ("prefs/field.pref", b"<preferences/>"),
     ])
-    prof_file = scenario.dir / "north-kit.zip"
+    prof_file = harness.dir / "north-kit.zip"
     prof_file.write_bytes(prof_zip)
-    scenario.command(
-        scenario.binary, "profile", "assign",
+    harness.cli(
+        "profile", "assign",
         "--store", "profiles.sqlite",
         "--devices", "devices.sqlite",
-        "--id", scenario.identities["field-unit"],
+        "--id", harness.identities["field-unit"],
         "--name", "north-field-kit",
         "--file", str(prof_file),
     )
 
-    # Seed plugin catalog entry (valid minimal APK ZIP + PNG icon)
     apk_bytes = build_zip_bytes([
         ("AndroidManifest.xml", b"manifest"),
         ("classes.dex", b"dex"),
     ])
     apk_hash = hashlib.sha256(apk_bytes).hexdigest()
-    apk_file = scenario.dir / "mesh-plugin.apk"
+    apk_file = harness.dir / "mesh-plugin.apk"
     apk_file.write_bytes(apk_bytes)
-    icon_file = scenario.dir / "mesh-icon.png"
+    icon_file = harness.dir / "mesh-icon.png"
     icon_file.write_bytes(b"\x89PNG\r\n\x1a\nfake-icon")
-    meta_file = scenario.dir / "mesh-meta.json"
+    meta_file = harness.dir / "mesh-meta.json"
     meta_file.write_text(json.dumps({
         "repository": "5.5.1",
         "channel": "ops",
@@ -540,8 +427,8 @@ def seed_stage2_stores(scenario):
         "tak_prerequisite": "com.atakmap.app@5.5.1.CIV",
         "sha256": apk_hash,
     }))
-    scenario.command(
-        scenario.binary, "plugin", "publish",
+    harness.cli(
+        "plugin", "publish",
         "--store", "plugins.sqlite",
         "--metadata", str(meta_file),
         "--file", str(apk_file),
@@ -550,8 +437,7 @@ def seed_stage2_stores(scenario):
     return {"apk_hash": apk_hash}
 
 
-def seed_live_mission_and_package(scenario):
-    # Upload a data package via the live HTTPS Marti sync endpoint
+def seed_live_mission_and_package(harness: MapHarness) -> dict[str, str]:
     pkg_zip = build_zip_bytes([("MANIFEST/manifest.xml", b"<MissionPackageManifest/>")])
     pkg_hash = hashlib.sha256(pkg_zip).hexdigest()
     boundary = "rustytake2eboundary"
@@ -560,67 +446,45 @@ def seed_live_mission_and_package(scenario):
         f'Content-Disposition: form-data; name="assetfile"; filename="team-overlay.zip"\r\n'
         f"Content-Type: application/zip\r\n\r\n"
     ).encode() + pkg_zip + f"\r\n--{boundary}--\r\n".encode()
-    status, _ = https_call(
-        scenario,
+    upload = harness.post(
         "field-unit",
-        "POST",
         "/Marti/sync/missionupload?channel=ops&creatorUid=UID-FIELD-01",
-        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
         body=body,
+        headers={"Host": "localhost", "Content-Type": f"multipart/form-data; boundary={boundary}"},
+        port=harness.https_port,
     )
-    assert status == 200, f"package upload failed: {status}"
+    assert upload.status == 200, f"package upload failed: {upload.status}"
 
-    # Create a mission and attach both the uploaded package and a live CoT marker
-    status, _ = https_call(
-        scenario,
+    created = harness.put(
         "field-unit",
-        "PUT",
         "/Marti/api/missions/alpha-ops?creatorUid=UID-FIELD-01&group=ops&description=North+sector+sync",
+        headers={"Host": "localhost"},
+        port=harness.https_port,
     )
-    assert status == 201, f"mission create failed: {status}"
+    assert created.status == 201, f"mission create failed: {created.status}"
 
-    publish(scenario, "field-unit", "CHECKPOINT-1", uid="MKR-CP-1", cot_type="b-m-p-s-m")
+    harness.publish_track("field-unit", "CHECKPOINT-1", uid="MKR-CP-1", cot_type="b-m-p-s-m")
 
-    status, _ = https_call(
-        scenario,
+    attached = harness.put(
         "field-unit",
-        "PUT",
         "/Marti/api/missions/alpha-ops/contents?creatorUid=UID-FIELD-01",
-        headers={"Content-Type": "application/json"},
-        body=json.dumps({"hashes": [pkg_hash], "uids": ["MKR-CP-1"]}).encode(),
+        json_body={"hashes": [pkg_hash], "uids": ["MKR-CP-1"]},
+        headers={"Host": "localhost"},
+        port=harness.https_port,
     )
-    assert status == 200, f"mission contents attach failed: {status}"
+    assert attached.status == 200, f"mission contents attach failed: {attached.status}"
     return {"pkg_hash": pkg_hash}
 
 
-def run_stage2_populated_checks(scenario, channel, hashes):
-    from playwright.sync_api import expect, sync_playwright
+def run_stage2_populated_checks(harness: MapHarness, channel: str | None, hashes: dict[str, str]) -> None:
+    from playwright.sync_api import expect
 
-    os.environ["NODE_EXTRA_CA_CERTS"] = str(scenario.dir / "ca.pem")
-    origin = f"https://localhost:{scenario.map_port}"
-    url = origin + "/map/"
-
-    console_errors = []
-    page_errors = []
-
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(channel=channel)
-        admin_ctx = browser.new_context(
-            viewport={"width": 1280, "height": 800},
-            client_certificates=[{
-                "origin": origin,
-                "certPath": str(scenario.dir / "admin-op.pem"),
-                "keyPath": str(scenario.dir / "admin-op.key"),
-            }],
-        )
-        page = admin_ctx.new_page()
-        page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
-        page.on("pageerror", lambda err: page_errors.append(str(err)))
-        assert page.goto(url).status == 200
+    with harness.browser_session(channel=channel) as browser:
+        page = browser.open_page("admin-op")
 
         # Browser map renders accessible low-light emergency alert banner and dismisses on cancel
         expect(page.locator(".emergency-banner")).to_have_count(0)
-        publish_emergency(scenario, "field-unit", "e2e-sos-1")
+        harness.publish_emergency("field-unit", "e2e-sos-1")
         banner = page.locator(".emergency-banner")
         expect(banner).to_be_visible(timeout=5000)
         expect(banner).to_have_attribute("role", "alert")
@@ -630,17 +494,17 @@ def run_stage2_populated_checks(scenario, channel, hashes):
         expect(banner).to_contain_text("911 Alert")
         expect(banner).to_contain_text("ops")
         expect(page.locator(".emergency-marker")).to_have_count(1)
-        check_no_overflow(page, "desktop map emergency banner")
+        assert_no_overflow(page, "desktop map emergency banner")
         banner.locator(".emergency-item").first.click()
 
         # Verify emergency banner layout at handheld size before dismissing
-        page.set_viewport_size({"width": 390, "height": 844})
+        page.set_viewport_size(HANDHELD_VIEWPORT)
         expect(banner).to_be_visible()
-        check_no_overflow(page, "handheld map emergency banner")
-        page.set_viewport_size({"width": 1280, "height": 800})
+        assert_no_overflow(page, "handheld map emergency banner")
+        page.set_viewport_size(DESKTOP_VIEWPORT)
 
         # Cancel emergency and confirm automatic dismissal
-        publish_emergency(scenario, "field-unit", "e2e-sos-1", cancel=True)
+        harness.publish_emergency("field-unit", "e2e-sos-1", cancel=True)
         expect(banner).to_have_count(0, timeout=5000)
         expect(page.locator(".emergency-marker")).to_have_count(0)
 
@@ -658,7 +522,7 @@ def run_stage2_populated_checks(scenario, channel, hashes):
         page.get_by_role("button", name="Admin", exact=True).click()
         expect(page.get_by_role("heading", name="Overview", exact=True)).to_be_visible()
         expect(page.get_by_text("Configured mission store")).to_be_visible()
-        check_no_overflow(page, "desktop populated overview")
+        assert_no_overflow(page, "desktop populated overview")
 
         nav = page.get_by_role("navigation", name="Admin sections")
 
@@ -675,7 +539,7 @@ def run_stage2_populated_checks(scenario, channel, hashes):
         mission_inspector.get_by_role("button", name="Bind channel").click()
         expect(page.locator(".toast")).to_contain_text("Bound mission alpha-ops to recon.")
         expect(mission_inspector.locator(".status-pill", has_text="recon")).to_be_visible()
-        check_no_overflow(page, "desktop populated missions")
+        assert_no_overflow(page, "desktop populated missions")
 
         # 2. Data Packages: inspect team-overlay.zip and verify full SHA-256 hash
         nav.get_by_role("button", name="Packages").click()
@@ -685,7 +549,7 @@ def run_stage2_populated_checks(scenario, channel, hashes):
         expect(pkg_inspector).to_be_visible()
         expect(pkg_inspector).to_contain_text(hashes["pkg_hash"])
         expect(pkg_inspector.get_by_role("button", name="Copy hash")).to_be_visible()
-        check_no_overflow(page, "desktop populated packages")
+        assert_no_overflow(page, "desktop populated packages")
 
         # 3. Device Profiles: inspect north-field-kit and verify included ZIP entries
         nav.get_by_role("button", name="Profiles").click()
@@ -695,7 +559,7 @@ def run_stage2_populated_checks(scenario, channel, hashes):
         expect(prof_inspector).to_be_visible()
         expect(prof_inspector).to_contain_text("manifest/manifest.xml")
         expect(prof_inspector).to_contain_text("prefs/field.pref")
-        check_no_overflow(page, "desktop populated profiles")
+        assert_no_overflow(page, "desktop populated profiles")
 
         # 4. Plugins: inspect Mesh Relay Plugin and verify package ID + SHA-256
         nav.get_by_role("button", name="Plugins").click()
@@ -706,9 +570,9 @@ def run_stage2_populated_checks(scenario, channel, hashes):
         expect(plug_inspector).to_contain_text("com.atakmap.android.mesh.plugin")
         expect(plug_inspector).to_contain_text("2.4.0")
         expect(plug_inspector).to_contain_text(hashes["apk_hash"])
-        check_no_overflow(page, "desktop populated plugins")
+        assert_no_overflow(page, "desktop populated plugins")
 
-        # 4b. Video Feeds: add a synthetic feed, verify /Marti/vcm visibility, toggle active, and delete with inline confirmation
+        # 4b. Video Feeds: add a synthetic feed, verify /Marti/vcm visibility, toggle active, and delete
         nav.get_by_role("button", name="Video Feeds").click()
         expect(page.get_by_role("heading", name="Video Feeds", exact=True)).to_be_visible()
         page.get_by_role("button", name="Add feed").click()
@@ -723,15 +587,15 @@ def run_stage2_populated_checks(scenario, channel, hashes):
         video_inspector = page.get_by_role("region", name="Video feed North Gate <Test>")
         expect(video_inspector).to_be_visible()
         expect(video_inspector).to_contain_text("rtsp://10.10.0.50:8554/live/north")
-        # Authorized ops receiver discovers the active feed over /Marti/vcm
-        vcm_status, vcm_body = https_call(scenario, "field-unit", "GET", "/Marti/vcm")
-        assert vcm_status == 200 and b"cam-north-e2e" in vcm_body and b"North Gate &lt;Test&gt;" in vcm_body, (vcm_status, vcm_body)
-        # Deactivate feed and verify it disappears from /Marti/vcm
+
+        vcm = harness.get("field-unit", "/Marti/vcm", headers={"Host": "localhost"}, port=harness.https_port)
+        assert vcm.status == 200 and b"cam-north-e2e" in vcm.body and b"North Gate &lt;Test&gt;" in vcm.body, (vcm.status, vcm.body)
+
         video_inspector.get_by_role("button", name="Deactivate North Gate <Test>").click()
         expect(page.locator(".toast")).to_contain_text("Deactivated North Gate <Test>.")
-        vcm_status, vcm_body = https_call(scenario, "field-unit", "GET", "/Marti/vcm")
-        assert vcm_status == 200 and b"cam-north-e2e" not in vcm_body, (vcm_status, vcm_body)
-        # Re-activate so handheld check can inspect it, then test delete on a temporary feed
+        vcm = harness.get("field-unit", "/Marti/vcm", headers={"Host": "localhost"}, port=harness.https_port)
+        assert vcm.status == 200 and b"cam-north-e2e" not in vcm.body, (vcm.status, vcm.body)
+
         video_inspector.get_by_role("button", name="Activate North Gate <Test>", exact=True).click()
         expect(page.locator(".toast")).to_contain_text("Activated North Gate <Test>.")
         page.get_by_role("button", name="Add feed").click()
@@ -746,7 +610,7 @@ def run_stage2_populated_checks(scenario, channel, hashes):
         expect(page.get_by_text("Delete video feed Temp Delete Cam?")).to_be_visible()
         del_inspector.get_by_role("button", name="Confirm delete Temp Delete Cam").click()
         expect(page.locator(".toast")).to_contain_text("Deleted video feed Temp Delete Cam.")
-        check_no_overflow(page, "desktop populated videos")
+        assert_no_overflow(page, "desktop populated videos")
 
         # 5. History: inspect recorded points, retention window, export triggers, and inline-confirmed prune
         nav.get_by_role("button", name="History").click()
@@ -759,7 +623,7 @@ def run_stage2_populated_checks(scenario, channel, hashes):
         expect(page.get_by_text("Prune expired track history records older than 24 hours?")).to_be_visible()
         page.get_by_role("button", name="Confirm prune expired history").click()
         expect(page.locator(".toast")).to_contain_text("Pruned 0 expired records")
-        check_no_overflow(page, "desktop populated history")
+        assert_no_overflow(page, "desktop populated history")
 
         # 6. Audit Log: filter to operator_mission_channel + inspect record
         nav.get_by_role("button", name="Audit Log").click()
@@ -769,11 +633,11 @@ def run_stage2_populated_checks(scenario, channel, hashes):
         page.locator(".audit-row", has_text="operator_mission_channel").first.click()
         expect(page.get_by_text("Sanitized audit_v1 record.")).to_be_visible()
         page.get_by_role("button", name="Clear").click()
-        check_no_overflow(page, "desktop populated audit")
+        assert_no_overflow(page, "desktop populated audit")
 
         # 7. Handheld viewport (390x844) across all populated Content & Audit views + inspectors
-        page.set_viewport_size({"width": 390, "height": 844})
-        for section, row_text in (
+        page.set_viewport_size(HANDHELD_VIEWPORT)
+        populated_sections: tuple[tuple[str, str | bool | None], ...] = (
             ("Missions", "alpha-ops"),
             ("Packages", "team-overlay.zip"),
             ("Profiles", "north-field-kit"),
@@ -781,57 +645,39 @@ def run_stage2_populated_checks(scenario, channel, hashes):
             ("Video Feeds", "North Gate <Test>"),
             ("History", False),
             ("Audit Log", None),
-        ):
+        )
+        for section, row_text in populated_sections:
             nav_btn = nav.get_by_role("button", name=section)
             nav_btn.click()
-            box = nav_btn.bounding_box()
-            assert box and box["height"] >= 44, (section, box)
-            check_no_overflow(page, f"handheld populated {section}")
+            assert_min_target_height(nav_btn, f"handheld populated nav {section}")
+            assert_no_overflow(page, f"handheld populated {section}")
             if row_text is False:
                 continue
-            row = page.locator(".admin-row", has_text=row_text).first if row_text else page.locator(".audit-row").first
+            row = page.locator(".admin-row", has_text=row_text).first if isinstance(row_text, str) else page.locator(".audit-row").first
             row.click()
-            check_no_overflow(page, f"handheld populated {section} inspector")
-
-        admin_ctx.close()
-        browser.close()
-
-    assert not console_errors, f"Browser console errors (stage 2 populated): {console_errors}"
-    assert not page_errors, f"Browser page errors (stage 2 populated): {page_errors}"
+            assert_no_overflow(page, f"handheld populated {section} inspector")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("binary", type=lambda path: Path(path).resolve())
-    parser.add_argument("--openssl", default="openssl")
-    parser.add_argument("--browser-channel", default="chrome")
-    args = parser.parse_args()
-    assets = Path(__file__).resolve().parent / "dist"
-    if not (assets / "index.html").is_file():
-        parser.error("build the browser map first with pnpm build")
-    if not args.binary.is_file():
-        parser.error("build the server first with cargo build --locked")
-
-    with TemporaryDirectory(prefix="rusty-tak-admin-e2e-") as path:
-        scenario = LocalMap(Path(path), args.binary, args.openssl, assets)
-        scenario.setup()
-        scenario.operator("channel", "create", "--name", "ops")
-        for alias, mode in (("admin-op", "receive"), ("viewer", "receive"), ("field-unit", "both")):
-            scenario.device(alias)
-            scenario.grant(alias, "ops", mode)
-        scenario.operator("device", "set-admin", "--id", scenario.identities["admin-op"], "--enabled", "true")
+def main() -> None:
+    args, assets = parse_scenario_args(__doc__)
+    with MapHarness.workspace(args.binary, openssl=args.openssl, assets=assets, prefix="rusty-tak-admin-e2e-") as harness:
+        harness.setup()
+        harness.create_channels("ops")
+        harness.device("admin-op", admin=True)
+        harness.device("viewer")
+        harness.device("field-unit")
+        harness.grant("admin-op", "ops", "receive")
+        harness.grant("viewer", "ops", "receive")
+        harness.grant("field-unit", "ops", "both")
 
         # Pass 1: Stage 1 Core Operations + Stage 2 clean unconfigured states
-        scenario.start()
-        try:
-            publish(scenario, "field-unit", "FIELD-ONE")
-            run_stage1_and_unconfigured_checks(scenario, args.browser_channel)
-        finally:
-            scenario.stop()
+        with harness.running():
+            harness.publish_track("field-unit", "FIELD-ONE", uid="admin-console-track")
+            run_stage1_and_unconfigured_checks(harness, args.browser_channel)
 
         # Pass 2: Restart with all Stage 2 optional stores + track history configured and seeded
-        seeded = seed_stage2_stores(scenario)
-        scenario.start(
+        seeded = seed_stage2_stores(harness)
+        with harness.running(
             https_port=0,
             missions=True,
             packages="packages.sqlite",
@@ -842,14 +688,11 @@ def main():
             history_retention_hours=24,
             emergencies="emergencies.sqlite",
             emergency_max_age_secs=3600,
-        )
-        try:
-            publish(scenario, "field-unit", "FIELD-HISTORY-1", uid="history-track-1")
-            live = seed_live_mission_and_package(scenario)
-            run_stage2_populated_checks(scenario, args.browser_channel, {**seeded, **live})
+        ):
+            harness.publish_track("field-unit", "FIELD-HISTORY-1", uid="history-track-1")
+            live = seed_live_mission_and_package(harness)
+            run_stage2_populated_checks(harness, args.browser_channel, {**seeded, **live})
             print("Admin Console E2E (Stages 1 & 2 + Video Feeds + Track History): non-admin isolation, unconfigured states, Overview, Devices, Channels, Enrollment, Missions (channel bind), Packages, Profiles, Plugins, Video Feeds (add + toggle + /Marti/vcm + delete), History (export + prune), Audit Log, and desktop+handheld responsive checks passed (0 console errors).")
-        finally:
-            scenario.stop()
 
 
 if __name__ == "__main__":

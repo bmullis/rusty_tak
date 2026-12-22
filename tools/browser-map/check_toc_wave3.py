@@ -1,56 +1,23 @@
 #!/usr/bin/env python3
-"""End-to-end Playwright Chrome verification for RT-38 Wave 3 (Trails, AAR Playback, Range Rings & Channel GeoChat)."""
+"""End-to-end Playwright verification for RT-38 Wave 3 (Trails, AAR Playback, Range Rings & Channel GeoChat)."""
 
-import argparse
+from __future__ import annotations
+
 from datetime import datetime, timedelta, timezone
-from http.client import HTTPSConnection
-import json
-import os
-from pathlib import Path
 import re
-import socket
-from tempfile import TemporaryDirectory
 import time
 
-from demo import cot_timestamp
-from local_map import LocalMap
+from local_map import (
+    HANDHELD_VIEWPORT,
+    MapHarness,
+    assert_min_target_height,
+    assert_no_overflow,
+    cot_timestamp,
+    parse_scenario_args,
+)
 
 
-def publish_cot(scenario, alias, xml_body, ping_uid):
-    now = datetime.now(timezone.utc)
-    stale = now + timedelta(seconds=60)
-    now_z = cot_timestamp(now)
-    stale_z = cot_timestamp(stale)
-    ping = (
-        f'<event version="2.0" uid="{ping_uid}" type="t-x-c-t" time="{now_z}" '
-        f'start="{now_z}" stale="{stale_z}" how="m-g">'
-        f'<point lat="0" lon="0" hae="0" ce="0" le="0"/><detail/></event>'
-    ).encode()
-    with socket.create_connection(("127.0.0.1", scenario.cot_port), timeout=5) as raw:
-        with scenario.client(alias).wrap_socket(raw, server_hostname="localhost") as tls:
-            tls.sendall(xml_body.encode() + ping)
-            echo = bytearray()
-            while ping not in echo:
-                part = tls.recv(8192)
-                assert part, "disconnected before heartbeat echo"
-                echo.extend(part)
-
-
-def publish_track(scenario, alias, label, *, uid, cot_type, lat, lon, stale_seconds=300):
-    now = datetime.now(timezone.utc)
-    stale = now + timedelta(seconds=stale_seconds)
-    now_z = cot_timestamp(now)
-    stale_z = cot_timestamp(stale)
-    xml = (
-        f'<event version="2.0" uid="{uid}" type="{cot_type}" time="{now_z}" '
-        f'start="{now_z}" stale="{stale_z}" how="m-g">'
-        f'<point lat="{lat:.6f}" lon="{lon:.6f}" hae="120" ce="10" le="10"/>'
-        f'<detail><contact callsign="{label}"/></detail></event>'
-    )
-    publish_cot(scenario, alias, xml, f"{uid}-ping-{int(time.time() * 1000)}")
-
-
-def publish_inbound_chat(scenario, alias, callsign, message, msg_id):
+def publish_inbound_chat(harness: MapHarness, alias: str, callsign: str, message: str, msg_id: str) -> None:
     now = datetime.now(timezone.utc)
     stale = now + timedelta(seconds=300)
     now_z = cot_timestamp(now)
@@ -63,69 +30,14 @@ def publish_inbound_chat(scenario, alias, callsign, message, msg_id):
         f'senderCallsign="{callsign}"/>'
         f'<remarks to="All Chat Rooms" time="{now_z}">{message}</remarks></detail></event>'
     )
-    publish_cot(scenario, alias, xml, f"chat-ping-{msg_id}")
+    harness.publish_cot(alias, xml, ping_uid=f"chat-ping-{msg_id}")
 
 
-def connect_cot_receiver(scenario, alias):
-    raw = socket.create_connection(("127.0.0.1", scenario.cot_port), timeout=5)
-    tls = scenario.client(alias).wrap_socket(raw, server_hostname="localhost")
-    tls.settimeout(4)
-    return tls
+def run_unconfigured_check(harness: MapHarness, channel: str | None) -> None:
+    from playwright.sync_api import expect
 
-
-def heartbeat_drain(tls, ping_uid):
-    now = datetime.now(timezone.utc)
-    stale = now + timedelta(seconds=60)
-    now_z = cot_timestamp(now)
-    stale_z = cot_timestamp(stale)
-    ping = (
-        f'<event version="2.0" uid="{ping_uid}" type="t-x-c-t" time="{now_z}" '
-        f'start="{now_z}" stale="{stale_z}" how="m-g">'
-        f'<point lat="0" lon="0" hae="0" ce="0" le="0"/><detail/></event>'
-    ).encode()
-    tls.sendall(ping)
-    buf = bytearray()
-    while ping not in buf:
-        part = tls.recv(8192)
-        assert part, "unexpected EOF waiting for heartbeat echo"
-        buf.extend(part)
-    return buf.decode("utf-8", errors="replace")
-
-
-def check_no_overflow(page, label):
-    overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
-    assert overflow <= 1, f"Horizontal overflow on {label}: {overflow}px"
-
-
-def assert_min_target_height(locator, label):
-    box = locator.bounding_box()
-    assert box and box["height"] >= 44, f"{label} height below 44px: {box}"
-
-
-def run_unconfigured_check(scenario, channel):
-    from playwright.sync_api import expect, sync_playwright
-
-    os.environ["NODE_EXTRA_CA_CERTS"] = str(scenario.dir / "ca.pem")
-    origin = f"https://localhost:{scenario.map_port}"
-    url = origin + "/map/"
-    console_errors = []
-    page_errors = []
-
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(channel=channel)
-        ctx = browser.new_context(
-            viewport={"width": 1280, "height": 800},
-            client_certificates=[{
-                "origin": origin,
-                "certPath": str(scenario.dir / "toc-operator.pem"),
-                "keyPath": str(scenario.dir / "toc-operator.key"),
-            }],
-        )
-        page = ctx.new_page()
-        page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
-        page.on("pageerror", lambda err: page_errors.append(str(err)))
-
-        assert page.goto(url).status == 200
+    with harness.browser_session(channel=channel) as browser:
+        page = browser.open_page("toc-operator")
         expect(page.locator(".link-status.live")).to_be_visible(timeout=6000)
 
         # Playback button must be cleanly disabled without --history-store
@@ -138,47 +50,21 @@ def run_unconfigured_check(scenario, channel):
         expect(layers).to_contain_text("Track history not configured")
         expect(layers.get_by_role("button", name="1h", exact=True)).to_be_disabled()
 
-        ctx.close()
-        browser.close()
 
-    assert not console_errors, f"Unconfigured pass console errors: {console_errors}"
-    assert not page_errors, f"Unconfigured pass page errors: {page_errors}"
+def run_wave3_checks(harness: MapHarness, channel: str | None) -> None:
+    from playwright.sync_api import expect
 
-
-def run_wave3_checks(scenario, channel):
-    from playwright.sync_api import expect, sync_playwright
-
-    os.environ["NODE_EXTRA_CA_CERTS"] = str(scenario.dir / "ca.pem")
-    origin = f"https://localhost:{scenario.map_port}"
-    url = origin + "/map/"
-    console_errors = []
-    page_errors = []
-
-    ops_cot = connect_cot_receiver(scenario, "ops-receiver")
-    recon_cot = connect_cot_receiver(scenario, "recon-readonly")
+    ops_cot = harness.connect_cot("ops-receiver", timeout=4.0)
+    recon_cot = harness.connect_cot("recon-readonly", timeout=4.0)
     try:
-        heartbeat_drain(ops_cot, "hb-ops-ready")
-        heartbeat_drain(recon_cot, "hb-recon-ready")
+        harness.heartbeat_drain(ops_cot, ping_uid="hb-ops-ready")
+        harness.heartbeat_drain(recon_cot, ping_uid="hb-recon-ready")
 
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(channel=channel)
-
+        with harness.browser_session(channel=channel) as browser:
             # Primary TOC operator context (ops: both, recon: receive)
-            ctx = browser.new_context(
-                viewport={"width": 1280, "height": 800},
-                client_certificates=[{
-                    "origin": origin,
-                    "certPath": str(scenario.dir / "toc-operator.pem"),
-                    "keyPath": str(scenario.dir / "toc-operator.key"),
-                }],
-            )
-            page = ctx.new_page()
-            page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
-            page.on("pageerror", lambda err: page_errors.append(str(err)))
-
-            assert page.goto(url).status == 200
+            page = browser.open_page("toc-operator")
             expect(page.locator(".track-row")).to_have_count(2, timeout=6000)
-            check_no_overflow(page, "desktop Wave 3 initial")
+            assert_no_overflow(page, "desktop Wave 3 initial")
 
             # 1. Live Breadcrumb Trails (Off | 15m | 1h | 4h) + COP filter sync
             page.get_by_role("button", name="Layers", exact=True).click()
@@ -212,7 +98,7 @@ def run_wave3_checks(scenario, channel):
             expect(page.locator('#map[data-trails-count="2"]')).to_have_count(1, timeout=5000)
             ts_text = pb_bar.locator(".playback-timestamp").inner_text().strip()
             assert re.fullmatch(r"\d{6}Z [A-Z]{3} \d{2} · \d{2}:\d{2}:\d{2}Z", ts_text), f"Bad playback ts: {ts_text}"
-            check_no_overflow(page, "desktop AAR playback")
+            assert_no_overflow(page, "desktop AAR playback")
 
             # Scrub to start of timeline (value=0): trails drop to 0
             scrubber = pb_bar.get_by_label("Playback timeline scrubber")
@@ -226,7 +112,10 @@ def run_wave3_checks(scenario, channel):
             page.wait_for_timeout(400)
 
             # Publish a new live track while still in Playback mode to confirm live ingestion continues
-            publish_track(scenario, "ops-sender", "LIVE-INGEST", uid="w3-live-new", cot_type="a-f-G-U-C", lat=35.018, lon=-109.982)
+            harness.publish_track(
+                "ops-sender", "LIVE-INGEST", uid="w3-live-new", cot_type="a-f-G-U-C",
+                lat=35.018, lon=-109.982, hae=120, stale_seconds=300,
+            )
 
             # Return to Live immediately restores live tracks including LIVE-INGEST
             pb_bar.get_by_role("button", name="Return to Live", exact=True).click()
@@ -244,8 +133,7 @@ def run_wave3_checks(scenario, channel):
             expect(rings_panel).to_contain_text("ALPHA-1")
             expect(page.locator('#map[data-rings-count="3"]')).to_have_count(1)
             expect(page.locator(".range-ring-label")).to_have_count(3)
-            labels = page.locator(".range-ring-label").all_inner_texts()
-            assert labels == ["500 m", "1 km", "5 km"], labels
+            assert page.locator(".range-ring-label").all_inner_texts() == ["500 m", "1 km", "5 km"]
 
             # Preset update
             rings_panel.get_by_role("button", name="1km / 2km / 5km", exact=True).click()
@@ -289,7 +177,6 @@ def run_wave3_checks(scenario, channel):
             expect(chat_panel).to_contain_text("Inbound ATAK check-in")
             assert "SECRET_CHAT_DO_NOT_LEAK" not in chat_panel.inner_text()
 
-            # Channel select must list only 'ops' (send grant)
             ch_options = chat_panel.get_by_label("Chat channel").locator("option").all_inner_texts()
             assert ch_options == ["ops"], ch_options
 
@@ -303,36 +190,25 @@ def run_wave3_checks(scenario, channel):
             assert page.evaluate("Boolean(window.__xss)") is False, "XSS executed!"
 
             # Verify live mTLS CoT fan-out: ops_cot receives b-t-f, recon_cot receives nothing
-            ops_frames = heartbeat_drain(ops_cot, "hb-ops-after-ui-chat")
+            ops_frames = harness.heartbeat_drain(ops_cot, ping_uid="hb-ops-after-ui-chat")
             assert 'type="b-t-f"' in ops_frames and 'senderCallsign="TOC-ACTUAL"' in ops_frames, ops_frames
             assert "Hold at CP Alpha" in ops_frames, ops_frames
-            recon_frames = heartbeat_drain(recon_cot, "hb-recon-after-ui-chat")
+            recon_frames = harness.heartbeat_drain(recon_cot, ping_uid="hb-recon-after-ui-chat")
             assert "b-t-f" not in recon_frames and "Hold at CP Alpha" not in recon_frames, recon_frames
 
             # 5. Read-only viewer context (recon: receive only) sees read-only notice & zero ops messages
-            ro_ctx = browser.new_context(
-                viewport={"width": 1280, "height": 800},
-                client_certificates=[{
-                    "origin": origin,
-                    "certPath": str(scenario.dir / "recon-readonly.pem"),
-                    "keyPath": str(scenario.dir / "recon-readonly.key"),
-                }],
-            )
-            ro_page = ro_ctx.new_page()
-            ro_page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
-            ro_page.on("pageerror", lambda err: page_errors.append(str(err)))
-            assert ro_page.goto(url).status == 200
+            ro_page = browser.open_page("recon-readonly")
             expect(ro_page.locator(".link-status.live")).to_be_visible(timeout=6000)
             ro_page.get_by_role("button", name=re.compile(r"^Chat")).click()
             ro_chat = ro_page.get_by_role("region", name="Channel GeoChat")
             expect(ro_chat).to_contain_text("Read-only access")
             assert "Hold at CP Alpha" not in ro_chat.inner_text()
             assert "Inbound ATAK check-in" not in ro_chat.inner_text()
-            ro_ctx.close()
+            browser.close_page(ro_page)
 
             # 6. Handheld (390x844) responsive checks across Chat, Range Rings, and AAR Playback
-            page.set_viewport_size({"width": 390, "height": 844})
-            check_no_overflow(page, "handheld Chat")
+            page.set_viewport_size(HANDHELD_VIEWPORT)
+            assert_no_overflow(page, "handheld Chat")
             assert_min_target_height(chat_panel.get_by_role("button", name="Send", exact=True), "handheld Chat Send")
             assert_min_target_height(page.get_by_role("button", name="Rings", exact=True), "handheld Rings")
             assert_min_target_height(page.get_by_role("button", name="Playback", exact=True), "handheld Playback")
@@ -340,7 +216,7 @@ def run_wave3_checks(scenario, channel):
             # Handheld Range Rings
             page.get_by_role("button", name="Rings", exact=True).click()
             expect(rings_panel).to_be_visible()
-            check_no_overflow(page, "handheld Range Rings")
+            assert_no_overflow(page, "handheld Range Rings")
             page.keyboard.press("Escape")
 
             # Handheld AAR Playback
@@ -348,88 +224,63 @@ def run_wave3_checks(scenario, channel):
             expect(pb_bar).to_be_visible(timeout=5000)
             assert_min_target_height(pb_bar.get_by_role("button", name="Play", exact=True), "handheld Playback Play")
             assert_min_target_height(pb_bar.get_by_role("button", name="Return to Live", exact=True), "handheld Return to Live")
-            check_no_overflow(page, "handheld AAR Playback")
+            assert_no_overflow(page, "handheld AAR Playback")
             pb_bar.get_by_role("button", name="Return to Live", exact=True).click()
             expect(pb_bar).to_have_count(0)
-
-            ctx.close()
-            browser.close()
     finally:
         ops_cot.close()
         recon_cot.close()
 
-    assert not console_errors, f"Browser console errors: {console_errors}"
-    assert not page_errors, f"Browser page errors: {page_errors}"
 
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("binary", type=lambda path: Path(path).resolve())
-    parser.add_argument("--openssl", default="openssl")
-    parser.add_argument("--browser-channel", default="chrome")
-    args = parser.parse_args()
-    assets = Path(__file__).resolve().parent / "dist"
-    if not (assets / "index.html").is_file():
-        parser.error("build the browser map first with pnpm build")
-    if not args.binary.is_file():
-        parser.error("build the server first with cargo build --locked")
+def main() -> None:
+    args, assets = parse_scenario_args(__doc__)
 
     # Pass 1: Unconfigured history store
-    with TemporaryDirectory(prefix="rusty-tak-wave3-unconf-") as path:
-        scenario = LocalMap(Path(path), args.binary, args.openssl, assets)
-        scenario.setup()
-        scenario.operator("channel", "create", "--name", "ops")
-        scenario.device("toc-operator")
-        scenario.grant("toc-operator", "ops", "both")
-        scenario.start()
-        try:
-            run_unconfigured_check(scenario, args.browser_channel)
-        finally:
-            scenario.stop()
+    with MapHarness.workspace(args.binary, openssl=args.openssl, assets=assets, prefix="rusty-tak-wave3-unconf-") as harness:
+        harness.setup()
+        harness.create_channels("ops")
+        harness.device("toc-operator")
+        harness.grant("toc-operator", "ops", "both")
+        with harness.running():
+            run_unconfigured_check(harness, args.browser_channel)
 
     # Pass 2: Full Wave 3 configured pass
-    with TemporaryDirectory(prefix="rusty-tak-wave3-e2e-") as path:
-        scenario = LocalMap(Path(path), args.binary, args.openssl, assets)
-        scenario.setup()
-        for ch in ("ops", "recon", "secret"):
-            scenario.operator("channel", "create", "--name", ch)
+    with MapHarness.workspace(args.binary, openssl=args.openssl, assets=assets, prefix="rusty-tak-wave3-e2e-") as harness:
+        harness.setup()
+        harness.create_channels("ops", "recon", "secret")
         for alias in ("toc-operator", "recon-readonly", "ops-receiver", "ops-sender", "recon-sender", "secret-sender"):
-            scenario.device(alias)
-        scenario.grant("toc-operator", "ops", "both")
-        scenario.grant("toc-operator", "recon", "receive")
-        scenario.grant("recon-readonly", "recon", "receive")
-        scenario.grant("ops-receiver", "ops", "receive")
-        scenario.grant("ops-sender", "ops", "send")
-        scenario.grant("recon-sender", "recon", "send")
-        scenario.grant("secret-sender", "secret", "send")
+            harness.device(alias)
+        harness.grant("toc-operator", "ops", "both")
+        harness.grant("toc-operator", "recon", "receive")
+        harness.grant("recon-readonly", "recon", "receive")
+        harness.grant("ops-receiver", "ops", "receive")
+        harness.grant("ops-sender", "ops", "send")
+        harness.grant("recon-sender", "recon", "send")
+        harness.grant("secret-sender", "secret", "send")
 
-        scenario.command(scenario.binary, "point", "init", "--store", "points.sqlite")
-        scenario.start(
+        with harness.running(
             points="points.sqlite",
             history="history.sqlite",
             emergencies="emergencies.sqlite",
             emergency_max_age_secs=3600,
-        )
-        try:
-            # Publish chronological trail points separated by ~0.5s for clear playback timeline span
-            publish_track(scenario, "ops-sender", "ALPHA-1", uid="w3-alpha", cot_type="a-f-G-U-C", lat=35.001, lon=-109.995)
-            publish_track(scenario, "recon-sender", "RECON-1", uid="w3-recon", cot_type="a-n-S-X", lat=34.992, lon=-110.008)
-            publish_track(scenario, "secret-sender", "SECRET-1", uid="w3-secret", cot_type="a-h-A-M-F", lat=35.030, lon=-109.960)
+        ):
+            # Publish chronological trail points separated by ~0.6s for clear playback timeline span
+            harness.publish_track("ops-sender", "ALPHA-1", uid="w3-alpha", cot_type="a-f-G-U-C", lat=35.001, lon=-109.995, hae=120, stale_seconds=300)
+            harness.publish_track("recon-sender", "RECON-1", uid="w3-recon", cot_type="a-n-S-X", lat=34.992, lon=-110.008, hae=120, stale_seconds=300)
+            harness.publish_track("secret-sender", "SECRET-1", uid="w3-secret", cot_type="a-h-A-M-F", lat=35.030, lon=-109.960, hae=120, stale_seconds=300)
             time.sleep(0.6)
-            publish_track(scenario, "ops-sender", "ALPHA-1", uid="w3-alpha", cot_type="a-f-G-U-C", lat=35.005, lon=-109.991)
-            publish_track(scenario, "recon-sender", "RECON-1", uid="w3-recon", cot_type="a-n-S-X", lat=34.996, lon=-110.004)
-            publish_track(scenario, "secret-sender", "SECRET-1", uid="w3-secret", cot_type="a-h-A-M-F", lat=35.035, lon=-109.955)
+            harness.publish_track("ops-sender", "ALPHA-1", uid="w3-alpha", cot_type="a-f-G-U-C", lat=35.005, lon=-109.991, hae=120, stale_seconds=300)
+            harness.publish_track("recon-sender", "RECON-1", uid="w3-recon", cot_type="a-n-S-X", lat=34.996, lon=-110.004, hae=120, stale_seconds=300)
+            harness.publish_track("secret-sender", "SECRET-1", uid="w3-secret", cot_type="a-h-A-M-F", lat=35.035, lon=-109.955, hae=120, stale_seconds=300)
             time.sleep(0.6)
-            publish_track(scenario, "ops-sender", "ALPHA-1", uid="w3-alpha", cot_type="a-f-G-U-C", lat=35.009, lon=-109.987)
+            harness.publish_track("ops-sender", "ALPHA-1", uid="w3-alpha", cot_type="a-f-G-U-C", lat=35.009, lon=-109.987, hae=120, stale_seconds=300)
 
             # Publish inbound ATAK GeoChat on ops and on secret (secret must stay isolated)
-            publish_inbound_chat(scenario, "ops-sender", "BRAVO-2", "Inbound ATAK check-in", "in-ops-1")
-            publish_inbound_chat(scenario, "secret-sender", "GHOST-9", "SECRET_CHAT_DO_NOT_LEAK", "in-sec-1")
+            publish_inbound_chat(harness, "ops-sender", "BRAVO-2", "Inbound ATAK check-in", "in-ops-1")
+            publish_inbound_chat(harness, "secret-sender", "GHOST-9", "SECRET_CHAT_DO_NOT_LEAK", "in-sec-1")
 
-            run_wave3_checks(scenario, args.browser_channel)
+            run_wave3_checks(harness, args.browser_channel)
             print("Wave 3 E2E (RT-38): unconfigured fallback, live breadcrumb trails + COP filter sync, AAR timeline playback + scrubber + Return to Live, geodesic range rings, channel GeoChat (XSS-safe + CoT b-t-f fan-out + read-only), and desktop+handheld responsive checks passed (0 console errors).")
-        finally:
-            scenario.stop()
 
 
 if __name__ == "__main__":

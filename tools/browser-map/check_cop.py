@@ -1,121 +1,27 @@
 #!/usr/bin/env python3
-"""End-to-end Playwright Chrome verification for RT-36 TOC Tactical COP essentials."""
+"""End-to-end Playwright verification for RT-36 TOC Tactical COP essentials."""
 
-import argparse
-from datetime import datetime, timedelta, timezone
-from http.client import HTTPSConnection
-import json
-import os
-from pathlib import Path
+from __future__ import annotations
+
 import re
-import socket
-from tempfile import TemporaryDirectory
 import time
 
-from demo import cot_timestamp
-from local_map import LocalMap
+from local_map import (
+    HANDHELD_VIEWPORT,
+    MapHarness,
+    assert_min_target_height,
+    assert_no_overflow,
+    parse_scenario_args,
+)
 
 
-def publish_track(
-    scenario,
-    alias,
-    label,
-    *,
-    uid,
-    cot_type,
-    lat,
-    lon,
-    stale_seconds=120,
-):
-    now = datetime.now(timezone.utc)
-    stale = now + timedelta(seconds=stale_seconds)
-    now_z = cot_timestamp(now)
-    stale_z = cot_timestamp(stale)
-    xml = (
-        f'<event version="2.0" uid="{uid}" type="{cot_type}" time="{now_z}" '
-        f'start="{now_z}" stale="{stale_z}" how="m-g">'
-        f'<point lat="{lat}" lon="{lon}" hae="0" ce="10" le="10"/>'
-        f'<detail><contact callsign="{label}"/></detail></event>'
-    ).encode()
-    ping = (
-        f'<event version="2.0" uid="{uid}-ping" type="t-x-c-t" time="{now_z}" '
-        f'start="{now_z}" stale="{stale_z}" how="m-g">'
-        f'<point lat="0" lon="0" hae="0" ce="0" le="0"/><detail/></event>'
-    ).encode()
-    with socket.create_connection(("127.0.0.1", scenario.cot_port), timeout=5) as raw:
-        with scenario.client(alias).wrap_socket(raw, server_hostname="localhost") as tls:
-            tls.sendall(xml + ping)
-            echo = bytearray()
-            while ping not in echo:
-                part = tls.recv(8192)
-                assert part, "disconnected before heartbeat echo"
-                echo.extend(part)
-
-
-def publish_emergency(scenario, alias, uid, *, callsign, emergency_type, lat, lon):
-    now = datetime.now(timezone.utc)
-    stale = now + timedelta(seconds=600)
-    now_z = cot_timestamp(now)
-    stale_z = cot_timestamp(stale)
-    xml = (
-        f'<event version="2.0" uid="{uid}" type="b-a-o-tbl" time="{now_z}" '
-        f'start="{now_z}" stale="{stale_z}" how="m-g">'
-        f'<point lat="{lat}" lon="{lon}" hae="0" ce="10" le="10"/>'
-        f'<detail><contact callsign="{callsign}"/>'
-        f'<emergency type="{emergency_type}">{callsign}</emergency></detail></event>'
-    ).encode()
-    ping = (
-        f'<event version="2.0" uid="{uid}-ping" type="t-x-c-t" time="{now_z}" '
-        f'start="{now_z}" stale="{stale_z}" how="m-g">'
-        f'<point lat="0" lon="0" hae="0" ce="0" le="0"/><detail/></event>'
-    ).encode()
-    with socket.create_connection(("127.0.0.1", scenario.cot_port), timeout=5) as raw:
-        with scenario.client(alias).wrap_socket(raw, server_hostname="localhost") as tls:
-            tls.sendall(xml + ping)
-            echo = bytearray()
-            while ping not in echo:
-                part = tls.recv(8192)
-                assert part, "disconnected before heartbeat echo"
-                echo.extend(part)
-
-
-def map_request(scenario, alias, method, path, body=None):
-    conn = HTTPSConnection("localhost", scenario.map_port, context=scenario.client(alias), timeout=5)
-    headers = {"Host": f"localhost:{scenario.map_port}"}
-    payload = None
-    if body is not None:
-        headers["Origin"] = f"https://localhost:{scenario.map_port}"
-        headers["Content-Type"] = "application/json"
-        payload = json.dumps(body).encode()
-    try:
-        conn.request(method, path, body=payload, headers=headers)
-        resp = conn.getresponse()
-        return resp.status, resp.read()
-    finally:
-        conn.close()
-
-
-def check_no_overflow(page, label):
-    overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
-    assert overflow <= 1, f"Horizontal overflow on {label}: {overflow}px"
-
-
-def assert_min_target_height(locator, label):
-    box = locator.bounding_box()
-    assert box and box["height"] >= 44, f"{label} height below 44px: {box}"
-
-
-def run_cop_checks(scenario, channel):
-    from playwright.sync_api import expect, sync_playwright
-
-    os.environ["NODE_EXTRA_CA_CERTS"] = str(scenario.dir / "ca.pem")
-    origin = f"https://localhost:{scenario.map_port}"
-    url = origin + "/map/"
+def run_cop_checks(harness: MapHarness, channel: str | None) -> None:
+    from playwright.sync_api import expect
 
     # Verify /map/api/tracks exposes cotType and authorized channels without leaking 'secret'
-    status, raw = map_request(scenario, "toc-viewer", "GET", "/map/api/tracks")
-    assert status == 200, status
-    snapshot = json.loads(raw)
+    resp = harness.get("toc-viewer", "/map/api/tracks")
+    assert resp.status == 200, resp.status
+    snapshot = resp.json()
     assert snapshot["channels"] == ["ops", "recon"], snapshot["channels"]
     by_label = {t["label"]: t for t in snapshot["tracks"]}
     assert by_label["ALPHA-INF"]["cotType"] == "a-f-G-U-C-I", by_label["ALPHA-INF"]
@@ -127,28 +33,14 @@ def run_cop_checks(scenario, channel):
     assert by_label["STALE-UNIT"]["current"] is False, by_label["STALE-UNIT"]
     assert all("secret" not in t["channels"] for t in snapshot["tracks"])
 
-    console_errors = []
-    page_errors = []
-
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(channel=channel)
-        ctx = browser.new_context(
-            viewport={"width": 1280, "height": 800},
+    with harness.browser_session(channel=channel) as browser:
+        page = browser.open_page(
+            "toc-viewer",
             permissions=["clipboard-read", "clipboard-write"],
-            client_certificates=[{
-                "origin": origin,
-                "certPath": str(scenario.dir / "toc-viewer.pem"),
-                "keyPath": str(scenario.dir / "toc-viewer.key"),
-            }],
         )
-        page = ctx.new_page()
-        page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
-        page.on("pageerror", lambda err: page_errors.append(str(err)))
-
-        assert page.goto(url).status == 200
         expect(page.locator(".track-row")).to_have_count(5, timeout=6000)
         expect(page.locator(".track-marker")).to_have_count(5, timeout=6000)
-        check_no_overflow(page, "desktop initial COP")
+        assert_no_overflow(page, "desktop initial COP")
 
         # 1. Live Zulu DTG clock in header
         zulu = page.locator(".zulu-clock")
@@ -172,8 +64,7 @@ def run_cop_checks(scenario, channel):
             expect(marker_svg).to_have_count(1)
             box = marker_svg.bounding_box()
             assert box and box["width"] > 0 and box["height"] > 0, f"Empty SVG box for {aff}/{domain}: {box}"
-            marker_btn = page.locator(f'.track-marker[aria-label*="{label_fragment}"]')
-            expect(marker_btn).to_have_count(1)
+            expect(page.locator(f'.track-marker[aria-label*="{label_fragment}"]')).to_have_count(1)
         expect(page.locator('.track-marker svg.cot-symbol-svg.is-stale[data-stale="true"][data-renderer="mil-std-icons"]')).to_have_count(1)
         expect(page.locator('.track-row svg.cot-symbol.cot-symbol-svg[data-renderer="mil-std-icons"]')).to_have_count(5)
 
@@ -272,8 +163,7 @@ def run_cop_checks(scenario, channel):
         expect(ruler_panel).to_have_count(0)
 
         # Ruler toolbar toggle + mutual exclusivity with Share a point
-        ruler_btn = page.get_by_role("button", name="Ruler", exact=True)
-        ruler_btn.click()
+        page.get_by_role("button", name="Ruler", exact=True).click()
         expect(ruler_panel).to_be_visible()
         page.get_by_role("button", name="Share a point").click()
         expect(ruler_panel).to_have_count(0)
@@ -290,7 +180,7 @@ def run_cop_checks(scenario, channel):
         expect(page.get_by_role("region", name="Big Board COP summary")).to_be_visible()
         expect(page.locator(".mgrs-hud-button")).to_be_visible()
         expect(page.locator(".emergency-banner")).to_be_visible()
-        check_no_overflow(page, "desktop Big Board")
+        assert_no_overflow(page, "desktop Big Board")
 
         page.keyboard.press("Escape")
         expect(page.locator(".workspace.big-board")).to_have_count(0)
@@ -298,10 +188,10 @@ def run_cop_checks(scenario, channel):
         expect(page.get_by_role("button", name="Share a point")).to_be_visible()
 
         # 8. Handheld viewport (390x844): targets >= 44px, 0 horizontal overflow across COP, Ruler, Big Board
-        page.set_viewport_size({"width": 390, "height": 844})
+        page.set_viewport_size(HANDHELD_VIEWPORT)
         expect(page.locator(".zulu-clock")).to_be_visible()
         expect(page.locator(".mgrs-hud-button")).to_be_visible()
-        check_no_overflow(page, "handheld COP")
+        assert_no_overflow(page, "handheld COP")
 
         for btn_name in ("Ruler", "Big Board", "Layers"):
             assert_min_target_height(page.get_by_role("button", name=btn_name, exact=True), f"handheld {btn_name}")
@@ -319,7 +209,7 @@ def run_cop_checks(scenario, channel):
         page.mouse.click(hh_map["x"] + hh_map["width"] * 0.65, open_y)
         page.mouse.click(hh_map["x"] + hh_map["width"] * 0.85, open_y)
         expect(ruler_panel).to_contain_text("mils")
-        check_no_overflow(page, "handheld Ruler")
+        assert_no_overflow(page, "handheld Ruler")
         page.keyboard.press("Escape")
         expect(ruler_panel).to_have_count(0)
 
@@ -330,74 +220,46 @@ def run_cop_checks(scenario, channel):
         expect(page.locator(".zulu-clock")).to_be_visible()
         expect(page.locator(".mgrs-hud-button")).to_be_visible()
         expect(page.locator(".emergency-banner")).to_be_visible()
-        check_no_overflow(page, "handheld Big Board")
+        assert_no_overflow(page, "handheld Big Board")
         page.keyboard.press("Escape")
         expect(page.locator(".workspace-rail")).to_be_visible()
 
-        ctx.close()
-        browser.close()
 
-    assert not console_errors, f"Browser console errors: {console_errors}"
-    assert not page_errors, f"Browser page errors: {page_errors}"
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("binary", type=lambda path: Path(path).resolve())
-    parser.add_argument("--openssl", default="openssl")
-    parser.add_argument("--browser-channel", default="chrome")
-    args = parser.parse_args()
-    assets = Path(__file__).resolve().parent / "dist"
-    if not (assets / "index.html").is_file():
-        parser.error("build the browser map first with pnpm build")
-    if not args.binary.is_file():
-        parser.error("build the server first with cargo build --locked")
-
-    with TemporaryDirectory(prefix="rusty-tak-cop-e2e-") as path:
-        scenario = LocalMap(Path(path), args.binary, args.openssl, assets)
-        scenario.setup()
-        for ch in ("ops", "recon", "secret"):
-            scenario.operator("channel", "create", "--name", ch)
+def main() -> None:
+    args, assets = parse_scenario_args(__doc__)
+    with MapHarness.workspace(args.binary, openssl=args.openssl, assets=assets, prefix="rusty-tak-cop-e2e-") as harness:
+        harness.setup()
+        harness.create_channels("ops", "recon", "secret")
         for alias in ("toc-viewer", "ops-sender", "recon-sender"):
-            scenario.device(alias)
-        scenario.grant("toc-viewer", "ops", "both")
-        scenario.grant("toc-viewer", "recon", "receive")
-        scenario.grant("ops-sender", "ops", "send")
-        scenario.grant("ops-sender", "secret", "send")
-        scenario.grant("recon-sender", "recon", "send")
+            harness.device(alias)
+        harness.grant("toc-viewer", "ops", "both")
+        harness.grant("toc-viewer", "recon", "receive")
+        harness.grant("ops-sender", "ops", "send")
+        harness.grant("ops-sender", "secret", "send")
+        harness.grant("recon-sender", "recon", "send")
 
-        scenario.command(scenario.binary, "point", "init", "--store", "points.sqlite")
-        scenario.start(
-            points="points.sqlite",
-            emergencies="emergencies.sqlite",
-            emergency_max_age_secs=3600,
-        )
-        try:
-            publish_track(scenario, "ops-sender", "ALPHA-INF", uid="cop-f-inf", cot_type="a-f-G-U-C-I", lat=35.003, lon=-109.992)
-            publish_track(scenario, "ops-sender", "BANDIT-UAV", uid="cop-h-uav", cot_type="a-h-A-M-F-Q", lat=35.015, lon=-109.980)
-            publish_track(scenario, "recon-sender", "CIV-SHIP", uid="cop-n-sea", cot_type="a-n-S", lat=34.990, lon=-110.010)
-            publish_track(scenario, "recon-sender", "BOGEY-1", uid="cop-u-gnd", cot_type="a-u-G", lat=35.020, lon=-110.005)
-            publish_track(scenario, "ops-sender", "STALE-UNIT", uid="cop-stale", cot_type="a-f-G", lat=35.008, lon=-109.970, stale_seconds=2)
-            publish_emergency(scenario, "ops-sender", "cop-sos-1", callsign="SOS-ALPHA", emergency_type="911 Alert", lat=35.010, lon=-109.990)
+        with harness.running(points="points.sqlite", emergencies="emergencies.sqlite", emergency_max_age_secs=3600):
+            harness.publish_track("ops-sender", "ALPHA-INF", uid="cop-f-inf", cot_type="a-f-G-U-C-I", lat=35.003, lon=-109.992)
+            harness.publish_track("ops-sender", "BANDIT-UAV", uid="cop-h-uav", cot_type="a-h-A-M-F-Q", lat=35.015, lon=-109.980)
+            harness.publish_track("recon-sender", "CIV-SHIP", uid="cop-n-sea", cot_type="a-n-S", lat=34.990, lon=-110.010)
+            harness.publish_track("recon-sender", "BOGEY-1", uid="cop-u-gnd", cot_type="a-u-G", lat=35.020, lon=-110.005)
+            harness.publish_track("ops-sender", "STALE-UNIT", uid="cop-stale", cot_type="a-f-G", lat=35.008, lon=-109.970, stale_seconds=2)
+            harness.publish_emergency("ops-sender", "cop-sos-1", callsign="SOS-ALPHA", emergency_type="911 Alert", lat=35.010, lon=-109.990)
 
-            # Create a shared point on ops so we verify Shared Point Inspector MGRS
-            expires_at = int(time.time()) + 3600
-            status, body = map_request(scenario, "toc-viewer", "POST", "/map/api/points", {
+            created = harness.post("toc-viewer", "/map/api/points", {
                 "name": "RALLY-NORTH",
                 "channel": "ops",
                 "color": -65536,
                 "latitude": 35.003,
                 "longitude": -109.992,
-                "expiresAt": expires_at,
+                "expiresAt": int(time.time()) + 3600,
             })
-            assert status == 201, (status, body)
+            assert created.status == 201, (created.status, created.body)
 
             # Wait for STALE-UNIT to lapse past its 2-second CoT stale time
             time.sleep(2.6)
-            run_cop_checks(scenario, args.browser_channel)
+            run_cop_checks(harness, args.browser_channel)
             print("COP E2E (RT-36): affiliation symbology, channel/affiliation/freshness filters, Zulu DTG clock, MGRS HUD/copy/inspectors, distance & bearing ruler, Big Board mode, and desktop+handheld responsive checks passed (0 console errors).")
-        finally:
-            scenario.stop()
 
 
 if __name__ == "__main__":
