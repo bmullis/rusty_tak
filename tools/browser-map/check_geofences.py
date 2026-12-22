@@ -1,102 +1,26 @@
 #!/usr/bin/env python3
-"""End-to-end Playwright Chrome verification for RT-43 (Channel-Scoped Geofencing & Alert Rules Engine)."""
+"""End-to-end Playwright verification for RT-43 (Channel-Scoped Geofencing & Alert Rules Engine)."""
 
-import argparse
-from datetime import datetime, timedelta, timezone
-from http.client import HTTPSConnection
+from __future__ import annotations
+
 import json
-import os
-from pathlib import Path
 import re
-import socket
-from tempfile import TemporaryDirectory
 
-from demo import cot_timestamp
-from local_map import LocalMap
-
-
-def check_no_overflow(page, label):
-    overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
-    assert overflow <= 1, f"Horizontal overflow on {label}: {overflow}px"
-
-
-def assert_min_target_height(locator, label):
-    box = locator.bounding_box()
-    assert box and box["height"] >= 44, f"{label} height below 44px: {box}"
+from local_map import (
+    DESKTOP_VIEWPORT,
+    HANDHELD_VIEWPORT,
+    MapHarness,
+    assert_min_target_height,
+    assert_no_overflow,
+    parse_scenario_args,
+)
 
 
-def publish_cot(scenario, alias, event_xml):
-    now = datetime.now(timezone.utc)
-    stale = now + timedelta(seconds=300)
-    ping = (
-        f'<event version="2.0" uid="rt43-ping" type="t-x-c-t" how="m-g" '
-        f'time="{cot_timestamp(now)}" start="{cot_timestamp(now)}" stale="{cot_timestamp(stale)}">'
-        f'<point lat="0" lon="0" hae="0" ce="10" le="10"/></event>'
-    ).encode()
-    with socket.create_connection(("127.0.0.1", scenario.cot_port), timeout=5) as raw:
-        with scenario.client(alias).wrap_socket(raw, server_hostname="localhost") as tls:
-            tls.sendall(event_xml.encode() + ping)
-            echo = bytearray()
-            while ping not in echo:
-                part = tls.recv(4096)
-                assert part, "disconnected before heartbeat echo"
-                echo.extend(part)
+def run_unconfigured_pass(harness: MapHarness, channel: str | None) -> None:
+    from playwright.sync_api import expect
 
-
-def track_xml(uid, callsign, lat, lon, cot_type="a-h-G-U-C"):
-    now = datetime.now(timezone.utc)
-    stale = now + timedelta(seconds=300)
-    return (
-        f'<event version="2.0" uid="{uid}" type="{cot_type}" how="m-g" '
-        f'time="{cot_timestamp(now)}" start="{cot_timestamp(now)}" stale="{cot_timestamp(stale)}">'
-        f'<point lat="{lat:.6f}" lon="{lon:.6f}" hae="0" ce="10" le="10"/>'
-        f'<detail><contact callsign="{callsign}"/></detail></event>'
-    )
-
-
-def map_post(scenario, alias, path, payload):
-    conn = HTTPSConnection("localhost", scenario.map_port, context=scenario.client(alias), timeout=5)
-    try:
-        body = json.dumps(payload).encode("utf-8")
-        conn.request(
-            "POST",
-            path,
-            body=body,
-            headers={
-                "Origin": f"https://localhost:{scenario.map_port}",
-                "Content-Type": "application/json",
-            },
-        )
-        resp = conn.getresponse()
-        return resp.status, json.loads(resp.read().decode("utf-8"))
-    finally:
-        conn.close()
-
-
-def run_unconfigured_pass(scenario, channel):
-    from playwright.sync_api import expect, sync_playwright
-
-    os.environ["NODE_EXTRA_CA_CERTS"] = str(scenario.dir / "ca.pem")
-    origin = f"https://localhost:{scenario.map_port}"
-    url = origin + "/map/"
-    console_errors = []
-    page_errors = []
-
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(channel=channel)
-        ctx = browser.new_context(
-            viewport={"width": 1280, "height": 800},
-            client_certificates=[{
-                "origin": origin,
-                "certPath": str(scenario.dir / "ops-op.pem"),
-                "keyPath": str(scenario.dir / "ops-op.key"),
-            }],
-        )
-        page = ctx.new_page()
-        page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
-        page.on("pageerror", lambda e: page_errors.append(str(e)))
-
-        assert page.goto(url).status == 200
+    with harness.browser_session(channel=channel) as browser:
+        page = browser.open_page("ops-op")
         expect(page.locator(".link-status.live")).to_be_visible(timeout=6000)
 
         page.get_by_role("button", name=re.compile(r"^Geofences")).click()
@@ -104,59 +28,24 @@ def run_unconfigured_pass(scenario, channel):
         expect(panel).to_be_visible()
         expect(panel.locator(".geofence-unconfigured")).to_contain_text("Geofences not configured")
         expect(page.locator(".geofence-breach-banner")).to_have_count(0)
-        check_no_overflow(page, "desktop unconfigured Geofences")
+        assert_no_overflow(page, "desktop unconfigured Geofences")
 
-        page.set_viewport_size({"width": 390, "height": 844})
-        check_no_overflow(page, "handheld unconfigured Geofences")
-        ctx.close()
-        browser.close()
-
-    assert not console_errors, f"Unconfigured console errors: {console_errors}"
-    assert not page_errors, f"Unconfigured page errors: {page_errors}"
+        page.set_viewport_size(HANDHELD_VIEWPORT)
+        assert_no_overflow(page, "handheld unconfigured Geofences")
 
 
-def run_configured_pass(scenario, channel):
-    from playwright.sync_api import expect, sync_playwright
-
-    os.environ["NODE_EXTRA_CA_CERTS"] = str(scenario.dir / "ca.pem")
-    origin = f"https://localhost:{scenario.map_port}"
-    url = origin + "/map/"
-    console_errors = []
-    page_errors = []
-
-    def attach(page, tag):
-        page.on("console", lambda m: console_errors.append(f"[{tag}] {m.text}") if m.type == "error" else None)
-        page.on("pageerror", lambda e: page_errors.append(f"[{tag}] {e}"))
+def run_configured_pass(harness: MapHarness, channel: str | None) -> None:
+    from playwright.sync_api import expect
 
     # Seed one friendly anchor track near the exercise area so the map frames around (35.02, -109.98)
-    publish_cot(scenario, "ops-sender", track_xml("ANCHOR-1", "OPS-BASE", 35.02, -109.98, "a-f-G-U-C"))
+    harness.publish_track(
+        "ops-sender", "OPS-BASE", uid="ANCHOR-1", cot_type="a-f-G-U-C", lat=35.02, lon=-109.98, stale_seconds=300
+    )
 
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(channel=channel)
-
-        ops_ctx = browser.new_context(
-            viewport={"width": 1280, "height": 800},
-            client_certificates=[{
-                "origin": origin,
-                "certPath": str(scenario.dir / "ops-op.pem"),
-                "keyPath": str(scenario.dir / "ops-op.key"),
-            }],
-        )
-        secret_ctx = browser.new_context(
-            viewport={"width": 1280, "height": 800},
-            client_certificates=[{
-                "origin": origin,
-                "certPath": str(scenario.dir / "secret-viewer.pem"),
-                "keyPath": str(scenario.dir / "secret-viewer.key"),
-            }],
-        )
-        page = ops_ctx.new_page()
-        secret_page = secret_ctx.new_page()
-        attach(page, "ops")
-        attach(secret_page, "secret")
-
-        assert page.goto(url).status == 200
-        assert secret_page.goto(url).status == 200
+    # Ignore expected 503 console log from our simulated store-outage route check
+    with harness.browser_session(channel=channel, ignore_console_errors=("status of 503",)) as browser:
+        page = browser.open_page("ops-op", tag="ops")
+        secret_page = browser.open_page("secret-viewer", tag="secret")
         expect(page.locator(".link-status.live")).to_be_visible(timeout=6000)
         expect(secret_page.locator(".link-status.live")).to_be_visible(timeout=6000)
 
@@ -214,7 +103,7 @@ def run_configured_pass(scenario, channel):
         expect(geo_panel.locator(".geofence-rule-card").filter(has_text="UI Draft Zone")).to_have_count(0, timeout=5000)
 
         # Create a deterministic coordinate geofence around (35.02, -109.98) so we can trigger a live breach
-        status, created = map_post(scenario, "ops-op", "/map/api/geofences", {
+        created = harness.post("ops-op", "/map/api/geofences", {
             "name": "North Perimeter",
             "channel": "ops",
             "triggerMode": "enter",
@@ -227,11 +116,13 @@ def run_configured_pass(scenario, channel):
                 [35.04, -110.00],
             ],
         })
-        assert status == 201, (status, created)
+        assert created.status == 201, (created.status, created.body)
         expect(geo_panel.locator(".geofence-rule-card").filter(has_text="North Perimeter")).to_be_visible(timeout=5000)
 
         # Trigger a live hostile breach inside North Perimeter
-        publish_cot(scenario, "ops-sender", track_xml("BREACH-H1", "BANDIT-ALPHA", 35.02, -109.98, "a-h-G-U-C"))
+        harness.publish_track(
+            "ops-sender", "BANDIT-ALPHA", uid="BREACH-H1", cot_type="a-h-G-U-C", lat=35.02, lon=-109.98, stale_seconds=300
+        )
 
         # Accessible live breach banner appears sub-second over SSE!
         banner = page.locator(".geofence-breach-banner")
@@ -252,14 +143,14 @@ def run_configured_pass(scenario, channel):
         # Verify Breach History shows the breach on ops-op
         history_card = geo_panel.locator(".geofence-breach-card").filter(has_text="BANDIT-ALPHA")
         expect(history_card).to_be_visible(timeout=4000)
-        check_no_overflow(page, "desktop configured Geofences with active breach")
+        assert_no_overflow(page, "desktop configured Geofences with active breach")
 
         # Handheld viewport check (390x844) while banner + Geofences tab are visible
-        page.set_viewport_size({"width": 390, "height": 844})
+        page.set_viewport_size(HANDHELD_VIEWPORT)
         expect(banner).to_be_visible()
         ack_btn = banner.get_by_role("button", name="Acknowledge North Perimeter breach")
         assert_min_target_height(ack_btn, "handheld Acknowledge button")
-        check_no_overflow(page, "handheld configured Geofences with active breach")
+        assert_no_overflow(page, "handheld configured Geofences with active breach")
 
         # Acknowledge breach -> banner clears, history marks Acknowledged
         ack_btn.click()
@@ -268,10 +159,10 @@ def run_configured_pass(scenario, channel):
         expect(page.locator(".toast")).to_contain_text("Acknowledged North Perimeter breach", timeout=4000)
 
         # Fail-closed UI regression: trigger a second unacknowledged breach, then simulate HTTP 503
-        # on /map/api/geofences* and verify stale rules, breach banner, and MapLibre overlays clear
-        # immediately with an error alert (never lingering).
-        page.set_viewport_size({"width": 1280, "height": 800})
-        publish_cot(scenario, "ops-sender", track_xml("BREACH-H2", "BANDIT-BRAVO", 35.025, -109.975, "a-h-G-U-C"))
+        page.set_viewport_size(DESKTOP_VIEWPORT)
+        harness.publish_track(
+            "ops-sender", "BANDIT-BRAVO", uid="BREACH-H2", cot_type="a-h-G-U-C", lat=35.025, lon=-109.975, stale_seconds=300
+        )
         expect(banner).to_be_visible(timeout=4000)
         expect(banner).to_contain_text("BANDIT-BRAVO")
         expect(page.locator("#map")).to_have_attribute("data-geofences-count", "1")
@@ -285,7 +176,6 @@ def run_configured_pass(scenario, channel):
                 body=json.dumps({"error": "Geofence store is temporarily unavailable."}),
             ),
         )
-        # Switch away and back to Geofences to trigger LoadGeofences against the 503 response
         page.get_by_role("button", name=re.compile(r"^Tracks")).click()
         page.get_by_role("button", name=re.compile(r"^Geofences")).click()
 
@@ -313,63 +203,36 @@ def run_configured_pass(scenario, channel):
         stores_card = page.get_by_role("region", name="Stores and retention health")
         expect(stores_card.locator('[data-store-key="geofences"]')).to_contain_text("Configured", timeout=5000)
         expect(stores_card.locator('[data-store-key="geofences"]')).to_contain_text("1 rules · 2 breaches", timeout=5000)
-        check_no_overflow(page, "desktop Admin Health with geofences")
-
-        ops_ctx.close()
-        secret_ctx.close()
-        browser.close()
-
-    # Ignore the expected browser console 503 log from our simulated store-outage route check
-    unexpected_console = [err for err in console_errors if "status of 503" not in err]
-    assert not unexpected_console, f"Configured console errors: {unexpected_console}"
-    assert not page_errors, f"Configured page errors: {page_errors}"
+        assert_no_overflow(page, "desktop Admin Health with geofences")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("binary", type=lambda path: Path(path).resolve())
-    parser.add_argument("--openssl", default="openssl")
-    parser.add_argument("--browser-channel", default="chrome")
-    args = parser.parse_args()
-    assets = Path(__file__).resolve().parent / "dist"
-    if not (assets / "index.html").is_file():
-        parser.error("build the browser map first with pnpm build")
-    if not args.binary.is_file():
-        parser.error("build the server first with cargo build --locked")
+def main() -> None:
+    args, assets = parse_scenario_args(__doc__)
 
     # Pass 1: Unconfigured fallback
-    with TemporaryDirectory(prefix="rusty-tak-geo-unconf-") as path:
-        scenario = LocalMap(Path(path), args.binary, args.openssl, assets)
-        scenario.setup()
-        scenario.operator("channel", "create", "--name", "ops")
-        scenario.device("ops-op")
-        scenario.grant("ops-op", "ops", "both")
-        scenario.start()
-        try:
-            run_unconfigured_pass(scenario, args.browser_channel)
-        finally:
-            scenario.stop()
+    with MapHarness.workspace(args.binary, openssl=args.openssl, assets=assets, prefix="rusty-tak-geo-unconf-") as harness:
+        harness.setup()
+        harness.create_channels("ops")
+        harness.device("ops-op")
+        harness.grant("ops-op", "ops", "both")
+        with harness.running():
+            run_unconfigured_pass(harness, args.browser_channel)
 
     # Pass 2: Full configured geofencing E2E
-    with TemporaryDirectory(prefix="rusty-tak-geo-conf-") as path:
-        scenario = LocalMap(Path(path), args.binary, args.openssl, assets)
-        scenario.setup()
-        for ch in ("ops", "secret"):
-            scenario.operator("channel", "create", "--name", ch)
-        for alias in ("ops-op", "ops-sender", "secret-viewer"):
-            scenario.device(alias)
-        scenario.operator("device", "set-admin", "--id", scenario.identities["ops-op"], "--enabled", "true")
-        scenario.grant("ops-op", "ops", "both")
-        scenario.grant("ops-sender", "ops", "send")
-        scenario.grant("secret-viewer", "secret", "receive")
+    with MapHarness.workspace(args.binary, openssl=args.openssl, assets=assets, prefix="rusty-tak-geo-conf-") as harness:
+        harness.setup()
+        harness.create_channels("ops", "secret")
+        harness.device("ops-op", admin=True)
+        harness.device("ops-sender")
+        harness.device("secret-viewer")
+        harness.grant("ops-op", "ops", "both")
+        harness.grant("ops-sender", "ops", "send")
+        harness.grant("secret-viewer", "secret", "receive")
 
-        scenario.start(geofences="geofences.sqlite", metrics_port=0)
-        try:
-            run_configured_pass(scenario, args.browser_channel)
-        finally:
-            scenario.stop()
+        with harness.running(geofences="geofences.sqlite", metrics_port=0):
+            run_configured_pass(harness, args.browser_channel)
 
-    print("RT-43 Channel-Scoped Geofencing & Alert Rules Playwright Chrome checks passed (desktop 1280x800 & handheld 390x844).")
+    print("RT-43 Channel-Scoped Geofencing & Alert Rules Playwright checks passed (desktop 1280x800 & handheld 390x844).")
 
 
 if __name__ == "__main__":

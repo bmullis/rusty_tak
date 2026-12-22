@@ -93,9 +93,9 @@ def main():
     if args.out.exists():
         parser.error(f"{args.out} already exists; choose a new directory")
     if args.dark:
-        try:
-            import PIL
-        except ImportError:
+        import importlib.util
+
+        if importlib.util.find_spec("PIL") is None:
             parser.error("--dark requires Pillow; run with uv run --no-project --with Pillow")
 
     plan = []

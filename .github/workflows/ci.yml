@@ -58,10 +58,28 @@ jobs:
         working-directory: tools/browser-map
         run: pnpm test
 
-  integration:
-    name: Browser map and CLI integration
+  python:
+    name: Python lint and type checks
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install pinned Python linter and typechecker
+        run: python -m pip install 'ruff==0.11.6' 'mypy==1.15.0'
+      - name: Lint browser-map Python scripts
+        run: ruff check --no-cache tools/browser-map/*.py
+      - name: Typecheck browser-map Python scripts
+        run: mypy --no-incremental --cache-dir=/dev/null --ignore-missing-imports tools/browser-map/*.py
+
+  integration:
+    name: Browser map E2E and CLI integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -74,10 +92,11 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - name: Install pnpm and MCP test client
+      - name: Install pnpm, MCP client, and Playwright Chromium
         run: |
           npm install --global pnpm@12.5.1
-          python -m pip install 'mcp==1.26.0'
+          python -m pip install 'mcp==1.26.0' 'playwright==1.58.0'
+          python -m playwright install --with-deps chromium
       - name: Build frozen frontend dependencies
         working-directory: tools/browser-map
         run: |
@@ -85,7 +104,16 @@ jobs:
           pnpm build
       - name: Build the locked server with the repository toolchain
         run: cargo build --locked
-      - name: Check compiled HTTPS channel isolation
-        run: python tools/browser-map/check_isolation.py target/debug/rusty-tak
       - name: Check CLI and stdio MCP lifecycle
         run: python tools/browser-map/check_cli.py
+      - name: Run headless Chromium browser-map E2E suite
+        run: |
+          python tools/browser-map/check_isolation.py target/debug/rusty-tak --browser
+          python tools/browser-map/check_admin_console.py target/debug/rusty-tak
+          python tools/browser-map/check_cop.py target/debug/rusty-tak
+          python tools/browser-map/check_geofences.py target/debug/rusty-tak
+          python tools/browser-map/check_mbtiles.py target/debug/rusty-tak
+          python tools/browser-map/check_sse.py target/debug/rusty-tak
+          python tools/browser-map/check_toc_wave3.py target/debug/rusty-tak
+          python tools/browser-map/check_toc_wave4.py target/debug/rusty-tak
+          python tools/browser-map/check_watchlist.py target/debug/rusty-tak

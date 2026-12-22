@@ -239,7 +239,7 @@ def row(page, name):
 
 
 # Basemap tile requests in flight, per page, so screenshots wait for the map to draw.
-TILES = {}
+TILES: dict[object, set[object]] = {}
 
 
 def track_tiles(page):
@@ -851,8 +851,8 @@ def main():
         finally:
             scenario.stop()
             (args.evidence / "server.log").write_text(
-                "\n".join(l for l in (scenario.dir / "server.log").read_text().splitlines()
-                          if "shared_point" in l or "point_store" in l) + "\n")
+                "\n".join(line for line in (scenario.dir / "server.log").read_text().splitlines()
+                          if "shared_point" in line or "point_store" in line) + "\n")
     results["log"] = lines
     (args.evidence / "walkthrough.json").write_text(json.dumps(results, indent=2, default=str) + "\n")
     print("Walkthrough passed")

@@ -1,31 +1,25 @@
 #!/usr/bin/env python3
-"""End-to-end Playwright Chrome verification for RT-39 Wave 4 (Map Video Feeds Drawer & Admin Federation/Ingest Health)."""
+"""End-to-end Playwright verification for RT-39 Wave 4 (Map Video Feeds Drawer & Admin Federation/Ingest Health)."""
 
-import argparse
+from __future__ import annotations
+
 from datetime import datetime, timedelta, timezone
-import os
-from pathlib import Path
 import re
 import socket
 import ssl
-from tempfile import TemporaryDirectory
 import time
 
-from demo import cot_timestamp
-from local_map import LocalMap
+from local_map import (
+    HANDHELD_VIEWPORT,
+    MapHarness,
+    assert_min_target_height,
+    assert_no_overflow,
+    cot_timestamp,
+    parse_scenario_args,
+)
 
 
-def check_no_overflow(page, label):
-    overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
-    assert overflow <= 1, f"Horizontal overflow on {label}: {overflow}px"
-
-
-def assert_min_target_height(locator, label):
-    box = locator.bounding_box()
-    assert box and box["height"] >= 44, f"{label} height below 44px: {box}"
-
-
-def send_udp_cot(port, callsign):
+def send_udp_cot(port: int, callsign: str) -> None:
     now = datetime.now(timezone.utc)
     stale = now + timedelta(seconds=300)
     now_z = cot_timestamp(now)
@@ -41,11 +35,9 @@ def send_udp_cot(port, callsign):
         sock.sendto(b"malformed-not-xml", ("127.0.0.1", port))
 
 
-def open_federation_peer(scenario, alias):
-    ctx = ssl.create_default_context(cafile=scenario.dir / "ca.pem")
-    ctx.load_cert_chain(scenario.dir / f"{alias}.pem", scenario.dir / f"{alias}.key")
-    raw = socket.create_connection(("127.0.0.1", scenario.federation_port), timeout=5)
-    tls = ctx.wrap_socket(raw, server_hostname="localhost")
+def open_federation_peer(harness: MapHarness, alias: str) -> ssl.SSLSocket:
+    raw = socket.create_connection(("127.0.0.1", harness.federation_port), timeout=5)
+    tls = harness.client(alias).wrap_socket(raw, server_hostname="localhost")
     now = datetime.now(timezone.utc)
     stale = now + timedelta(seconds=300)
     now_z = cot_timestamp(now)
@@ -60,61 +52,31 @@ def open_federation_peer(scenario, alias):
     return tls
 
 
-def run_unconfigured_pass(scenario, channel):
-    from playwright.sync_api import expect, sync_playwright
+def run_unconfigured_pass(harness: MapHarness, channel: str | None) -> None:
+    from playwright.sync_api import expect
 
-    os.environ["NODE_EXTRA_CA_CERTS"] = str(scenario.dir / "ca.pem")
-    origin = f"https://localhost:{scenario.map_port}"
-    url = origin + "/map/"
-    console_errors = []
-    page_errors = []
-
-    def attach(page, tag):
-        page.on("console", lambda msg: console_errors.append(f"[{tag}] {msg.text}") if msg.type == "error" else None)
-        page.on("pageerror", lambda err: page_errors.append(f"[{tag}] {err}"))
-
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(channel=channel)
-
+    with harness.browser_session(channel=channel) as browser:
         # Non-admin viewer sees clean unconfigured Video drawer and gets 403 on /map/api/admin/health
-        viewer_ctx = browser.new_context(
-            viewport={"width": 1280, "height": 800},
-            client_certificates=[{
-                "origin": origin,
-                "certPath": str(scenario.dir / "viewer.pem"),
-                "keyPath": str(scenario.dir / "viewer.key"),
-            }],
-        )
-        viewer = viewer_ctx.new_page()
-        attach(viewer, "unconf-viewer")
-        assert viewer.goto(url).status == 200
+        viewer = browser.open_page("viewer", tag="unconf-viewer")
         expect(viewer.locator(".link-status.live")).to_be_visible(timeout=6000)
 
-        resp = viewer_ctx.request.get(origin + "/map/api/admin/health", headers={"Connection": "close"})
+        resp = viewer.context.request.get(
+            browser.origin + "/map/api/admin/health", headers={"Connection": "close"}
+        )
         assert resp.status == 403, f"expected 403 on /map/api/admin/health for non-admin, got {resp.status}"
 
         viewer.get_by_role("button", name=re.compile(r"^Video")).click()
         drawer = viewer.get_by_role("region", name="Video feeds")
         expect(drawer).to_be_visible()
         expect(drawer.locator(".video-unconfigured")).to_contain_text("Video feeds not configured")
-        check_no_overflow(viewer, "desktop unconfigured Video drawer")
+        assert_no_overflow(viewer, "desktop unconfigured Video drawer")
 
-        viewer.set_viewport_size({"width": 390, "height": 844})
-        check_no_overflow(viewer, "handheld unconfigured Video drawer")
-        viewer_ctx.close()
+        viewer.set_viewport_size(HANDHELD_VIEWPORT)
+        assert_no_overflow(viewer, "handheld unconfigured Video drawer")
+        browser.close_page(viewer)
 
         # Admin sees clean unconfigured Health view across desktop & handheld
-        admin_ctx = browser.new_context(
-            viewport={"width": 1280, "height": 800},
-            client_certificates=[{
-                "origin": origin,
-                "certPath": str(scenario.dir / "admin-op.pem"),
-                "keyPath": str(scenario.dir / "admin-op.key"),
-            }],
-        )
-        page = admin_ctx.new_page()
-        attach(page, "unconf-admin")
-        assert page.goto(url).status == 200
+        page = browser.open_page("admin-op", tag="unconf-admin")
         expect(page.locator(".link-status.live")).to_be_visible(timeout=6000)
 
         page.get_by_role("button", name="Admin", exact=True).click()
@@ -130,85 +92,59 @@ def run_unconfigured_pass(scenario, channel):
         expect(stores_card).to_contain_text("1 / 9 configured")
         expect(stores_card.locator('[data-store-key="devices"]')).to_contain_text("Configured")
         expect(stores_card.locator('[data-store-key="videos"]')).to_contain_text("Not configured")
-        check_no_overflow(page, "desktop unconfigured Health")
+        assert_no_overflow(page, "desktop unconfigured Health")
 
-        page.set_viewport_size({"width": 390, "height": 844})
-        check_no_overflow(page, "handheld unconfigured Health")
-        admin_ctx.close()
-        browser.close()
-
-    assert not console_errors, f"Unconfigured pass console errors: {console_errors}"
-    assert not page_errors, f"Unconfigured pass page errors: {page_errors}"
+        page.set_viewport_size(HANDHELD_VIEWPORT)
+        assert_no_overflow(page, "handheld unconfigured Health")
 
 
-def run_configured_pass(scenario, channel):
-    from playwright.sync_api import expect, sync_playwright
+def run_configured_pass(harness: MapHarness, channel: str | None) -> None:
+    from playwright.sync_api import expect
 
-    os.environ["NODE_EXTRA_CA_CERTS"] = str(scenario.dir / "ca.pem")
-    origin = f"https://localhost:{scenario.map_port}"
-    url = origin + "/map/"
-
+    origin = harness.map_origin
     # Register synthetic video feeds (RTSP, same-origin HTTPS, cross-origin HTTPS, inactive, and restricted channel)
-    scenario.command(
-        scenario.binary, "video", "add", "--store", "videos.sqlite",
+    harness.cli(
+        "video", "add", "--store", "videos.sqlite",
         "--uid", "cam-ops-rtsp", "--alias", "North Gate <RTSP>",
         "--url", "rtsp://10.20.0.10:8554/live/north", "--channel", "ops",
     )
-    scenario.command(
-        scenario.binary, "video", "add", "--store", "videos.sqlite",
+    harness.cli(
+        "video", "add", "--store", "videos.sqlite",
         "--uid", "cam-ops-local", "--alias", "Local TOC Preview",
         "--url", f"{origin}/streams/local.mp4", "--channel", "ops",
     )
-    scenario.command(
-        scenario.binary, "video", "add", "--store", "videos.sqlite",
+    harness.cli(
+        "video", "add", "--store", "videos.sqlite",
         "--uid", "cam-ops-xorigin", "--alias", "Cross-Origin HLS",
         "--url", "https://media.example.invalid/live/cam.m3u8", "--channel", "ops",
     )
-    scenario.command(
-        scenario.binary, "video", "add", "--store", "videos.sqlite",
+    harness.cli(
+        "video", "add", "--store", "videos.sqlite",
         "--uid", "cam-ops-off", "--alias", "Inactive Ops Cam",
         "--url", "rtsp://10.20.0.11:8554/off", "--channel", "ops", "--inactive",
     )
-    scenario.command(
-        scenario.binary, "video", "add", "--store", "videos.sqlite",
+    harness.cli(
+        "video", "add", "--store", "videos.sqlite",
         "--uid", "cam-secret", "--alias", "SECRET_FEED_DO_NOT_LEAK",
         "--url", "srt://10.20.0.12:9000/secret", "--channel", "secret",
     )
 
-    send_udp_cot(scenario.udp_port, "UDP-W4")
-    fed_tls = open_federation_peer(scenario, "fed-peer")
-
-    console_errors = []
-    page_errors = []
-
-    def attach(page, tag):
-        page.on("console", lambda msg: console_errors.append(f"[{tag}] {msg.text}") if msg.type == "error" else None)
-        page.on("pageerror", lambda err: page_errors.append(f"[{tag}] {err}"))
-
+    send_udp_cot(harness.udp_port, "UDP-W4")
+    fed_tls = open_federation_peer(harness, "fed-peer")
     try:
         # Give UDP ingest and federation peer a moment to record live state
         time.sleep(0.3)
 
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(channel=channel)
-
+        with harness.browser_session(channel=channel) as browser:
             # 1. Non-admin viewer (ops:receive only) tests Map Video Feeds drawer across desktop & handheld
-            viewer_ctx = browser.new_context(
-                viewport={"width": 1280, "height": 800},
+            viewer = browser.open_page(
+                "viewer",
                 permissions=["clipboard-read", "clipboard-write"],
-                client_certificates=[{
-                    "origin": origin,
-                    "certPath": str(scenario.dir / "viewer.pem"),
-                    "keyPath": str(scenario.dir / "viewer.key"),
-                }],
+                tag="conf-viewer",
             )
-            viewer = viewer_ctx.new_page()
-            attach(viewer, "conf-viewer")
-            assert viewer.goto(url).status == 200
             expect(viewer.locator(".link-status.live")).to_be_visible(timeout=6000)
 
-            video_tab = viewer.get_by_role("button", name=re.compile(r"^Video"))
-            video_tab.click()
+            viewer.get_by_role("button", name=re.compile(r"^Video")).click()
             drawer = viewer.get_by_role("region", name="Video feeds")
             expect(drawer).to_be_visible()
             expect(drawer.locator(".video-feed-card")).to_have_count(3, timeout=6000)
@@ -248,26 +184,16 @@ def run_configured_pass(scenario, channel):
             assert video_el.get_attribute("src") == f"{origin}/streams/local.mp4"
             local_card.get_by_role("button", name="Hide preview Local TOC Preview").click()
             expect(local_card.locator("video")).to_have_count(0)
-            check_no_overflow(viewer, "desktop configured Video drawer")
+            assert_no_overflow(viewer, "desktop configured Video drawer")
 
             # Handheld 390x844 Video drawer checks
-            viewer.set_viewport_size({"width": 390, "height": 844})
-            check_no_overflow(viewer, "handheld configured Video drawer")
+            viewer.set_viewport_size(HANDHELD_VIEWPORT)
+            assert_no_overflow(viewer, "handheld configured Video drawer")
             assert_min_target_height(copy_btn, "handheld Video Copy URL")
-            viewer_ctx.close()
+            browser.close_page(viewer)
 
             # 2. Admin tests configured Health section across desktop & handheld
-            admin_ctx = browser.new_context(
-                viewport={"width": 1280, "height": 800},
-                client_certificates=[{
-                    "origin": origin,
-                    "certPath": str(scenario.dir / "admin-op.pem"),
-                    "keyPath": str(scenario.dir / "admin-op.key"),
-                }],
-            )
-            page = admin_ctx.new_page()
-            attach(page, "conf-admin")
-            assert page.goto(url).status == 200
+            page = browser.open_page("admin-op", tag="conf-admin")
             expect(page.locator(".link-status.live")).to_be_visible(timeout=6000)
 
             page.get_by_role("button", name="Admin", exact=True).click()
@@ -279,11 +205,11 @@ def run_configured_pass(scenario, channel):
             expect(fed_card).to_contain_text("Connected", timeout=6000)
             expect(fed_card).to_contain_text("XML (pinned mTLS)")
             expect(fed_card).to_contain_text("ops")
-            expect(fed_card).to_contain_text(scenario.identities["fed-peer"])
+            expect(fed_card).to_contain_text(harness.identities["fed-peer"])
 
             udp_card = page.get_by_role("region", name="Loopback UDP ingest health")
             expect(udp_card).to_contain_text("Configured")
-            expect(udp_card).to_contain_text(scenario.identities["sensor"])
+            expect(udp_card).to_contain_text(harness.identities["sensor"])
             expect(udp_card.locator("dd.metric-value").nth(0)).to_have_text("1")
             expect(udp_card.locator("dd.metric-value").nth(2)).to_have_text("1")
 
@@ -293,79 +219,58 @@ def run_configured_pass(scenario, channel):
             expect(stores_card.locator('[data-store-key="emergencies"]')).to_contain_text("1 h (3,600 s)")
             expect(stores_card.locator('[data-store-key="videos"]')).to_contain_text("5 total · 4 active")
             expect(stores_card.locator('[data-store-key="missions"]')).to_contain_text("Shared (devices)")
-            check_no_overflow(page, "desktop configured Health")
+            assert_no_overflow(page, "desktop configured Health")
 
             # Handheld 390x844 Health view checks
-            page.set_viewport_size({"width": 390, "height": 844})
-            check_no_overflow(page, "handheld configured Health")
-            admin_ctx.close()
-            browser.close()
+            page.set_viewport_size(HANDHELD_VIEWPORT)
+            assert_no_overflow(page, "handheld configured Health")
     finally:
         try:
             fed_tls.close()
         except OSError:
             pass
 
-    assert not console_errors, f"Configured pass console errors: {console_errors}"
-    assert not page_errors, f"Configured pass page errors: {page_errors}"
 
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("binary", type=lambda path: Path(path).resolve())
-    parser.add_argument("--openssl", default="openssl")
-    parser.add_argument("--browser-channel", default="chrome")
-    args = parser.parse_args()
-    assets = Path(__file__).resolve().parent / "dist"
-    if not (assets / "index.html").is_file():
-        parser.error("build the browser map first with pnpm build")
-    if not args.binary.is_file():
-        parser.error("build the server first with cargo build --locked")
+def main() -> None:
+    args, assets = parse_scenario_args(__doc__)
 
     # Pass 1: Unconfigured Video Store, UDP Ingest, Federation, and optional stores
-    with TemporaryDirectory(prefix="rusty-tak-wave4-unconf-") as path:
-        scenario = LocalMap(Path(path), args.binary, args.openssl, assets)
-        scenario.setup()
-        scenario.operator("channel", "create", "--name", "ops")
-        scenario.device("admin-op")
-        scenario.device("viewer")
-        scenario.operator("device", "set-admin", "--id", scenario.identities["admin-op"], "--enabled", "true")
-        scenario.grant("admin-op", "ops", "both")
-        scenario.grant("viewer", "ops", "receive")
-        scenario.start()
-        try:
-            run_unconfigured_pass(scenario, args.browser_channel)
-        finally:
-            scenario.stop()
+    with MapHarness.workspace(args.binary, openssl=args.openssl, assets=assets, prefix="rusty-tak-wave4-unconf-") as harness:
+        harness.setup()
+        harness.create_channels("ops")
+        harness.device("admin-op", admin=True)
+        harness.device("viewer")
+        harness.grant("admin-op", "ops", "both")
+        harness.grant("viewer", "ops", "receive")
+        with harness.running():
+            run_unconfigured_pass(harness, args.browser_channel)
 
     # Pass 2: Full Wave 4 configured pass
-    with TemporaryDirectory(prefix="rusty-tak-wave4-conf-") as path:
-        scenario = LocalMap(Path(path), args.binary, args.openssl, assets)
-        scenario.setup()
-        for ch in ("ops", "secret"):
-            scenario.operator("channel", "create", "--name", ch)
-        for alias in ("admin-op", "viewer", "sensor", "fed-peer"):
-            scenario.device(alias)
-        scenario.operator("device", "set-admin", "--id", scenario.identities["admin-op"], "--enabled", "true")
-        scenario.grant("admin-op", "ops", "both")
-        scenario.grant("viewer", "ops", "receive")
-        scenario.grant("sensor", "ops", "send")
-        scenario.grant("fed-peer", "ops", "both")
+    with MapHarness.workspace(args.binary, openssl=args.openssl, assets=assets, prefix="rusty-tak-wave4-conf-") as harness:
+        harness.setup()
+        harness.create_channels("ops", "secret")
+        harness.device("admin-op", admin=True)
+        for alias in ("viewer", "sensor", "fed-peer"):
+            harness.device(alias)
+        harness.grant("admin-op", "ops", "both")
+        harness.grant("viewer", "ops", "receive")
+        harness.grant("sensor", "ops", "send")
+        harness.grant("fed-peer", "ops", "both")
 
-        (scenario.dir / "enroll.secret").write_text(
+        (harness.dir / "enroll.secret").write_text(
             "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         )
-        scenario.operator(
+        harness.operator(
             "enrollment", "grant",
             "--name", "seed-kit", "--uid", "SEED-KIT", "--secret-file", "enroll.secret",
         )
-        scenario.command(scenario.binary, "mission", "init", "--store", "devices.sqlite")
-        scenario.command(scenario.binary, "package", "init", "--store", "packages.sqlite")
-        scenario.command(scenario.binary, "profile", "init", "--store", "profiles.sqlite")
-        scenario.command(scenario.binary, "plugin", "init", "--store", "plugins.sqlite")
-        scenario.command(scenario.binary, "video", "init", "--store", "videos.sqlite")
+        harness.cli("mission", "init", "--store", "devices.sqlite")
+        harness.cli("package", "init", "--store", "packages.sqlite")
+        harness.cli("profile", "init", "--store", "profiles.sqlite")
+        harness.cli("plugin", "init", "--store", "plugins.sqlite")
+        harness.cli("video", "init", "--store", "videos.sqlite")
 
-        scenario.start(
+        with harness.running(
             https_port=0,
             missions=True,
             packages="packages.sqlite",
@@ -376,23 +281,20 @@ def main():
             history_retention_hours=72,
             emergencies="emergencies.sqlite",
             emergency_max_age_secs=3600,
-            udp_ingest=("127.0.0.1:0", scenario.identities["sensor"]),
+            udp_ingest=("127.0.0.1:0", harness.identities["sensor"]),
             federation={
                 "bind": "127.0.0.1:0",
                 "cert": "server.pem",
                 "key": "server.key",
                 "ca": "ca.pem",
-                "peer": scenario.identities["fed-peer"],
+                "peer": harness.identities["fed-peer"],
                 "channel": "ops",
                 "hostname": "localhost",
             },
-        )
-        try:
-            run_configured_pass(scenario, args.browser_channel)
-        finally:
-            scenario.stop()
+        ):
+            run_configured_pass(harness, args.browser_channel)
 
-    print("Wave 4 (RT-39) Map Video Feeds Drawer & Admin Federation/Ingest Health Playwright Chrome checks passed.")
+    print("Wave 4 (RT-39) Map Video Feeds Drawer & Admin Federation/Ingest Health Playwright checks passed.")
 
 
 if __name__ == "__main__":
