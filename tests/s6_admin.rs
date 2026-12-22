@@ -1106,7 +1106,9 @@ fn channel_templates_batch_enrollment_and_atak_onboarding_zip() {
     assert!(pref.contains(
         r#"<entry key="enrollForCertificateWithTrust0" class="class java.lang.Boolean">true</entry>"#
     ));
-    assert!(pref.contains(r#"<entry key="useAuth0" class="class java.lang.Boolean">true</entry>"#));
+    assert!(
+        pref.contains(r#"<entry key="useAuth0" class="class java.lang.Boolean">false</entry>"#)
+    );
     assert!(pref.contains(
         r#"<entry key="caLocation" class="class java.lang.String">/storage/emulated/0/atak/cert/truststore-exercise-alpha.p12</entry>"#
     ));

@@ -434,7 +434,7 @@ fn build_onboarding_zip(
             "    <entry key=\"caLocation0\" class=\"class java.lang.String\">{ca_location}</entry>\n",
             "    <entry key=\"caPassword0\" class=\"class java.lang.String\">{ca_password}</entry>\n",
             "    <entry key=\"enrollForCertificateWithTrust0\" class=\"class java.lang.Boolean\">true</entry>\n",
-            "    <entry key=\"useAuth0\" class=\"class java.lang.Boolean\">true</entry>\n",
+            "    <entry key=\"useAuth0\" class=\"class java.lang.Boolean\">false</entry>\n",
             "  </preference>\n",
             "  <preference version=\"1\" name=\"com.atakmap.app_preferences\">\n",
             "    <entry key=\"displayServerConnectionWidget\" class=\"class java.lang.Boolean\">true</entry>\n",
