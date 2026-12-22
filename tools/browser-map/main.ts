@@ -75,6 +75,7 @@ const SpotColor = Schema.Literals(SPOTS.map((spot) => spot.color))
 const spotName = (color: number) => (SPOTS.find((spot) => spot.color === color) ?? SPOTS[0]).name
 const spotClass = (color: number) => `spot-${spotName(color).toLowerCase()}`
 const Panel = Schema.Literals(["tracks", "watchlist", "geofences", "points", "objects", "chat", "videos"])
+type Panel = typeof Panel.Type
 const Selection = Schema.Struct({ panel: Panel, id: Schema.String })
 type Selection = typeof Selection.Type
 const TrailWindow = Schema.Literals(["off", "15m", "1h", "4h"])
@@ -1008,6 +1009,110 @@ function svgElementToHtml(h: WorkspaceHtml, el: Element): View.Input<typeof Mess
 
 function renderCotSymbolView(h: WorkspaceHtml, cotType: string, options?: CotSymbolOptions) {
   return svgElementToHtml(h, renderCotSymbol(cotType, options))
+}
+
+function renderPanelIcon(h: WorkspaceHtml, kind: Panel): View.Input<typeof Message.Type> {
+  const baseAttrs = {
+    class: "panel-icon",
+    viewBox: "0 0 24 24",
+    width: "20",
+    height: "20",
+    fill: "none",
+    stroke: "currentColor",
+    "stroke-width": "1.75",
+    "stroke-linecap": "square",
+    "stroke-linejoin": "miter",
+    "aria-hidden": "true"
+  } as const
+  switch (kind) {
+    case "tracks":
+      return h.svg.attrs(baseAttrs).children(
+        h.circle.attrs({ cx: "12", cy: "12", r: "6.5" }),
+        h.circle.attrs({ cx: "12", cy: "12", r: "1.75", fill: "currentColor", stroke: "none" }),
+        h.line.attrs({ x1: "12", y1: "2.5", x2: "12", y2: "5.5" }),
+        h.line.attrs({ x1: "12", y1: "18.5", x2: "12", y2: "21.5" }),
+        h.line.attrs({ x1: "2.5", y1: "12", x2: "5.5", y2: "12" }),
+        h.line.attrs({ x1: "18.5", y1: "12", x2: "21.5", y2: "12" })
+      )
+    case "watchlist":
+      return h.svg.attrs(baseAttrs).children(
+        h.path.attrs({ d: "M6 3.5h12v17L12 16l-6 4.5v-17Z" }),
+        h.line.attrs({ x1: "9.5", y1: "9", x2: "14.5", y2: "9" })
+      )
+    case "geofences":
+      return h.svg.attrs(baseAttrs).children(
+        h.path.attrs({ d: "M12 3 4.5 6.2V12c0 4.6 3.2 7.6 7.5 9 4.3-1.4 7.5-4.4 7.5-9V6.2L12 3Z" }),
+        h.line.attrs({ x1: "12", y1: "8.5", x2: "12", y2: "12.5" }),
+        h.rect.attrs({ x: "11.1", y: "14.6", width: "1.8", height: "1.8", fill: "currentColor", stroke: "none" })
+      )
+    case "points":
+      return h.svg.attrs(baseAttrs).children(
+        h.path.attrs({ d: "M12 20.5s-6-5.4-6-10.5a6 6 0 1 1 12 0c0 5.1-6 10.5-6 10.5Z" }),
+        h.circle.attrs({ cx: "12", cy: "10", r: "2.25" })
+      )
+    case "objects":
+      return h.svg.attrs(baseAttrs).children(
+        h.polygon.attrs({ points: "6,6.5 18,5.5 15.5,18 5.5,15.5" }),
+        h.rect.attrs({ x: "4.2", y: "4.7", width: "3.6", height: "3.6", fill: "currentColor", stroke: "none" }),
+        h.rect.attrs({ x: "16.2", y: "3.7", width: "3.6", height: "3.6", fill: "currentColor", stroke: "none" }),
+        h.rect.attrs({ x: "13.7", y: "16.2", width: "3.6", height: "3.6", fill: "currentColor", stroke: "none" }),
+        h.rect.attrs({ x: "3.7", y: "13.7", width: "3.6", height: "3.6", fill: "currentColor", stroke: "none" })
+      )
+    case "chat":
+      return h.svg.attrs(baseAttrs).children(
+        h.path.attrs({ d: "M4 5h16v11H9l-5 4V5Z" }),
+        h.line.attrs({ x1: "8", y1: "9.2", x2: "16", y2: "9.2" }),
+        h.line.attrs({ x1: "8", y1: "12.4", x2: "13", y2: "12.4" })
+      )
+    case "videos":
+      return h.svg.attrs(baseAttrs).children(
+        h.rect.attrs({ x: "3", y: "6.5", width: "12.5", height: "11" }),
+        h.polygon.attrs({ points: "15.5,10 21,7 21,17 15.5,14" })
+      )
+  }
+}
+
+function renderPanelRailButton(
+  h: WorkspaceHtml,
+  kind: Panel,
+  label: string,
+  count: number,
+  active: boolean
+) {
+  return h.button
+    .class("panel-rail-btn")
+    .attr("type", "button")
+    .attr("data-panel", kind)
+    .attr("aria-pressed", `${active}`)
+    .attr("aria-label", label)
+    .attr("title", `${label} (${count})`)
+    .on("click", Message.OpenedPanel({ panel: kind }))
+    .children(
+      renderPanelIcon(h, kind),
+      h.span.class("visually-hidden").children(label),
+      h.span.class("panel-count", count === 0 && "is-zero").attr("aria-hidden", "true").children(String(count))
+    )
+}
+
+function activePanelHeader(
+  panel: Panel,
+  counts: {
+    readonly tracks: number
+    readonly watchlist: number
+    readonly geofences: number
+    readonly points: number
+    readonly objects: number
+  }
+): { readonly title: string; readonly count: number | null } {
+  switch (panel) {
+    case "tracks": return { title: "Tracks", count: counts.tracks }
+    case "watchlist": return { title: "Watchlist", count: counts.watchlist }
+    case "geofences": return { title: "Geofences", count: counts.geofences }
+    case "points": return { title: "Shared points", count: counts.points }
+    case "objects": return { title: "Shared objects", count: counts.objects }
+    case "chat": return { title: "Channel GeoChat", count: null }
+    case "videos": return { title: "Video Feeds", count: null }
+  }
 }
 
 function copSummaryBadges(h: WorkspaceHtml, counts: CopCounts) {
@@ -2710,6 +2815,13 @@ const Interface = Html.component({
     const playbackDtg = formatZuluDtg(playbackCursorDate)
     const playbackTimeZ = formatZuluTime(playbackCursorDate)
     const chatCharCount = Array.from(model.chatDraftText.trim()).length
+    const panelHeader = activePanelHeader(panel, {
+      tracks: sourceTracks.length,
+      watchlist: watchlistEntries.length,
+      geofences: model.geofenceRules.length,
+      points: sharedPoints.length,
+      objects: objects.length
+    })
 
     return h.div.class("interface-frame", inAdmin && "admin-active", inBigBoard && "big-board-active", model.playbackActive && "playback-active").children(
       h.header.class("top-bar").children(
@@ -2749,24 +2861,22 @@ const Interface = Html.component({
       ),
       !inAdmin && !inBigBoard && h.aside.class("workspace-rail", draft !== null && "draft-active").attr("aria-label", "Map items").children(
         !draft && h.nav.class("workspace-panels").attr("aria-label", "Browse map items").children(
-          h.button.attr("aria-pressed", `${panel === "tracks"}`).on("click", Message.OpenedPanel({ panel: "tracks" }))
-            .children("Tracks", h.span.class("panel-count").attr("aria-hidden", "true").children(String(sourceTracks.length))),
-          h.button.attr("aria-pressed", `${panel === "watchlist"}`).on("click", Message.OpenedPanel({ panel: "watchlist" }))
-            .children("Watchlist", h.span.class("panel-count").attr("aria-hidden", "true").children(String(watchlistEntries.length))),
-          h.button.attr("aria-pressed", `${panel === "geofences"}`).on("click", Message.OpenedPanel({ panel: "geofences" }))
-            .children("Geofences", h.span.class("panel-count").attr("aria-hidden", "true").children(String(model.geofenceRules.length))),
-          (sharing || panel === "points") && h.button.attr("aria-pressed", `${panel === "points"}`)
-            .on("click", Message.OpenedPanel({ panel: "points" }))
-            .children("Shared points", h.span.class("panel-count").attr("aria-hidden", "true").children(String(sharedPoints.length))),
-          (sharing?.objects || panel === "objects") && h.button.attr("aria-pressed", `${panel === "objects"}`)
-            .on("click", Message.OpenedPanel({ panel: "objects" }))
-            .children("Shared objects", h.span.class("panel-count").attr("aria-hidden", "true").children(String(objects.length))),
-          h.button.attr("aria-pressed", `${panel === "chat"}`).on("click", Message.OpenedPanel({ panel: "chat" }))
-            .children("Chat", h.span.class("panel-count").attr("aria-hidden", "true").children(String(model.chatMessages.length))),
-          h.button.attr("aria-pressed", `${panel === "videos"}`).on("click", Message.OpenedPanel({ panel: "videos" }))
-            .children("Video", h.span.class("panel-count").attr("aria-hidden", "true").children(String(model.videoFeeds.length)))
+          renderPanelRailButton(h, "tracks", "Tracks", sourceTracks.length, panel === "tracks"),
+          renderPanelRailButton(h, "watchlist", "Watchlist", watchlistEntries.length, panel === "watchlist"),
+          renderPanelRailButton(h, "geofences", "Geofences", model.geofenceRules.length, panel === "geofences"),
+          (sharing || panel === "points") && renderPanelRailButton(h, "points", "Shared points", sharedPoints.length, panel === "points"),
+          (sharing?.objects || panel === "objects") && renderPanelRailButton(h, "objects", "Shared objects", objects.length, panel === "objects"),
+          renderPanelRailButton(h, "chat", "Chat", model.chatMessages.length, panel === "chat"),
+          renderPanelRailButton(h, "videos", "Video", model.videoFeeds.length, panel === "videos")
         ),
-        !draft && panel === "tracks" && h.div.class("rail-search").children(
+        h.div.class("workspace-drawer").children(
+          !draft && h.div.class("rail-panel-header").children(
+            h.h2.class("rail-panel-title").children(
+              panelHeader.title,
+              panelHeader.count !== null && h.span.class("rail-panel-title-count").children(` · ${panelHeader.count}`)
+            )
+          ),
+          !draft && panel === "tracks" && h.div.class("rail-search").children(
           h.input.attr("type", "search").class("field").attr("placeholder", "Search tracks").attr("aria-label", "Search tracks")
             .value(model.query).on("input", ({ value }) => Message.Searched({ query: value })),
           copSummaryBadges(h, copCounts),
@@ -3366,6 +3476,7 @@ const Interface = Html.component({
                   })
                 )
           )
+        )
         )
       ),
       !inAdmin && h.div.class("map-tools", (placement !== null || model.rulerActive || model.ringsPlacing || model.tocAnchorPlacing || model.geofenceDraft !== null || (draft !== null && draft.kind !== "spot")) && "placing").children(
