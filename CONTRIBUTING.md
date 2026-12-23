@@ -42,14 +42,15 @@ For changes under `tools/browser-map` (or any browser/admin API changes), build 
 Build the debug binary (`cargo build --locked`) and run the disposable local integration suites:
 
 ```sh
-python3 tools/browser-map/check_isolation.py target/debug/rusty-tak
+node tools/ts/e2e/check_isolation.ts target/debug/rusty-tak --browser
 python3 tools/browser-map/check_cli.py
 ```
 
-For browser UI and Operator Admin Console changes, run the Playwright Chrome end-to-end check (requires Playwright and Chrome):
+For browser UI and Operator Admin Console changes, run the Playwright end-to-end check (or all nine CI suites via `pnpm --dir tools/ts test:e2e`):
 
 ```sh
-uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/check_admin_console.py target/debug/rusty-tak --browser-channel chrome
+pnpm --dir tools/ts install --frozen-lockfile --ignore-scripts
+node tools/ts/e2e/check_admin_console.ts target/debug/rusty-tak
 ```
 
 See the [browser map guide](tools/browser-map/README.md), [CLI guide](docs/local-cli.md), and [CI overview](docs/ci.md) for additional verification details.

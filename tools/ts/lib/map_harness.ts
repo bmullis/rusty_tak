@@ -6,20 +6,24 @@ import assert from "node:assert/strict"
 import { execFileSync, spawn, type ChildProcess } from "node:child_process"
 import fs from "node:fs"
 import fsp from "node:fs/promises"
-import type { IncomingMessage, ServerResponse } from "node:http"
+import http, { type IncomingMessage, type ServerResponse } from "node:http"
 import https from "node:https"
+import net from "node:net"
 import os from "node:os"
 import path from "node:path"
 import readline from "node:readline"
+import { DatabaseSync } from "node:sqlite"
 import tls from "node:tls"
 import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
+import zlib from "node:zlib"
 import { Schema } from "effect"
 import {
   chromium,
   type Browser,
   type BrowserContext,
   type BrowserContextOptions,
+  type ConsoleMessage,
   type Locator,
   type Page
 } from "playwright"
@@ -61,6 +65,576 @@ export interface ViewportSize {
 
 export const DESKTOP_VIEWPORT: ViewportSize = { width: 1280, height: 800 }
 export const HANDHELD_VIEWPORT: ViewportSize = { width: 390, height: 844 }
+
+export function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+export function freePort(host: string = "127.0.0.1"): Promise<number> {
+  return new Promise<number>((resolve, reject) => {
+    const server = net.createServer()
+    server.unref()
+    server.once("error", reject)
+    server.listen(0, host, () => {
+      const addr = server.address()
+      server.close((err) => {
+        if (err) {
+          reject(err)
+          return
+        }
+        if (!addr || typeof addr === "string") {
+          reject(new Error("Failed to determine ephemeral port"))
+          return
+        }
+        resolve(addr.port)
+      })
+    })
+  })
+}
+
+export function httpGet(
+  port: number,
+  requestPath: string,
+  timeoutMs: number = 5000
+): Promise<HttpResult> {
+  return new Promise<HttpResult>((resolve, reject) => {
+    const req = http.request(
+      {
+        host: "127.0.0.1",
+        port,
+        method: "GET",
+        path: requestPath,
+        timeout: timeoutMs
+      },
+      (res) => {
+        const chunks: Buffer[] = []
+        res.on("data", (chunk: Buffer) => chunks.push(chunk))
+        res.on("end", () => {
+          const respHeaders: Record<string, string> = {}
+          for (const [k, v] of Object.entries(res.headers)) {
+            if (typeof v === "string") respHeaders[k.toLowerCase()] = v
+            else if (Array.isArray(v)) respHeaders[k.toLowerCase()] = v.join(", ")
+          }
+          resolve(new HttpResult(res.statusCode ?? 0, respHeaders, Buffer.concat(chunks)))
+        })
+        res.on("error", reject)
+      }
+    )
+    req.on("timeout", () => {
+      req.destroy(new Error(`HTTP GET ${requestPath} timed out after ${timeoutMs}ms`))
+    })
+    req.on("error", reject)
+    req.end()
+  })
+}
+
+export function makeSolidPng(
+  width: number = 1,
+  height: number = 1,
+  rgb: readonly [number, number, number] = [24, 30, 38]
+): Buffer {
+  const chunk = (kind: string, data: Buffer): Buffer => {
+    const kindBuf = Buffer.from(kind, "ascii")
+    const lenBuf = Buffer.alloc(4)
+    lenBuf.writeUInt32BE(data.byteLength, 0)
+    const crcBuf = Buffer.alloc(4)
+    const crc = zlib.crc32(Buffer.concat([kindBuf, data])) >>> 0
+    crcBuf.writeUInt32BE(crc, 0)
+    return Buffer.concat([lenBuf, kindBuf, data, crcBuf])
+  }
+
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(width, 0)
+  ihdr.writeUInt32BE(height, 4)
+  ihdr[8] = 8 // bit depth
+  ihdr[9] = 2 // color type: RGB
+  ihdr[10] = 0
+  ihdr[11] = 0
+  ihdr[12] = 0
+
+  const rowLen = 1 + width * 3
+  const raw = Buffer.alloc(rowLen * height)
+  for (let y = 0; y < height; y += 1) {
+    const rowStart = y * rowLen
+    raw[rowStart] = 0
+    for (let x = 0; x < width; x += 1) {
+      const px = rowStart + 1 + x * 3
+      raw[px] = rgb[0]
+      raw[px + 1] = rgb[1]
+      raw[px + 2] = rgb[2]
+    }
+  }
+  const idat = zlib.deflateSync(raw, { level: 6 })
+  const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+  return Buffer.concat([sig, chunk("IHDR", ihdr), chunk("IDAT", idat), chunk("IEND", Buffer.alloc(0))])
+}
+
+/**
+ * Build a minimal spec-valid uncompressed (ZIP_STORED) ZIP archive in memory.
+ */
+export function buildZipBuffer(entries: readonly (readonly [string, Buffer | string])[]): Buffer {
+  const localParts: Buffer[] = []
+  const centralParts: Buffer[] = []
+  let offset = 0
+
+  for (const [name, content] of entries) {
+    const nameBuf = Buffer.from(name, "utf8")
+    const dataBuf = typeof content === "string" ? Buffer.from(content, "utf8") : content
+    const crc = zlib.crc32(dataBuf) >>> 0
+
+    const local = Buffer.alloc(30)
+    local.writeUInt32LE(0x04034b50, 0) // local file header sig
+    local.writeUInt16LE(20, 4) // version needed
+    local.writeUInt16LE(0x0800, 6) // UTF-8 flag
+    local.writeUInt16LE(0, 8) // method: stored
+    local.writeUInt16LE(0, 10) // mod time
+    local.writeUInt16LE(0, 12) // mod date
+    local.writeUInt32LE(crc, 14)
+    local.writeUInt32LE(dataBuf.byteLength, 18)
+    local.writeUInt32LE(dataBuf.byteLength, 22)
+    local.writeUInt16LE(nameBuf.byteLength, 26)
+    local.writeUInt16LE(0, 28) // extra len
+
+    localParts.push(local, nameBuf, dataBuf)
+
+    const central = Buffer.alloc(46)
+    central.writeUInt32LE(0x02014b50, 0) // central dir header sig
+    central.writeUInt16LE(20, 4) // version made by
+    central.writeUInt16LE(20, 6) // version needed
+    central.writeUInt16LE(0x0800, 8) // UTF-8 flag
+    central.writeUInt16LE(0, 10) // method: stored
+    central.writeUInt16LE(0, 12)
+    central.writeUInt16LE(0, 14)
+    central.writeUInt32LE(crc, 16)
+    central.writeUInt32LE(dataBuf.byteLength, 20)
+    central.writeUInt32LE(dataBuf.byteLength, 24)
+    central.writeUInt16LE(nameBuf.byteLength, 28)
+    central.writeUInt16LE(0, 30) // extra len
+    central.writeUInt16LE(0, 32) // comment len
+    central.writeUInt16LE(0, 34) // disk number
+    central.writeUInt16LE(0, 36) // internal attrs
+    central.writeUInt32LE(0, 38) // external attrs
+    central.writeUInt32LE(offset, 42) // local header offset
+
+    centralParts.push(central, nameBuf)
+    offset += local.byteLength + nameBuf.byteLength + dataBuf.byteLength
+  }
+
+  const centralDir = Buffer.concat(centralParts)
+  const eocd = Buffer.alloc(22)
+  eocd.writeUInt32LE(0x06054b50, 0)
+  eocd.writeUInt16LE(0, 4)
+  eocd.writeUInt16LE(0, 6)
+  eocd.writeUInt16LE(entries.length, 8)
+  eocd.writeUInt16LE(entries.length, 10)
+  eocd.writeUInt32LE(centralDir.byteLength, 12)
+  eocd.writeUInt32LE(offset, 16)
+  eocd.writeUInt16LE(0, 20)
+
+  return Buffer.concat([...localParts, centralDir, eocd])
+}
+
+/**
+ * Parse a ZIP archive into an ordered `Map<entryName, uncompressedBytes>`
+ * supporting stored (0) and deflate (8) compression methods.
+ */
+export function readZipEntries(zipData: Buffer): Map<string, Buffer> {
+  // Find End of Central Directory signature scanning backwards (max 64 KiB comment)
+  let eocdOffset = -1
+  const minOffset = Math.max(0, zipData.byteLength - 22 - 65535)
+  for (let pos = zipData.byteLength - 22; pos >= minOffset; pos -= 1) {
+    if (zipData.readUInt32LE(pos) === 0x06054b50) {
+      eocdOffset = pos
+      break
+    }
+  }
+  if (eocdOffset < 0) {
+    throw new Error("Invalid ZIP archive: EOCD signature not found")
+  }
+  const entryCount = zipData.readUInt16LE(eocdOffset + 10)
+  let cdOffset = zipData.readUInt32LE(eocdOffset + 16)
+  const entries = new Map<string, Buffer>()
+
+  for (let i = 0; i < entryCount; i += 1) {
+    if (zipData.readUInt32LE(cdOffset) !== 0x02014b50) {
+      throw new Error(`Invalid ZIP central directory signature at offset ${cdOffset}`)
+    }
+    const method = zipData.readUInt16LE(cdOffset + 10)
+    const compressedSize = zipData.readUInt32LE(cdOffset + 20)
+    const nameLen = zipData.readUInt16LE(cdOffset + 28)
+    const extraLen = zipData.readUInt16LE(cdOffset + 30)
+    const commentLen = zipData.readUInt16LE(cdOffset + 32)
+    const localOffset = zipData.readUInt32LE(cdOffset + 42)
+    const name = zipData.subarray(cdOffset + 46, cdOffset + 46 + nameLen).toString("utf8")
+    cdOffset += 46 + nameLen + extraLen + commentLen
+
+    if (zipData.readUInt32LE(localOffset) !== 0x04034b50) {
+      throw new Error(`Invalid ZIP local header signature at offset ${localOffset}`)
+    }
+    const localNameLen = zipData.readUInt16LE(localOffset + 26)
+    const localExtraLen = zipData.readUInt16LE(localOffset + 28)
+    const dataStart = localOffset + 30 + localNameLen + localExtraLen
+    const compressed = zipData.subarray(dataStart, dataStart + compressedSize)
+    if (method === 0) {
+      entries.set(name, Buffer.from(compressed))
+    } else if (method === 8) {
+      entries.set(name, zlib.inflateRawSync(compressed))
+    } else {
+      throw new Error(`Unsupported ZIP compression method ${method} for entry ${name}`)
+    }
+  }
+  return entries
+}
+
+export function lonLatToXyz(
+  lon: number,
+  lat: number,
+  z: number
+): { readonly x: number; readonly y: number } {
+  const n = 1 << z
+  const x = Math.floor(((lon + 180) / 360) * n)
+  const latRad = (lat * Math.PI) / 180
+  const y = Math.floor(((1 - Math.asinh(Math.tan(latRad)) / Math.PI) / 2) * n)
+  return {
+    x: Math.max(0, Math.min(n - 1, x)),
+    y: Math.max(0, Math.min(n - 1, y))
+  }
+}
+
+/**
+ * Build a synthetic raster PNG `.mbtiles` covering all tiles inside its declared bounds
+ * using Node 24's built-in `node:sqlite`.
+ */
+export function writeRasterMbtiles(
+  filePath: string,
+  tilePng: Buffer = makeSolidPng(256, 256)
+): { readonly z: number; readonly x: number; readonly y: number } {
+  const west = -110.02
+  const south = 34.98
+  const east = -109.97
+  const north = 35.02
+  const minZ = 11
+  const maxZ = 13
+  const db = new DatabaseSync(filePath)
+  let sampleTile: { readonly z: number; readonly x: number; readonly y: number } | null = null
+  try {
+    db.exec(`
+      CREATE TABLE metadata (name TEXT, value TEXT);
+      CREATE TABLE tiles (
+        zoom_level INTEGER,
+        tile_column INTEGER,
+        tile_row INTEGER,
+        tile_data BLOB
+      );
+      CREATE UNIQUE INDEX tile_index ON tiles (zoom_level, tile_column, tile_row);
+    `)
+    const insertMeta = db.prepare("INSERT INTO metadata (name, value) VALUES (?, ?)")
+    const metaRows: readonly (readonly [string, string])[] = [
+      ["name", "Offline Field Topo"],
+      ["format", "png"],
+      ["bounds", `${west},${south},${east},${north}`],
+      ["center", "-109.995,35.0,12"],
+      ["minzoom", String(minZ)],
+      ["maxzoom", String(maxZ)],
+      [
+        "attribution",
+        '<a href="https://example.invalid">Synthetic Offline Topo</a> ' +
+          "<script>window.__rt40_xss=true</script> Public Domain"
+      ],
+      ["description", "Synthetic RT-40 raster MBTiles fixture"]
+    ]
+    for (const [k, v] of metaRows) {
+      insertMeta.run(k, v)
+    }
+    const insertTile = db.prepare(
+      "INSERT INTO tiles (zoom_level, tile_column, tile_row, tile_data) VALUES (?, ?, ?, ?)"
+    )
+    for (let z = minZ; z <= maxZ; z += 1) {
+      const n = 1 << z
+      const topLeft = lonLatToXyz(west, north, z)
+      const bottomRight = lonLatToXyz(east, south, z)
+      for (let x = Math.max(0, topLeft.x - 1); x <= Math.min(n - 1, bottomRight.x + 1); x += 1) {
+        for (
+          let xyzY = Math.max(0, topLeft.y - 1);
+          xyzY <= Math.min(n - 1, bottomRight.y + 1);
+          xyzY += 1
+        ) {
+          const tmsY = n - 1 - xyzY
+          insertTile.run(z, x, tmsY, tilePng)
+          if (z === 12 && sampleTile === null) {
+            sampleTile = { z, x, y: xyzY }
+          }
+        }
+      }
+    }
+  } finally {
+    db.close()
+  }
+  assert.ok(sampleTile !== null, "Expected at least one z=12 sample tile")
+  return sampleTile
+}
+
+/**
+ * Build a synthetic gzipped MVT `.pbf` `.mbtiles` archive using Node 24's built-in `node:sqlite`.
+ */
+export function writeVectorMbtiles(filePath: string): Buffer {
+  const gzPayload = zlib.gzipSync(Buffer.from("\x1a\x05water", "binary"))
+  const db = new DatabaseSync(filePath)
+  try {
+    db.exec(`
+      CREATE TABLE metadata (name TEXT, value TEXT);
+      CREATE TABLE tiles (
+        zoom_level INTEGER,
+        tile_column INTEGER,
+        tile_row INTEGER,
+        tile_data BLOB
+      );
+      CREATE UNIQUE INDEX tile_index ON tiles (zoom_level, tile_column, tile_row);
+    `)
+    const insertMeta = db.prepare("INSERT INTO metadata (name, value) VALUES (?, ?)")
+    const metaRows: readonly (readonly [string, string])[] = [
+      ["name", "Offline Vector Grid"],
+      ["format", "pbf"],
+      ["bounds", "-110.02,34.98,-109.97,35.02"],
+      ["center", "-109.995,35.0,12"],
+      ["minzoom", "10"],
+      ["maxzoom", "14"],
+      ["attribution", "Synthetic Vector Attribution"]
+    ]
+    for (const [k, v] of metaRows) {
+      insertMeta.run(k, v)
+    }
+    const tmsY = (1 << 12) - 1 - 1606
+    db.prepare(
+      "INSERT INTO tiles (zoom_level, tile_column, tile_row, tile_data) VALUES (?, ?, ?, ?)"
+    ).run(12, 789, tmsY, gzPayload)
+  } finally {
+    db.close()
+  }
+  return gzPayload
+}
+
+export function xmlUnescape(value: string): string {
+  return value.replace(
+    /&(#x[0-9a-fA-F]+|#[0-9]+|amp|lt|gt|quot|apos);/g,
+    (match, entity: string) => {
+      if (entity === "amp") return "&"
+      if (entity === "lt") return "<"
+      if (entity === "gt") return ">"
+      if (entity === "quot") return '"'
+      if (entity === "apos") return "'"
+      if (entity.startsWith("#x") || entity.startsWith("#X")) {
+        return String.fromCodePoint(Number.parseInt(entity.slice(2), 16))
+      }
+      if (entity.startsWith("#")) {
+        return String.fromCodePoint(Number.parseInt(entity.slice(1), 10))
+      }
+      return match
+    }
+  )
+}
+
+function parseXmlAttributes(attrText: string): Record<string, string> {
+  const attrs: Record<string, string> = {}
+  const re = /([A-Za-z_][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(attrText)) !== null) {
+    const key = m[1]
+    const rawVal = m[2] ?? m[3] ?? ""
+    if (key) {
+      attrs[key] = xmlUnescape(rawVal)
+    }
+  }
+  return attrs
+}
+
+export interface CotEventLink {
+  readonly uid?: string
+  readonly point?: string
+  readonly type?: string
+  readonly relation?: string
+  readonly callsign?: string
+}
+
+export interface CotEventRecord {
+  readonly received: string
+  readonly raw: Buffer
+  readonly rawXml: string
+  readonly uid: string
+  readonly type: string
+  readonly time: string | null
+  readonly start: string | null
+  readonly stale: string | null
+  readonly lat: number | null
+  readonly lon: number | null
+  readonly callsign: string | null
+  readonly color: number | null
+  readonly icon: string | null
+  readonly links: readonly CotEventLink[]
+  readonly removes: string | null
+  readonly hasForceDelete: boolean
+}
+
+export function parseCotEvent(frame: Buffer, received: string = new Date().toISOString()): CotEventRecord {
+  const rawXml = frame.toString("utf8").trim()
+  const eventTag = rawXml.match(/<event\b([^>]*)>/)
+  const eventAttrs = eventTag?.[1] ? parseXmlAttributes(eventTag[1]) : {}
+  const pointTag = rawXml.match(/<point\b([^>]*?)\/?>/)
+  const pointAttrs = pointTag?.[1] ? parseXmlAttributes(pointTag[1]) : {}
+  const contactTag = rawXml.match(/<contact\b([^>]*?)\/?>/)
+  const contactAttrs = contactTag?.[1] ? parseXmlAttributes(contactTag[1]) : {}
+  const colorTag = rawXml.match(/<color\b([^>]*?)\/?>/)
+  const colorAttrs = colorTag?.[1] ? parseXmlAttributes(colorTag[1]) : {}
+  const iconTag = rawXml.match(/<usericon\b([^>]*?)\/?>/)
+  const iconAttrs = iconTag?.[1] ? parseXmlAttributes(iconTag[1]) : {}
+
+  const links: CotEventLink[] = []
+  const linkRe = /<link\b([^>]*?)\/?>/g
+  let linkMatch: RegExpExecArray | null
+  while ((linkMatch = linkRe.exec(rawXml)) !== null) {
+    const attrs = parseXmlAttributes(linkMatch[1] ?? "")
+    links.push({
+      ...(attrs.uid !== undefined ? { uid: attrs.uid } : {}),
+      ...(attrs.point !== undefined ? { point: attrs.point } : {}),
+      ...(attrs.type !== undefined ? { type: attrs.type } : {}),
+      ...(attrs.relation !== undefined ? { relation: attrs.relation } : {}),
+      ...(attrs.callsign !== undefined ? { callsign: attrs.callsign } : {})
+    })
+  }
+
+  const latNum = pointAttrs.lat !== undefined ? Number(pointAttrs.lat) : Number.NaN
+  const lonNum = pointAttrs.lon !== undefined ? Number(pointAttrs.lon) : Number.NaN
+  const colorNum = colorAttrs.argb !== undefined ? Number.parseInt(colorAttrs.argb, 10) : Number.NaN
+
+  return {
+    received,
+    raw: Buffer.from(frame),
+    rawXml,
+    uid: eventAttrs.uid ?? "",
+    type: eventAttrs.type ?? "",
+    time: eventAttrs.time ?? null,
+    start: eventAttrs.start ?? null,
+    stale: eventAttrs.stale ?? null,
+    lat: Number.isFinite(latNum) ? latNum : null,
+    lon: Number.isFinite(lonNum) ? lonNum : null,
+    callsign: contactAttrs.callsign ?? null,
+    color: Number.isFinite(colorNum) ? colorNum : null,
+    icon: iconAttrs.iconsetpath ?? null,
+    links,
+    removes: links[0]?.uid ?? null,
+    hasForceDelete: /<__forcedelete\b/.test(rawXml)
+  }
+}
+
+const EVENT_END = Buffer.from("</event>", "utf8")
+
+/**
+ * Live mTLS CoT stream recorder that reads and parses incoming `<event>...</event>`
+ * frames without sending anything.
+ */
+export class CotStream implements AsyncDisposable {
+  readonly alias: string
+  readonly socket: tls.TLSSocket
+  private readonly recorded: CotEventRecord[] = []
+  private readonly rawMap = new Map<string, Buffer>()
+  private buffer: Buffer = Buffer.alloc(0)
+  private closed = false
+
+  constructor(alias: string, socket: tls.TLSSocket) {
+    this.alias = alias
+    this.socket = socket
+    this.socket.on("data", this.onData)
+    this.socket.on("error", () => {})
+  }
+
+  private readonly onData = (chunk: Buffer): void => {
+    this.buffer = Buffer.concat([this.buffer, chunk])
+    while (true) {
+      const end = this.buffer.indexOf(EVENT_END)
+      if (end < 0) break
+      const frame = this.buffer.subarray(0, end + EVENT_END.byteLength)
+      this.buffer = this.buffer.subarray(end + EVENT_END.byteLength)
+      const trimmedStart = frame.indexOf("<")
+      const cleanFrame = trimmedStart > 0 ? frame.subarray(trimmedStart) : frame
+      const parsed = parseCotEvent(cleanFrame)
+      this.recorded.push(parsed)
+      if (parsed.uid) {
+        this.rawMap.set(parsed.uid, parsed.raw)
+      }
+    }
+  }
+
+  get events(): readonly CotEventRecord[] {
+    return this.recorded
+  }
+
+  get rawByUid(): ReadonlyMap<string, Buffer> {
+    return this.rawMap
+  }
+
+  points(): CotEventRecord[] {
+    return this.recorded.filter((e) => e.type === "b-m-p-s-m")
+  }
+
+  removals(): string[] {
+    return this.recorded
+      .filter((e) => e.type === "t-x-d-d" && e.removes !== null)
+      .map((e) => e.removes as string)
+  }
+
+  frame(uid: string): CotEventRecord | undefined {
+    return this.recorded.find((e) => e.uid === uid)
+  }
+
+  frames(uid: string): CotEventRecord[] {
+    return this.recorded.filter((e) => e.uid === uid)
+  }
+
+  objectIds(): string[] {
+    return this.recorded
+      .filter((e) => e.uid.startsWith("rt-map-object-"))
+      .map((e) => e.uid)
+  }
+
+  async wait(
+    predicate: (stream: CotStream) => boolean,
+    timeoutMs: number = 10_000,
+    what: string = "event"
+  ): Promise<void> {
+    const deadline = Date.now() + timeoutMs
+    while (true) {
+      if (predicate(this)) return
+      if (Date.now() >= deadline) {
+        throw new Error(
+          `${this.alias}: timed out after ${timeoutMs}ms waiting for ${what}; received=${JSON.stringify(
+            this.recorded.map((e) => ({ uid: e.uid, type: e.type, callsign: e.callsign, removes: e.removes }))
+          )}`
+        )
+      }
+      await sleep(50)
+    }
+  }
+
+  async close(): Promise<void> {
+    if (this.closed) return
+    this.closed = true
+    this.socket.removeListener("data", this.onData)
+    if (this.socket.destroyed) return
+    await new Promise<void>((resolve) => {
+      const done = () => resolve()
+      this.socket.once("close", done)
+      this.socket.end()
+      setTimeout(() => {
+        if (!this.socket.destroyed) this.socket.destroy()
+        resolve()
+      }, 500).unref()
+    })
+  }
+
+  async [Symbol.asyncDispose](): Promise<void> {
+    await this.close()
+  }
+}
 
 export function xmlEscape(value: string): string {
   return value
@@ -406,6 +980,7 @@ export class HttpResult {
 
 export class CotConnection implements AsyncDisposable {
   readonly socket: tls.TLSSocket
+  private remainder: Buffer = Buffer.alloc(0)
 
   constructor(socket: tls.TLSSocket) {
     this.socket = socket
@@ -425,8 +1000,9 @@ export class CotConnection implements AsyncDisposable {
    */
   async heartbeatDrain(pingUid: string = "harness-ping", timeoutMs: number = 5000): Promise<string> {
     const ping = heartbeatPing(pingUid)
-    const chunks: Buffer[] = []
-    let combined = Buffer.alloc(0)
+    const chunks: Buffer[] = this.remainder.byteLength > 0 ? [this.remainder] : []
+    this.remainder = Buffer.alloc(0)
+    let combined = chunks.length > 0 ? Buffer.concat(chunks) : Buffer.alloc(0)
     return new Promise<string>((resolve, reject) => {
       let settled = false
       const cleanup = () => {
@@ -434,6 +1010,9 @@ export class CotConnection implements AsyncDisposable {
         this.socket.removeListener("data", onData)
         this.socket.removeListener("error", onError)
         this.socket.removeListener("close", onClose)
+        if (typeof this.socket.pause === "function") {
+          this.socket.pause()
+        }
       }
       const succeed = (value: string) => {
         if (settled) return
@@ -453,8 +1032,13 @@ export class CotConnection implements AsyncDisposable {
       const onData = (chunk: Buffer) => {
         chunks.push(chunk)
         combined = Buffer.concat(chunks)
-        if (combined.includes(ping)) {
-          succeed(combined.toString("utf8"))
+        const idx = combined.indexOf(ping)
+        if (idx >= 0) {
+          const end = idx + ping.byteLength
+          if (end < combined.byteLength) {
+            this.remainder = Buffer.from(combined.subarray(end))
+          }
+          succeed(combined.subarray(0, end).toString("utf8"))
         }
       }
       const onError = (err: Error) => {
@@ -466,6 +1050,9 @@ export class CotConnection implements AsyncDisposable {
       this.socket.on("data", onData)
       this.socket.on("error", onError)
       this.socket.on("close", onClose)
+      if (typeof this.socket.resume === "function") {
+        this.socket.resume()
+      }
       try {
         this.socket.write(ping, (err) => {
           if (err) fail(err)
@@ -499,6 +1086,28 @@ export interface ExpectLiveStatusOptions {
   readonly transport?: FeedTransport
 }
 
+export async function waitForCondition(
+  check: () => Promise<string | null> | string | null,
+  options?: { readonly timeoutMs?: number; readonly intervalMs?: number }
+): Promise<void> {
+  const timeoutMs = options?.timeoutMs ?? 5000
+  const intervalMs = options?.intervalMs ?? 50
+  const deadline = Date.now() + timeoutMs
+  let lastError: string | null = null
+  while (true) {
+    try {
+      lastError = await check()
+      if (lastError === null) return
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err)
+    }
+    if (Date.now() >= deadline) {
+      assert.fail(lastError ?? `Condition not met within ${timeoutMs}ms`)
+    }
+    await sleep(intervalMs)
+  }
+}
+
 /**
  * Assert that the browser map's `.link-status` indicator reaches the live state
  * defined in `tools/browser-map/ui_contracts.ts`.
@@ -509,28 +1118,358 @@ export async function expectLiveStatus(
 ): Promise<string> {
   const timeout = options?.timeoutMs ?? 10_000
   const statusEl = page.locator(LINK_STATUS_LIVE_SELECTOR)
-  await statusEl.waitFor({ state: "visible", timeout })
-
-  const dataStatus = await statusEl.getAttribute(LINK_STATUS_ATTR)
-  assert.equal(dataStatus, "live", `Expected ${LINK_STATUS_ATTR}="live", got ${String(dataStatus)}`)
-
-  const text = (await statusEl.innerText()).trim()
-  if (options?.transport) {
-    const dataTransport = await statusEl.getAttribute(LINK_TRANSPORT_ATTR)
-    assert.equal(
-      dataTransport,
-      options.transport,
-      `Expected ${LINK_TRANSPORT_ATTR}="${options.transport}", got ${String(dataTransport)}`
-    )
-    const expectedText = formatConnectionStatus("live", options.transport)
-    assert.equal(text, expectedText, `Expected live status text "${expectedText}", got "${text}"`)
-  } else {
-    assert.ok(
-      (LIVE_STATUS_LABELS as readonly string[]).includes(text),
-      `Expected ${LINK_STATUS_SELECTOR} text to be one of [${LIVE_STATUS_LABELS.join(", ")}], got "${text}"`
-    )
+  const checkOnce = async (): Promise<{ readonly ok: boolean; readonly text: string; readonly error: string }> => {
+    const dataStatus = await statusEl.getAttribute(LINK_STATUS_ATTR)
+    if (dataStatus !== "live") {
+      return {
+        ok: false,
+        text: "",
+        error: `Expected ${LINK_STATUS_ATTR}="live", got ${String(dataStatus)}`
+      }
+    }
+    const text = (await statusEl.innerText()).trim()
+    if (options?.transport) {
+      const dataTransport = await statusEl.getAttribute(LINK_TRANSPORT_ATTR)
+      if (dataTransport !== options.transport) {
+        return {
+          ok: false,
+          text,
+          error: `Expected ${LINK_TRANSPORT_ATTR}="${options.transport}", got ${String(dataTransport)}`
+        }
+      }
+      const expectedText = formatConnectionStatus("live", options.transport)
+      if (text !== expectedText) {
+        return {
+          ok: false,
+          text,
+          error: `Expected live status text "${expectedText}", got "${text}"`
+        }
+      }
+    } else if (!(LIVE_STATUS_LABELS as readonly string[]).includes(text)) {
+      return {
+        ok: false,
+        text,
+        error: `Expected ${LINK_STATUS_SELECTOR} text to be one of [${LIVE_STATUS_LABELS.join(", ")}], got "${text}"`
+      }
+    }
+    return { ok: true, text, error: "" }
   }
-  return text
+
+  await statusEl.waitFor({ state: "visible", timeout })
+  // Mock Pages in unit tests do not implement waitForFunction; evaluate once immediately.
+  if (typeof (page as { waitForFunction?: unknown }).waitForFunction !== "function") {
+    const res = await checkOnce()
+    assert.ok(res.ok, res.error)
+    return res.text
+  }
+
+  let observed = ""
+  await waitForCondition(
+    async () => {
+      if (!(await statusEl.isVisible())) {
+        return `${LINK_STATUS_LIVE_SELECTOR} is not visible`
+      }
+      const res = await checkOnce()
+      if (res.ok) {
+        observed = res.text
+        return null
+      }
+      return res.error
+    },
+    { timeoutMs: timeout }
+  )
+  return observed
+}
+
+/**
+ * Assert that `.link-status` reaches any `ConnectionStatus` defined in `ui_contracts.ts`.
+ */
+export async function expectConnectionStatus(
+  page: Page,
+  status: ConnectionStatus,
+  options?: { readonly transport?: FeedTransport; readonly timeoutMs?: number }
+): Promise<string> {
+  if (status === "live") {
+    return expectLiveStatus(page, options)
+  }
+  const timeoutMs = options?.timeoutMs ?? 10_000
+  const expectedText = formatConnectionStatus(status, options?.transport ?? "sse")
+  const statusEl = page.locator(LINK_STATUS_SELECTOR)
+  await waitForCondition(
+    async () => {
+      if (!(await statusEl.isVisible())) {
+        return `${LINK_STATUS_SELECTOR} is not visible`
+      }
+      const dataStatus = await statusEl.getAttribute(LINK_STATUS_ATTR)
+      const text = (await statusEl.innerText()).trim()
+      if (dataStatus !== status || text !== expectedText) {
+        return `Expected ${LINK_STATUS_SELECTOR} status="${status}" text="${expectedText}", got status="${String(dataStatus)}" text="${text}"`
+      }
+      return null
+    },
+    { timeoutMs }
+  )
+  return expectedText
+}
+
+export async function expectVisible(locator: Locator, timeoutMs: number = 5000): Promise<void> {
+  await locator.waitFor({ state: "visible", timeout: timeoutMs })
+}
+
+export async function expectHidden(locator: Locator, timeoutMs: number = 5000): Promise<void> {
+  await locator.waitFor({ state: "hidden", timeout: timeoutMs })
+}
+
+export async function expectCount(
+  locator: Locator,
+  expected: number,
+  timeoutMs: number = 5000
+): Promise<void> {
+  await waitForCondition(
+    async () => {
+      const actual = await locator.count()
+      return actual === expected ? null : `Expected count ${expected}, got ${actual}`
+    },
+    { timeoutMs }
+  )
+}
+
+export async function expectText(
+  locator: Locator,
+  expected: string | RegExp | readonly string[],
+  timeoutMs: number = 5000
+): Promise<void> {
+  await waitForCondition(
+    async () => {
+      if (Array.isArray(expected)) {
+        const texts = (await locator.allInnerTexts()).map((t) => t.trim())
+        if (
+          texts.length === expected.length &&
+          texts.every((t, idx) => t === expected[idx])
+        ) {
+          return null
+        }
+        return `Expected texts ${JSON.stringify(expected)}, got ${JSON.stringify(texts)}`
+      }
+      const count = await locator.count()
+      if (count === 0) return `Locator matched 0 elements while expecting text ${String(expected)}`
+      const actual = ((await locator.textContent()) ?? "").trim()
+      if (typeof expected === "string") {
+        return actual === expected
+          ? null
+          : `Expected text "${expected}", got "${actual}"`
+      }
+      return (expected as RegExp).test(actual)
+        ? null
+        : `Expected text matching ${String(expected)}, got "${actual}"`
+    },
+    { timeoutMs }
+  )
+}
+
+export async function expectContainsText(
+  locator: Locator,
+  expected: string | RegExp,
+  timeoutMs: number = 5000
+): Promise<void> {
+  await waitForCondition(
+    async () => {
+      const count = await locator.count()
+      if (count === 0) return `Locator matched 0 elements while expecting "${String(expected)}"`
+      const actual = await locator.innerText()
+      if (typeof expected === "string") {
+        return actual.includes(expected)
+          ? null
+          : `Expected text to contain "${expected}", got "${actual}"`
+      }
+      return expected.test(actual)
+        ? null
+        : `Expected text to match ${String(expected)}, got "${actual}"`
+    },
+    { timeoutMs }
+  )
+}
+
+export async function expectNotContainsText(
+  locator: Locator,
+  unexpected: string | RegExp,
+  timeoutMs: number = 5000
+): Promise<void> {
+  await waitForCondition(
+    async () => {
+      const count = await locator.count()
+      if (count === 0) return null
+      const actual = await locator.innerText()
+      if (typeof unexpected === "string") {
+        return !actual.includes(unexpected)
+          ? null
+          : `Expected text NOT to contain "${unexpected}", got "${actual}"`
+      }
+      return !unexpected.test(actual)
+        ? null
+        : `Expected text NOT to match ${String(unexpected)}, got "${actual}"`
+    },
+    { timeoutMs }
+  )
+}
+
+export async function expectNotText(
+  locator: Locator,
+  unexpected: string,
+  timeoutMs: number = 5000
+): Promise<void> {
+  await waitForCondition(
+    async () => {
+      const count = await locator.count()
+      if (count === 0) return `Locator matched 0 elements`
+      const actual = ((await locator.textContent()) ?? "").trim()
+      return actual !== unexpected
+        ? null
+        : `Expected text not to equal "${unexpected}", still got "${actual}"`
+    },
+    { timeoutMs }
+  )
+}
+
+export async function expectAttribute(
+  locator: Locator,
+  name: string,
+  expected: string | RegExp,
+  timeoutMs: number = 5000
+): Promise<void> {
+  await waitForCondition(
+    async () => {
+      const count = await locator.count()
+      if (count === 0) return `Locator matched 0 elements while checking attribute ${name}`
+      const actual = await locator.getAttribute(name)
+      if (actual === null) return `Attribute ${name} is null (expected ${String(expected)})`
+      if (typeof expected === "string") {
+        return actual === expected
+          ? null
+          : `Expected ${name}="${expected}", got "${actual}"`
+      }
+      return expected.test(actual)
+        ? null
+        : `Expected ${name} matching ${String(expected)}, got "${actual}"`
+    },
+    { timeoutMs }
+  )
+}
+
+export async function expectCss(
+  locator: Locator,
+  property: string,
+  expected: string,
+  timeoutMs: number = 5000
+): Promise<void> {
+  await waitForCondition(
+    async () => {
+      const count = await locator.count()
+      if (count === 0) return `Locator matched 0 elements while checking CSS ${property}`
+      const actual = await locator.evaluate(
+        (el, prop) => getComputedStyle(el).getPropertyValue(prop).trim(),
+        property
+      )
+      return actual === expected
+        ? null
+        : `Expected CSS ${property}="${expected}", got "${actual}"`
+    },
+    { timeoutMs }
+  )
+}
+
+export async function expectChecked(
+  locator: Locator,
+  checked: boolean = true,
+  timeoutMs: number = 5000
+): Promise<void> {
+  await waitForCondition(
+    async () => {
+      const actual = await locator.isChecked()
+      return actual === checked
+        ? null
+        : `Expected checked=${checked}, got ${actual}`
+    },
+    { timeoutMs }
+  )
+}
+
+export async function expectEnabled(
+  locator: Locator,
+  enabled: boolean = true,
+  timeoutMs: number = 5000
+): Promise<void> {
+  await waitForCondition(
+    async () => {
+      const actual = await locator.isEnabled()
+      return actual === enabled
+        ? null
+        : `Expected enabled=${enabled}, got ${actual}`
+    },
+    { timeoutMs }
+  )
+}
+
+export async function expectDisabled(locator: Locator, timeoutMs: number = 5000): Promise<void> {
+  await expectEnabled(locator, false, timeoutMs)
+}
+
+export async function expectValue(
+  locator: Locator,
+  expected: string,
+  timeoutMs: number = 5000
+): Promise<void> {
+  await waitForCondition(
+    async () => {
+      const actual = await locator.inputValue()
+      return actual === expected
+        ? null
+        : `Expected input value "${expected}", got "${actual}"`
+    },
+    { timeoutMs }
+  )
+}
+
+export async function expectFocused(locator: Locator, timeoutMs: number = 5000): Promise<void> {
+  await waitForCondition(
+    async () => {
+      const focused = await locator.evaluate((el) => el === document.activeElement)
+      return focused ? null : "Expected locator to be focused"
+    },
+    { timeoutMs }
+  )
+}
+
+export async function expectInViewport(
+  locator: Locator,
+  options?: { readonly ratio?: number; readonly timeoutMs?: number }
+): Promise<void> {
+  const ratio = options?.ratio ?? 0.01
+  const timeoutMs = options?.timeoutMs ?? 5000
+  await waitForCondition(
+    async () => {
+      const result = await locator.evaluate((el, minRatio) => {
+        const rect = el.getBoundingClientRect()
+        if (rect.width <= 0 || rect.height <= 0) {
+          return { ok: false, reason: "element has zero size" }
+        }
+        const visW = Math.max(0, Math.min(rect.right, window.innerWidth) - Math.max(rect.left, 0))
+        const visH = Math.max(0, Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0))
+        const frac = (visW * visH) / (rect.width * rect.height)
+        return {
+          ok: frac + 1e-4 >= minRatio,
+          reason: `visible ratio ${frac.toFixed(3)} < ${minRatio} (rect=${JSON.stringify({
+            x: rect.x,
+            y: rect.y,
+            w: rect.width,
+            h: rect.height
+          })}, vw=${window.innerWidth}, vh=${window.innerHeight})`
+        }
+      }, ratio)
+      return result.ok ? null : `Expected element in viewport: ${result.reason}`
+    },
+    { timeoutMs }
+  )
 }
 
 export async function assertNoOverflow(page: Page, label: string): Promise<void> {
@@ -648,6 +1587,8 @@ export interface OpenPageOptions {
   readonly acceptDownloads?: boolean
   readonly permissions?: readonly string[]
   readonly offlineOnly?: boolean
+  readonly blockMode?: "blockedbyclient" | "internetdisconnected"
+  readonly onBlocked?: (url: string) => void
   readonly goto?: boolean
   readonly tag?: string
 }
@@ -657,6 +1598,7 @@ export interface BrowserSessionOptions {
   readonly headless?: boolean
   readonly args?: readonly string[]
   readonly ignoreConsoleErrors?: readonly string[]
+  readonly ignoreConsolePredicate?: (msg: ConsoleMessage) => boolean
   readonly assertOnDispose?: boolean
 }
 
@@ -669,6 +1611,7 @@ export class BrowserSession implements AsyncDisposable {
   readonly pageErrors: string[] = []
   private readonly contexts: BrowserContext[] = []
   private readonly ignoreConsoleErrors: readonly string[]
+  private readonly ignoreConsolePredicate: ((msg: ConsoleMessage) => boolean) | undefined
   private readonly assertOnDispose: boolean
   private readonly restoreCa: () => void
   private closed = false
@@ -680,6 +1623,7 @@ export class BrowserSession implements AsyncDisposable {
     restoreCa: () => void,
     options?: {
       readonly ignoreConsoleErrors?: readonly string[]
+      readonly ignoreConsolePredicate?: (msg: ConsoleMessage) => boolean
       readonly assertOnDispose?: boolean
     }
   ) {
@@ -689,6 +1633,7 @@ export class BrowserSession implements AsyncDisposable {
     this.url = `${origin}${MAP_ROUTES.root}`
     this.restoreCa = restoreCa
     this.ignoreConsoleErrors = options?.ignoreConsoleErrors ?? []
+    this.ignoreConsolePredicate = options?.ignoreConsolePredicate
     this.assertOnDispose = options?.assertOnDispose ?? true
   }
 
@@ -720,16 +1665,20 @@ export class BrowserSession implements AsyncDisposable {
 
     if (options?.offlineOnly) {
       const origin = this.origin
+      const blockMode = options.blockMode ?? "blockedbyclient"
+      const onBlocked = options.onBlocked
       await context.route("**/*", (route) => {
         const reqUrl = route.request().url()
         if (
-          reqUrl.startsWith(origin) ||
+          reqUrl.startsWith(`${origin}/`) ||
+          reqUrl === origin ||
           reqUrl.startsWith("data:") ||
           reqUrl.startsWith("blob:")
         ) {
           return route.continue()
         }
-        return route.abort("blockedbyclient")
+        onBlocked?.(reqUrl)
+        return route.abort(blockMode)
       })
     }
 
@@ -737,6 +1686,7 @@ export class BrowserSession implements AsyncDisposable {
     const label = options?.tag ?? alias ?? "anon"
     page.on("console", (msg) => {
       if (msg.type() === "error") {
+        if (this.ignoreConsolePredicate?.(msg)) return
         this.consoleErrors.push(`[${label}] ${msg.text()}`)
       }
     })
@@ -817,6 +1767,7 @@ export interface StartOptions {
   readonly basemap?: string
   readonly mbtiles?: string
   readonly mapHost?: string
+  readonly mapOriginHost?: string
   readonly points?: string
   readonly cotPort?: number
   readonly mapPort?: number
@@ -862,8 +1813,12 @@ export class MapHarness implements AsyncDisposable {
   readonly assets: string | null
   readonly identities: Record<string, string> = {}
   private readonly ownedTempDir: boolean
+  private readonly extraCaPaths: string[] = []
+  private trustCaPath: string | null = null
   private startOptions: StartOptions = {}
   private server: ChildProcess | null = null
+  mapHost = "127.0.0.1"
+  mapOriginHost = "localhost"
   cotPort = 0
   mapPort = 0
   httpsPort = 0
@@ -1029,11 +1984,25 @@ export class MapHarness implements AsyncDisposable {
     this.operator("channel", "set", "--name", channel, "--id", id, "--mode", mode)
   }
 
-  tlsOptions(alias: string | null): tls.ConnectionOptions {
+  addExtraCa(caPath: string): void {
+    this.extraCaPaths.push(path.resolve(caPath))
+  }
+
+  setTrustCa(caPath: string): void {
+    this.trustCaPath = path.resolve(caPath)
+  }
+
+  tlsOptions(alias: string | null, servername: string = "localhost"): tls.ConnectionOptions {
+    const cas: Buffer[] = [fs.readFileSync(path.join(this.dir, "ca.pem"))]
+    for (const extra of this.extraCaPaths) {
+      cas.push(fs.readFileSync(extra))
+    }
     const opts: tls.ConnectionOptions = {
-      ca: fs.readFileSync(path.join(this.dir, "ca.pem")),
-      servername: "localhost",
+      ca: cas,
       rejectUnauthorized: true
+    }
+    if (net.isIP(servername) === 0) {
+      opts.servername = servername
     }
     if (alias !== null) {
       opts.cert = fs.readFileSync(path.join(this.dir, `${alias}.pem`))
@@ -1048,6 +2017,9 @@ export class MapHarness implements AsyncDisposable {
     this.startOptions = { ...options }
 
     const mapHost = options.mapHost ?? "127.0.0.1"
+    this.mapHost = mapHost
+    this.mapOriginHost =
+      options.mapOriginHost ?? (mapHost === "127.0.0.1" ? "localhost" : mapHost)
     const cotPort = options.cotPort ?? 0
     const mapPort = options.mapPort ?? 0
     const mapBind = mapHost.includes(":") ? `[${mapHost}]:${mapPort}` : `${mapHost}:${mapPort}`
@@ -1283,7 +2255,8 @@ export class MapHarness implements AsyncDisposable {
   }
 
   get mapOrigin(): string {
-    return `https://localhost:${this.mapPort}`
+    const host = this.mapOriginHost.includes(":") ? `[${this.mapOriginHost}]` : this.mapOriginHost
+    return `https://${host}:${this.mapPort}`
   }
 
   async request(
@@ -1292,24 +2265,30 @@ export class MapHarness implements AsyncDisposable {
     requestPath: string,
     options?: RequestOptions
   ): Promise<HttpResult> {
+    const isMapPort = options?.port === undefined
     const targetPort = options?.port ?? this.mapPort
+    const targetHost = isMapPort ? this.mapHost : "127.0.0.1"
+    const originHost = isMapPort ? this.mapOriginHost : "localhost"
+    const hostHeader = originHost.includes(":")
+      ? `[${originHost}]:${targetPort}`
+      : `${originHost}:${targetPort}`
     const timeoutMs = options?.timeoutMs ?? 5000
     const headers: Record<string, string> = {
-      Host: `localhost:${targetPort}`
+      Host: hostHeader
     }
     let payload: Buffer | undefined
     if (options?.jsonBody !== undefined) {
       payload = Buffer.from(JSON.stringify(options.jsonBody), "utf8")
       headers["Content-Type"] = "application/json"
-      if (options.port === undefined && options.origin !== false) {
-        headers.Origin = options.origin ?? `https://localhost:${targetPort}`
+      if (isMapPort && options.origin !== false) {
+        headers.Origin = options.origin ?? `https://${hostHeader}`
       }
     } else {
       if (options?.body !== undefined) {
         payload = typeof options.body === "string" ? Buffer.from(options.body, "utf8") : options.body
       }
-      if (method !== "GET" && options?.port === undefined && options?.origin !== false) {
-        headers.Origin = options?.origin ?? `https://localhost:${targetPort}`
+      if (method !== "GET" && isMapPort && options?.origin !== false) {
+        headers.Origin = options?.origin ?? `https://${hostHeader}`
       }
     }
     if (options?.headers) {
@@ -1319,11 +2298,11 @@ export class MapHarness implements AsyncDisposable {
       headers["Content-Length"] = String(payload.byteLength)
     }
 
-    const tlsOpts = this.tlsOptions(alias)
+    const tlsOpts = this.tlsOptions(alias, originHost)
     return new Promise<HttpResult>((resolve, reject) => {
       const req = https.request(
         {
-          host: "127.0.0.1",
+          host: targetHost,
           port: targetPort,
           method,
           path: requestPath,
@@ -1331,7 +2310,7 @@ export class MapHarness implements AsyncDisposable {
           ca: tlsOpts.ca,
           cert: tlsOpts.cert,
           key: tlsOpts.key,
-          servername: "localhost",
+          ...(tlsOpts.servername !== undefined ? { servername: tlsOpts.servername } : {}),
           rejectUnauthorized: true,
           timeout: timeoutMs
         },
@@ -1466,21 +2445,21 @@ export class MapHarness implements AsyncDisposable {
     return res.decode(schema)
   }
 
-  async connectCot(alias: string, timeoutMs: number = 5000): Promise<CotConnection> {
-    const tlsOpts = this.tlsOptions(alias)
+  async connectTlsPort(alias: string, port: number, timeoutMs: number = 5000): Promise<CotConnection> {
+    const tlsOpts = this.tlsOptions(alias, "localhost")
     const socket = await new Promise<tls.TLSSocket>((resolve, reject) => {
       const sock = tls.connect({
         host: "127.0.0.1",
-        port: this.cotPort,
+        port,
         ca: tlsOpts.ca,
         cert: tlsOpts.cert,
         key: tlsOpts.key,
-        servername: "localhost",
+        ...(tlsOpts.servername !== undefined ? { servername: tlsOpts.servername } : {}),
         rejectUnauthorized: true
       })
       const timer = setTimeout(() => {
         sock.destroy()
-        reject(new Error(`Timed out connecting CoT TLS socket for ${alias}`))
+        reject(new Error(`Timed out connecting TLS socket for ${alias} on port ${port}`))
       }, timeoutMs)
       sock.once("secureConnect", () => {
         clearTimeout(timer)
@@ -1494,12 +2473,25 @@ export class MapHarness implements AsyncDisposable {
     return new CotConnection(socket)
   }
 
+  async connectCot(alias: string, timeoutMs: number = 5000): Promise<CotConnection> {
+    return this.connectTlsPort(alias, this.cotPort, timeoutMs)
+  }
+
+  async connectFederation(alias: string, timeoutMs: number = 5000): Promise<CotConnection> {
+    return this.connectTlsPort(alias, this.federationPort, timeoutMs)
+  }
+
+  async openCotStream(alias: string, timeoutMs: number = 5000): Promise<CotStream> {
+    const conn = await this.connectCot(alias, timeoutMs)
+    return new CotStream(alias, conn.socket)
+  }
+
   /**
    * Publish raw CoT XML and wait for a session-local heartbeat echo to synchronize ordering.
    */
   async publishCot(
     alias: string,
-    eventXml: string,
+    eventXml: string | Buffer,
     options?: { readonly pingUid?: string; readonly timeoutMs?: number }
   ): Promise<void> {
     const timeoutMs = options?.timeoutMs ?? 5000
@@ -1524,13 +2516,19 @@ export class MapHarness implements AsyncDisposable {
    * and `NODE_EXTRA_CA_CERTS`, returning an `AsyncDisposable` `BrowserSession`.
    */
   async browserSession(options?: BrowserSessionOptions): Promise<BrowserSession> {
-    const caPath = path.join(this.dir, "ca.pem")
-    const caPem = fs.readFileSync(caPath, "utf8")
+    const primaryCaPath = this.trustCaPath ?? path.join(this.dir, "ca.pem")
+    const caPaths = [primaryCaPath, ...this.extraCaPaths]
+    const caPems = caPaths.map((p) => fs.readFileSync(p, "utf8"))
+    let envCaPath = primaryCaPath
+    if (caPaths.length > 1) {
+      envCaPath = path.join(this.dir, "browser-trust-bundle.pem")
+      fs.writeFileSync(envCaPath, caPems.join("\n"), "utf8")
+    }
     const prevEnvCa = process.env.NODE_EXTRA_CA_CERTS
     const prevDefaultCas = tls.getCACertificates("default")
 
-    process.env.NODE_EXTRA_CA_CERTS = caPath
-    tls.setDefaultCACertificates([...prevDefaultCas, caPem])
+    process.env.NODE_EXTRA_CA_CERTS = envCaPath
+    tls.setDefaultCACertificates([...prevDefaultCas, ...caPems])
 
     const restoreCa = () => {
       tls.setDefaultCACertificates(prevDefaultCas)
@@ -1559,6 +2557,9 @@ export class MapHarness implements AsyncDisposable {
       return new BrowserSession(this, browser, this.mapOrigin, restoreCa, {
         ...(options?.ignoreConsoleErrors !== undefined
           ? { ignoreConsoleErrors: options.ignoreConsoleErrors }
+          : {}),
+        ...(options?.ignoreConsolePredicate !== undefined
+          ? { ignoreConsolePredicate: options.ignoreConsolePredicate }
           : {}),
         ...(options?.assertOnDispose !== undefined
           ? { assertOnDispose: options.assertOnDispose }

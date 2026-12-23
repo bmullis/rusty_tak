@@ -15,7 +15,7 @@ The [milestone 1 walkthrough](../../browser-map-plan.md#milestone-1--offline-tea
 
 ## Synthetic exchange
 
-ASH, BIRCH and CEDAR publish `a-f-G-U-C` reports every two seconds with a 20-second CoT stale time. Each report carries `contact` (callsign, endpoint `*:-1:stcp`), `__group` (Cyan, Team Member) and `takv` details. ASH and CEDAR circle north of I-40. BIRCH reaches (34.989500, −109.985000), just south of I-40 at Coyote Rd, then stops reporting. The fixture is [`report()` in `team_overview.py`](../../../tools/browser-map/team_overview.py). One `team` channel carries all three reports. The coordinator (or ATAK identity) holds `receive` on it, and an outsider holds `receive` only on another channel.
+ASH, BIRCH and CEDAR publish `a-f-G-U-C` reports every two seconds with a 20-second CoT stale time. Each report carries `contact` (callsign, endpoint `*:-1:stcp`), `__group` (Cyan, Team Member) and `takv` details. ASH and CEDAR circle north of I-40. BIRCH reaches (34.989500, −109.985000), just south of I-40 at Coyote Rd, then stops reporting. The fixture was `report()` in `team_overview.py` (ported to [`tools/ts/e2e/team_overview.ts`](../../../tools/ts/e2e/team_overview.ts)). One `team` channel carries all three reports. The coordinator (or ATAK identity) holds `receive` on it, and an outsider holds `receive` only on another channel.
 
 ## Browser walkthrough
 
@@ -38,7 +38,7 @@ The map listener was bound to the local-network address. The CoT listener stayed
 | Search | Typing `cedar` left one row. Selecting it showed Status Current with its report time, stale time and coordinates, matching the API. [Screenshot](4-cedar-search.png) |
 | Authorization on the last report | The outsider's API view was empty. Revoking the coordinator's receive grant cleared all markers. Restoring it brought BIRCH's last report back. Revoking BIRCH's send grant removed BIRCH while ASH and CEDAR remained. |
 
-The HTTPS harness in CI ([`check_isolation.py`](../../../tools/browser-map/check_isolation.py)) separately verifies the following. A lapsed report is visible only on its own channel. It disappears with the viewer's grant. It is not transferred when the publisher moves channels. Basemap tile paths are authenticated and bounded.
+The HTTPS harness in CI (`check_isolation.py`, ported to [`tools/ts/e2e/check_isolation.ts`](../../../tools/ts/e2e/check_isolation.ts)) separately verifies the following. A lapsed report is visible only on its own channel. It disappears with the viewer's grant. It is not transferred when the publisher moves channels. Basemap tile paths are authenticated and bounded.
 
 ## ATAK comparison
 

@@ -6,6 +6,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "node --test 'lib/*.test.ts'",
+    "test:e2e": "node e2e/run_all.ts",
     "preview": "node preview_map.ts",
     "demo": "node demo.ts",
     "prepare-basemap": "node prepare_basemap.ts",
