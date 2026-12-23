@@ -28,9 +28,37 @@ function mercatorY(latDeg: number): number {
 async function assertCopMarkerGeometry(page: Page, label: string): Promise<number> {
   await assertMarkersPositionedAbsolutely(page, label, 7)
 
+  const trackLats: readonly (readonly [string, number])[] = [
+    ["BOGEY-1", 35.02],
+    ["BANDIT-UAV", 35.015],
+    ["STALE-UNIT", 35.008],
+    ["ALPHA-INF", 35.003],
+    ["CIV-SHIP", 34.99]
+  ]
+  const trackNames = trackLats.map(([name]) => name)
+
+  // Sample ALPHA-INF, RALLY-NORTH, and all 5 track bounding rects atomically in one
+  // animation frame so a MapLibre fitBounds/zoom tick cannot shift coordinates between IPCs.
+  const sampled = await page.evaluate((names: readonly string[]) => {
+    const rectOf = (selector: string) => {
+      const el = document.querySelector<HTMLElement>(selector)
+      if (!el) return null
+      const r = el.getBoundingClientRect()
+      return { x: r.x, y: r.y, width: r.width, height: r.height }
+    }
+    const tracks: Record<string, { x: number; y: number; width: number; height: number } | null> = {}
+    for (const name of names) {
+      tracks[name] = rectOf(`.track-marker[aria-label*="${name}"]`)
+    }
+    return {
+      alphaBox: tracks["ALPHA-INF"] ?? null,
+      rallyBox: rectOf('.point-marker[aria-label*="RALLY-NORTH"]'),
+      tracks
+    }
+  }, trackNames)
+
   // Co-located track ALPHA-INF (center anchor) and shared point RALLY-NORTH (bottom anchor) at (35.003, -109.992)
-  const alphaBox = await page.locator('.track-marker[aria-label*="ALPHA-INF"]').boundingBox()
-  const rallyBox = await page.locator('.point-marker[aria-label*="RALLY-NORTH"]').boundingBox()
+  const { alphaBox, rallyBox, tracks } = sampled
   assert.ok(alphaBox !== null && rallyBox !== null, JSON.stringify({ alphaBox, rallyBox }))
   const alphaCx = alphaBox.x + alphaBox.width / 2
   const alphaCy = alphaBox.y + alphaBox.height / 2
@@ -43,16 +71,9 @@ async function assertCopMarkerGeometry(page: Page, label: string): Promise<numbe
   )
 
   // All 5 tracks must lie on exact Mercator latitude proportions (catches any N*44px stacking drift)
-  const trackLats: readonly (readonly [string, number])[] = [
-    ["BOGEY-1", 35.02],
-    ["BANDIT-UAV", 35.015],
-    ["STALE-UNIT", 35.008],
-    ["ALPHA-INF", 35.003],
-    ["CIV-SHIP", 34.99]
-  ]
   const centersY: Record<string, number> = {}
   for (const [name] of trackLats) {
-    const box = await page.locator(`.track-marker[aria-label*="${name}"]`).boundingBox()
+    const box = tracks[name] ?? null
     assert.ok(box !== null, `Missing bounding box for ${name} on ${label}`)
     centersY[name] = box.y + box.height / 2
   }

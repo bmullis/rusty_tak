@@ -18,8 +18,9 @@ in `__ANON__`.
   was consulted for the provisioning API. Source commit and image identity are
   inherited from the [original pinned reference](../reference-server.md);
   installed distribution version is independently asserted on every run.
-- Fixture: [rebuild_ots.py](../../tools/reference/rebuild_ots.py) and
-  [provision_ots.py](../../tools/reference/provision_ots.py).
+- Fixture: `rebuild_ots.py` and `provision_ots.py` (ported to
+  [rebuild_ots.ts](../../tools/ts/reference/rebuild_ots.ts) and
+  [provision_ots.ts](../../tools/ts/reference/provision_ots.ts) in RT-52).
 
 ## Configuration and procedure
 

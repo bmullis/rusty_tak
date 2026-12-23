@@ -55,8 +55,8 @@ AFTER response was byte-for-byte equal to [the published event](rust-after.xml).
   The native screenshots and app HTTP logs come from the earlier binary.
 - OTS installed version 1.7.0, image
   `ghcr.io/brian7704/opentakserver@sha256:03f0e19c9fc114ecce86407ec7e902f04464d2bb906c622d754e08be39b1c341`.
-  RabbitMQ and Nginx use [fixture pins](../../../tools/reference/rebuild_ots.py)
-  and [HTTPS fixture pins](../../../tools/reference/https_reference.py).
+  RabbitMQ and Nginx use [fixture pins](../../../tools/ts/reference/rebuild_ots.ts)
+  and [HTTPS fixture pins](../../../tools/ts/reference/https_reference.ts).
 - Existing `rusty_tak_mission_qa` AVD, Android 15 `arm64-v8a`, explicitly targeted
   as `emulator-5560`. Started stopped with `-gpu swangle -no-snapshot -no-window`
   and the existing `/sdcard/atak/opengl.broken` flag. Production APKs were not

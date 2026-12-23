@@ -9,7 +9,7 @@ for the same native history query shape and a stale dashboard.
 
 An authenticated subscriber compared the complete `data` array against a
 baseline with no `secago` parameter on the pinned [OTS 1.7.0
-fixture](../../../tools/reference/rebuild_ots.py). The reference returned
+fixture](../../../tools/ts/reference/rebuild_ots.ts) (ported from `rebuild_ots.py` in RT-52). The reference returned
 HTTP 200 and the identical one-entry history for `25`, `0`, `-1`, `abc`,
 `1.5`, an empty value, and `9999999999999999999999999999`. Rusty TAK now
 accepts `secago` as a compatibility hint and returns full history for those

@@ -42,7 +42,7 @@ The HTTPS harness in CI (`check_isolation.py`, ported to [`tools/ts/e2e/check_is
 
 ## ATAK comparison
 
-[`native_replay.py`](native_replay.py) started Rusty TAK on host `127.0.0.1:26089` with the private QA CA from the [reference setup](../../reference-server.md). The QA sender certificate published all three UIDs and the ATAK identity held `receive` on `team`. `adb reverse tcp:18089 tcp:26089` replaced the original `18089 → 18089` mapping. ATAK was force-stopped and restarted, keeping its `localhost:18089:ssl` connection, trust and identity. BIRCH stopped at 15:35:46.163Z, and its last report was 15:35:44.046Z with stale time 15:36:04.046Z. The run lasted until 15:45:45 with 734 sends, 0 failures, 1,459 deliveries and 0 drops. Times are host UTC. ATAK's device clock differed by roughly 1–2 s, as in [RT-06a](../rt-06a-idle-atak.md).
+The historical `native_replay.py` script (removed in RT-52; preserved in git history) started Rusty TAK on host `127.0.0.1:26089` with the private QA CA from the [reference setup](../../reference-server.md). The QA sender certificate published all three UIDs and the ATAK identity held `receive` on `team`. `adb reverse tcp:18089 tcp:26089` replaced the original `18089 → 18089` mapping. ATAK was force-stopped and restarted, keeping its `localhost:18089:ssl` connection, trust and identity. BIRCH stopped at 15:35:46.163Z, and its last report was 15:35:44.046Z with stale time 15:36:04.046Z. The run lasted until 15:45:45 with 734 sends, 0 failures, 1,459 deliveries and 0 drops. Times are host UTC. ATAK's device clock differed by roughly 1–2 s, as in [RT-06a](../rt-06a-idle-atak.md).
 
 | Host UTC | ATAK observation | Evidence |
 | --- | --- | --- |

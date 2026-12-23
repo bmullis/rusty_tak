@@ -22,7 +22,7 @@ Run from the checkout root with Python 3 and Docker Compose:
 python3 tools/reference/plugin_distribution_reference.py
 ```
 
-The [probe](../../../tools/reference/plugin_distribution_reference.py) uses the
+The [probe](../../../tools/ts/reference/plugin_distribution_reference.ts) (ported from `tools/reference/plugin_distribution_reference.py` in RT-52) uses the
 existing disposable RT-04/RT-07 fixture, with a private `rustytak-rt28d-*`
 temporary directory, random Compose project, and two available loopback ports.
 The successful run used project `rustytak-rt28d-16e05c57`, CoT

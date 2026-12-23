@@ -13,10 +13,11 @@ No server implementation changes were made.
   `cargo build --locked --offline` succeeded. Tested debug binary SHA-256:
   `f70d89dab35dbad129d5aac4fe314c686471f67a468469f5aed923a2a78def6b`.
 - Reference: installed package version **OpenTAKServer 1.7.0**, verified by the
-  [disposable fixture](../../../../tools/reference/rebuild_ots.py). OTS image:
+  [disposable fixture](../../../../tools/ts/reference/rebuild_ots.ts) (ported
+  from `rebuild_ots.py` in RT-52). OTS image:
   `ghcr.io/brian7704/opentakserver@sha256:03f0e19c9fc114ecce86407ec7e902f04464d2bb906c622d754e08be39b1c341`.
   RabbitMQ and Nginx used the digest pins in that fixture and
-  [HTTPS fixture](../../../../tools/reference/https_reference.py).
+  [HTTPS fixture](../../../../tools/ts/reference/https_reference.ts).
 - Existing Android 15 arm64 AVD `rusty_tak_mission_qa`, explicitly targeted as
   `emulator-5560` throughout. The physical Pixel was not operated on. The AVD
   started stopped, booted with `-gpu swangle -no-snapshot -no-window`, and retained

@@ -102,7 +102,8 @@ to host 26089. ATAK retained `localhost:18089:ssl`, its original description,
 trust and identity. On each restart the battery hint was dismissed and the
 request to always run in background was denied. No permissions were altered.
 
-The existing [PyTAK 7.6.1 sender](rt-06-send.py) sent each update exactly once,
+The historical PyTAK 7.6.1 sender `rt-06-send.py` (removed in RT-52; preserved
+in git history) sent each update exactly once,
 using the private QA Python 3.12 environment. There were no marker retries or
 periodic marker sends during the observation. The synthetic UID remains
 `rustytak-rt06-001`, callsign `RT06-001`. UID evidence comes from transmitted

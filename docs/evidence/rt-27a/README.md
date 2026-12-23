@@ -30,7 +30,7 @@ RT-27's raw XML stream and not TAK client `0xbf`/varint framing. HTTP/2 state an
 flow control are handled by the pinned `h2` dependency; its
 [client contract](https://docs.rs/h2/0.4.21/h2/client/index.html) was consulted.
 
-Before the Rust transport was changed, [handshake.py](handshake.py) used generated
+Before the Rust transport was changed, the historical `handshake.py` script (removed in RT-52; preserved in git history) used generated
 official protobuf bindings against the fresh reference. The
 [normal handshake result](handshake.json) records verified TLS 1.3,
 `TLS_AES_256_GCM_SHA384`, ALPN `h2`, two active event RPCs, and health status 1
@@ -87,7 +87,7 @@ peer sessions before testing delivery. No stable-service claim extends beyond
 that observation.
 
 [Final machine-readable results and received XML](probe.json) come from
-[probe.py](probe.py). Every delivery count is measured at a receiving client;
+`probe.py` (historical Python script removed in RT-52; preserved in git history). Every delivery count is measured at a receiving client;
 all received test events are checked for the expected UID, latitude **35.125**,
 longitude **−110.25**, and unfamiliar nested detail. Fresh timestamps and all
 nonzero point values avoid claiming the unresolved upstream zero-value patch
@@ -135,7 +135,8 @@ and [reference messaging log](official-messaging.log) preserve the setup. The
 retries, policy changes and clean shutdown.
 
 1. Retain the pinned RT-26 public source/build cache at the paths used in
-   [prepare.py](prepare.py). Run `python3 docs/evidence/rt-27a/prepare.py` once in
+   `prepare.py` (historical Python scripts under `docs/evidence/rt-27a/` were
+   removed in RT-52 and remain in git history). Run `python3 docs/evidence/rt-27a/prepare.py` once in
    a fresh runtime directory. This generates three independent CAs and identities,
    imports only the permitted Rust CA into federation trust, creates an internal
    network and launches the disposable database.
