@@ -621,13 +621,23 @@ export class CotStream implements AsyncDisposable {
     this.socket.removeListener("data", this.onData)
     if (this.socket.destroyed) return
     await new Promise<void>((resolve) => {
-      const done = () => resolve()
+      let settled = false
+      let fallbackTimer: NodeJS.Timeout | undefined
+      const done = () => {
+        if (settled) return
+        settled = true
+        if (fallbackTimer !== undefined) clearTimeout(fallbackTimer)
+        resolve()
+      }
       this.socket.once("close", done)
       this.socket.end()
-      setTimeout(() => {
-        if (!this.socket.destroyed) this.socket.destroy()
-        resolve()
-      }, 500).unref()
+      if (!settled) {
+        fallbackTimer = setTimeout(() => {
+          if (!this.socket.destroyed) this.socket.destroy()
+          done()
+        }, 500)
+        fallbackTimer.unref()
+      }
     })
   }
 
@@ -981,9 +991,11 @@ export class HttpResult {
 export class CotConnection implements AsyncDisposable {
   readonly socket: tls.TLSSocket
   private remainder: Buffer = Buffer.alloc(0)
+  private readonly onIdleError = (): void => {}
 
   constructor(socket: tls.TLSSocket) {
     this.socket = socket
+    this.socket.on("error", this.onIdleError)
   }
 
   async write(data: string | Buffer): Promise<void> {
@@ -1064,15 +1076,29 @@ export class CotConnection implements AsyncDisposable {
   }
 
   async close(): Promise<void> {
-    if (this.socket.destroyed) return
+    if (this.socket.destroyed) {
+      this.socket.removeListener("error", this.onIdleError)
+      return
+    }
     await new Promise<void>((resolve) => {
-      const done = () => resolve()
+      let settled = false
+      let fallbackTimer: NodeJS.Timeout | undefined
+      const done = () => {
+        if (settled) return
+        settled = true
+        if (fallbackTimer !== undefined) clearTimeout(fallbackTimer)
+        this.socket.removeListener("error", this.onIdleError)
+        resolve()
+      }
       this.socket.once("close", done)
       this.socket.end()
-      setTimeout(() => {
-        if (!this.socket.destroyed) this.socket.destroy()
-        resolve()
-      }, 500).unref()
+      if (!settled) {
+        fallbackTimer = setTimeout(() => {
+          if (!this.socket.destroyed) this.socket.destroy()
+          done()
+        }, 500)
+        fallbackTimer.unref()
+      }
     })
   }
 
@@ -2445,9 +2471,9 @@ export class MapHarness implements AsyncDisposable {
     return res.decode(schema)
   }
 
-  async connectTlsPort(alias: string, port: number, timeoutMs: number = 5000): Promise<CotConnection> {
+  private connectRawTlsPort(alias: string, port: number, timeoutMs: number = 5000): Promise<tls.TLSSocket> {
     const tlsOpts = this.tlsOptions(alias, "localhost")
-    const socket = await new Promise<tls.TLSSocket>((resolve, reject) => {
+    return new Promise<tls.TLSSocket>((resolve, reject) => {
       const sock = tls.connect({
         host: "127.0.0.1",
         port,
@@ -2457,19 +2483,31 @@ export class MapHarness implements AsyncDisposable {
         ...(tlsOpts.servername !== undefined ? { servername: tlsOpts.servername } : {}),
         rejectUnauthorized: true
       })
+      const cleanup = () => {
+        clearTimeout(timer)
+        sock.removeListener("secureConnect", onSecureConnect)
+        sock.removeListener("error", onError)
+      }
+      const onSecureConnect = () => {
+        cleanup()
+        resolve(sock)
+      }
+      const onError = (err: Error) => {
+        cleanup()
+        reject(err)
+      }
       const timer = setTimeout(() => {
+        cleanup()
         sock.destroy()
         reject(new Error(`Timed out connecting TLS socket for ${alias} on port ${port}`))
       }, timeoutMs)
-      sock.once("secureConnect", () => {
-        clearTimeout(timer)
-        resolve(sock)
-      })
-      sock.once("error", (err) => {
-        clearTimeout(timer)
-        reject(err)
-      })
+      sock.once("secureConnect", onSecureConnect)
+      sock.once("error", onError)
     })
+  }
+
+  async connectTlsPort(alias: string, port: number, timeoutMs: number = 5000): Promise<CotConnection> {
+    const socket = await this.connectRawTlsPort(alias, port, timeoutMs)
     return new CotConnection(socket)
   }
 
@@ -2482,8 +2520,8 @@ export class MapHarness implements AsyncDisposable {
   }
 
   async openCotStream(alias: string, timeoutMs: number = 5000): Promise<CotStream> {
-    const conn = await this.connectCot(alias, timeoutMs)
-    return new CotStream(alias, conn.socket)
+    const socket = await this.connectRawTlsPort(alias, this.cotPort, timeoutMs)
+    return new CotStream(alias, socket)
   }
 
   /**
@@ -2516,8 +2554,8 @@ export class MapHarness implements AsyncDisposable {
    * and `NODE_EXTRA_CA_CERTS`, returning an `AsyncDisposable` `BrowserSession`.
    */
   async browserSession(options?: BrowserSessionOptions): Promise<BrowserSession> {
-    const primaryCaPath = this.trustCaPath ?? path.join(this.dir, "ca.pem")
-    const caPaths = [primaryCaPath, ...this.extraCaPaths]
+    const primaryCaPath = path.resolve(this.trustCaPath ?? path.join(this.dir, "ca.pem"))
+    const caPaths = [...new Set([primaryCaPath, ...this.extraCaPaths])]
     const caPems = caPaths.map((p) => fs.readFileSync(p, "utf8"))
     let envCaPath = primaryCaPath
     if (caPaths.length > 1) {

@@ -56,13 +56,14 @@ Optional stores (`--missions enabled`, `--package-store`, `--profile-store`, `--
 
 ### Verification
 
-Run the end-to-end Playwright Chrome suite (covering non-admin isolation, unconfigured store states, Core Operations, Content & Audit views, and desktop + handheld responsive layouts):
+Run the end-to-end Playwright suite (covering non-admin isolation, unconfigured store states, Core Operations, Content & Audit views, and desktop + handheld responsive layouts):
 
 ```sh
 cargo build --locked
 (cd tools/browser-map && pnpm install --frozen-lockfile --ignore-scripts && pnpm build)
-uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/check_admin_console.py target/debug/rusty-tak --browser-channel chrome
-uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/check_toc_wave4.py target/debug/rusty-tak --browser-channel chrome
+pnpm --dir tools/ts install --frozen-lockfile --ignore-scripts
+node tools/ts/e2e/check_admin_console.ts target/debug/rusty-tak
+node tools/ts/e2e/check_toc_wave4.ts target/debug/rusty-tak
 ```
 
 > **Historical note:** The integrated Operator Admin Console supersedes the earlier standalone bearer-token `rusty-tak admin` listener originally verified in [RT-28c](evidence/rt-28c-browser-admin.md), which has been removed.

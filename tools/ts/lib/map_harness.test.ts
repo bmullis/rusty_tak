@@ -321,10 +321,13 @@ describe("Lifecycle and error-handling guards", () => {
       }
     })
     const conn1 = new CotConnection(asyncFailSocket as unknown as tls.TLSSocket)
+    // Idle error listener stays attached until close() so unexpected resets do not throw unhandled errors.
+    assert.equal(asyncFailSocket.listenerCount("error"), 1)
     await assert.rejects(() => conn1.heartbeatDrain("ping-1", 5000), /EPIPE/)
     assert.equal(asyncFailSocket.listenerCount("data"), 0)
-    assert.equal(asyncFailSocket.listenerCount("error"), 0)
+    assert.equal(asyncFailSocket.listenerCount("error"), 1)
     assert.equal(asyncFailSocket.listenerCount("close"), 0)
+    assert.doesNotThrow(() => asyncFailSocket.emit("error", new Error("ECONNRESET")))
 
     const syncThrowSocket = Object.assign(new EventEmitter(), {
       write() {
@@ -334,7 +337,7 @@ describe("Lifecycle and error-handling guards", () => {
     const conn2 = new CotConnection(syncThrowSocket as unknown as tls.TLSSocket)
     await assert.rejects(() => conn2.heartbeatDrain("ping-2", 5000), /socket destroyed/)
     assert.equal(syncThrowSocket.listenerCount("data"), 0)
-    assert.equal(syncThrowSocket.listenerCount("error"), 0)
+    assert.equal(syncThrowSocket.listenerCount("error"), 1)
     assert.equal(syncThrowSocket.listenerCount("close"), 0)
   })
 

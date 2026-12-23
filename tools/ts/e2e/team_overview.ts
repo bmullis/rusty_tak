@@ -341,6 +341,9 @@ async function main(): Promise<void> {
     results.basemap_tile_examples = Object.fromEntries(
       Object.entries(statuses).map(([k, v]) => [k, v.slice(0, 3)])
     )
+    // Record both console errors and warnings in walkthrough.json for headless diagnostics
+    // (SwiftShader/WebGL software rendering can emit benign warnings), while asserting zero
+    // console errors and zero page errors below.
     results.console_errors = consoleIssues.slice(0, 20)
     assert.equal(external.length, 0, JSON.stringify(external))
     assert.equal(blocked.length, 0, JSON.stringify(blocked))
