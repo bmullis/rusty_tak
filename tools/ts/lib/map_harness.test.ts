@@ -4,6 +4,7 @@ import fsp from "node:fs/promises"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import os from "node:os"
 import path from "node:path"
+import { PassThrough } from "node:stream"
 import { describe, it } from "node:test"
 import type tls from "node:tls"
 import type { Locator, Page } from "playwright"
@@ -16,18 +17,29 @@ import {
 import { darkenTopo, imageFormat, main as prepareBasemapMain, tileRange } from "../prepare_basemap.ts"
 import {
   CotConnection,
+  CotStream,
   HttpResult,
   LINK_STATUS_ATTR,
   LINK_STATUS_LIVE_SELECTOR,
+  LINK_STATUS_SELECTOR,
   LINK_TRANSPORT_ATTR,
   LIVE_STATUS_LABELS,
   MAP_ROUTES,
   PANEL_LABELS,
   buildEmergencyXml,
   buildMarkerXml,
+  buildZipBuffer,
   cotTimestamp,
+  expectConnectionStatus,
   expectLiveStatus,
-  streamSseResponse
+  freePort,
+  lonLatToXyz,
+  makeSolidPng,
+  parseCotEvent,
+  readZipEntries,
+  streamSseResponse,
+  writeRasterMbtiles,
+  writeVectorMbtiles
 } from "./map_harness.ts"
 
 describe("cotTimestamp", () => {
@@ -309,10 +321,13 @@ describe("Lifecycle and error-handling guards", () => {
       }
     })
     const conn1 = new CotConnection(asyncFailSocket as unknown as tls.TLSSocket)
+    // Idle error listener stays attached until close() so unexpected resets do not throw unhandled errors.
+    assert.equal(asyncFailSocket.listenerCount("error"), 1)
     await assert.rejects(() => conn1.heartbeatDrain("ping-1", 5000), /EPIPE/)
     assert.equal(asyncFailSocket.listenerCount("data"), 0)
-    assert.equal(asyncFailSocket.listenerCount("error"), 0)
+    assert.equal(asyncFailSocket.listenerCount("error"), 1)
     assert.equal(asyncFailSocket.listenerCount("close"), 0)
+    assert.doesNotThrow(() => asyncFailSocket.emit("error", new Error("ECONNRESET")))
 
     const syncThrowSocket = Object.assign(new EventEmitter(), {
       write() {
@@ -322,8 +337,25 @@ describe("Lifecycle and error-handling guards", () => {
     const conn2 = new CotConnection(syncThrowSocket as unknown as tls.TLSSocket)
     await assert.rejects(() => conn2.heartbeatDrain("ping-2", 5000), /socket destroyed/)
     assert.equal(syncThrowSocket.listenerCount("data"), 0)
-    assert.equal(syncThrowSocket.listenerCount("error"), 0)
+    assert.equal(syncThrowSocket.listenerCount("error"), 1)
     assert.equal(syncThrowSocket.listenerCount("close"), 0)
+  })
+
+  it("pauses socket between CotConnection.heartbeatDrain calls so intervening frames are preserved", async () => {
+    const stream = new PassThrough()
+    const conn = new CotConnection(stream as unknown as tls.TLSSocket)
+    const first = await conn.heartbeatDrain("hb-1", 2000)
+    assert.match(first, /uid="hb-1"/)
+    assert.equal(stream.readableFlowing, false)
+
+    // Intervening broadcast arrives while no heartbeatDrain is active
+    stream.write('<event version="2.0" uid="chat-1" type="b-t-f"><detail/></event>')
+    await new Promise((r) => setTimeout(r, 20))
+
+    const second = await conn.heartbeatDrain("hb-2", 2000)
+    assert.match(second, /uid="chat-1"/)
+    assert.match(second, /uid="hb-2"/)
+    assert.equal(stream.readableFlowing, false)
   })
 
   it("cleans up streamSseResponse listeners on upstream close and downstream error", async () => {
@@ -389,5 +421,117 @@ describe("Lifecycle and error-handling guards", () => {
     assert.equal(p2.upstream.listenerCount("error"), 0)
     assert.equal(p2.downstream.listenerCount("close"), 0)
     assert.equal(p2.downstream.listenerCount("error"), 0)
+  })
+})
+
+describe("E2E binary, SQLite MBTiles, ZIP, and CoT stream helpers", () => {
+  it("builds valid PNGs and round-trips ZIP archives (stored & deflated)", () => {
+    const png = makeSolidPng(4, 4, [24, 30, 38])
+    assert.equal(imageFormat(png), "png")
+
+    const zipBuf = buildZipBuffer([
+      ["manifest/manifest.xml", "<MissionPackageManifest/>"],
+      ["prefs/field.pref", Buffer.from("<preferences/>", "utf8")]
+    ])
+    const entries = readZipEntries(zipBuf)
+    assert.deepEqual([...entries.keys()], ["manifest/manifest.xml", "prefs/field.pref"])
+    assert.equal(entries.get("manifest/manifest.xml")?.toString("utf8"), "<MissionPackageManifest/>")
+    assert.equal(entries.get("prefs/field.pref")?.toString("utf8"), "<preferences/>")
+  })
+
+  it("writes raster and vector MBTiles fixtures with node:sqlite", async () => {
+    const tmpDir = await fsp.mkdtemp(path.join(os.tmpdir(), "rt-49-mbtiles-test-"))
+    try {
+      const rasterPath = path.join(tmpDir, "raster.mbtiles")
+      const sample = writeRasterMbtiles(rasterPath)
+      assert.equal(sample.z, 12)
+      assert.ok(sample.x > 0 && sample.y > 0)
+      assert.deepEqual(lonLatToXyz(-110.02, 35.02, 12), { x: 796, y: 1622 })
+
+      const vectorPath = path.join(tmpDir, "vector.mbtiles")
+      const gz = writeVectorMbtiles(vectorPath)
+      assert.equal(gz[0], 0x1f)
+      assert.equal(gz[1], 0x8b)
+    } finally {
+      await fsp.rm(tmpDir, { recursive: true, force: true })
+    }
+  })
+
+  it("parses CoT events and records split/concatenated frames in CotStream", async () => {
+    const pointXml =
+      '<event version="2.0" uid="rt-point-1" type="b-m-p-s-m" ' +
+      'time="2026-12-23T12:00:00.000Z" start="2026-12-23T12:00:00.000Z" ' +
+      'stale="2026-12-23T13:00:00.000Z" how="h-e">' +
+      '<point lat="35.001000" lon="-109.992000" hae="0" ce="10" le="10"/>' +
+      '<detail><contact callsign="RALLY &amp; GO"/><color argb="-16776961"/>' +
+      '<usericon iconsetpath="COT_MAPPING_SPOTMAP/b-m-p-s-m/-16776961"/></detail></event>'
+    const deleteXml =
+      '<event version="2.0" uid="rt-point-1-delete" type="t-x-d-d" ' +
+      'time="2026-12-23T12:05:00.000Z" start="2026-12-23T12:05:00.000Z" ' +
+      'stale="2026-12-23T12:10:00.000Z" how="h-e">' +
+      '<point lat="0" lon="0" hae="0" ce="0" le="0"/>' +
+      '<detail><link uid="rt-point-1" relation="none" type="b-m-p-s-m"/><__forcedelete/></detail></event>'
+
+    const parsed = parseCotEvent(Buffer.from(pointXml, "utf8"))
+    assert.equal(parsed.uid, "rt-point-1")
+    assert.equal(parsed.callsign, "RALLY & GO")
+    assert.equal(parsed.color, -16776961)
+    assert.equal(parsed.icon, "COT_MAPPING_SPOTMAP/b-m-p-s-m/-16776961")
+    assert.equal(parsed.lat, 35.001)
+    assert.equal(parsed.lon, -109.992)
+
+    const fakeSocket = Object.assign(new EventEmitter(), {
+      destroyed: false,
+      end() {
+        fakeSocket.destroyed = true
+        fakeSocket.emit("close")
+      },
+      destroy() {
+        fakeSocket.destroyed = true
+      }
+    })
+    await using stream = new CotStream("viewer", fakeSocket as unknown as tls.TLSSocket)
+    const combined = Buffer.from(pointXml + deleteXml, "utf8")
+    fakeSocket.emit("data", combined.subarray(0, 80))
+    fakeSocket.emit("data", combined.subarray(80))
+
+    await stream.wait((s) => s.points().length === 1 && s.removals().length === 1, 1000)
+    assert.equal(stream.frame("rt-point-1")?.callsign, "RALLY & GO")
+    assert.deepEqual(stream.removals(), ["rt-point-1"])
+    assert.equal(stream.frame("rt-point-1-delete")?.hasForceDelete, true)
+  })
+
+  it("allocates a free loopback port and checks non-live connection statuses", async () => {
+    const port = await freePort()
+    assert.ok(Number.isInteger(port) && port > 0)
+
+    const makeMockPage = (statusAttr: string, text: string): Page => {
+      const loc = {
+        async isVisible() {
+          return true
+        },
+        async getAttribute(name: string) {
+          return name === LINK_STATUS_ATTR ? statusAttr : null
+        },
+        async innerText() {
+          return text
+        }
+      } as unknown as Locator
+      return {
+        locator(selector: string) {
+          assert.equal(selector, LINK_STATUS_SELECTOR)
+          return loc
+        }
+      } as unknown as Page
+    }
+
+    assert.equal(
+      await expectConnectionStatus(makeMockPage("reconnecting", "Reconnecting"), "reconnecting"),
+      "Reconnecting"
+    )
+    assert.equal(
+      await expectConnectionStatus(makeMockPage("denied", "Access denied"), "denied"),
+      "Access denied"
+    )
   })
 })

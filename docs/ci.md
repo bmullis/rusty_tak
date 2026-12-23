@@ -21,8 +21,9 @@ cargo test --locked
 cargo clippy --locked --all-targets -- -D warnings
 cargo build --locked
 (cd tools/browser-map && pnpm install --frozen-lockfile --ignore-scripts && pnpm build)
+(cd tools/ts && pnpm install --frozen-lockfile --ignore-scripts)
 python -m pip install 'mcp==1.26.0'
-python tools/browser-map/check_isolation.py target/debug/rusty-tak
+pnpm --dir tools/ts test:e2e
 python tools/browser-map/check_cli.py
 ```
 

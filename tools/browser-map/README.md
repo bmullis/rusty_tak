@@ -98,8 +98,7 @@ Run the `.mbtiles` Rust integration tests and Playwright Chrome E2E suite:
 
 ```sh
 cargo test --locked --test mbtiles
-uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/check_mbtiles.py \
-  target/debug/rusty-tak --browser-channel chrome
+node tools/ts/e2e/check_mbtiles.ts target/debug/rusty-tak
 ```
 
 ### Real-time SSE push & polling fallback (RT-41)
@@ -115,8 +114,7 @@ Run the SSE & Prometheus Rust integration tests and Playwright Chrome E2E suite:
 
 ```sh
 cargo test --locked --test sse_and_metrics
-uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/check_sse.py \
-  target/debug/rusty-tak --browser-channel chrome
+node tools/ts/e2e/check_sse.ts target/debug/rusty-tak
 ```
 
 ### Tactical Watchlist & CoT telemetry (RT-42)
@@ -130,8 +128,7 @@ Run the telemetry Rust integration tests, Node unit tests, and Playwright Chrome
 ```sh
 cargo test --locked --test telemetry
 node --test tools/browser-map/cop.test.ts
-uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/check_watchlist.py \
-  target/debug/rusty-tak --browser-channel chrome
+node tools/ts/e2e/check_watchlist.ts target/debug/rusty-tak
 ```
 
 ### Channel-scoped geofencing & alert rules (RT-43)
@@ -143,8 +140,7 @@ Run the geofencing Rust integration tests and Playwright Chrome E2E suite:
 
 ```sh
 cargo test --locked --test geofences
-uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/check_geofences.py \
-  target/debug/rusty-tak --browser-channel chrome
+node tools/ts/e2e/check_geofences.ts target/debug/rusty-tak
 ```
 
 ## Map workspace
@@ -163,8 +159,7 @@ Run the pure-Node COP unit tests and Chrome E2E suite:
 
 ```sh
 node --test tools/browser-map/cop.test.ts
-uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/check_cop.py \
-  target/debug/rusty-tak --browser-channel chrome
+node tools/ts/e2e/check_cop.ts target/debug/rusty-tak
 ```
 
 ### TOC Command & AAR Playback (RT-38)
@@ -177,8 +172,7 @@ uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/check_c
 Run the Wave 3 Chrome E2E verification:
 
 ```sh
-uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/check_toc_wave3.py \
-  target/debug/rusty-tak --browser-channel chrome
+node tools/ts/e2e/check_toc_wave3.ts target/debug/rusty-tak
 ```
 
 ### TOC Video Feed Drawer & Admin Health (RT-39)
@@ -189,8 +183,7 @@ uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/check_t
 Run the Wave 4 Chrome E2E verification:
 
 ```sh
-uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/check_toc_wave4.py \
-  target/debug/rusty-tak --browser-channel chrome
+node tools/ts/e2e/check_toc_wave4.ts target/debug/rusty-tak
 ```
 
 ## Shared points
@@ -212,8 +205,7 @@ A point stops being active at its expiry or when withdrawn. To withdraw a point,
 Write requests must be same-origin JSON (`Origin` matching `Host`, `Content-Type: application/json`), because browsers also attach the client certificate to cross-site requests. [Map interaction walkthrough](../../docs/evidence/map-point-dropper/README.md) · [Original RT-28j results](../../docs/evidence/rt-28j/README.md)
 
 ```sh
-uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/shared_points.py \
-  target/debug/rusty-tak --evidence /tmp/rt-28j
+node tools/ts/e2e/shared_points.ts target/debug/rusty-tak --evidence /tmp/rt-28j
 ```
 
 The full walkthrough takes about six minutes because it includes a five-minute expiry and a late join. Use `--placement-only` for the short Chrome check of point placement, dragging and live resize with three authenticated tracks. Pass `--openssl` with OpenSSL 3 if the system CLI is LibreSSL, and `--basemap DIR` to load tiles. The full walkthrough records 503 responses and failed tracks polls in `walkthrough.json` and fails on other console errors. To include ATAK, pass `--native-ca-dir`, `--native-client`, `--cot-port`, `--adb` and `--pause`. The harness then grants the device's certificate receive access, restarts ATAK at each case and waits for a `continue-NAME` file before moving on. That leaves time to navigate ATAK and capture its screen.
@@ -237,19 +229,24 @@ The API rechecks policy on each request, sends only the authorized snapshot, and
 Run the harness against the built binary. It creates a private temporary CA and device store, and uses ephemeral ports.
 
 ```sh
-python3 tools/browser-map/check_isolation.py target/debug/rusty-tak
-uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/check_isolation.py \
-  target/debug/rusty-tak --browser-channel chrome
+node tools/ts/e2e/check_isolation.ts target/debug/rusty-tak
+node tools/ts/e2e/check_isolation.ts target/debug/rusty-tak --browser
 ```
 
-Use `--openssl /path/to/openssl` if the system CLI lacks `req -addext`. The browser check requires Chrome and uses separate Playwright contexts with distinct TLS client certificates.
+Or run all nine CI browser-map E2E suites sequentially:
+
+```sh
+pnpm --dir tools/ts test:e2e
+```
+
+Use `--openssl /path/to/openssl` if the system CLI lacks `req -addext`, and optionally pass `--browser-channel chrome` to run against system Chrome instead of Playwright's bundled Chromium. The browser check uses separate Playwright contexts with distinct TLS client certificates.
 
 ## Offline team overview walkthrough
 
-[`team_overview.py`](team_overview.py) runs the RT-28i coordinator walkthrough in Chrome against a prepared basemap and a local-network map address. Three synthetic teammates report; BIRCH stops while ASH and CEDAR continue. The check identifies BIRCH from the overview, selects it once, searches for CEDAR, and confirms that the last report follows channel authorization. It blocks every browser request outside the map origin and writes screenshots and `walkthrough.json` to the evidence directory.
+[`team_overview.ts`](../ts/e2e/team_overview.ts) runs the RT-28i coordinator walkthrough against a prepared basemap and a local-network map address. Three synthetic teammates report; BIRCH stops while ASH and CEDAR continue. The check identifies BIRCH from the overview, selects it once, searches for CEDAR, and confirms that the last report follows channel authorization. It blocks every browser request outside the map origin and writes screenshots and `walkthrough.json` to the evidence directory.
 
 ```sh
-uv run --no-project --with 'playwright==1.58.0' python tools/browser-map/team_overview.py \
+node tools/ts/e2e/team_overview.ts \
   target/debug/rusty-tak --basemap /private/tak/basemap --host 192.168.1.10 --evidence /tmp/rt-28i
 ```
 

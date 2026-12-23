@@ -15,7 +15,7 @@ The [milestone 2 walkthrough](../../browser-map-plan.md#milestone-2--shared-poin
 
 ## Fixture
 
-[`shared_points.py`](../../../tools/browser-map/shared_points.py) starts Rusty TAK with a device store, a point store (`--point-store`) and the map listener. It enrolls these identities:
+`shared_points.py` (ported to [`tools/ts/e2e/shared_points.ts`](../../../tools/ts/e2e/shared_points.ts)) starts Rusty TAK with a device store, a point store (`--point-store`) and the map listener. It enrolls these identities:
 
 | Identity | Grants |
 | --- | --- |
