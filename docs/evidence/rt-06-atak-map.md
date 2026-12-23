@@ -57,9 +57,10 @@ ATAK's startup battery-optimization hint was dismissed and the Android request
 to always run in the background was denied. No permissions were granted or
 changed, and no app was installed or reinstalled.
 
-The [reproduction sender](rt-06-send.py) creates the same synthetic fields with
-fresh timestamps and writes its fixture under `/tmp`. Use the pinned PyTAK
-environment's Python and exported `RT06_CA_DIR`:
+The historical reproduction sender `rt-06-send.py` (removed in RT-52; preserved
+in git history) created the same synthetic fields with fresh timestamps and
+wrote its fixture under `/tmp`. Use the pinned PyTAK environment's Python and
+exported `RT06_CA_DIR`:
 
 ```sh
 python docs/evidence/rt-06-send.py 1

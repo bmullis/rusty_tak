@@ -58,7 +58,7 @@ cargo clippy --locked --all-targets -- -D warnings
 git diff --check
 ```
 
-The [probe source](../../../tools/reference/rt27_probe.py) launches two compiled
+The [probe source](../../../tools/ts/reference/rt27_probe.ts) (ported from `tools/reference/rt27_probe.py` in RT-52) launches two compiled
 Rust instances on four dynamically selected `127.0.0.1` ports. It creates RSA
 peer/client certificates, an independent foreign CA, stores and private keys in
 a disposable temporary directory. It verifies server CA/hostname from Python;

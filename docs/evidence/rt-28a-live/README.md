@@ -134,7 +134,7 @@ cargo clippy --locked --all-targets -- -D warnings
 The dedicated Rusty retry probe ran during its 65-second idle window, using
 the address in `rusty-address.txt`, copied encrypted PKI and `PASS` from the
 private environment, and wrote `rusty-retry.json`. All scripts are committed
-under [tools/reference/rt28a](../../../tools/reference/rt28a/). The two long
+under [tools/ts/reference/rt28a](../../../tools/ts/reference/rt28a/) (ported from `tools/reference/rt28a/` in RT-52). The two long
 probes ran asynchronously so the agent remained available during each window.
 
 All **52 top-level locked Cargo tests passed**, formatting passed without
