@@ -4,13 +4,14 @@ The Rusty TAK browser map shows recent local Cursor on Target positions, with tr
 
 ## Try it with synthetic tracks
 
-From the repository root, with Python 3.11+, Node 24, pnpm 12, Cargo and OpenSSL 3 available:
+From the repository root, with Node 24, pnpm 12, Cargo and OpenSSL 3 available:
 
 ```sh
-python3 tools/browser-map/demo.py
+pnpm --dir tools/ts install --frozen-lockfile --ignore-scripts
+node tools/ts/demo.ts
 ```
 
-On the first run, the launcher downloads dependencies and builds the app. Open the printed URL in a browser. Three markers move around a synthetic site every two seconds. Add `--imagery` to load satellite tiles from USGS. On macOS, the launcher also checks common Homebrew paths for OpenSSL. Pass `--openssl /path/to/openssl` if OpenSSL is elsewhere.
+On the first run, the launcher installs/builds the browser map and compiles `rusty-tak`. Open the printed URL in a browser. Three markers move around a synthetic site every two seconds. Add `--imagery` to load satellite tiles from USGS. On macOS, the launcher also checks common Homebrew paths for OpenSSL. Pass `--openssl /path/to/openssl` if OpenSSL is elsewhere.
 
 The demo uses a temporary CA and an isolated device store. A private loopback link gives the browser a read-only session without installing any certificates. The demo forwards map requests to Rusty TAK using its own receive-only certificate and publishes only generated tracks. Press Ctrl+C to stop the server and delete its temporary credentials. Build outputs remain cached locally.
 
@@ -18,13 +19,13 @@ The demo uses a temporary CA and an isolated device store. A private loopback li
 
 In the Rusty TAK workspace, run **Open Dark Map** from the tab bar’s Quick Commands. It opens an authenticated Chrome window with the dark USGS topo layer and three synthetic shares in **Shared objects**. The preview lets you create and withdraw shares using the disposable coordinator identity. Close Chrome’s preview window or press Ctrl+C in the command’s terminal to stop it.
 
-The first run prepares 64 topo tiles around the synthetic exercise area, then caches them under `$XDG_CACHE_HOME/rusty-tak` or `~/.cache/rusty-tak`. Later launches read those tiles from disk. The command needs Chrome and `uv`, along with the demo build prerequisites above. To install the project-scoped Quick Command on another Orca instance, use this terminal command and enable **Append Enter**.
+The first run prepares 64 topo tiles around the synthetic exercise area, then caches them under `$XDG_CACHE_HOME/rusty-tak` or `~/.cache/rusty-tak`. Later launches read those tiles from disk. The command needs Chrome (or Playwright Chromium for `--check`), along with the Node 24, pnpm 12, Cargo and OpenSSL 3 prerequisites above. To install the project-scoped Quick Command on another Orca instance, use this terminal command and enable **Append Enter**.
 
 ```sh
-uv run --no-project --with 'Pillow==13.0.0' --with 'playwright==1.58.0' python tools/browser-map/preview_map.py
+pnpm --dir tools/ts install --frozen-lockfile --ignore-scripts && node tools/ts/preview_map.ts
 ```
 
-Running the saved command opened the preview in Chrome. The launcher verified that a same-origin basemap tile loaded and all three shared-object rows were present. Append `--check` to verify startup headlessly.
+Running the saved command opened the preview in Chrome. The launcher verified that a same-origin basemap tile loaded, the link status reached `Live · SSE` (or `Live · Polling`), and all three shared-object rows were present. Append `--check` to verify startup headlessly.
 
 ## Run it with your own devices
 
@@ -58,16 +59,17 @@ The map is plain by default. Add `--map-tiles 'https://tiles.example.org/{z}/{x}
 Prepare raster tiles once on a machine with internet access, then copy the directory to the server:
 
 ```sh
-python3 tools/browser-map/prepare_basemap.py --name 'Exercise area' \
+pnpm --dir tools/ts install --frozen-lockfile --ignore-scripts
+node tools/ts/prepare_basemap.ts --name 'Exercise area' \
   --bounds=-110.02,34.975,-109.95,35.03 --min-zoom 11 --max-zoom 16 --out /private/tak/basemap
 ```
 
 The default source is the public-domain USGS National Map topographic service, which labels roads and named features. The tool refuses more than 2,000 tiles. Start the server with `--map-basemap /private/tak/basemap` instead of `--map-tiles`. The browser then requests only same-origin `/map/basemap/{z}/{x}/{y}` tiles, authorized like the rest of the map, and needs no internet access. The directory holds `metadata.json` (name, attribution, bounds, zoom range and `png` or `jpg` format) and `{z}/{x}/{y}` tile files. The server rejects out-of-range tile paths and files that resolve outside the directory.
 
-For a low-light rendering of a light topographic source, add `--dark` and run the preparation tool with Pillow. The output keeps the same tile coordinates and source attribution.
+For a low-light rendering of a light topographic source, add `--dark` (powered by `sharp` in `tools/ts`). The output keeps the same tile coordinates and source attribution.
 
 ```sh
-uv run --no-project --with 'Pillow==13.0.0' python tools/browser-map/prepare_basemap.py \
+node tools/ts/prepare_basemap.ts \
   --name 'USGS Topographic · Low light' --bounds=-110.035,34.975,-109.95,35.03 \
   --min-zoom 11 --max-zoom 14 --dark --out /private/tak/basemap-low-light
 ```

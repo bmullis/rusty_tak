@@ -19,7 +19,30 @@ import {
 } from "./mgrs.ts"
 import { computePlaybackFrame } from "./playback.ts"
 import type { HistoryPointRecord, PlaybackTrailFeature } from "./playback.ts"
-import { formatConnectionStatus, sseBackoffDelayMs } from "./sse_state.ts"
+import { sseBackoffDelayMs } from "./sse_state.ts"
+import {
+  Basemap,
+  ConnectionStatusSchema,
+  Emergency,
+  FeedTransportSchema,
+  Geometry,
+  LINK_STATUS_ATTR,
+  LINK_TRANSPORT_ATTR,
+  Location,
+  MAP_ROUTES,
+  OBJECT_KINDS,
+  ObjectKind,
+  PANEL_LABELS,
+  Panel,
+  SPOTS,
+  SharedPoint,
+  Sharing,
+  Snapshot,
+  SpotColor,
+  Track,
+  formatConnectionStatus,
+  readSnapshot
+} from "./ui_contracts.ts"
 import {
   formatBattery, formatCourse, formatSpeed, isLowBattery, parseAnchorCoords, projectWatchlist
 } from "./telemetry.ts"
@@ -32,50 +55,14 @@ import {
   MapViewport, emergencyOverlayKey as emergencyKey, isVectorBasemap
 } from "./map_viewport.ts"
 
-const Track = Schema.Struct({
-  id: Schema.String, uid: Schema.String, label: Schema.String,
-  cotType: Schema.optional(Schema.String),
-  channels: Schema.optional(Schema.Array(Schema.String)),
-  latitude: Schema.Number, longitude: Schema.Number,
-  updatedAt: Schema.Number, staleAt: Schema.Number, receivedAt: Schema.Number,
-  current: Schema.Boolean,
-  speedMps: Schema.optional(Schema.Number),
-  courseDeg: Schema.optional(Schema.Number),
-  batteryPct: Schema.optional(Schema.Number)
-})
 const TocAnchorSchema = Schema.Struct({
   latitude: Schema.Number,
   longitude: Schema.Number,
   label: Schema.String
 })
 type TocAnchorState = typeof TocAnchorSchema.Type
-const Emergency = Schema.Struct({
-  uid: Schema.String, channel: Schema.String, callsign: Schema.String,
-  emergencyType: Schema.String, cotType: Schema.String,
-  latitude: Schema.Number, longitude: Schema.Number,
-  activatedAt: Schema.Number, expiresAt: Schema.Number
-})
-const Basemap = Schema.Struct({
-  name: Schema.String, attribution: Schema.String, tiles: Schema.String,
-  bounds: Schema.Array(Schema.Number), minzoom: Schema.Number, maxzoom: Schema.Number,
-  format: Schema.optional(Schema.String),
-  tileType: Schema.optional(Schema.String),
-  source: Schema.optional(Schema.String),
-  center: Schema.optional(Schema.NullOr(Schema.Array(Schema.Number))),
-  description: Schema.optional(Schema.NullOr(Schema.String))
-})
-const SPOTS = [
-  { color: -65536, name: "Red" },
-  { color: -16776961, name: "Blue" },
-  { color: -16711936, name: "Green" },
-  { color: -256, name: "Yellow" },
-  { color: -1, name: "White" }
-] as const
-const SpotColor = Schema.Literals(SPOTS.map((spot) => spot.color))
 const spotName = (color: number) => (SPOTS.find((spot) => spot.color === color) ?? SPOTS[0]).name
 const spotClass = (color: number) => `spot-${spotName(color).toLowerCase()}`
-const Panel = Schema.Literals(["tracks", "watchlist", "geofences", "points", "objects", "chat", "videos"])
-type Panel = typeof Panel.Type
 const Selection = Schema.Struct({ panel: Panel, id: Schema.String })
 type Selection = typeof Selection.Type
 const TrailWindow = Schema.Literals(["off", "15m", "1h", "4h"])
@@ -214,38 +201,14 @@ const readGeofenceRule = Schema.decodeUnknownSync(GeofenceRule)
 const readGeofenceBreach = Schema.decodeUnknownSync(GeofenceBreach)
 const breachedRuleIdsFrom = (breaches: readonly GeofenceBreach[]) =>
   Array.from(new Set(unacknowledgedBreaches(breaches).map((b) => b.ruleId)))
-const Location = Schema.Struct({ latitude: Schema.Number, longitude: Schema.Number })
 const DraftMarker = Schema.Struct({ ...Location.fields, name: Schema.String, color: SpotColor })
-const OBJECT_KINDS = ["polygon", "route", "location"] as const
-const ObjectKind = Schema.Literals(OBJECT_KINDS)
-const Geometry = Schema.Struct({ kind: ObjectKind, vertices: Schema.Array(Location) })
 const MAX_VERTICES = 32
 const OBJECT_TYPES = {
   polygon: { label: "Polygon", vertices: "vertices", singular: "vertex", symbol: "⬠", min: 3, max: MAX_VERTICES },
   route: { label: "Route", vertices: "waypoints", singular: "waypoint", symbol: "↝", min: 2, max: MAX_VERTICES },
   location: { label: "Location", vertices: "coordinates", singular: "location", symbol: "◇", min: 1, max: 1 }
 } as const
-const objectName = (kind: typeof ObjectKind.Type) => OBJECT_TYPES[kind].label
-const SharedPoint = Schema.Struct({
-  uid: Schema.String, name: Schema.String, latitude: Schema.Number, longitude: Schema.Number,
-  channel: Schema.String, createdAt: Schema.Number, expiresAt: Schema.Number,
-  color: Schema.optional(SpotColor), geometry: Schema.optional(Geometry),
-  mine: Schema.Boolean, canWithdraw: Schema.Boolean
-})
-const Sharing = Schema.Struct({
-  points: Schema.Array(SharedPoint), objects: Schema.optional(Schema.Array(SharedPoint)), shareChannels: Schema.Array(Schema.String),
-  minLifetime: Schema.Number, maxLifetime: Schema.Number
-})
-const Snapshot = Schema.Struct({
-  tiles: Schema.NullOr(Schema.String), basemap: Schema.NullOr(Basemap), tracks: Schema.Array(Track),
-  channels: Schema.optional(Schema.Array(Schema.String)),
-  emergencies: Schema.optional(Schema.Array(Emergency)),
-  sharing: Schema.optional(Schema.NullOr(Sharing)),
-  isAdmin: Schema.optional(Schema.Boolean),
-  historyConfigured: Schema.optional(Schema.Boolean),
-  videoConfigured: Schema.optional(Schema.Boolean),
-  geofenceConfigured: Schema.optional(Schema.Boolean)
-})
+const objectName = (kind: ObjectKind) => OBJECT_TYPES[kind].label
 const AffiliationFilter = Schema.Literals(["all", "friendly", "hostile", "neutral", "unknown", "other"])
 type AffiliationFilter = typeof AffiliationFilter.Type
 const FreshnessFilter = Schema.Literals(["all", "live", "stale"])
@@ -266,19 +229,11 @@ const ShareRequest = Schema.Union([
   Schema.Struct({ ...DraftMarker.fields, ...SharedFields, expiresAt: Schema.Number }),
   Schema.Struct({ ...Geometry.fields, ...SharedFields, expiresAt: Schema.Number })
 ])
-const ConnectionStatusSchema = Schema.Literals(["live", "reconnecting", "offline", "denied"])
-const FeedTransportSchema = Schema.Literals(["sse", "polling"])
 const Feed = Schema.Struct({ ...Snapshot.fields, status: ConnectionStatusSchema, transport: FeedTransportSchema })
-type Track = typeof Track.Type
-type Emergency = typeof Emergency.Type
-type Basemap = typeof Basemap.Type
-type SharedPoint = typeof SharedPoint.Type
 type Draft = typeof Draft.Type
-type Location = typeof Location.Type
 const pointsPanel = (point: SharedPoint) => point.geometry ? "objects" : "points"
-const sharedItems = (sharing: typeof Sharing.Type | null | undefined) =>
+const sharedItems = (sharing: Sharing | null | undefined) =>
   [...sharing?.points ?? [], ...sharing?.objects ?? []]
-const readSnapshot = Schema.decodeUnknownSync(Snapshot)
 const empty = {
   tiles: null, basemap: null, tracks: [], channels: [] as readonly string[], emergencies: [] as readonly Emergency[],
   sharing: null, isAdmin: false, historyConfigured: false, videoConfigured: false, geofenceConfigured: false
@@ -683,7 +638,7 @@ const FetchLiveTrails = Command.make("map/FetchLiveTrails", {
 }, ({ window: win }) => Effect.promise(async () => {
   try {
     const since = new Date(Date.now() - TRAIL_WINDOW_MS[win]).toISOString()
-    const response = await fetch(`/map/api/history?format=geojson&since=${encodeURIComponent(since)}&limit=5000`, {
+    const response = await fetch(`${MAP_ROUTES.history}?format=geojson&since=${encodeURIComponent(since)}&limit=5000`, {
       signal: AbortSignal.timeout(5000)
     })
     if (!response.ok) {
@@ -731,7 +686,7 @@ const FetchPlaybackHistory = Command.make("map/FetchPlaybackHistory", {
   try {
     const now = Date.now()
     const since = new Date(now - PLAYBACK_WINDOW_MS[win]).toISOString()
-    const response = await fetch(`/map/api/history?format=json&since=${encodeURIComponent(since)}&limit=5000`, {
+    const response = await fetch(`${MAP_ROUTES.history}?format=json&since=${encodeURIComponent(since)}&limit=5000`, {
       signal: AbortSignal.timeout(5000)
     })
     if (!response.ok) {
@@ -781,7 +736,7 @@ const FetchPlaybackHistory = Command.make("map/FetchPlaybackHistory", {
 const LoadChat = Command.make("map/LoadChat", { args: {}, mode: "switch" }, () =>
   Effect.promise(async () => {
     try {
-      const response = await fetch("/map/api/chat", { signal: AbortSignal.timeout(3000) })
+      const response = await fetch(MAP_ROUTES.chat, { signal: AbortSignal.timeout(3000) })
       if (!response.ok) return Message.ChatLoadFailed()
       const snapshot = readChatSnapshot(await response.json())
       return Message.ChatLoaded({ snapshot })
@@ -793,7 +748,7 @@ const LoadChat = Command.make("map/LoadChat", { args: {}, mode: "switch" }, () =
 const LoadVideos = Command.make("map/LoadVideos", { args: {}, mode: "switch" }, () =>
   Effect.promise(async () => {
     try {
-      const response = await fetch("/map/api/videos", { signal: AbortSignal.timeout(3000) })
+      const response = await fetch(MAP_ROUTES.videos, { signal: AbortSignal.timeout(3000) })
       if (!response.ok) return Message.VideosLoadFailed()
       const snapshot = readMapVideosSnapshot(await response.json())
       return Message.VideosLoaded({ snapshot })
@@ -806,8 +761,8 @@ const LoadGeofences = Command.make("map/LoadGeofences", { args: {}, mode: "switc
   Effect.promise(async () => {
     try {
       const [rulesRes, breachesRes] = await Promise.all([
-        fetch("/map/api/geofences", { signal: AbortSignal.timeout(4000) }),
-        fetch("/map/api/geofences/breaches", { signal: AbortSignal.timeout(4000) })
+        fetch(MAP_ROUTES.geofences, { signal: AbortSignal.timeout(4000) }),
+        fetch(`${MAP_ROUTES.geofences}/breaches`, { signal: AbortSignal.timeout(4000) })
       ])
       if (!rulesRes.ok || !breachesRes.ok) return Message.GeofencesLoadFailed()
       const rulesData = readGeofenceRulesResponse(await rulesRes.json())
@@ -836,7 +791,7 @@ const CreateGeofenceRule = Command.make("map/CreateGeofenceRule", {
   }
 }, (payload) => Effect.promise(async () => {
   try {
-    const response = await fetch("/map/api/geofences", {
+    const response = await fetch(MAP_ROUTES.geofences, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...payload, enabled: true }),
@@ -857,7 +812,7 @@ const ToggleGeofenceRule = Command.make("map/ToggleGeofenceRule", {
   args: { id: Schema.Number, enabled: Schema.Boolean }
 }, ({ id, enabled }) => Effect.promise(async () => {
   try {
-    const response = await fetch(`/map/api/geofences/${encodeURIComponent(String(id))}/toggle`, {
+    const response = await fetch(`${MAP_ROUTES.geofences}/${encodeURIComponent(String(id))}/toggle`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ enabled }),
@@ -878,7 +833,7 @@ const DeleteGeofenceRule = Command.make("map/DeleteGeofenceRule", {
   args: { id: Schema.Number, name: Schema.String }
 }, ({ id, name }) => Effect.promise(async () => {
   try {
-    const response = await fetch(`/map/api/geofences/${encodeURIComponent(String(id))}`, {
+    const response = await fetch(`${MAP_ROUTES.geofences}/${encodeURIComponent(String(id))}`, {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       signal: AbortSignal.timeout(5000)
@@ -897,7 +852,7 @@ const AcknowledgeGeofenceBreach = Command.make("map/AcknowledgeGeofenceBreach", 
   args: { id: Schema.Number }
 }, ({ id }) => Effect.promise(async () => {
   try {
-    const response = await fetch(`/map/api/geofences/breaches/${encodeURIComponent(String(id))}/acknowledge`, {
+    const response = await fetch(`${MAP_ROUTES.geofences}/breaches/${encodeURIComponent(String(id))}/acknowledge`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({}),
@@ -933,7 +888,7 @@ const SendChat = Command.make("map/SendChat", {
     try {
       const body: Record<string, string> = { channel, message }
       if (callsign) body.callsign = callsign
-      const response = await fetch("/map/api/chat", {
+      const response = await fetch(MAP_ROUTES.chat, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -952,17 +907,21 @@ const SendChat = Command.make("map/SendChat", {
 
 const CreatePoint = Command.make("map/CreatePoint", { args: { item: ShareRequest } }, ({ item }) => {
   const panel = "kind" in item ? "objects" : "points"
-  return Effect.promise(() => postJson(`/map/api/${panel}`, item)).pipe(Effect.map((reason) =>
+  const route = panel === "objects" ? MAP_ROUTES.objects : MAP_ROUTES.points
+  return Effect.promise(() => postJson(route, item)).pipe(Effect.map((reason) =>
     reason === null
       ? Message.SucceededCreatePoint({ name: item.name, channel: item.channel, panel })
       : Message.FailedCreatePoint({ reason })))
 })
 const WithdrawPoint = Command.make("map/WithdrawPoint", {
   args: { uid: Schema.String, name: Schema.String, panel: Panel }
-}, ({ uid, name, panel }) => Effect.promise(() => postJson(`/map/api/${panel}/${encodeURIComponent(uid)}/withdraw`, {}))
-  .pipe(Effect.map((reason) => reason === null
-    ? Message.SucceededWithdrawPoint({ uid, name })
-    : Message.FailedWithdrawPoint({ reason }))))
+}, ({ uid, name, panel }) => {
+  const baseRoute = panel === "objects" ? MAP_ROUTES.objects : MAP_ROUTES.points
+  return Effect.promise(() => postJson(`${baseRoute}/${encodeURIComponent(uid)}/withdraw`, {}))
+    .pipe(Effect.map((reason) => reason === null
+      ? Message.SucceededWithdrawPoint({ uid, name })
+      : Message.FailedWithdrawPoint({ reason })))
+})
 type WorkspaceHtml = Html.H<typeof Message.Type>
 
 function pendingLabel(h: WorkspaceHtml, label: string) {
@@ -1106,11 +1065,11 @@ function activePanelHeader(
   }
 ): { readonly title: string; readonly count: number | null } {
   switch (panel) {
-    case "tracks": return { title: "Tracks", count: counts.tracks }
-    case "watchlist": return { title: "Watchlist", count: counts.watchlist }
-    case "geofences": return { title: "Geofences", count: counts.geofences }
-    case "points": return { title: "Shared points", count: counts.points }
-    case "objects": return { title: "Shared objects", count: counts.objects }
+    case "tracks": return { title: PANEL_LABELS.tracks, count: counts.tracks }
+    case "watchlist": return { title: PANEL_LABELS.watchlist, count: counts.watchlist }
+    case "geofences": return { title: PANEL_LABELS.geofences, count: counts.geofences }
+    case "points": return { title: PANEL_LABELS.points, count: counts.points }
+    case "objects": return { title: PANEL_LABELS.objects, count: counts.objects }
     case "chat": return { title: "Channel GeoChat", count: null }
     case "videos": return { title: "Video Feeds", count: null }
   }
@@ -2846,8 +2805,8 @@ const Interface = Html.component({
             .children(zuluDtg),
           h.div.class("link-status", model.status, model.status === "live" && model.transport)
             .attr("role", "status")
-            .attr("data-status", model.status)
-            .attr("data-transport", model.transport)
+            .attr(LINK_STATUS_ATTR, model.status)
+            .attr(LINK_TRANSPORT_ATTR, model.transport)
             .children(
               h.span.class("status-light"),
               formatConnectionStatus(model.status, model.transport)
@@ -2862,20 +2821,20 @@ const Interface = Html.component({
       ),
       !inAdmin && !inBigBoard && h.aside.class("workspace-rail", draft !== null && "draft-active").attr("aria-label", "Map items").children(
         !draft && h.nav.class("workspace-panels").attr("aria-label", "Browse map items").children(
-          renderPanelRailButton(h, "tracks", "Tracks", sourceTracks.length, panel === "tracks"),
-          renderPanelRailButton(h, "watchlist", "Watchlist", watchlistEntries.length, panel === "watchlist"),
+          renderPanelRailButton(h, "tracks", PANEL_LABELS.tracks, sourceTracks.length, panel === "tracks"),
+          renderPanelRailButton(h, "watchlist", PANEL_LABELS.watchlist, watchlistEntries.length, panel === "watchlist"),
           renderPanelRailButton(
             h,
             "geofences",
-            "Geofences",
+            PANEL_LABELS.geofences,
             unackedGeofenceBreaches.length > 0 ? unackedGeofenceBreaches.length : model.geofenceRules.length,
             panel === "geofences",
             unackedGeofenceBreaches.length > 0
           ),
-          (sharing || panel === "points") && renderPanelRailButton(h, "points", "Shared points", sharedPoints.length, panel === "points"),
-          (sharing?.objects || panel === "objects") && renderPanelRailButton(h, "objects", "Shared objects", objects.length, panel === "objects"),
-          renderPanelRailButton(h, "chat", "Chat", model.chatMessages.length, panel === "chat"),
-          renderPanelRailButton(h, "videos", "Video", model.videoFeeds.length, panel === "videos")
+          (sharing || panel === "points") && renderPanelRailButton(h, "points", PANEL_LABELS.points, sharedPoints.length, panel === "points"),
+          (sharing?.objects || panel === "objects") && renderPanelRailButton(h, "objects", PANEL_LABELS.objects, objects.length, panel === "objects"),
+          renderPanelRailButton(h, "chat", PANEL_LABELS.chat, model.chatMessages.length, panel === "chat"),
+          renderPanelRailButton(h, "videos", PANEL_LABELS.videos, model.videoFeeds.length, panel === "videos")
         ),
         h.div.class("workspace-drawer").children(
           !draft && h.div.class("rail-panel-header").children(
@@ -3898,7 +3857,7 @@ function startLiveFeed(): () => void {
     if (disposed || denied || sseActive || pollInFlight) return
     pollInFlight = true
     try {
-      const response = await fetch("/map/api/tracks", { signal: AbortSignal.timeout(2000) })
+      const response = await fetch(MAP_ROUTES.tracks, { signal: AbortSignal.timeout(2000) })
       if (disposed || sseActive) return
       if (response.status === 401 || response.status === 403) {
         denied = true
@@ -3952,7 +3911,7 @@ function startLiveFeed(): () => void {
     clearSseRetry()
     let source: EventSource
     try {
-      source = new EventSource("/map/api/events")
+      source = new EventSource(MAP_ROUTES.events)
     } catch {
       if (wasSseActive) emit(Message.SseDisconnected())
       startPolling()

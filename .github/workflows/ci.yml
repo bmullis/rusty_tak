@@ -57,6 +57,15 @@ jobs:
       - name: Run Node unit tests
         working-directory: tools/browser-map
         run: pnpm test
+      - name: Install frozen TypeScript tooling dependencies
+        working-directory: tools/ts
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Typecheck TypeScript tooling (including tests)
+        working-directory: tools/ts
+        run: pnpm typecheck
+      - name: Run TypeScript tooling unit tests
+        working-directory: tools/ts
+        run: pnpm test
 
   python:
     name: Python lint and type checks
