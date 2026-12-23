@@ -1,16 +1,98 @@
 use rcgen::{BasicConstraints, CertificateParams, IsCa, Issuer, KeyPair};
+use rusqlite::{Connection, OpenFlags, types::Value as SqlValue};
 use rustls::{
     ClientConfig, ClientConnection, RootCertStore, StreamOwned,
     pki_types::{PrivatePkcs8KeyDer, ServerName},
 };
-use rusty_tak::device;
+use rusty_tak::{
+    device,
+    state_backup::{RestoreRequest, restore_with_store_hook},
+};
 use std::{
     fs,
     io::{BufRead, BufReader, Read, Write},
     net::{SocketAddr, TcpStream},
+    path::Path,
     process::{Child, Command, Stdio},
     sync::Arc,
+    thread,
+    time::Duration,
 };
+
+#[derive(Debug, PartialEq)]
+struct SqliteLogicalSnapshot {
+    schema: Vec<(String, String, String, Option<String>)>,
+    tables: Vec<(String, Vec<Vec<SqlValue>>)>,
+}
+
+fn sqlite_logical_snapshot(path: &Path) -> SqliteLogicalSnapshot {
+    let conn = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .unwrap();
+    let mut schema_stmt = conn
+        .prepare("SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type, name")
+        .unwrap();
+    let schema = schema_stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+
+    let mut tables_stmt = conn
+        .prepare(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+        )
+        .unwrap();
+    let table_names = tables_stmt
+        .query_map([], |r| r.get::<_, String>(0))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+
+    let mut tables = Vec::with_capacity(table_names.len());
+    for table in table_names {
+        let escaped = table.replace('"', "\"\"");
+        let mut stmt = conn
+            .prepare(&format!("SELECT * FROM \"{escaped}\""))
+            .unwrap();
+        let cols = stmt.column_count();
+        let rows = stmt
+            .query_map([], |r| {
+                let mut row = Vec::with_capacity(cols);
+                for idx in 0..cols {
+                    row.push(r.get::<_, SqlValue>(idx)?);
+                }
+                Ok(row)
+            })
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        tables.push((table, rows));
+    }
+    SqliteLogicalSnapshot { schema, tables }
+}
+
+#[test]
+fn interrupted_restore_child_helper() {
+    let Ok(from) = std::env::var("RUSTY_TAK_TEST_MISSIONS_INTERRUPT_SRC") else {
+        return;
+    };
+    let out = std::env::var("RUSTY_TAK_TEST_MISSIONS_INTERRUPT_DST").unwrap();
+    let req = RestoreRequest {
+        writers_stopped: true,
+        from: from.into(),
+        out: out.into(),
+    };
+    let _ = restore_with_store_hook(&req, |_store| {
+        println!("first store copied");
+        std::io::stdout().flush().unwrap();
+        loop {
+            thread::sleep(Duration::from_secs(60));
+        }
+    });
+}
 
 struct Server(
     Child,
@@ -726,11 +808,10 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
     drop(legacy);
     let backup = path.join("backup");
     let restored = path.join("restored");
-    let tool = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/state_backup.py");
-    let output = Command::new("python3")
-        .arg(&tool)
+    let output = Command::new(env!("CARGO_BIN_EXE_rusty-tak"))
         .current_dir(path)
         .args([
+            "state",
             "backup",
             "--writers-stopped",
             "--devices",
@@ -739,6 +820,7 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
             "packages",
             "--profiles",
             "profiles",
+            "--out",
         ])
         .arg(&backup)
         .output()
@@ -753,29 +835,35 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
         .map(|name| (name, fs::read(path.join(name)).unwrap()))
         .collect();
     let partial = path.join("interrupted");
-    let mut interrupted = Command::new("python3")
-        .arg(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/test_state_backup.py"))
-        .arg("--interrupt")
-        .arg(&backup)
-        .arg(&partial)
+    let mut interrupted = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "interrupted_restore_child_helper", "--nocapture"])
+        .env("RUSTY_TAK_TEST_MISSIONS_INTERRUPT_SRC", &backup)
+        .env("RUSTY_TAK_TEST_MISSIONS_INTERRUPT_DST", &partial)
         .stdout(Stdio::piped())
+        .stderr(Stdio::null())
         .spawn()
         .unwrap();
+    let mut reader = BufReader::new(interrupted.stdout.take().unwrap());
+    let mut saw_progress = false;
     let mut progress = String::new();
-    BufReader::new(interrupted.stdout.take().unwrap())
-        .read_line(&mut progress)
-        .unwrap();
-    assert_eq!(progress.trim(), "first store copied");
+    while reader.read_line(&mut progress).unwrap() > 0 {
+        if progress.trim() == "first store copied" {
+            saw_progress = true;
+            break;
+        }
+        progress.clear();
+    }
+    assert!(saw_progress, "interrupted child never emitted progress");
     interrupted.kill().unwrap();
     interrupted.wait().unwrap();
     assert!(!partial.join("COMPLETE").exists());
     for (name, bytes) in originals {
         assert_eq!(fs::read(path.join(name)).unwrap(), bytes);
     }
-    let output = Command::new("python3")
-        .arg(&tool)
-        .arg("restore")
+    let output = Command::new(env!("CARGO_BIN_EXE_rusty-tak"))
+        .args(["state", "restore", "--writers-stopped", "--from"])
         .arg(&backup)
+        .arg("--out")
         .arg(&restored)
         .output()
         .unwrap();
@@ -786,14 +874,13 @@ fn missions_over_verified_https_persist_and_enforce_current_policy() {
     );
     // Compare every persisted table, including enrollment scopes, membership,
     // mission identities/tokens/events/history, and both archive BLOB stores.
-    let compared = Command::new("python3").arg("-c")
-        .arg("import sqlite3,sys,pathlib; a,b=map(pathlib.Path,sys.argv[1:]);\nfor n in ('devices','packages','profiles'):\n with sqlite3.connect(a/n) as x, sqlite3.connect(b/n) as y:\n  assert list(x.iterdump()) == list(y.iterdump()), n")
-        .arg(path).arg(&restored).output().unwrap();
-    assert!(
-        compared.status.success(),
-        "{}",
-        String::from_utf8_lossy(&compared.stderr)
-    );
+    for name in ["devices", "packages", "profiles"] {
+        assert_eq!(
+            sqlite_logical_snapshot(&path.join(name)),
+            sqlite_logical_snapshot(&restored.join(name)),
+            "logical SQLite mismatch for {name}"
+        );
+    }
     // Key material is provisioned separately, never included in state snapshots.
     for name in ["ca.pem", "ca.key", "server.pem", "server.key"] {
         fs::copy(path.join(name), restored.join(name)).unwrap();

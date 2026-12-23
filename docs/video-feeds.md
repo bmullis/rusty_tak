@@ -124,4 +124,4 @@ All video catalog mutations and security denials emit sanitized `audit_v1` recor
 
 ## Backup & Recovery
 
-Include `--video-store` in offline whole-dataset backups alongside `--device-store`, `--package-store`, and `--profile-store` using `tools/state_backup.py --videos`. See [local durable state recovery](state-recovery.md) for the full procedure.
+Include `--video-store` in offline whole-dataset backups alongside `--device-store`, `--package-store`, and `--profile-store` using `rusty-tak state backup --writers-stopped ... --videos <PATH> --out <DIR>`. See [local durable state recovery](state-recovery.md) for the full procedure.

@@ -8,7 +8,9 @@
     "test": "node --test 'lib/*.test.ts'",
     "preview": "node preview_map.ts",
     "demo": "node demo.ts",
-    "prepare-basemap": "node prepare_basemap.ts"
+    "prepare-basemap": "node prepare_basemap.ts",
+    "release-rehearsal": "node release_rehearsal.ts",
+    "check-container": "node check_container.ts"
   },
   "dependencies": {
     "effect": "4.2.1",

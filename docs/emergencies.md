@@ -71,4 +71,4 @@ Whenever `emergencies.length > 0`, the Field atlas browser map renders a square-
 ## Audit logging and state recovery
 
 - **Sanitized `audit_v1` records:** Activations (`event=emergency outcome=activated`), cancellations (`event=emergency outcome=cancelled`), unauthorized cross-channel cancel attempts (`event=emergency outcome=cancel_denied`), and capacity refusals (`event=emergency outcome=capacity_exceeded`) are buffered in the in-memory `audit_v1` ring buffer and emitted to stderr with `actor=peer` and the sender's SHA-256 certificate identity. Raw CoT XML payloads, callsigns, coordinates, and free-text message bodies are never logged.
-- **Backup and restore:** Include `--emergencies <PATH>` with `tools/state_backup.py backup` to snapshot the emergency store alongside core stores. See [local durable state recovery](state-recovery.md).
+- **Backup and restore:** Include `--emergencies <PATH>` with `rusty-tak state backup --writers-stopped ... --out <DIR>` to snapshot the emergency store alongside core stores. See [local durable state recovery](state-recovery.md).

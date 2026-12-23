@@ -26,6 +26,7 @@ pub mod relay;
 pub mod server;
 mod shared_geometry;
 pub mod shared_point;
+pub mod state_backup;
 pub mod store_registry;
 mod tak_proto;
 pub mod udp_ingest;
