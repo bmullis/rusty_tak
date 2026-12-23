@@ -5,10 +5,12 @@
 import fs from "node:fs"
 import { parseArgs } from "node:util"
 import {
+  FramedTlsClient,
   buildTest001EventBytes,
   connectTlsSocket,
   isMainModule,
-  printHelpAndExit
+  printHelpAndExit,
+  withTimeout
 } from "./lib.ts"
 
 export function eventBytes(): Buffer {
@@ -75,24 +77,13 @@ export async function sendOneTest001(options: {
     keyPath: options.key,
     timeoutMs
   })
-  try {
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        socket.destroy()
-        reject(new Error(`Write timed out after ${options.timeoutSeconds}s`))
-      }, timeoutMs)
-      socket.write(payload, (err) => {
-        clearTimeout(timer)
-        if (err) reject(err)
-        else resolve()
-      })
-    })
-  } finally {
-    await new Promise<void>((resolve) => {
-      socket.once("close", () => resolve())
-      socket.end()
-    })
-  }
+  await using client = new FramedTlsClient(socket)
+  await withTimeout(
+    client.write(payload),
+    timeoutMs,
+    `Write timed out after ${options.timeoutSeconds}s`,
+    () => socket.destroy()
+  )
   return payload.byteLength
 }
 

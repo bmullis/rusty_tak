@@ -15,7 +15,8 @@ import {
   opensslCommand,
   parseXmlEventSummary,
   printHelpAndExit,
-  runCommandChecked
+  runCommandChecked,
+  withTimeout
 } from "./lib.ts"
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url))
@@ -181,12 +182,7 @@ async function runSmoke(root: string): Promise<void> {
       console.log(`PASS hostname=${hostname}, trust=${ca}, expected_success=${expectedSuccess}`)
     }
 
-    await Promise.race([
-      finished,
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("Timed out waiting for receiver event")), 5_000)
-      )
-    ])
+    await withTimeout(finished, 5_000, "Timed out waiting for receiver event")
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict"
 import fs from "node:fs"
+import net from "node:net"
 import path from "node:path"
 import { describe, it } from "node:test"
+import tls from "node:tls"
 import { Schema } from "effect"
 import { fixture, main as compareExchangeMain, summarizeExchange } from "../reference/compare_exchange.ts"
 import { main as enrollmentReferenceMain } from "../reference/enrollment_reference.ts"
@@ -11,8 +13,10 @@ import {
   HttpsRequestCaseListSchema,
   REFERENCE_DIR,
   REPO_ROOT,
+  TempDir,
   buildDeterministicZip,
   buildTest001EventBytes,
+  connectTlsSocket,
   decodeTakV1Frame,
   decodeVarint,
   encodeDosDate,
@@ -20,10 +24,13 @@ import {
   encodeTakV1Frame,
   encodeVarint,
   extractPreferenceEntries,
+  opensslCommand,
   parseCsvRows,
   parseXmlEventSummary,
   readZipEntries,
-  redactTokens
+  redactTokens,
+  runCommandChecked,
+  withTimeout
 } from "../reference/lib.ts"
 import { main as missionReferenceMain } from "../reference/mission_reference.ts"
 import { main as missionSyncReferenceMain } from "../reference/mission_sync_reference.ts"
@@ -46,7 +53,7 @@ import { buildRt28aEvent, main as rt28aLiveMain } from "../reference/rt28a/live.
 import { main as rt28aRetryMain } from "../reference/rt28a/retry.ts"
 import { main as rt28aRuntimeMain, patchCoreConfigXml } from "../reference/rt28a/runtime.ts"
 import { main as rt28aRustyLiveMain } from "../reference/rt28a/rusty_live.ts"
-import { main as sendTest001Main, parseTlsServerUrl } from "../reference/send_test_001.ts"
+import { main as sendTest001Main, parseTlsServerUrl, sendOneTest001 } from "../reference/send_test_001.ts"
 import { main as smokeTestMain } from "../reference/smoke_test.ts"
 
 describe("TAK Protocol v1 protobuf/varint codec", () => {
@@ -179,6 +186,16 @@ describe("ZIP, APK repack, XML patching, URL parsing, and Schema validation", ()
     ])
     assert.ok(repackedEntries.get("classes.dex")?.equals(dex))
 
+    // Verify Central Directory version-made-by sets UNIX host OS (0x0314) when POSIX attrs are present
+    const cdSig = Buffer.from([0x50, 0x4b, 0x01, 0x02])
+    const cdOffset = repacked.indexOf(cdSig)
+    assert.ok(cdOffset >= 0)
+    assert.equal(repacked.readUInt16LE(cdOffset + 4), 0x0314)
+
+    const dosCdOffset = pkg.indexOf(cdSig)
+    assert.ok(dosCdOffset >= 0)
+    assert.equal(pkg.readUInt16LE(dosCdOffset + 4), 20)
+
     const icon = buildFixtureIconPng()
     assert.equal(icon.subarray(0, 8).toString("hex"), "89504e470d0a1a0a")
   })
@@ -255,6 +272,202 @@ describe("CLI --help smoke checks across all 22 ported reference scripts", () =>
     ]
     for (const [name, fn] of asyncMains) {
       assert.equal(await fn(["--help"]), 0, `${name} --help failed`)
+    }
+  })
+})
+
+function generateLoopbackPki(root: string): {
+  readonly ca: string
+  readonly serverCert: string
+  readonly serverKey: string
+  readonly clientCert: string
+  readonly clientKey: string
+} {
+  const openssl = opensslCommand()
+  const runSsl = (...args: string[]) => runCommandChecked(openssl, args, { cwd: root })
+  runSsl(
+    "req",
+    "-x509",
+    "-newkey",
+    "rsa:2048",
+    "-nodes",
+    "-days",
+    "1",
+    "-subj",
+    "/CN=Test CA",
+    "-keyout",
+    "ca.key",
+    "-out",
+    "ca.pem"
+  )
+  for (const [name, eku] of [
+    ["server", "serverAuth"],
+    ["client", "clientAuth"]
+  ] as const) {
+    runSsl(
+      "req",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-subj",
+      `/CN=${name}`,
+      "-keyout",
+      `${name}.key`,
+      "-out",
+      `${name}.csr`
+    )
+    fs.writeFileSync(
+      path.join(root, `${name}.ext`),
+      `extendedKeyUsage=${eku}\nsubjectAltName=DNS:localhost\n`,
+      "utf8"
+    )
+    runSsl(
+      "x509",
+      "-req",
+      "-in",
+      `${name}.csr`,
+      "-CA",
+      "ca.pem",
+      "-CAkey",
+      "ca.key",
+      "-CAcreateserial",
+      "-days",
+      "1",
+      "-extfile",
+      `${name}.ext`,
+      "-out",
+      `${name}.pem`
+    )
+  }
+  return {
+    ca: path.join(root, "ca.pem"),
+    serverCert: path.join(root, "server.pem"),
+    serverKey: path.join(root, "server.key"),
+    clientCert: path.join(root, "client.pem"),
+    clientKey: path.join(root, "client.key")
+  }
+}
+
+describe("TLS lifecycle, timeout cleanup, and sendOneTest001 teardown", () => {
+  it("withTimeout resolves cleanly without firing onTimeout and rejects on expiry", async () => {
+    let timedOut = false
+    const val = await withTimeout(Promise.resolve(42), 5_000, "should not expire", () => {
+      timedOut = true
+    })
+    assert.equal(val, 42)
+    assert.equal(timedOut, false)
+
+    await assert.rejects(
+      () =>
+        withTimeout(
+          new Promise<never>(() => {}),
+          30,
+          "expected timeout",
+          () => {
+            timedOut = true
+          }
+        ),
+      /expected timeout/
+    )
+    assert.equal(timedOut, true)
+  })
+
+  it("removes handshake listeners after connectTlsSocket and exits promptly against a half-open TLS peer or stalling peer", async () => {
+    await using tempDir = TempDir.create("rustytak-ref-tls-test-")
+    const pki = generateLoopbackPki(tempDir.path)
+    const openServerSockets: tls.TLSSocket[] = []
+    let receivedBytes = 0
+
+    const halfOpenServer = tls.createServer(
+      {
+        cert: fs.readFileSync(pki.serverCert),
+        key: fs.readFileSync(pki.serverKey),
+        ca: fs.readFileSync(pki.ca),
+        requestCert: true,
+        rejectUnauthorized: true
+      },
+      (sock) => {
+        // Deliberately half-open: read data but never call sock.end()
+        openServerSockets.push(sock)
+        sock.on("data", (chunk: Buffer) => {
+          receivedBytes += chunk.byteLength
+        })
+        sock.on("error", () => {})
+      }
+    )
+    halfOpenServer.on("tlsClientError", () => {})
+    await new Promise<void>((resolve, reject) => {
+      halfOpenServer.once("error", reject)
+      halfOpenServer.listen(0, "127.0.0.1", () => resolve())
+    })
+    const halfOpenAddr = halfOpenServer.address()
+    assert.ok(halfOpenAddr && typeof halfOpenAddr !== "string")
+
+    // Also start a raw TCP server that accepts connections and stalls the TLS handshake
+    const stallSockets: net.Socket[] = []
+    const stallServer = net.createServer((sock) => {
+      stallSockets.push(sock)
+      sock.on("error", () => {})
+    })
+    await new Promise<void>((resolve, reject) => {
+      stallServer.once("error", reject)
+      stallServer.listen(0, "127.0.0.1", () => resolve())
+    })
+    const stallAddr = stallServer.address()
+    assert.ok(stallAddr && typeof stallAddr !== "string")
+
+    try {
+      // 1. Verify connectTlsSocket removes its handshake listeners post-connect
+      const rawSock = await connectTlsSocket({
+        host: "127.0.0.1",
+        port: halfOpenAddr.port,
+        servername: "localhost",
+        caPath: pki.ca,
+        certPath: pki.clientCert,
+        keyPath: pki.clientKey,
+        timeoutMs: 3_000
+      })
+      assert.equal(rawSock.listenerCount("secureConnect"), 0)
+      assert.equal(rawSock.listenerCount("error"), 0)
+      rawSock.destroy()
+
+      // 2. Verify sendOneTest001 exits promptly against a half-open TLS peer (does not hang waiting for peer FIN)
+      const startHalfOpen = Date.now()
+      const sent = await sendOneTest001({
+        server: `tls://localhost:${halfOpenAddr.port}`,
+        ca: pki.ca,
+        cert: pki.clientCert,
+        key: pki.clientKey,
+        timeoutSeconds: 3
+      })
+      const elapsedHalfOpen = Date.now() - startHalfOpen
+      assert.ok(sent > 0)
+      assert.ok(
+        elapsedHalfOpen < 2_500,
+        `sendOneTest001 stalled against half-open peer: ${elapsedHalfOpen}ms`
+      )
+      assert.equal(receivedBytes, sent)
+
+      // 3. Verify sendOneTest001 times out promptly against a stalling peer without hanging
+      const startStall = Date.now()
+      await assert.rejects(
+        () =>
+          sendOneTest001({
+            server: `tls://localhost:${stallAddr.port}`,
+            ca: pki.ca,
+            cert: pki.clientCert,
+            key: pki.clientKey,
+            timeoutSeconds: 0.15
+          }),
+        /timed out/i
+      )
+      const elapsedStall = Date.now() - startStall
+      assert.ok(elapsedStall < 1_500, `sendOneTest001 timeout stalled: ${elapsedStall}ms`)
+    } finally {
+      for (const s of openServerSockets) s.destroy()
+      for (const s of stallSockets) s.destroy()
+      await new Promise<void>((resolve) => halfOpenServer.close(() => resolve()))
+      await new Promise<void>((resolve) => stallServer.close(() => resolve()))
     }
   })
 })

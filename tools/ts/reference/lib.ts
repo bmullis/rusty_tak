@@ -177,6 +177,26 @@ export async function allocateFreePorts(count: number, host: string = "127.0.0.1
   }
 }
 
+export async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  message: string,
+  onTimeout?: () => void
+): Promise<T> {
+  let timer: NodeJS.Timeout | undefined
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      onTimeout?.()
+      reject(new Error(message))
+    }, timeoutMs)
+  })
+  try {
+    return await Promise.race([promise, timeoutPromise])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
+
 export async function waitFor(
   check: () => boolean | Promise<boolean>,
   description: string,
@@ -698,7 +718,7 @@ export function buildDeterministicZip(entries: readonly DeterministicZipEntry[])
 
     const central = Buffer.alloc(46)
     central.writeUInt32LE(0x02014b50, 0)
-    central.writeUInt16LE(20, 4)
+    central.writeUInt16LE(extAttr !== 0 ? (3 << 8) | 20 : 20, 4)
     central.writeUInt16LE(20, 6)
     central.writeUInt16LE(0, 8)
     central.writeUInt16LE(0, 10)
@@ -856,6 +876,10 @@ export function httpsRequest(options: HttpsRequestOptions): Promise<HttpsRespons
               )
             )
           }
+        } else if (options.expectedPeerSha256) {
+          req.destroy(
+            new Error("Missing peer certificate DER bytes for expectedPeerSha256 verification")
+          )
         }
       })
     })
@@ -897,18 +921,13 @@ export function connectTlsSocket(options: ConnectTlsOptions): Promise<tls.TLSSoc
     }
     const sock = tls.connect(connectOpts)
     let settled = false
-    const timer = setTimeout(() => {
-      if (!settled) {
-        settled = true
-        sock.destroy()
-        reject(new Error(`TLS connect to ${options.host}:${options.port} timed out`))
-      }
-    }, options.timeoutMs ?? 8_000)
 
     const finish = (err?: Error) => {
       if (settled) return
       settled = true
       clearTimeout(timer)
+      sock.off("secureConnect", onSecureConnect)
+      sock.off("error", onError)
       if (err) {
         sock.destroy()
         reject(err)
@@ -917,14 +936,24 @@ export function connectTlsSocket(options: ConnectTlsOptions): Promise<tls.TLSSoc
       }
     }
 
-    sock.once("secureConnect", () => {
+    const onSecureConnect = () => {
       if (!sock.authorized) {
         finish(new Error(`TLS verification failed: ${String(sock.authorizationError)}`))
         return
       }
       finish()
-    })
-    sock.once("error", (err) => finish(err))
+    }
+
+    const onError = (err: Error) => {
+      finish(err)
+    }
+
+    const timer = setTimeout(() => {
+      finish(new Error(`TLS connect to ${options.host}:${options.port} timed out`))
+    }, options.timeoutMs ?? 8_000)
+
+    sock.once("secureConnect", onSecureConnect)
+    sock.once("error", onError)
   })
 }
 

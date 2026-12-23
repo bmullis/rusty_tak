@@ -22,7 +22,8 @@ import {
   randomHex,
   runCommandChecked,
   sha256File,
-  sleep
+  sleep,
+  withTimeout
 } from "./lib.ts"
 import { OTS, RABBIT, runRound } from "./rebuild_ots.ts"
 
@@ -210,12 +211,11 @@ async function boundedExchange(
   port: number,
   fixtures: readonly Buffer[]
 ): Promise<ExchangeResult> {
-  return await Promise.race([
+  return await withTimeout(
     exchange(caDir, port, fixtures),
-    new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error("Exchange timed out after 40s")), 40_000)
-    )
-  ])
+    40_000,
+    "Exchange timed out after 40s"
+  )
 }
 
 async function waitForTcpPort(port: number, processCheck: () => boolean): Promise<void> {
