@@ -7,10 +7,12 @@ or QA devices. New runs cancel older runs for the same PR or branch.
 
 The Rust job loads `rust-toolchain.toml` through rustup and runs formatting,
 locked tests, and locked Clippy across all targets with warnings denied. The
-integration job builds the server with the same pinned toolchain, installs
-Node 24 and pnpm 12.5.1, and builds the frontend from its frozen lockfile with
-dependency lifecycle scripts disabled. Python 3.12 matches Ubuntu 24.04;
-the MCP client is pinned to 1.26.0.
+TypeScript job installs Node 24 and pnpm 12.5.1 and runs `tsc --noEmit` and
+Node unit tests across `tools/browser-map` and `tools/ts`. The integration job
+builds the server with the same pinned toolchain, installs Node 24 and
+pnpm 12.5.1, builds the frontend from its frozen lockfile with dependency
+lifecycle scripts disabled, and runs the TypeScript CLI/MCP check and headless
+Chromium Playwright E2E suite with zero Python dependencies.
 
 The integration checks use the existing temporary-directory fixtures, generated
 TLS credentials, synthetic tracks, and dynamically allocated loopback ports:
@@ -20,20 +22,18 @@ cargo fmt --all --check
 cargo test --locked
 cargo clippy --locked --all-targets -- -D warnings
 cargo build --locked
-(cd tools/browser-map && pnpm install --frozen-lockfile --ignore-scripts && pnpm build)
-(cd tools/ts && pnpm install --frozen-lockfile --ignore-scripts)
-python -m pip install 'mcp==1.26.0'
+(cd tools/browser-map && pnpm install --frozen-lockfile --ignore-scripts && pnpm typecheck && pnpm test && pnpm build)
+(cd tools/ts && pnpm install --frozen-lockfile --ignore-scripts && pnpm typecheck && pnpm test)
+node tools/ts/check_cli.ts
 pnpm --dir tools/ts test:e2e
-python tools/browser-map/check_cli.py
 ```
 
-Use an isolated Python environment when reproducing the commands locally.
 The HTTPS check verifies compiled assets, mTLS, directional channel isolation,
-UID reuse, grant revocation/reassignment, and restart behavior. It does not
-launch a graphical browser. The CLI/MCP check verifies start/status, marker
-updates across both interfaces, shutdown authorization, and fixture cleanup.
-The CLI intentionally rebuilds the frontend and server as part of its normal
-startup path. Job timeouts are 15 minutes for Rust and 20 for integration.
+UID reuse, grant revocation/reassignment, and restart behavior. The CLI/MCP
+check verifies start/status, marker updates across both interfaces, shutdown
+authorization, and fixture cleanup. The CLI intentionally rebuilds the frontend
+and server as part of its normal startup path. Job timeouts are 15 minutes for
+Rust, 10 minutes for TypeScript, and 25 minutes for integration.
 
 ## Local validation
 

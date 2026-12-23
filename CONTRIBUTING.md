@@ -9,8 +9,7 @@ By participating in this project, you agree to abide by the [Code of Conduct](CO
 Development and CI are verified on **Linux** (Ubuntu 24.04) and **macOS** (Apple silicon):
 
 - **Rust**: Install via [rustup](https://rustup.rs/). The repository pins the toolchain in [`rust-toolchain.toml`](rust-toolchain.toml) (`rustfmt` and `clippy` included).
-- **Python 3.11+** (3.12 matches CI) for local CLI, integration tests, and disposable TLS fixtures.
-- **Node.js 24** and **pnpm 12** for the browser map and operator admin console (`tools/browser-map`).
+- **Node.js 24** and **pnpm 12** for the browser map, operator admin console (`tools/browser-map`), local CLI/MCP server, and TypeScript integration tooling (`tools/ts`).
 - **OpenSSL 3** for disposable local certificate generation during tests and local quickstart runs.
 
 ## Quick Local Check
@@ -39,11 +38,11 @@ For changes under `tools/browser-map` (or any browser/admin API changes), build 
 
 ### Integration Checks
 
-Build the debug binary (`cargo build --locked`) and run the disposable local integration suites:
+Build the debug binary (`cargo build --locked`), install the frozen TypeScript tooling dependencies (`pnpm --dir tools/ts install --frozen-lockfile --ignore-scripts`), and run the disposable local integration suites:
 
 ```sh
 node tools/ts/e2e/check_isolation.ts target/debug/rusty-tak --browser
-python3 tools/browser-map/check_cli.py
+node tools/ts/check_cli.ts
 ```
 
 For browser UI and Operator Admin Console changes, run the Playwright end-to-end check (or all nine CI suites via `pnpm --dir tools/ts test:e2e`):

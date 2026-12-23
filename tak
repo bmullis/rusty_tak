@@ -1,9 +1,28 @@
-#!/usr/bin/env python3
-"""Rusty TAK local development CLI."""
-from pathlib import Path
-import sys
+#!/usr/bin/env node
+"use strict"
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "tools" / "browser-map"))
-from tak_cli import main
+const fs = require("node:fs")
+const path = require("node:path")
+const { pathToFileURL } = require("node:url")
 
-sys.exit(main())
+const repoRoot = path.dirname(fs.realpathSync(__filename))
+const effectMarker = path.join(repoRoot, "tools", "ts", "node_modules", "effect", "package.json")
+
+if (!fs.existsSync(effectMarker)) {
+  process.stderr.write(
+    "tak: TypeScript tooling dependencies are not installed. Run `pnpm --dir tools/ts install --frozen-lockfile --ignore-scripts` first.\n"
+  )
+  process.exit(1)
+}
+
+const entryUrl = pathToFileURL(path.join(repoRoot, "tools", "ts", "tak_cli.ts")).href
+
+import(entryUrl)
+  .then((mod) => mod.main())
+  .then((code) => {
+    process.exitCode = code
+  })
+  .catch((err) => {
+    process.stderr.write(`tak: ${err instanceof Error ? err.message : String(err)}\n`)
+    process.exitCode = 1
+  })

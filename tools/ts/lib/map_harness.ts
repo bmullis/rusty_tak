@@ -766,26 +766,31 @@ export function heartbeatPing(uid: string = "harness-ping"): Buffer {
   )
 }
 
-function commandExists(candidate: string): boolean {
+export function resolveCommand(candidate: string): string | null {
   if (candidate.includes(path.sep)) {
     try {
       fs.accessSync(candidate, fs.constants.X_OK)
-      return true
+      return candidate
     } catch {
-      return false
+      return null
     }
   }
   const pathEnv = process.env.PATH ?? ""
   for (const dir of pathEnv.split(path.delimiter)) {
     if (!dir) continue
+    const full = path.join(dir, candidate)
     try {
-      fs.accessSync(path.join(dir, candidate), fs.constants.X_OK)
-      return true
+      fs.accessSync(full, fs.constants.X_OK)
+      return full
     } catch {
       // keep searching
     }
   }
-  return false
+  return null
+}
+
+function commandExists(candidate: string): boolean {
+  return resolveCommand(candidate) !== null
 }
 
 /**
@@ -2252,6 +2257,21 @@ export class MapHarness implements AsyncDisposable {
 
   get isRunning(): boolean {
     return this.server !== null && this.server.exitCode === null && this.server.signalCode === null
+  }
+
+  waitForExit(): Promise<{ readonly code: number | null; readonly signal: NodeJS.Signals | null }> {
+    const child = this.server
+    if (!child || child.exitCode !== null || child.signalCode !== null) {
+      return Promise.resolve({
+        code: child?.exitCode ?? null,
+        signal: child?.signalCode ?? null
+      })
+    }
+    return new Promise((resolve) => {
+      child.once("exit", (code, signal) => {
+        resolve({ code, signal })
+      })
+    })
   }
 
   async stop(): Promise<void> {

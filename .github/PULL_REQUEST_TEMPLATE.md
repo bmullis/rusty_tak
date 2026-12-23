@@ -12,7 +12,7 @@
 - [ ] `cargo fmt --all --check`
 - [ ] `cargo test --locked`
 - [ ] `cargo clippy --locked --all-targets -- -D warnings`
-- [ ] Frontend build / integration checks run if applicable (`pnpm build`, `pnpm --dir tools/ts test:e2e`, `check_cli.py`)
+- [ ] Frontend build / integration checks run if applicable (`pnpm build`, `pnpm --dir tools/ts test:e2e`, `node tools/ts/check_cli.ts`)
 - [ ] Only synthetic data included (no real certificates, secrets, host paths, or operational coordinates)
 
 ## Merge Danger

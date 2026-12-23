@@ -34,7 +34,7 @@ Rusty TAK is a Team Awareness Kit (TAK) server written in Rust. It relays Cursor
 
 ## Try it locally
 
-Install Rust via [rustup](https://rustup.rs/), Python 3.11 or later, Node.js 24, pnpm 12, and OpenSSL 3. The local launcher works on **macOS and Linux**.
+Install Rust via [rustup](https://rustup.rs/), Node.js 24, pnpm 12, and OpenSSL 3, then install the frozen TypeScript tooling dependencies (`pnpm --dir tools/ts install --frozen-lockfile --ignore-scripts`). The local launcher works on **macOS and Linux**.
 
 From the repository root, run:
 
