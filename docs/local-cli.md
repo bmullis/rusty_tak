@@ -1,6 +1,6 @@
 # Rusty TAK CLI and MCP
 
-The checkout includes `tak`, a Python CLI for a local development server and browser map. Install Python 3.11+, Rust via rustup, Node 24, pnpm 12, and OpenSSL 3. The launcher uses the repository’s pinned Rust and frontend dependencies. macOS arm64 is the verified host.
+The checkout includes `tak`, a Node 24 TypeScript CLI for a local development server and browser map. Install Rust via rustup, Node 24, pnpm 12, and OpenSSL 3, and run `pnpm --dir tools/ts install --frozen-lockfile --ignore-scripts` once to install the pinned TypeScript tooling dependencies. The launcher uses the repository’s pinned Rust and frontend dependencies. macOS arm64 and Ubuntu 24.04 Linux are the verified hosts.
 
 ## Start and use a workspace
 
@@ -45,14 +45,15 @@ In Orca, open **Settings → MCP servers → Add a server → Custom server** an
 ["--workspace", "/absolute/path/to/private/orca-workspace", "mcp"]
 ```
 
-In the server's workspace settings, enable the Rusty TAK project. Use **Check connection**, then start a fresh Codex session in that project. Set the server’s PATH to include Python, Cargo, Node and pnpm if Orca starts without your shell environment. If a version-manager shim needs shell activation, give Orca the installed tool’s bin directory instead. On this macOS test host, Orca found the Node shim but the frontend build failed until the MCP PATH pointed directly at Node 24.21.0.
+In the server's workspace settings, enable the Rusty TAK project. Use **Check connection**, then start a fresh Codex or Antigravity session in that project. Set the server’s PATH to include Cargo, Node 24, pnpm 12, and OpenSSL 3 if Orca starts without your shell environment. If a version-manager shim needs shell activation, give Orca the installed tool’s bin directory instead. On this macOS test host, Orca found the Node shim but the frontend build failed until the MCP PATH pointed directly at Node 24.21.0.
 
 ## Verification
 
 ```sh
-uv run --no-project --with 'mcp==1.26.0' python tools/browser-map/check_cli.py
+pnpm --dir tools/ts install --frozen-lockfile --ignore-scripts
+node tools/ts/check_cli.ts
 ```
 
-On macOS arm64, the Python MCP SDK 1.26.0 connected over stdio, listed five tools, and started a workspace. The CLI then discovered the same running server, returned the same map URL on a repeated `up`, and sent a marker. MCP updated that marker under the same UID and the map API returned the new position and callsign. Invalid coordinates were rejected. A browser request trying to stop the workspace without the separate control token returned HTTP 403. MCP stopped the server, removed the temporary credentials, and the CLI reported it stopped.
+On macOS arm64, the TypeScript stdio MCP client (`tools/ts/check_cli.ts`) connected to `./tak mcp` over stdio with zero Python dependencies, negotiated protocol version `2025-11-25`, listed five tools, and started a workspace. The CLI then discovered the same running server, returned the same map URL on a repeated `up`, and sent a marker. MCP updated that marker under the same UID and the map API returned the new position and callsign. Invalid coordinates were rejected. A browser request trying to stop the workspace without the separate control token returned HTTP 403. MCP stopped the server, removed the temporary credentials, and the CLI reported it stopped.
 
 A fresh Codex worker launched by Orca exercised the registry-injected tools. It started an isolated server, sent `orca-mcp-check` at 35.003 / −109.992 and updated it to 35.005 / −109.990. The compiled server’s map API returned one marker for that UID at the updated coordinates. The worker stopped its workspace through MCP and verified it was stopped. Orca scoped the server to the Rusty TAK project.

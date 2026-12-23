@@ -21,7 +21,7 @@ import {
 
 const ASSET_RE = /^\/map\/assets\/[a-zA-Z0-9._-]+\.(?:css|m?js)$/
 const ADMIN_API_RE = /^\/map\/api\/admin(?:\/[a-zA-Z0-9._-]+)+$/
-const USGS_TILES =
+export const USGS_TILES =
   "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}"
 
 const ALLOWED_GET_PATHS: ReadonlySet<string> = new Set([
@@ -86,6 +86,12 @@ async function readBodyBounded(req: IncomingMessage, maxBytes: number): Promise<
   return Buffer.concat(chunks)
 }
 
+export interface DemoProxyControl {
+  readonly token: string
+  readonly isServerAlive: () => boolean
+  readonly onDown: () => void
+}
+
 export interface DemoProxy extends AsyncDisposable {
   readonly port: number
   readonly token: string
@@ -93,7 +99,10 @@ export interface DemoProxy extends AsyncDisposable {
   close(): Promise<void>
 }
 
-export async function startDemoProxy(harness: MapHarness): Promise<DemoProxy> {
+export async function startDemoProxy(
+  harness: MapHarness,
+  control?: DemoProxyControl
+): Promise<DemoProxy> {
   const token = crypto.randomBytes(32).toString("base64url")
   const viewerTls = harness.tlsOptions("viewer")
 
@@ -107,6 +116,40 @@ export async function startDemoProxy(harness: MapHarness): Promise<DemoProxy> {
     })
   })
 
+  function handleControl(
+    req: IncomingMessage,
+    res: ServerResponse,
+    host: string,
+    action: "status" | "down"
+  ): void {
+    if (!control) {
+      sendStatus(res, 404)
+      return
+    }
+    const auth = typeof req.headers.authorization === "string" ? req.headers.authorization : ""
+    if (req.headers.host !== host || !safeEqualAscii(auth, `Bearer ${control.token}`)) {
+      sendStatus(res, 403)
+      return
+    }
+    const status = control.isServerAlive() ? 204 : 503
+    res.writeHead(status, {
+      "Cache-Control": "no-store",
+      "Content-Length": "0"
+    })
+    if (action === "down") {
+      let triggered = false
+      const triggerDown = () => {
+        if (triggered) return
+        triggered = true
+        control.onDown()
+      }
+      res.once("close", triggerDown)
+      res.end(triggerDown)
+    } else {
+      res.end()
+    }
+  }
+
   async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const addr = server.address() as AddressInfo | null
     if (!addr) {
@@ -114,17 +157,27 @@ export async function startDemoProxy(harness: MapHarness): Promise<DemoProxy> {
       return
     }
     const host = `127.0.0.1:${addr.port}`
+    const method = req.method ?? "GET"
+    const rawUrl = req.url ?? "/"
+
+    if (method === "GET" && rawUrl === "/__tak/status") {
+      handleControl(req, res, host, "status")
+      return
+    }
+    if (method === "POST" && rawUrl === "/__tak/down") {
+      handleControl(req, res, host, "down")
+      return
+    }
+
     if (req.headers.host !== host) {
       sendStatus(res, 403)
       return
     }
-    const method = req.method ?? "GET"
     if (method !== "GET" && method !== "POST" && method !== "PUT") {
       sendStatus(res, 405)
       return
     }
 
-    const rawUrl = req.url ?? "/"
     const queryIdx = rawUrl.indexOf("?")
     const pathname = queryIdx >= 0 ? rawUrl.slice(0, queryIdx) : rawUrl
     const cookieName = `tak_demo_${addr.port}`
@@ -279,7 +332,7 @@ export function provisionDemo(harness: MapHarness): void {
   harness.grant("sender", "local", "send")
 }
 
-async function moveTracks(harness: MapHarness, signal: AbortSignal): Promise<void> {
+export async function moveTracks(harness: MapHarness, signal: AbortSignal): Promise<void> {
   const names = ["ALPHA", "BRAVO", "CHARLIE"] as const
   const startedAt = Date.now()
   while (!signal.aborted) {
