@@ -1,5 +1,11 @@
 import assert from "node:assert/strict"
+import { EventEmitter } from "node:events"
+import fsp from "node:fs/promises"
+import type { IncomingMessage, ServerResponse } from "node:http"
+import os from "node:os"
+import path from "node:path"
 import { describe, it } from "node:test"
+import type tls from "node:tls"
 import type { Locator, Page } from "playwright"
 import sharp from "sharp"
 import {
@@ -7,8 +13,9 @@ import {
   Snapshot,
   formatConnectionStatus
 } from "../../browser-map/ui_contracts.ts"
-import { darkenTopo, imageFormat, tileRange } from "../prepare_basemap.ts"
+import { darkenTopo, imageFormat, main as prepareBasemapMain, tileRange } from "../prepare_basemap.ts"
 import {
+  CotConnection,
   HttpResult,
   LINK_STATUS_ATTR,
   LINK_STATUS_LIVE_SELECTOR,
@@ -19,7 +26,8 @@ import {
   buildEmergencyXml,
   buildMarkerXml,
   cotTimestamp,
-  expectLiveStatus
+  expectLiveStatus,
+  streamSseResponse
 } from "./map_harness.ts"
 
 describe("cotTimestamp", () => {
@@ -263,5 +271,123 @@ describe("UI contracts & expectLiveStatus alignment", () => {
         { transport: "sse" }
       )
     )
+  })
+})
+
+describe("Lifecycle and error-handling guards", () => {
+  it("refuses to reuse an existing <out>.partial staging directory", async () => {
+    const tmpRoot = await fsp.mkdtemp(path.join(os.tmpdir(), "rt-48-staging-test-"))
+    try {
+      const outDir = path.join(tmpRoot, "tiles")
+      const partialDir = `${outDir}.partial`
+      await fsp.mkdir(partialDir)
+      await fsp.writeFile(path.join(partialDir, "sentinel.txt"), "keep", "utf8")
+
+      const code = await prepareBasemapMain([
+        "--bounds=-110.025,34.975,-109.965,35.028",
+        "--min-zoom",
+        "11",
+        "--max-zoom",
+        "11",
+        "--name",
+        "Test Basemap",
+        "--out",
+        outDir
+      ])
+      assert.equal(code, 2)
+      assert.equal(await fsp.readFile(path.join(partialDir, "sentinel.txt"), "utf8"), "keep")
+    } finally {
+      await fsp.rm(tmpRoot, { recursive: true, force: true })
+    }
+  })
+
+  it("cleans up socket listeners when CotConnection.heartbeatDrain write fails", async () => {
+    const asyncFailSocket = Object.assign(new EventEmitter(), {
+      write(_data: Buffer, cb?: (err?: Error | null) => void) {
+        queueMicrotask(() => cb?.(new Error("EPIPE")))
+        return false
+      }
+    })
+    const conn1 = new CotConnection(asyncFailSocket as unknown as tls.TLSSocket)
+    await assert.rejects(() => conn1.heartbeatDrain("ping-1", 5000), /EPIPE/)
+    assert.equal(asyncFailSocket.listenerCount("data"), 0)
+    assert.equal(asyncFailSocket.listenerCount("error"), 0)
+    assert.equal(asyncFailSocket.listenerCount("close"), 0)
+
+    const syncThrowSocket = Object.assign(new EventEmitter(), {
+      write() {
+        throw new Error("socket destroyed")
+      }
+    })
+    const conn2 = new CotConnection(syncThrowSocket as unknown as tls.TLSSocket)
+    await assert.rejects(() => conn2.heartbeatDrain("ping-2", 5000), /socket destroyed/)
+    assert.equal(syncThrowSocket.listenerCount("data"), 0)
+    assert.equal(syncThrowSocket.listenerCount("error"), 0)
+    assert.equal(syncThrowSocket.listenerCount("close"), 0)
+  })
+
+  it("cleans up streamSseResponse listeners on upstream close and downstream error", async () => {
+    const makePair = () => {
+      let upstreamDestroyed = false
+      let downstreamEnded = false
+      const upstream = Object.assign(new EventEmitter(), {
+        statusCode: 200,
+        headers: { "content-type": "text/event-stream" },
+        destroy() {
+          upstreamDestroyed = true
+        }
+      })
+      const downstream = Object.assign(new EventEmitter(), {
+        writableEnded: false,
+        destroyed: false,
+        writeHead() {},
+        flushHeaders() {},
+        write() {
+          return true
+        },
+        end() {
+          downstreamEnded = true
+          this.writableEnded = true
+        }
+      })
+      return {
+        upstream,
+        downstream,
+        isUpstreamDestroyed: () => upstreamDestroyed,
+        isDownstreamEnded: () => downstreamEnded
+      }
+    }
+
+    // Case 1: upstream emits "close" without "end"
+    const p1 = makePair()
+    const done1 = streamSseResponse(
+      p1.upstream as unknown as IncomingMessage,
+      p1.downstream as unknown as ServerResponse
+    )
+    p1.upstream.emit("close")
+    await done1
+    assert.equal(p1.isDownstreamEnded(), true)
+    assert.equal(p1.upstream.listenerCount("data"), 0)
+    assert.equal(p1.upstream.listenerCount("end"), 0)
+    assert.equal(p1.upstream.listenerCount("close"), 0)
+    assert.equal(p1.upstream.listenerCount("error"), 0)
+    assert.equal(p1.downstream.listenerCount("close"), 0)
+    assert.equal(p1.downstream.listenerCount("error"), 0)
+
+    // Case 2: downstream emits "error"
+    const p2 = makePair()
+    const done2 = streamSseResponse(
+      p2.upstream as unknown as IncomingMessage,
+      p2.downstream as unknown as ServerResponse
+    )
+    p2.downstream.emit("error", new Error("ECONNRESET"))
+    await done2
+    assert.equal(p2.isUpstreamDestroyed(), true)
+    assert.equal(p2.upstream.listenerCount("data"), 0)
+    assert.equal(p2.upstream.listenerCount("end"), 0)
+    assert.equal(p2.upstream.listenerCount("close"), 0)
+    assert.equal(p2.upstream.listenerCount("error"), 0)
+    assert.equal(p2.downstream.listenerCount("close"), 0)
+    assert.equal(p2.downstream.listenerCount("error"), 0)
   })
 })

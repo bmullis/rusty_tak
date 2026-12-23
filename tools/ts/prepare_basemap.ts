@@ -326,7 +326,18 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   }
 
   const staging = path.join(path.dirname(outDir), `${path.basename(outDir)}.partial`)
-  await fsp.mkdir(staging, { recursive: true })
+  await fsp.mkdir(path.dirname(outDir), { recursive: true })
+  try {
+    await fsp.mkdir(staging)
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException | null)?.code === "EEXIST") {
+      process.stderr.write(
+        `Error: staging directory ${staging} already exists from an interrupted run; inspect or remove it before retrying\n`
+      )
+      return 2
+    }
+    throw err
+  }
   const dark = Boolean(parsed.values.dark)
   let kind: TileFormat | null = null
 

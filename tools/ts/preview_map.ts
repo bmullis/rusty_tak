@@ -188,12 +188,17 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     (response) => response.url().includes(MAP_ROUTES.basemap) && response.ok(),
     { timeout: 15_000 }
   )
-  const navResponse = await page.goto(`${harness.mapOrigin}${MAP_ROUTES.root}`)
-  assert.ok(
-    navResponse !== null && navResponse.status() === 200,
-    `GET ${MAP_ROUTES.root} failed: ${navResponse ? navResponse.status() : "null"}`
-  )
-  await tileLoaded
+  try {
+    const navResponse = await page.goto(`${harness.mapOrigin}${MAP_ROUTES.root}`)
+    assert.ok(
+      navResponse !== null && navResponse.status() === 200,
+      `GET ${MAP_ROUTES.root} failed: ${navResponse ? navResponse.status() : "null"}`
+    )
+    await tileLoaded
+  } catch (err) {
+    void tileLoaded.catch(() => {})
+    throw err
+  }
   const statusText = await expectLiveStatus(page)
 
   await page.getByRole("button", { name: PANEL_LABELS.objects }).click()

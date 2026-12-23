@@ -98,7 +98,13 @@ export async function startDemoProxy(harness: MapHarness): Promise<DemoProxy> {
   const viewerTls = harness.tlsOptions("viewer")
 
   const server = http.createServer((req, res) => {
-    void handleRequest(req, res)
+    handleRequest(req, res).catch(() => {
+      if (!res.headersSent && !res.destroyed) {
+        sendStatus(res, 400)
+      } else if (!res.destroyed) {
+        res.destroy()
+      }
+    })
   })
 
   async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {

@@ -298,8 +298,10 @@ export async function streamSseResponse(
       settled = true
       upstream.removeListener("data", onData)
       upstream.removeListener("end", onEnd)
+      upstream.removeListener("close", onEnd)
       upstream.removeListener("error", onError)
       downstream.removeListener("close", onDownstreamClose)
+      downstream.removeListener("error", onDownstreamClose)
       resolve()
     }
     const onData = (chunk: Buffer) => {
@@ -328,8 +330,10 @@ export async function streamSseResponse(
     }
     upstream.on("data", onData)
     upstream.on("end", onEnd)
+    upstream.on("close", onEnd)
     upstream.on("error", onError)
     downstream.on("close", onDownstreamClose)
+    downstream.on("error", onDownstreamClose)
   })
 }
 
@@ -423,39 +427,53 @@ export class CotConnection implements AsyncDisposable {
     const ping = heartbeatPing(pingUid)
     const chunks: Buffer[] = []
     let combined = Buffer.alloc(0)
-    const waitEcho = new Promise<string>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        cleanup()
-        reject(new Error(`Timed out waiting for CoT heartbeat echo (${pingUid})`))
-      }, timeoutMs)
+    return new Promise<string>((resolve, reject) => {
+      let settled = false
       const cleanup = () => {
         clearTimeout(timer)
         this.socket.removeListener("data", onData)
         this.socket.removeListener("error", onError)
         this.socket.removeListener("close", onClose)
       }
+      const succeed = (value: string) => {
+        if (settled) return
+        settled = true
+        cleanup()
+        resolve(value)
+      }
+      const fail = (err: Error) => {
+        if (settled) return
+        settled = true
+        cleanup()
+        reject(err)
+      }
+      const timer = setTimeout(() => {
+        fail(new Error(`Timed out waiting for CoT heartbeat echo (${pingUid})`))
+      }, timeoutMs)
       const onData = (chunk: Buffer) => {
         chunks.push(chunk)
         combined = Buffer.concat(chunks)
         if (combined.includes(ping)) {
-          cleanup()
-          resolve(combined.toString("utf8"))
+          succeed(combined.toString("utf8"))
         }
       }
       const onError = (err: Error) => {
-        cleanup()
-        reject(err)
+        fail(err)
       }
       const onClose = () => {
-        cleanup()
-        reject(new Error("Disconnected before CoT heartbeat echo"))
+        fail(new Error("Disconnected before CoT heartbeat echo"))
       }
       this.socket.on("data", onData)
       this.socket.on("error", onError)
       this.socket.on("close", onClose)
+      try {
+        this.socket.write(ping, (err) => {
+          if (err) fail(err)
+        })
+      } catch (err) {
+        fail(err instanceof Error ? err : new Error(String(err)))
+      }
     })
-    await this.write(ping)
-    return waitEcho
   }
 
   async close(): Promise<void> {
