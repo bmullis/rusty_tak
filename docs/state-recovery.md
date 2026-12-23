@@ -1,8 +1,8 @@
 # Local durable state recovery
 
 This is an **offline, whole-dataset** backup for the current local server.
-Use Python 3.11+ and the same Rusty TAK build for recovery.
-[RT-17 evidence](evidence/rt-17-state-restore.md) records executable checks.
+Use the same `rusty-tak` build (`rusty-tak state backup` / `rusty-tak state restore`) for recovery.
+[RT-17 evidence](evidence/rt-17-state-restore.md) records the original executable checks, now backed by native Rust integration tests (`tests/state_backup.rs` and `tests/missions.rs`).
 
 ## Inventory and consistency boundary
 
@@ -11,6 +11,8 @@ Use Python 3.11+ and the same Rusty TAK build for recovery.
 | `--device-store` | `devices` | Device enable/disable policy, directional memberships, enrollment scopes and certificate associations, directory leases if configured, mission identities, metadata, subscriptions, tokens, contents, event snapshots and change history |
 | `--package-store` | `packages` | Package metadata and complete archive BLOBs |
 | `--profile-store` | `profiles` | Certificate-keyed assignments, names and complete archive BLOBs |
+| `--point-store` (optional) | `points` | Channel-scoped browser-map shared points and shared shapes/routes/locations |
+| `--plugin-store` (optional) | `plugins` | ATAK plugin catalog metadata and plugin package BLOBs |
 | `--history-store` (optional) | `history` | Persisted retention policy (`history_meta`) and channel-tagged CoT track history (`track_history`) |
 | `--video-store` (optional) | `videos` | Channel-scoped video feed catalog metadata (`video_meta` and `video_feeds`) |
 | `--emergency-store` (optional) | `emergencies` | Persisted max-age policy (`emergency_meta`) and active channel-scoped emergency alerts (`active_emergencies`) |
@@ -40,27 +42,33 @@ version, trust-bundle identity and backup time in a protected operator inventory
 Create the parent backup directory on trusted local storage, then run:
 
 ```sh
-python3 tools/state_backup.py backup --writers-stopped \
+rusty-tak state backup --writers-stopped \
   --devices /srv/rusty-tak/current/devices \
   --packages /srv/rusty-tak/current/packages \
   --profiles /srv/rusty-tak/current/profiles \
+  --points /srv/rusty-tak/current/points \
+  --plugins /srv/rusty-tak/current/plugins \
   --history /srv/rusty-tak/current/history \
   --videos /srv/rusty-tak/current/videos \
   --emergencies /srv/rusty-tak/current/emergencies \
   --geofences /srv/rusty-tak/current/geofences \
-  /srv/rusty-tak/backups/snapshot-001
+  --out /srv/rusty-tak/backups/snapshot-001
 ```
 
-Omit `--history`, `--videos`, `--emergencies`, or `--geofences` when the corresponding optional
+Omit `--points`, `--plugins`, `--history`, `--videos`, `--emergencies`, or `--geofences` when the corresponding optional
 store is not configured. The destination must not exist. Each database receives
-an integrity check and SHA-256 digest. Databases and manifest are flushed before
-the completion marker is written and flushed. The tool uses a private umask and
-mode 0700 directory. Restart the original instance after backup. This recipe
-requires the three core stores (`devices`, `packages`, `profiles`) and
-optionally includes `history` (`--history`), `videos` (`--videos`),
-`emergencies` (`--emergencies`), and `geofences` (`--geofences`); if packages or profiles are unused, initialize
-an empty corresponding store before adopting this recipe and record that
-configuration explicitly.
+an integrity check before and after SQLite Backup API transfer, plus a SHA-256
+digest and byte count in `manifest.json` (`version: 1`). Databases and manifest
+are flushed (`sync_all`) before the `COMPLETE` marker is created exclusively and
+flushed, and a sanitized `audit_v1` record (`event=state_backup actor=local_cli`)
+is emitted without host filesystem paths. The destination directory is created
+exclusively with mode `0700` and files with mode `0600`. Restart the original
+instance after backup. This recipe requires the three core stores (`devices`,
+`packages`, `profiles`) and optionally includes `points` (`--points`), `plugins`
+(`--plugins`), `history` (`--history`), `videos` (`--videos`), `emergencies`
+(`--emergencies`), and `geofences` (`--geofences`); if packages or profiles are
+unused, initialize an empty corresponding store before adopting this recipe and
+record that configuration explicitly.
 
 Snapshots include enrollment verifiers and mission bearer tokens; package and
 profile contents may also contain credentials. Protect/encrypt backups and keep
@@ -71,20 +79,26 @@ expects a trusted backup directory.
 ## Restore and activate
 
 ```sh
-python3 tools/state_backup.py restore \
-  /srv/rusty-tak/backups/snapshot-001 /srv/rusty-tak/restored-001
+rusty-tak state restore --writers-stopped \
+  --from /srv/rusty-tak/backups/snapshot-001 \
+  --out /srv/rusty-tak/restored-001
 ```
 
-Restore verifies every copied digest and SQLite integrity before publishing
-completion. It never overwrites an existing destination or writes the previous
-dataset. Require exit status zero and the exact `rusty-tak-state-v1` completion
-marker. The server does not enforce this marker; activation is an operator step.
+Restore requires `--writers-stopped`, validates the exact `rusty-tak-state-v1`
+completion marker and `manifest.json` schema (rejecting unknown stores, symlinks,
+or path traversal), and verifies every copied SHA-256 digest, byte count, and
+SQLite integrity before publishing completion and emitting a sanitized `audit_v1`
+record (`event=state_restore actor=local_cli`). It never overwrites an existing
+destination or writes the previous dataset. Require exit status zero and the
+exact `rusty-tak-state-v1` completion marker. The server does not enforce this
+marker; activation is an operator step.
 
 Provision the separately held keys/configuration below. Stop the current server
 and all writers, preserve its dataset and launch configuration, then point
 **all configured** store options (`--device-store`, `--package-store`,
-`--profile-store`, and `--history-store` / `--video-store` / `--emergency-store` / `--geofence-store`
-if backed up) at the restored directory in one launch. Never mix generations.
+`--profile-store`, and `--point-store` / `--plugin-store` / `--history-store` /
+`--video-store` / `--emergency-store` / `--geofence-store` if backed up) at the
+restored directory in one launch. Never mix generations.
 Validate on isolated loopback ports before allowing clients back:
 
 1. Download a known package and compare its recorded SHA-256.
@@ -133,7 +147,7 @@ process-interruption recovery, not storage hardware power-loss resilience.
 
 ## Keys and configuration are handled separately
 
-The tool copies only the three databases. Keep server leaf/chain and private key,
+The tool copies only the configured SQLite databases. Keep server leaf/chain and private key,
 client trust bundle, enrollment CA certificate/signing key, directory bind
 credentials/configuration, federation credentials/configuration and launch
 settings in a separate protected backup process. Restore ownership and

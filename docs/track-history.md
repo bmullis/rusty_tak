@@ -131,4 +131,4 @@ Track history emits sanitized `audit_v1` lines without logging raw CoT XML, call
 
 ## Backup & Recovery
 
-Include `--history-store` in offline whole-dataset backups alongside `--device-store`, `--package-store`, and `--profile-store` using `tools/state_backup.py --history`. See [local durable state recovery](state-recovery.md) for the full procedure.
+Include `--history-store` in offline whole-dataset backups alongside `--device-store`, `--package-store`, and `--profile-store` using `rusty-tak state backup --writers-stopped ... --history <PATH> --out <DIR>`. See [local durable state recovery](state-recovery.md) for the full procedure.

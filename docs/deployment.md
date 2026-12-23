@@ -204,17 +204,17 @@ Collect container/process `stderr` continuously: `audit_v1` records security and
 Run the repository's disposable container smoke test to build [`Dockerfile`](../Dockerfile), initialize a temporary SQLite store with synthetic certificates, verify non-root UID/GID `10001`, wait for Docker `HEALTHCHECK` to report `healthy`, verify `GET /readyz` returns HTTP `200`, exercise host-to-container mTLS CoT and browser map isolation, and verify fail-closed startup rejection:
 
 ```sh
-python3 tools/container/check_container.py
+node tools/ts/check_container.ts
 # Or test an already-built/pulled image tag:
-python3 tools/container/check_container.py --image ghcr.io/bmullis/rusty_tak:latest
+node tools/ts/check_container.ts --image ghcr.io/bmullis/rusty_tak:latest
 ```
 
-All temporary containers, fixture certificates, and temporary images created by the script are cleaned up automatically in a `finally` block.
+All temporary containers, fixture certificates, and temporary images created by the script are cleaned up automatically via `await using` disposal.
 
 ## 6. Backup, restore, and upgrades
 
 Follow the offline whole-dataset procedure in [Local durable state recovery](state-recovery.md) before upgrading binaries or container images:
 
 1. Stop the Rusty TAK container or service cleanly (`SIGTERM`) and ensure no operator CLI commands are writing to `/var/lib/rusty-tak`.
-2. Back up all configured SQLite stores together with `tools/state_backup.py backup --writers-stopped ...`, and keep TLS private keys and certificates in a separate protected backup.
+2. Back up all configured SQLite stores together with `rusty-tak state backup --writers-stopped ... --out <DIR>`, and keep TLS private keys and certificates in a separate protected backup.
 3. Pull or verify the new binary/image, start it against the existing data volume, verify `ready=true` (`GET /readyz` HTTP `200`), and validate client authentication and directional channel isolation.

@@ -1,16 +1,17 @@
 # Local release rehearsal
 
 This produces a private local candidate, not a published release. Use the
-installed Rust **1.94.1** toolchain and its rustfmt/Clippy components, Python
-3.11+ (the recorded rehearsal uses 3.14.7), a native C compiler/linker and cached
-Cargo dependencies. `rust-toolchain.toml` pins Rust; `Cargo.lock` pins crate
-versions and registry checksums. No dependency or tool installation is attempted
-by the rehearsal. Rustup must already have the pinned components installed.
+installed Rust **1.94.1** toolchain and its rustfmt/Clippy components, Node 24+
+(with `pnpm --dir tools/ts install --frozen-lockfile --ignore-scripts`), a
+native C compiler/linker and cached Cargo dependencies. `rust-toolchain.toml`
+pins Rust; `Cargo.lock` pins crate versions and registry checksums. No
+dependency or tool installation is attempted by the rehearsal. Rustup must
+already have the pinned components installed.
 
 From a clean, committed checkout:
 
 ```sh
-python3 tools/release_rehearsal.py /private/tmp/rusty-tak-release-UNIQUE
+node tools/ts/release_rehearsal.ts /private/tmp/rusty-tak-release-UNIQUE
 cd /private/tmp/rusty-tak-release-UNIQUE
 shasum -a 256 -c SHA256SUMS
 ./rusty-tak --version
@@ -19,7 +20,8 @@ shasum -a 256 -c SHA256SUMS
 Choose a new directory outside Git on trusted local storage. The script creates
 it with private permissions, exports exactly Git HEAD, builds in an empty
 external target directory with incremental compilation disabled, and runs the
-optimized integration suite, formatting, Clippy and Python recovery checks.
+optimized integration suite, formatting, Clippy and native Rust state-backup
+recovery checks (`cargo test --release --locked --offline --test state_backup`).
 Cargo runs frozen and offline. A missing cache entry is a failure, never
 permission to fetch dependencies. Fixture PKI is generated inside private
 temporary directories and removed by the test fixtures.
