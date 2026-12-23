@@ -11,7 +11,7 @@ The [milestone 1 walkthrough](../../browser-map-plan.md#milestone-1--offline-tea
 | Browser | Google Chrome 158.0.8127.108 through Playwright 1.58.0, new context per run |
 | Android client | Pixel 9, ATAK-CIV `5.5.1.8 (7f381e4d)`, versionCode `1761249075`, the APK recorded in the [parity baseline](../../parity.md#reference-observations-on-2026-12-09) |
 | WinTAK | Not run. No Windows runtime is installed on the coordinator host ([RT-20 prerequisite](../../tickets/20-verify-wintak-workflows.md#afk-qualification-prerequisite)). |
-| Basemap | 300 JPEG tiles, zoom 11–16, bounds −110.02, 34.975, −109.95, 35.03, prepared from the public-domain USGS National Map topographic service with [`prepare_basemap.py`](../../../tools/browser-map/prepare_basemap.py) (3.2 MB) |
+| Basemap | 300 JPEG tiles, zoom 11–16, bounds −110.02, 34.975, −109.95, 35.03, prepared from the public-domain USGS National Map topographic service with `prepare_basemap.py` (3.2 MB) |
 
 ## Synthetic exchange
 

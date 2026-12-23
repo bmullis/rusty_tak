@@ -1,0 +1,2 @@
+# Standalone workspace boundary so pnpm keeps tools/ts isolated from tools/browser-map.
+packages: []
