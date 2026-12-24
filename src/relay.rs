@@ -974,9 +974,9 @@ fn is_heartbeat(frame: &[u8]) -> io::Result<bool> {
                 let mut heartbeat = false;
                 for attribute in root.attributes() {
                     let attribute = attribute.map_err(io::Error::other)?;
-                    if attribute.key.as_ref() == b"type" {
+                    if attribute.key.as_ref() == "type" {
                         heartbeat = attribute
-                            .decoded_and_normalized_value(Default::default(), reader.decoder())
+                            .normalized_value(Default::default())
                             .map_err(io::Error::other)?
                             == "t-x-c-t";
                     }

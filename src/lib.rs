@@ -106,7 +106,7 @@ impl<R: Read> CotReader<R> {
             })?;
             match event {
                 Event::Start(ref tag) | Event::Empty(ref tag)
-                    if depth == 0 && tag.name().as_ref() != b"event" =>
+                    if depth == 0 && tag.name().as_ref() != "event" =>
                 {
                     return Err(io::Error::new(
                         ErrorKind::InvalidData,
@@ -134,7 +134,7 @@ impl<R: Read> CotReader<R> {
                     ));
                 }
                 Event::Decl(_) if depth == 0 => (),
-                Event::Text(text) if depth == 0 && text.iter().copied().all(xml_space) => {}
+                Event::Text(text) if depth == 0 && text.bytes().all(xml_space) => {}
                 Event::Comment(_) | Event::PI(_) => (),
                 _ if depth == 0 => {
                     return Err(io::Error::new(

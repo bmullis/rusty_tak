@@ -233,19 +233,17 @@ pub(crate) fn reserved_event(
 ) -> std::io::Result<bool> {
     use quick_xml::{
         Reader,
-        encoding::Decoder,
         events::{BytesStart, Event},
     };
     use std::io::Error;
 
     let mut reader = Reader::from_reader(frame);
-    let decoder: Decoder = reader.decoder();
     let mut protected_uid = |tag: &BytesStart<'_>| {
         let Some(uid) = tag.try_get_attribute("uid").map_err(Error::other)? else {
             return Ok(false);
         };
         let uid = uid
-            .decoded_and_normalized_value(Default::default(), decoder)
+            .normalized_value(Default::default())
             .map_err(Error::other)?;
         if uid.starts_with(UID_PREFIX) {
             protected(&uid)
@@ -268,7 +266,7 @@ pub(crate) fn reserved_event(
         return Ok(false);
     };
     let kind = kind
-        .decoded_and_normalized_value(Default::default(), reader.decoder())
+        .normalized_value(Default::default())
         .map_err(Error::other)?;
     let delete = kind == "t-x-d-d";
     if !delete && kind != "b-m-r" {
@@ -282,13 +280,13 @@ pub(crate) fn reserved_event(
         match event {
             Event::Start(ref tag) | Event::Empty(ref tag) => {
                 if depth == 1 {
-                    in_detail = tag.local_name().as_ref() == b"detail";
+                    in_detail = tag.local_name().as_ref() == "detail";
                 }
                 // ATAK consumes direct detail links as delete targets, and
                 // route links with a position can update existing waypoints.
                 if depth == 2
                     && in_detail
-                    && tag.local_name().as_ref() == b"link"
+                    && tag.local_name().as_ref() == "link"
                     && (delete
                         || tag
                             .try_get_attribute("point")

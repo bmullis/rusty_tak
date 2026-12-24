@@ -155,7 +155,7 @@ pub(crate) fn detail_fragment(
         };
         let declared = tag
             .attributes()
-            .map(|a| a.map(|a| a.key.as_ref().to_vec()))
+            .map(|a| a.map(|a| a.key.into_inner()))
             .collect::<Result<Vec<_>, _>>()
             .map_err(invalid)?;
         let split = 1 + tag.name().as_ref().len();
@@ -167,7 +167,7 @@ pub(crate) fn detail_fragment(
             let key = ns
                 .name()
                 .map_or_else(|| "xmlns".to_owned(), |p| format!("xmlns:{p}"));
-            if !declared.iter().any(|a| a == key.as_bytes()) {
+            if !declared.contains(&key.as_str()) {
                 result.push_str(&format!(" {key}=\"{}\"", escape(ns.uri())));
                 if result.len() > limit {
                     return Err(invalid("detail exceeds configured byte limit"));
