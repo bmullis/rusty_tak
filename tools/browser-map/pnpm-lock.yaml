@@ -12,14 +12,14 @@ importers:
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82
         version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82(effect@4.2.1)
       '@mil-std-icons/core':
-        specifier: 0.1.0
-        version: 0.1.0
+        specifier: 0.2.0
+        version: 0.2.0
       effect:
         specifier: 4.2.1
         version: 4.2.1
       maplibre-gl:
-        specifier: 6.23.0
-        version: 6.23.0
+        specifier: 6.23.1
+        version: 6.23.1
     devDependencies:
       typescript:
         specifier: 7.1.2
@@ -65,8 +65,8 @@ packages:
   '@maplibre/vt-pbf@4.3.5':
     resolution: {integrity: sha512-2loiHy9DHRxNihvx59J1S8xl2xf75DztBQjkrWeBiO7sv7yP0i8CrPH9zN/x594APWnQMxWe7dnmJaG8MeeXvA==}
 
-  '@mil-std-icons/core@0.1.0':
-    resolution: {integrity: sha512-znEiOt+fxFLNMiFaJqo+4YmDD8muBuJpr8HEVShI8C042By9Au/TXGHXiB9jLZ5dl+2Q5b4hAZ+uxaosRNWQ+w==}
+  '@mil-std-icons/core@0.2.0':
+    resolution: {integrity: sha512-sLb1Ur4cX7voXnr+sbjn32Kgj3f0nKs4HPbv41R6WB3IMqm+0LTCO+T7IsY5H9zo0PmiVuMQFY5QlsVk2a454w==}
     engines: {node: '>=20'}
 
   '@oxc-project/types@0.163.0':
@@ -312,8 +312,8 @@ packages:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
 
-  earcut@3.2.4:
-    resolution: {integrity: sha512-FHc6yNpnTORB0tM5kmZ03iD2mDuNakDE2lvf4Hw1XkfxtEHIGVi01B/GqUSwx+NcC1WGjidAfpTXzeALtPtfpg==}
+  earcut@3.2.5:
+    resolution: {integrity: sha512-JCdBMrEv2uwB6KF3cX8SHsJNuMEY5KGrDxwYhTnLijK0TFLg6MfigJQSHAyrOMYaQk+T7FTSvlqWvW3OQZXCcA==}
 
   effect@4.2.1:
     resolution: {integrity: sha512-8iAVVp7ERkoZ/UnvdLryTMv84qJZTdcBHDJgKuPWsfZNrIvcE+otuWtFeEXvobvCmJqoJ++V18Va7ZjNbF2+xw==}
@@ -415,8 +415,8 @@ packages:
     resolution: {integrity: sha512-WkUDrojuJs0xkgGf2udWxa3yGBRxPtxUkB79i6aCZLRgc7PM8fZe9TosfPDcvEpQZbuFASnHYmRLBLUbmLOIIA==}
     engines: {node: '>= 12.0.0'}
 
-  maplibre-gl@6.23.0:
-    resolution: {integrity: sha512-/kOeMwJjW2AcxMjN6N2ygvE2XtsesllucSF+SdWKwX6s4eqVKYWCvin4auSTckbzcUuJ4EqJjv/194duoxFtLw==}
+  maplibre-gl@6.23.1:
+    resolution: {integrity: sha512-9vAWeyIugeEHxp64//YDmnQmM7jEBzpxrw6iZVqwYrDo8BSz1/9H5Dy3OzlaizwDVaZEXP5pf3BvNHZOlkMm9Q==}
     engines: {node: '>=16.14.0', npm: '>=8.1.0'}
 
   minimist@1.2.8:
@@ -589,7 +589,7 @@ snapshots:
       '@types/geojson': 7946.0.16
       pbf: 5.2.1
 
-  '@mil-std-icons/core@0.1.0': {}
+  '@mil-std-icons/core@0.2.0': {}
 
   '@oxc-project/types@0.163.0': {}
 
@@ -716,7 +716,7 @@ snapshots:
 
   detect-libc@2.1.2: {}
 
-  earcut@3.2.4: {}
+  earcut@3.2.5: {}
 
   effect@4.2.1: {}
 
@@ -782,7 +782,7 @@ snapshots:
       lightningcss-win32-arm64-msvc: 1.33.0
       lightningcss-win32-x64-msvc: 1.33.0
 
-  maplibre-gl@6.23.0:
+  maplibre-gl@6.23.1:
     dependencies:
       '@mapbox/point-geometry': 1.1.0
       '@mapbox/tiny-sdf': 2.3.0
@@ -794,7 +794,7 @@ snapshots:
       '@maplibre/vt-pbf': 4.3.5
       '@types/geojson': 7946.0.16
       bidi-js: 1.1.0
-      earcut: 3.2.4
+      earcut: 3.2.5
       gl-matrix: 3.4.4
       kdbush: 4.1.0
       murmurhash-js: 1.0.0
