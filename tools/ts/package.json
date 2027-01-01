@@ -15,7 +15,7 @@
     "check-container": "node check_container.ts"
   },
   "dependencies": {
-    "effect": "4.2.1",
+    "effect": "4.2.2",
     "playwright": "1.66.1",
     "sharp": "0.35.6"
   },
